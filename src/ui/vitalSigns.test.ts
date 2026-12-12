@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { modifierPreviewState } from './BottomScanner';
+import { modifierInventoryPreviewItems } from './vitalSigns';
+
+describe('Vital Signs modifier hover previews', () => {
+  it('groups active Boons and Blights into previewable entries with temporary markers preserved', () => {
+    const entries = modifierInventoryPreviewItems(
+      ['TIMECUNDITY', 'TIMECUNDITY'],
+      ['INTRUDING_INTRUDERS', 'INTRUDING_INTRUDERS'],
+      ['INTRUDING_INTRUDERS'],
+    );
+    expect(entries.map(entry => [entry.kind, entry.id, entry.count, entry.temporary])).toEqual([
+      ['BOON', 'TIMECUNDITY', 2, false],
+      ['HAZARD', 'INTRUDING_INTRUDERS', 1, false],
+      ['HAZARD', 'INTRUDING_INTRUDERS', 1, true],
+    ]);
+    expect(entries.map(entry => entry.label)).toEqual([
+      '[⏳ Timecundity x2]',
+      '[👥 Intruding Intruders]',
+      '(👥 Intruding Intruders)',
+    ]);
+    for (const entry of entries) {
+      expect(modifierPreviewState(entry.modifier).description.length).toBeGreaterThan(0);
+    }
+  });
+});

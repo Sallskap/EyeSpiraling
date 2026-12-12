@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { GAME_CONFIG } from './GameConfig';
+
+describe('GameConfig', () => {
+  it('centralizes the spec and answered open-question values', () => {
+    expect(GAME_CONFIG.hearts.max).toBe(3);
+    expect(GAME_CONFIG.standardRound).toEqual({ count: 5, durationMs: 48_000, intruderShrinkMs: 7_000 });
+    expect(GAME_CONFIG.bossRound).toEqual({ durationMs: 100_000, intruderShrinkMs: 5_000, phase2RemainingMs: 50_000 });
+    expect(GAME_CONFIG.hazardCurve.totalActiveAfterRound).toEqual([0, 1, 3, 6, 10]);
+    expect(GAME_CONFIG.hazardCurve.draftsPerVisit).toEqual([0, 1, 2, 3, 4]);
+    expect(GAME_CONFIG.input.graceBufferMs).toBe(200);
+    expect(GAME_CONFIG.simulation.fixedStepMs).toBe(16);
+    expect(GAME_CONFIG.spawn).toEqual({ activeTargetsAtStart: 1, initialAmbientCount: 4, ambientCount: 14, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 });
+    expect(GAME_CONFIG.fecundity.sharedShrinkTimer).toBe(true);
+    expect(GAME_CONFIG.fecundity.copies).toBe(2);
+    expect(GAME_CONFIG.fecundity.ambientCopyChance).toBe(0.5);
+    expect(GAME_CONFIG.girlyPop).toEqual({ hitsToClearPerTarget: 2, soulsPerHit: 1 });
+    expect(GAME_CONFIG.spotDifference).toEqual({ scannerFlashMs: 500, baseAnomalyCount: 1, extraCopiesStayOnOriginalSide: true });
+    expect(GAME_CONFIG.oddOut).toEqual({ clusterSize: 7, extraClustersForIntruderIncrease: true, nyarlathotepReducedClusterSize: 3, previousCategoryPenaltyMs: 100 });
+    expect(GAME_CONFIG.pinball).toEqual({ pointsPerSoul: 1_000, bumperPoints: 100, drainCooldownMs: 3_000, drainHeartPenalty: 1, zeroScoreHeartLoss: 1, scoreBufferAfterHeartLoss: 400 });
+    expect(GAME_CONFIG.dagon).toEqual({ startingPoints: 200, p1ExciseBonusPoints: 100, p1DrainPerSec: 50, p2DrainPerSec: 100, overdriveDrainPerSec: 200, otherMinigameP2Multiplier: 2, otherMinigameOverdriveMultiplier: 4 });
+    expect(GAME_CONFIG.hastur).toEqual({ p1ScannerWindowMs: 5_000, p2ScannerWindowMs: 1_000, homecomingP1ScannerWindowMs: 3_000, phase1ScannerCategoryIsAbsentFromCluster: true });
+    expect(GAME_CONFIG.eyeEsp.corruptionPerFailure).toBe(1 / 3);
+    expect(GAME_CONFIG.eyeEsp.expiryDoesNotRevealLaterClueForExpiredTarget).toBe(true);
+    expect(GAME_CONFIG.godMachine).toEqual({ blurStrength: 0.25, puzzleRows: 3, puzzleColumns: 3 });
+    expect(GAME_CONFIG.cthulhu).toEqual({ tentaclesAnchorToHealthHeart: true, tentaclesCanAppearOnAmbientAndTarget: true, tentacledTargetInterval: 2, tentacledAmbientChance: 0.65, overlayLifetimeMs: 1_000, overlayCooldownMs: 2_000, minimumActiveOverlays: 5 });
+    expect(GAME_CONFIG.nyarlathotep.forcedHazardPicks).toBe(10);
+    expect(GAME_CONFIG.nyarlathotep.shopLongRogueliteStyleVisit).toBe(true);
+    expect(GAME_CONFIG.impostor).toEqual({ clueOrder: ['MAIN', 'SUB', 'COLOR'], skipAlreadyShownClues: true, sharesClusterTraits: true });
+    expect(GAME_CONFIG.audio.implementation).toBe('stub');
+    expect(GAME_CONFIG.modifiers.shrinkExpiryMitigationUsesRegistryHook).toBe(true);
+    expect(GAME_CONFIG.endingCompositions).toEqual({ useOpenMojiLayers: true, allowPositionedTextAsciiAndSvg: true });
+    expect(GAME_CONFIG.campaign).toEqual({ heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: true, finalStageUnlocked: true });
+    expect(GAME_CONFIG.gauntlet).toEqual({ roundCount: 6, durationMs: 100_000, intruderShrinkMs: 5_000, overdriveMs: 50_000, allCultsUnlocked: true, finalStageUnlocked: true, shopRequiresBoonDuringGauntlet: true, hazardPicksPerShop: [0, 1, 2, 3, 4, 5, 0], shopAccessDuringAzathoth: true });
+    expect(GAME_CONFIG.azathoth.phaseBoundariesRemainingMs).toEqual([120_000, 60_000]);
+    expect(GAME_CONFIG.azathoth.phase3UsesBossOverdrives).toBe(true);
+    expect(GAME_CONFIG.azathoth.trueBadEndingAtZeroHearts).toBe(true);
+    expect(GAME_CONFIG.shop.defaultModifierStackLimit).toBe(3);
+  });
+});

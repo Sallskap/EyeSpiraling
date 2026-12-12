@@ -1,0 +1,425 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
+import { openMojiLineArtSvg } from '../assets/openmoji_variant';
+import type { FieldEntity, UnlockDirection } from '../core/RoundEngine';
+import type { YarnballSnapshot } from '../modifiers/ModifierRuntime';
+import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
+
+export interface RitualCanvasProps {
+  readonly entities: readonly FieldEntity[];
+  readonly onFieldClick: (x: number, y: number) => void;
+  readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
+  readonly onPointerLeave?: (pointerType?: string) => void;
+  readonly onCoralClick?: () => void;
+  readonly showCoralLines: boolean;
+  readonly coralLineY?: number | null;
+  readonly cornerTendrilProgress?: number | null;
+  readonly onFieldResize: (width: number, height: number) => void;
+  readonly splitField: boolean;
+  readonly quadrantSplit?: boolean;
+  readonly monochrome: boolean;
+  readonly background: { readonly color: string; readonly light: boolean };
+  readonly yarnball?: YarnballSnapshot;
+  readonly prideFlag?: { readonly x: number; readonly y: number; readonly size: number; readonly angle: number };
+  readonly cursorLocked?: boolean;
+  readonly laserX?: number | null;
+  readonly unlockDirection?: UnlockDirection | null;
+  readonly onPointerDown?: (x: number, y: number) => void;
+  readonly onPointerUp?: (x: number, y: number) => boolean;
+}
+
+const imageCache = new Map<string, HTMLImageElement>();
+const pendingImages = new Set<string>();
+const failedImages = new Set<string>();
+
+function drawMissingSprite(context: CanvasRenderingContext2D, entity: FieldEntity): void {
+  const size = entity.size * entity.visualScale;
+  context.save();
+  context.globalAlpha = entity.opacity ?? 1;
+  context.fillStyle = 'rgba(69, 10, 10, .9)';
+  context.fillRect(entity.x - size / 2, entity.y - size / 2, size, size);
+  context.strokeStyle = '#f87171';
+  context.lineWidth = 2;
+  context.strokeRect(entity.x - size / 2, entity.y - size / 2, size, size);
+  context.fillStyle = '#fee2e2';
+  context.font = `bold ${Math.max(12, size * .45)}px ui-monospace, monospace`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText('?', entity.x, entity.y);
+  context.restore();
+}
+
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, monochrome, background, showCoralLines, coralLineY = null, cornerTendrilProgress = null, yarnball, prideFlag, cursorLocked = false, laserX = null, unlockDirection = null }: RitualCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const entitiesRef = useRef(entities);
+  const drawRef = useRef<() => void>(() => {});
+  const clickRef = useRef(onFieldClick);
+  const resizeRef = useRef(onFieldResize);
+  const splitRef = useRef(splitField);
+  const quadrantRef = useRef(quadrantSplit);
+  const monochromeRef = useRef(monochrome);
+  const backgroundRef = useRef(background);
+  const coralLinesRef = useRef(showCoralLines);
+  const coralLineYRef = useRef(coralLineY);
+  const cornerTendrilProgressRef = useRef(cornerTendrilProgress);
+  const yarnballRef = useRef(yarnball);
+  const prideFlagRef = useRef(prideFlag);
+  const cursorLockedRef = useRef(cursorLocked);
+  const laserXRef = useRef(laserX);
+  const unlockDirectionRef = useRef(unlockDirection);
+  const consumedSliderClickRef = useRef(false);
+  entitiesRef.current = entities;
+  clickRef.current = onFieldClick;
+  resizeRef.current = onFieldResize;
+  splitRef.current = splitField;
+  quadrantRef.current = quadrantSplit;
+  monochromeRef.current = monochrome;
+  backgroundRef.current = background;
+  coralLinesRef.current = showCoralLines;
+  coralLineYRef.current = coralLineY;
+  cornerTendrilProgressRef.current = cornerTendrilProgress;
+  yarnballRef.current = yarnball;
+  prideFlagRef.current = prideFlag;
+  laserXRef.current = laserX;
+  unlockDirectionRef.current = unlockDirection;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
+    const squid = new Image();
+    const octopus = new Image();
+
+    const draw = () => {
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(bounds.width * ratio) || canvas.height !== Math.round(bounds.height * ratio)) {
+        canvas.width = Math.round(bounds.width * ratio);
+        canvas.height = Math.round(bounds.height * ratio);
+      }
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, bounds.width, bounds.height);
+      const { color, light } = backgroundRef.current;
+      context.fillStyle = color;
+      context.fillRect(0, 0, bounds.width, bounds.height);
+      context.strokeStyle = light ? 'rgba(0, 0, 0, .1)' : 'rgba(255, 255, 255, .08)';
+      context.lineWidth = 1;
+      for (let x = 24; x < bounds.width; x += 48) {
+        context.beginPath(); context.moveTo(x, 0); context.lineTo(x, bounds.height); context.stroke();
+      }
+      for (let y = 24; y < bounds.height; y += 48) {
+        context.beginPath(); context.moveTo(0, y); context.lineTo(bounds.width, y); context.stroke();
+      }
+      const active = entitiesRef.current;
+      const yarn = yarnballRef.current;
+      if (yarn) {
+        context.save(); context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 2;
+        for (const anchor of yarn.anchors) { context.beginPath(); context.moveTo(anchor.x, anchor.y); context.lineTo(yarn.x, yarn.y); context.stroke(); }
+        const yarnSrc = assetRegistry.resolve(emojiAssetId('1F9F6'))?.src;
+        if (yarnSrc) {
+          let yarnImage = imageCache.get(yarnSrc);
+          if (!yarnImage && !pendingImages.has(yarnSrc)) {
+            pendingImages.add(yarnSrc); yarnImage = new Image(); imageCache.set(yarnSrc, yarnImage);
+            yarnImage.onload = () => drawRef.current(); yarnImage.onerror = () => { imageCache.delete(yarnSrc); };
+            yarnImage.src = yarnSrc; pendingImages.delete(yarnSrc);
+          }
+          if (yarnImage?.complete && yarnImage.naturalWidth) context.drawImage(yarnImage, yarn.x - 12, yarn.y - 12, 24, 24);
+        }
+        context.restore();
+      }
+      if (active.length === 0) {
+        context.fillStyle = light ? 'rgba(0, 0, 0, .6)' : 'rgba(255, 255, 255, .6)';
+        context.font = '12px ui-monospace, monospace';
+        context.textAlign = 'center';
+        context.fillText('SELECT A CULT TO INITIALIZE THE FIELD', bounds.width / 2, bounds.height / 2);
+        return;
+      }
+      const tentacled = active.filter((entity) => entity.tentacled);
+      if (coralLineYRef.current !== null) {
+        context.save(); context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 4;
+        context.beginPath(); context.moveTo(0, coralLineYRef.current); context.lineTo(bounds.width, coralLineYRef.current); context.stroke();
+        context.restore();
+      }
+      if (cornerTendrilProgressRef.current !== null) {
+        const progress = cornerTendrilProgressRef.current;
+        const sweepX = bounds.width * progress;
+        context.save(); context.strokeStyle = 'rgba(192, 132, 252, .7)'; context.shadowColor = '#c084fc'; context.shadowBlur = 12; context.lineWidth = 5;
+        context.beginPath(); context.moveTo(sweepX - 70, 0); context.bezierCurveTo(sweepX + 35, bounds.height * .28, sweepX - 35, bounds.height * .7, sweepX + 70, bounds.height); context.stroke();
+        context.restore();
+      }
+      if (laserXRef.current !== null) {
+        context.save(); context.strokeStyle = 'rgba(248, 40, 58, .9)'; context.shadowColor = '#ff263b'; context.shadowBlur = 14; context.lineWidth = 4;
+        context.beginPath(); context.moveTo(laserXRef.current, 0); context.lineTo(laserXRef.current, bounds.height); context.stroke(); context.restore();
+      }
+      if (coralLinesRef.current && tentacled.length > 1) {
+        context.save();
+        context.font = '14px sans-serif';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        for (let index = 1; index < tentacled.length; index += 1) {
+          const from = tentacled[index - 1]!;
+          const to = tentacled[index]!;
+          const distance = Math.hypot(to.x - from.x, to.y - from.y);
+          const count = Math.max(1, Math.floor(distance / 15));
+          for (let step = 1; step < count; step += 1) {
+            const t = step / count;
+            context.fillText('🪸', from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+          }
+        }
+        context.restore();
+      }
+      const chainGroups = new Map<string, FieldEntity[]>();
+      for (const entity of active) if (entity.chainLightningGroup) chainGroups.set(entity.chainLightningGroup, [...(chainGroups.get(entity.chainLightningGroup) ?? []), entity]);
+      if (chainGroups.size) {
+        const lightningSrc = assetRegistry.resolve(emojiAssetId('26A1'))?.src;
+        let lightningImage = lightningSrc ? imageCache.get(lightningSrc) : undefined;
+        if (lightningSrc && !lightningImage && !pendingImages.has(lightningSrc)) {
+          pendingImages.add(lightningSrc); lightningImage = new Image(); imageCache.set(lightningSrc, lightningImage);
+          lightningImage.onload = () => drawRef.current(); lightningImage.onerror = () => { imageCache.delete(lightningSrc); };
+          lightningImage.src = lightningSrc; pendingImages.delete(lightningSrc);
+        }
+        context.save(); context.strokeStyle = 'rgba(96, 165, 250, .9)'; context.shadowColor = '#60a5fa'; context.shadowBlur = 12; context.lineWidth = 3;
+        for (const targets of chainGroups.values()) {
+          const ordered = [...targets].sort((a, b) => a.x - b.x || a.y - b.y);
+          for (let index = 1; index < ordered.length; index += 1) {
+            const from = ordered[index - 1]!; const to = ordered[index]!;
+            const dx = to.x - from.x; const dy = to.y - from.y; const distance = Math.hypot(dx, dy);
+            context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke();
+            if (lightningImage?.complete && lightningImage.naturalWidth) {
+              context.save(); context.translate((from.x + to.x) / 2, (from.y + to.y) / 2); context.rotate(Math.atan2(dy, dx));
+              context.drawImage(lightningImage, -distance / 2, -13, distance, 26); context.restore();
+            }
+          }
+        }
+        context.restore();
+      }
+      for (const entity of active) {
+        if (entity.modifierMarker === 'SPOTOUT_ARROW' || entity.modifierMarker === 'POINTOUT_ARROW') {
+          const tx = entity.arrowTargetX ?? entity.x;
+          const ty = entity.arrowTargetY ?? entity.y;
+          const angle = Math.atan2(ty - entity.y, tx - entity.x);
+          const color = entity.modifierMarker === 'POINTOUT_ARROW' ? '#fb7185' : '#fbbf24';
+          context.save();
+          context.globalAlpha = entity.opacity ?? 1;
+          context.strokeStyle = color; context.fillStyle = color; context.lineWidth = 3;
+          context.beginPath(); context.moveTo(entity.x, entity.y); context.lineTo(tx, ty); context.stroke();
+          context.translate(tx, ty); context.rotate(angle);
+          context.beginPath(); context.moveTo(0, 0); context.lineTo(-12, -7); context.lineTo(-12, 7); context.closePath(); context.fill();
+          if (entity.modifierMarker === 'POINTOUT_ARROW') {
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            context.fillStyle = '#fff1f2'; context.font = 'bold 11px ui-monospace, monospace'; context.textAlign = 'center';
+            context.fillText(`${Math.ceil((entity.arrowRemainingMs ?? 0) / 1_000)}s`, entity.x, entity.y - 14);
+          }
+          context.restore();
+          continue;
+        }
+        const definition = assetRegistry.resolve(emojiAssetId(entity.emoji.hexcode));
+        const source = definition?.src;
+        if (!source) { drawMissingSprite(context, entity); continue; }
+        const useLineArt = monochromeRef.current;
+        const cacheKey = useLineArt ? `line-art:${source}` : source;
+        if (failedImages.has(cacheKey)) { drawMissingSprite(context, entity); continue; }
+        const image = imageCache.get(cacheKey);
+        if (!image && !pendingImages.has(cacheKey)) {
+          pendingImages.add(cacheKey);
+          const installImage = (imageSource: string) => {
+            const loadedImage = new Image();
+            imageCache.set(cacheKey, loadedImage);
+            loadedImage.onload = () => drawRef.current();
+            loadedImage.onerror = () => { imageCache.delete(cacheKey); pendingImages.delete(cacheKey); failedImages.add(cacheKey); drawRef.current(); };
+            loadedImage.src = imageSource;
+          };
+          if (useLineArt) {
+            fetch(source).then((response) => {
+              if (!response.ok) throw new Error(`OpenMoji request failed (${response.status})`);
+              return response.text();
+            }).then((svg) => {
+              const variant = openMojiLineArtSvg(svg);
+              if (!variant) throw new Error('OpenMoji source has no line-art variant');
+              installImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(variant)}`);
+              pendingImages.delete(cacheKey);
+            }).catch(() => { pendingImages.delete(cacheKey); failedImages.add(cacheKey); drawRef.current(); });
+          } else {
+            installImage(source);
+            pendingImages.delete(cacheKey);
+          }
+        }
+        if (!image || !image.complete || image.naturalWidth === 0) continue;
+        const size = entity.size * entity.visualScale;
+        context.save();
+        context.globalAlpha = entity.opacity ?? 1;
+        context.drawImage(image, entity.x - size / 2, entity.y - size / 2, size, size);
+        if (entity.helpingRing) {
+          context.save(); context.strokeStyle = 'rgba(192, 132, 252, .45)'; context.lineWidth = 3;
+          context.beginPath(); context.arc(entity.x, entity.y, size * 0.62, 0, Math.PI * 2); context.stroke(); context.restore();
+        }
+        if (entity.frozen) {
+          const snowSrc = assetRegistry.resolve(emojiAssetId('2744-FE0F'))?.src;
+          if (snowSrc) {
+            let snowImage = imageCache.get(snowSrc);
+            if (!snowImage && !pendingImages.has(snowSrc)) {
+              pendingImages.add(snowSrc); snowImage = new Image(); imageCache.set(snowSrc, snowImage);
+              snowImage.onload = () => drawRef.current(); snowImage.onerror = () => { imageCache.delete(snowSrc); };
+              snowImage.src = snowSrc; pendingImages.delete(snowSrc);
+            }
+            if (snowImage?.complete && snowImage.naturalWidth) context.drawImage(snowImage, entity.x - size * .3, entity.y - size * .3, size * .6, size * .6);
+          }
+        }
+        if (entity.bubble) {
+          const bubble = context.createRadialGradient(entity.x - size * 0.2, entity.y - size * 0.25, size * 0.05, entity.x, entity.y, size * 0.72);
+          const opacity = entity.bubbleOpacity ?? 1;
+          bubble.addColorStop(0, `rgba(224, 242, 254, ${.52 * opacity})`);
+          bubble.addColorStop(0.42, `rgba(125, 211, 252, ${.12 * opacity})`);
+          bubble.addColorStop(1, `rgba(34, 211, 238, ${.03 * opacity})`);
+          context.fillStyle = bubble;
+          context.strokeStyle = 'rgba(165, 243, 252, .84)';
+          context.lineWidth = 2;
+          context.beginPath(); context.arc(entity.x, entity.y, size * 0.72, 0, Math.PI * 2); context.fill(); context.stroke();
+        }
+        if (entity.tentacled) {
+          const markerSize = Math.max(18, size * 0.56);
+          if (squid.complete && squid.naturalWidth) context.drawImage(squid, entity.x - markerSize / 2, entity.y - markerSize, markerSize, markerSize);
+          if (octopus.complete && octopus.naturalWidth) context.drawImage(octopus, entity.x - markerSize / 2, entity.y, markerSize, markerSize);
+        }
+        context.restore();
+      }
+      const flag = prideFlagRef.current;
+      if (flag) {
+        const src = assetRegistry.resolve(emojiAssetId('1F3F3-FE0F-200D-1F308'))?.src;
+        if (src) {
+          let image = imageCache.get(src);
+          if (!image && !pendingImages.has(src)) {
+            pendingImages.add(src); image = new Image(); imageCache.set(src, image);
+            image.onload = () => drawRef.current(); image.onerror = () => { imageCache.delete(src); };
+            image.src = src; pendingImages.delete(src);
+          }
+          if (image?.complete && image.naturalWidth) {
+            context.save(); context.translate(flag.x, flag.y); context.rotate(flag.angle);
+            context.drawImage(image, -flag.size / 2, -flag.size / 2, flag.size, flag.size);
+            context.restore();
+          }
+        }
+      }
+      if (splitRef.current) {
+        const middle = bounds.width / 2;
+        context.save();
+        context.strokeStyle = 'rgba(244, 114, 182, .28)';
+        context.lineWidth = 8;
+        context.beginPath(); context.moveTo(middle, 0); context.lineTo(middle, bounds.height); context.stroke();
+        if (quadrantRef.current) {
+          const horizontal = bounds.height / 2;
+          context.beginPath(); context.moveTo(0, horizontal); context.lineTo(bounds.width, horizontal); context.stroke();
+        }
+        context.setLineDash([7, 6]);
+        context.strokeStyle = light ? '#69237e' : 'rgba(232, 121, 249, .92)';
+        context.lineWidth = 2;
+        context.beginPath(); context.moveTo(middle, 0); context.lineTo(middle, bounds.height); context.stroke();
+        context.restore();
+      }
+      if (cursorLockedRef.current) {
+        context.save();
+        context.fillStyle = 'rgba(10, 8, 14, .72)';
+        context.fillRect(0, bounds.height - 34, bounds.width, 34);
+        context.fillStyle = '#fca5a5';
+        context.font = '12px ui-monospace, monospace';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText('CURSOR LOCKED', bounds.width / 2, bounds.height - 17);
+        context.restore();
+      }
+      if (unlockDirectionRef.current) {
+        context.save();
+        context.fillStyle = 'rgba(8, 7, 12, .88)';
+        context.fillRect(0, 0, bounds.width, bounds.height);
+        context.strokeStyle = '#c084fc'; context.lineWidth = 8;
+        context.beginPath();
+        if (unlockDirectionRef.current === 'UP' || unlockDirectionRef.current === 'DOWN') {
+          context.moveTo(bounds.width / 2, bounds.height * .2); context.lineTo(bounds.width / 2, bounds.height * .8);
+        } else {
+          context.moveTo(bounds.width * .2, bounds.height / 2); context.lineTo(bounds.width * .8, bounds.height / 2);
+        }
+        context.stroke();
+        const arrow = ({ LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓' } as const)[unlockDirectionRef.current];
+        context.fillStyle = '#fff'; context.font = 'bold 44px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'middle';
+        context.fillText(arrow, bounds.width / 2, bounds.height / 2);
+        context.font = '12px ui-monospace, monospace'; context.fillText('DRAG IN THE ARROW DIRECTION TO UNLOCK', bounds.width / 2, bounds.height / 2 + 48);
+        context.restore();
+      }
+    };
+    const safeDraw = () => {
+      try { draw(); }
+      catch (error) {
+        console.error('[EyeSpiraling] Canvas render failed.', error);
+        const bounds = canvas.getBoundingClientRect();
+        context.save();
+        context.fillStyle = 'rgba(69, 10, 10, .9)';
+        context.fillRect(8, 8, Math.min(bounds.width - 16, 330), 34);
+        context.fillStyle = '#fecaca';
+        context.font = '10px ui-monospace, monospace';
+        context.textAlign = 'left';
+        context.textBaseline = 'middle';
+        context.fillText('FIELD RENDER ERROR · SEE CONSOLE', 16, 25);
+        context.restore();
+      }
+    };
+    drawRef.current = safeDraw;
+    squid.onload = safeDraw; octopus.onload = safeDraw;
+    squid.src = assetRegistry.resolve('OPENMOJI_1F991')?.src ?? '/assets/openmoji/1F991.svg';
+    octopus.src = assetRegistry.resolve('OPENMOJI_1F419')?.src ?? '/assets/openmoji/1F419.svg';
+    const resize = () => {
+      const bounds = canvas.getBoundingClientRect();
+      resizeRef.current(bounds.width, bounds.height);
+      safeDraw();
+    };
+
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    return () => {
+      squid.onload = null; octopus.onload = null;
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, monochrome, background.color, background.light, showCoralLines, yarnball, prideFlag, cursorLocked, laserX, unlockDirection]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      class="ritual-canvas"
+      style={{ cursor: cursorLocked ? 'none' : 'crosshair' }}
+      aria-label="Ritual target field"
+      onPointerDown={(event) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const bounds = canvas.getBoundingClientRect();
+        canvas.setPointerCapture(event.pointerId);
+        onPointerDown?.(event.clientX - bounds.left, event.clientY - bounds.top);
+      }}
+      onPointerUp={(event) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const bounds = canvas.getBoundingClientRect();
+        consumedSliderClickRef.current = onPointerUp?.(event.clientX - bounds.left, event.clientY - bounds.top) ?? false;
+      }}
+      onClick={(event) => {
+        if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const bounds = canvas.getBoundingClientRect();
+        const x = event.clientX - bounds.left;
+        const y = event.clientY - bounds.top;
+        const activeCoralLine = coralLineYRef.current !== null && Math.abs(y - coralLineYRef.current) <= 12;
+        const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current);
+        if (hitCoral) onCoralClick?.(); else clickRef.current(x, y);
+      }}
+      onPointerMove={(event) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const bounds = canvas.getBoundingClientRect();
+        onPointerMove?.(event.clientX - bounds.left, event.clientY - bounds.top, event.pointerType);
+      }}
+      onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}
+    />
+  );
+}

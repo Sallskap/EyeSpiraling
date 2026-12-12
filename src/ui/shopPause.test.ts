@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { canPinballAdvance } from '../minigames/pinballAvailability';
+import { stateFreezesTimers } from '../core/GameStateMachine';
+import { canOpenMidRoundShop, nyaRcolepticShopThreshold, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
+
+describe('shop pause presentation and simulation', () => {
+  it('offers mid-round shop access for Nyarlathotep, boss encounters, and explicit modifier triggers only', () => {
+    expect(canOpenMidRoundShop('ROUND_ACTIVE', { cult: 'LILITH', bossActive: false, modifierTrigger: false })).toBe(false);
+    expect(canOpenMidRoundShop('ROUND_ACTIVE', { cult: 'NYARLATHOTEP', bossActive: false, modifierTrigger: false })).toBe(true);
+    expect(canOpenMidRoundShop('BOSS_ACTIVE', { cult: 'LILITH', bossActive: true, modifierTrigger: false })).toBe(true);
+    expect(canOpenMidRoundShop('ROUND_ACTIVE', { cult: 'LILITH', bossActive: false, modifierTrigger: true })).toBe(true);
+    expect(canOpenMidRoundShop('SHOP', { cult: 'NYARLATHOTEP', bossActive: false, modifierTrigger: false })).toBe(false);
+  });
+  it.each(['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'] as const)('pauses an active %s shop overlay and blurs its canvas', phase => {
+    expect(shopPausesGameplay(phase, true)).toBe(true);
+    expect(shopCanvasClass(shopPausesGameplay(phase, true))).toBe('shop-paused-blur');
+    expect(canPinballAdvance(true, 3, 'ACTIVE', phase)).toBe(false);
+  });
+  it('freezes intermission timers and removes pause and blur after the shop closes', () => {
+    expect(stateFreezesTimers('SHOP')).toBe(true);
+    expect(shopPausesGameplay('ROUND_ACTIVE', false)).toBe(false);
+    expect(shopCanvasClass(false)).toBe('');
+    expect(canPinballAdvance(false, 3, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
+  });
+  it('schedules Nya-rcoleptic shop at the spec progress fraction for its stack count', () => {
+    expect(nyaRcolepticShopThreshold(0)).toBeNull();
+    expect(nyaRcolepticShopThreshold(1)).toBe(0.5);
+    expect(nyaRcolepticShopThreshold(2)).toBe(1 / 3);
+    expect(nyaRcolepticShopThreshold(3)).toBe(0.25);
+  });
+  it('keeps run progress finite and aligned to round boundaries', () => {
+    expect(runProgress(1, 5, 48_000, 48_000)).toBe(0);
+    expect(runProgress(3, 5, 48_000, 48_000)).toBe(0.4);
+    expect(runProgress(4, 5, 24_000, 48_000)).toBe(0.7);
+    expect(runProgress(4, 5, Number.NaN, 48_000)).toBe(0);
+    expect(runProgress(4, 5, 0, 0)).toBe(0);
+  });
+});

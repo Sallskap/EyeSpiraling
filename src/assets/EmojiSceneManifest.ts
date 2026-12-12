@@ -1,0 +1,57 @@
+import { emojiAssetId, type AssetDefinition } from './AssetRegistry';
+
+const scene = (id: string, label: string, pieces: readonly string[], directive: string, kind: 'scene' | 'placeholder' = 'scene'): AssetDefinition => ({
+  id, kind, label, directive,
+  composition: pieces.map((hexcode, index) => ({ assetId: emojiAssetId(hexcode), x: (index % 5) * 20 + 10, y: Math.floor(index / 5) * 24 + 18, scale: 0.72, rotation: (index % 3 - 1) * 5 })),
+});
+
+/** OpenMoji-only composition manifest for the full CG, sprite, backdrop, FX and UI inventory. */
+export const emojiSceneManifest: readonly AssetDefinition[] = [
+  scene('SPRITE_CULT_LILITH', 'Lilith Cultist Avatar', ['1F469','1F407','1F33C'], 'Pastel pink rim glow; gentle floating bob.'),
+  scene('SPRITE_CULT_CTHULHU', 'Cthulhu Cultist Avatar', ['1F9CD','1F419','1F484'], 'Deep sea-green tint; tentacle wave transform.'),
+  scene('SPRITE_CULT_TECH', 'Tech Cultist Avatar', ['1F9D1-200D-1F4BB','1F5A5','1F441'], 'Monochrome terminal amber; CRT scanlines.'),
+  scene('SPRITE_CULT_HASTUR', 'Hastur Cultist Avatar', ['1F934','1F451','1F3AD'], 'Cadmium yellow tint; subtle canvas jitter.'),
+  scene('SPRITE_CULT_BROTHER', 'Brotherhood Cultist Avatar', ['1F9D1-200D-1F91D','1F52E','2696'], 'Stone grey; slow pulsing scale.'),
+  scene('SPRITE_CULT_NYARLA', 'Nyarlathotep Cultist Avatar', ['1F978','1F574','1FA84'], 'Chromatic aberration; high-frequency glitch.'),
+  scene('BG_RITUAL_CHAMBER', 'Ritual Chamber Backdrop', ['1F54E','1F6D0','1FAA6'], 'Radial gradient #18181B to #09090B; dark vignette.'),
+  scene('BG_TECH_SANCTUM', 'Tech Sanctum Backdrop', ['1F3ED','1F5A5','1F4E1'], 'Green terminal glow over #052E16 to #022C22.'),
+  scene('BOSS_SPRITE_LILITH', 'Mother of Abominations', ['1F9EC','1F407','1F46A','1FAC0'], 'Pulsing radial expansion; flesh aura #F43F5E.'),
+  scene('BOSS_SPRITE_DAGON', 'Dagon, Lord of the Deep', ['1F41F','1F30A','1F991','1F54C'], 'Submerged wobble; deep cyan #0E7490.'),
+  scene('BOSS_SPRITE_HASTUR', 'The King in Yellow', ['1F3AD','1F451','1FA81','2728'], 'Floating cloth sinewave; radiant yellow #EAB308.'),
+  scene('BOSS_SPRITE_MACHINE', 'The Blind God-Machine', ['2699','1F916','1F50B','1F4A5'], 'Interlocking rotation; stark white strobe.'),
+  scene('BOSS_SPRITE_NYARLA', 'The Crawling Chaos', ['1F441','1F577','1F578','1F30C'], 'Multidirectional warp; void black.'),
+  scene('BOSS_SPRITE_AZATH', 'Azathoth, Daemon Sultan', ['2600','1F300','1F3B6','1F573'], '360-degree rotation; inversion filter sweep.'),
+  scene('PROT_SPRITE_BASE', 'Protagonist Neutral', ['1F9D1','1F50D','1F9E4'], 'Crisp foreground; no color distortion.'),
+  scene('PROT_SPRITE_PANIC', 'Protagonist Low Sanity', ['1F631','1F4A6','1F50D'], 'Fast shake; pulsing red rim.'),
+  scene('CG_BAD_END_LILITH', 'Lilith Bad End', [...Array(8).fill('1F476'),'1F37C','1F37C','1F37C','1F37C','1F338'], 'Radial cluster flood; pink wash #F472B6.'),
+  scene('CG_BAD_END_CTHULH', 'Cthulhu Bad End', ['1F97A','1F9DF',...Array(6).fill('1F419')], 'Sinking drift; ocean trench navy #0F172A.'),
+  scene('CG_BAD_END_TECH', 'Tech Bad End', ['1F920',...Array(4).fill('1F4BB'),...Array(4).fill('26A1')], 'Grid matrix; green digital rain.'),
+  scene('CG_BAD_END_HASTUR', 'Hastur Bad End', ['1F985',...Array(8).fill('1F3AD'),'1F9D1-200D-1F3A8'], 'Swirling vortex; gold #CA8A04.', 'placeholder'),
+  scene('CG_BAD_END_BROTH', 'Brotherhood Bad End', ['1F3B3',...Array(6).fill('26AA'),...Array(3).fill('1F573')], 'Pinball gutter collapse; charcoal.'),
+  scene('CG_BAD_END_NYARLA', 'Nyarlathotep Bad End', ['1F608','1F938',...Array(8).fill('1F004')], 'Shattered layout; discordant color flashing.'),
+  scene('CG_GOOD_END_LILITH', 'Lilith Good End', ['1F54A','1F33F','1F305','1F367'], 'Peaceful spread; warm sunrise.'),
+  scene('CG_GOOD_END_CTHULH', 'Cthulhu Good End', ['1F3D6','1F980','1F96D','1F388'], 'Open horizon; turquoise water.'),
+  scene('CG_GOOD_END_TECH', 'Tech Good End', ['1F50C','1F4A4','1F331'], 'Unplugged wire; natural daylight.'),
+  scene('CG_GOOD_END_HASTUR', 'Hastur Good End', ['1F56F','1F4D6','1F5BC'], 'Quiet library; sepia amber.'),
+  scene('CG_GOOD_END_BROTH', 'Brotherhood Good End', ['1F3AF','1F3C6','1F389','1FA99'], 'Victory collage; gold particles.'),
+  scene('CG_GOOD_END_NYARLA', 'Nyarlathotep Good End', ['1F9E9','1F511','1F6AA','1F30C'], 'Closed dimensional door; midnight blue.'),
+  scene('CG_TRUE_GOOD_END', 'True Good Ending', ['1F30D','1F90D','2728','1F54A'], 'Orbital composition; radiant white.'),
+  scene('CG_TRUE_BAD_END', 'True Bad Ending', ['1F573','2620',...Array(4).fill('1F300')], 'Endless spiral; abyss black #020617.'),
+  scene('FX_BUBBLE_SPHERE', 'Girly-Pop Bubble Sphere', ['1FAE7'], 'Translucent bubble; placeholder layer.', 'placeholder'),
+  scene('FX_TENTACLE_OVERLAY', 'Tentacle Overlay', ['1F419'], 'Tentacle marker overlay; placeholder layer.', 'placeholder'),
+  scene('UI_PINBALL_FLIPPER', 'Pinball Flipper', ['1F3AE'], 'HUD pinball control; placeholder layer.', 'placeholder'),
+  scene('UI_PINBALL_BUMPER', 'Pinball Bumper', ['1F4A5'], 'HUD pinball bumper; placeholder layer.', 'placeholder'),
+  scene('UI_PINBALL_BALL', 'Pinball Ball', ['26AA'], 'HUD pinball ball; placeholder layer.', 'placeholder'),
+  scene('ICON_CULT_LILITH', 'Lilith Emblem', ['1F407','1F33C'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('ICON_CULT_CTHULHU', 'Cthulhu Emblem', ['1F419','1F30A'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('ICON_CULT_TECH', 'Technology Emblem', ['2699','1F441'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('ICON_CULT_HASTUR', 'Hastur Emblem', ['1F3AD','1F451'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('ICON_CULT_BROTHER', 'Brotherhood Emblem', ['1F52E','2696'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('ICON_CULT_NYARLA', 'Nyarlathotep Emblem', ['1F441','1F300'], 'Cult emblem placeholder.', 'placeholder'),
+  scene('UI_SCANNER_CHIP', 'Scanner Tag Badge', ['1F3F7','1F441'], 'Compact capsule; slate border #475569.'),
+  scene('UI_HEART_FULL', 'Active Life Indicator', ['2764'], 'Pulsing CSS heartbeat.'),
+  scene('UI_HEART_EMPTY', 'Lost Life Indicator', ['1F5A4'], 'Desaturated slate; crack displacement.'),
+  scene('UI_SOUL_ICON', 'Currency and Score Unit', ['1F47B'], 'Spectral cyan glow; vertical drift.'),
+];
+
+export const manifestSceneIds = new Set(emojiSceneManifest.map((asset) => asset.id));

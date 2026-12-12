@@ -1,0 +1,47 @@
+import { GAME_CONFIG } from '../config/GameConfig';
+import type { CultId } from './RoundEngine';
+
+export type CampaignStep = 'ROUND' | 'SHOP' | 'BOSS' | 'GOOD_END' | 'BAD_END';
+export interface CampaignSnapshot { cult: CultId; round: number; step: CampaignStep; draftPicks: number; souls: number; }
+
+/** Five-round campaign cadence with persistent Souls and a boss finale. */
+export class CampaignManager {
+  private cult: CultId = 'LILITH';
+  private round = 1;
+  private step: CampaignStep = 'ROUND';
+  private souls: number = GAME_CONFIG.shop.initialSouls;
+  private readonly drafts = GAME_CONFIG.hazardCurve.draftsPerVisit;
+
+  start(cult: CultId, souls: number = GAME_CONFIG.shop.initialSouls): CampaignSnapshot {
+    this.cult = cult; this.round = 1; this.step = 'ROUND'; this.souls = souls;
+    return this.snapshot();
+  }
+  finishRound(souls: number): CampaignSnapshot {
+    if (this.step !== 'ROUND') throw new Error(`Cannot finish campaign round while in ${this.step}`);
+    this.souls = souls;
+    this.step = 'SHOP';
+    return this.snapshot();
+  }
+  finishShop(souls: number): CampaignSnapshot {
+    if (this.step !== 'SHOP') throw new Error(`Cannot finish shop while in ${this.step}`);
+    this.souls = souls;
+    if (this.round < GAME_CONFIG.standardRound.count) { this.round += 1; this.step = 'ROUND'; }
+    else this.step = 'BOSS';
+    return this.snapshot();
+  }
+  finishBoss(won: boolean): CampaignSnapshot {
+    if (this.step !== 'BOSS') throw new Error(`Cannot finish boss while in ${this.step}`);
+    this.step = won ? 'GOOD_END' : 'BAD_END';
+    return this.snapshot();
+  }
+  restartEncounter(isBoss: boolean, souls: number): CampaignSnapshot {
+    this.step = isBoss ? 'BOSS' : 'ROUND';
+    this.souls = souls;
+    return this.snapshot();
+  }
+  snapshot(): CampaignSnapshot {
+    const nextRoundHazardPicks = this.step === 'SHOP' && this.round < GAME_CONFIG.standardRound.count
+      ? this.drafts[this.round] ?? 0 : 0;
+    return { cult: this.cult, round: this.round, step: this.step, draftPicks: nextRoundHazardPicks, souls: this.souls };
+  }
+}

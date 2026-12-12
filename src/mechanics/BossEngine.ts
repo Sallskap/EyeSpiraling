@@ -1,0 +1,97 @@
+import { GAME_CONFIG } from '../config/GameConfig';
+import { EventBus } from '../core/EventBus';
+import type { ISeededRng } from '../core/Rng';
+import { SeededRng } from '../core/Rng';
+import type { IHazardModifier, IModifierRegistry } from '../modifiers/ModifierHooks';
+import type { IRoundEffect } from './IRoundEffect';
+import { BLIGHT_CATALOG } from '../modifiers/ModifierCatalog';
+
+export type BossId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'DAGON' | 'NYARLATHOTEP' | 'AZATHOTH';
+export type BossPhase = 1 | 2 | 3;
+export interface BossEncounter { boss: BossId; phase: BossPhase; }
+export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; }
+
+/** Implements shared phase timing and exposes boss actions through typed hooks/events. */
+export class BossEngine implements IRoundEffect {
+  readonly id = 'boss.encounter';
+  readonly order = 500;
+  private encounter: BossEncounter = { boss: 'LILITH', phase: 1 };
+  private clearedIntruders = 0;
+  private overdrive = false;
+  private remainingMs: number = GAME_CONFIG.bossRound.durationMs;
+  private readonly rng: ISeededRng;
+  private readonly events: EventBus;
+  private readonly knownHazards: readonly string[];
+  private readonly randomHazard: () => string;
+  private readonly homecoming: boolean;
+
+  constructor(seed: string | number = 'boss', events = new EventBus(), registry?: IModifierRegistry, knownHazards: readonly string[] = [], homecoming = false) {
+    this.rng = new SeededRng(seed); this.events = events;
+    this.homecoming = homecoming;
+    this.knownHazards = knownHazards;
+    this.randomHazard = () => {
+      const pool = registry ? knownHazards.filter((id) => !!registry.getHazard(id)) : knownHazards;
+      return pool.length ? this.rng.pick(pool) : this.rng.pick(BLIGHT_CATALOG).id;
+    };
+  }
+  start(boss: BossId, initialRemainingMs?: number): void {
+    const durationMs = boss === 'AZATHOTH' ? GAME_CONFIG.azathoth.durationMs : GAME_CONFIG.bossRound.durationMs;
+    this.remainingMs = Math.max(0, Math.min(durationMs, initialRemainingMs ?? durationMs));
+    const phase: BossPhase = boss !== 'AZATHOTH' && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs ? 2 : 1;
+    this.encounter = { boss, phase }; this.clearedIntruders = 0;
+    this.overdrive = this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
+    this.events.emit('PHASE_CHANGED', { phase: String(phase) });
+    if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
+    if (boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? 10_000 : 0 });
+  }
+  onIntruderSpawned(): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
+    const lilithPhaseOne = this.encounter.boss === 'LILITH' && this.encounter.phase === 1;
+    const phaseTwoHazards = (this.encounter.boss === 'LILITH' || this.homecoming) && this.encounter.phase === 2
+      ? [this.randomHazard(), this.randomHazard()] : [];
+    return {
+      temporaryHazards: lilithPhaseOne ? this.knownHazards.slice(0, 1) : [],
+      permanentHazards: phaseTwoHazards,
+    };
+  }
+  onIntruderCleared(): { forcedHazardPick: boolean } {
+    this.clearedIntruders += 1;
+    const forcedHazardPick = this.encounter.boss === 'NYARLATHOTEP' && this.encounter.phase === 1
+      && this.clearedIntruders <= GAME_CONFIG.nyarlathotep.forcedHazardPicks;
+    if (this.encounter.boss === 'DAGON' && this.encounter.phase === 1) this.events.emit('SFX', { id: 'boss.dagon.excisionBonus' });
+    return { forcedHazardPick };
+  }
+  tick(deltaMs: number): void {
+    if (deltaMs <= 0) return;
+    this.remainingMs = Math.max(0, this.remainingMs - deltaMs);
+    const shouldOverdrive = this.encounter.boss === 'AZATHOTH'
+      ? this.encounter.phase === 3 && GAME_CONFIG.azathoth.phase3UsesBossOverdrives
+        && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs
+      : this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
+    if (shouldOverdrive !== this.overdrive) {
+      this.overdrive = shouldOverdrive;
+      this.events.emit(shouldOverdrive ? 'OVERDRIVE_STARTED' : 'OVERDRIVE_ENDED', { source: this.encounter.boss });
+    }
+    if (this.encounter.boss !== 'AZATHOTH' && this.encounter.phase === 1
+      && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs) this.setPhase(2);
+    if (this.encounter.boss === 'AZATHOTH') {
+      const phase = this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0] ? 1
+        : this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1] ? 2 : 3;
+      if (phase !== this.encounter.phase) this.setPhase(phase);
+    }
+  }
+  snapshot(): BossSnapshot {
+    const boss = this.encounter.boss;
+    const passiveDrainPerSecond = boss === 'DAGON'
+      ? this.encounter.phase === 1 ? GAME_CONFIG.dagon.p1DrainPerSec : this.homecoming ? GAME_CONFIG.dagon.overdriveDrainPerSec : GAME_CONFIG.dagon.p2DrainPerSec
+      : 0;
+    return { ...this.encounter, clearedIntruders: this.clearedIntruders, overdrive: this.overdrive, passiveDrainPerSecond,
+      forcedHazardPicksRemaining: boss === 'NYARLATHOTEP' ? Math.max(0, GAME_CONFIG.nyarlathotep.forcedHazardPicks - this.clearedIntruders) : 0 };
+  }
+  private setPhase(phase: BossPhase): void {
+    this.encounter = { ...this.encounter, phase };
+    this.events.emit('PHASE_CHANGED', { phase: String(phase) });
+    if (this.encounter.boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? 10_000 : 0 });
+  }
+}
+
+export type HazardAction = IHazardModifier;

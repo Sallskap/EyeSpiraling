@@ -1,0 +1,1382 @@
+import { describe, expect, it, vi } from 'vitest';
+import { GAME_CONFIG, type GameConfig } from '../config/GameConfig';
+import type { EmojiEntity } from '../data/emoji_taxonomy';
+import { RoundEngine } from './RoundEngine';
+import { BossEngine } from '../mechanics/BossEngine';
+import { DraftManager } from '../modifiers/DraftManager';
+import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import { chainLightningProfile } from '../modifiers/ModifierCatalog';
+import type { ISeededRng } from './Rng';
+import { SoulWallet } from './SoulWallet';
+
+const catalog: EmojiEntity[] = Array.from({ length: 20 }, (_, index) => ({
+  hexcode: (0x1f600 + index).toString(16).toUpperCase(), character: String.fromCodePoint(0x1f600 + index),
+  annotation: `emoji ${index}`, assetPath: `/assets/openmoji/${index}.svg`,
+  primaryCategories: ['Humanity'], subCategories: ['Face / Emotion'], colorCategories: ['Yellow'],
+  openmojiGroup: 'smileys-emotion', openmojiSubgroup: 'face-smiling', tags: [],
+}));
+const oddOutCatalog: EmojiEntity[] = Array.from({ length: 24 }, (_, index) => ({
+  hexcode: (0x1f600 + index).toString(16).toUpperCase(), character: String.fromCodePoint(0x1f600 + index),
+  annotation: `emoji ${index}`, assetPath: `/assets/openmoji/${index}.svg`,
+  primaryCategories: [index < 12 ? 'Humanity' : 'Food'], subCategories: [index < 12 ? 'Face / Emotion' : 'Plant'],
+  colorCategories: [index < 12 ? 'Yellow' : 'Green'],
+  openmojiGroup: 'smileys-emotion', openmojiSubgroup: 'face-smiling', tags: [],
+}));
+const distinctIntruderCatalog: EmojiEntity[] = catalog.map((emoji, index) => ({
+  ...emoji,
+  primaryCategories: [['Humanity'], ['Nature'], ['Food'], ['Society'], ['Activity']][index % 5] as EmojiEntity['primaryCategories'],
+  subCategories: [['Face / Emotion'], ['Animal'], ['Plant'], ['Sea'], ['Vehicle / Transport']][index % 5] as EmojiEntity['subCategories'],
+  colorCategories: [['Yellow'], ['Green'], ['Red'], ['Blue'], ['Purple']][index % 5] as EmojiEntity['colorCategories'],
+}));
+
+describe('RoundEngine', () => {
+  it.each([1, 2, 3])('links and excises the active target chain at x%d', (stacks) => {
+    const chainLightning = MODIFIER_REGISTRY.getBoon('CHAIN_LIGHTNING')!;
+    const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const loki = MODIFIER_REGISTRY.getHazard('LOKI_S_2_CENTS')!;
+    const deterministicRng: ISeededRng = {
+      next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items],
+      fork: () => deterministicRng,
+    };
+    const modifiers = [
+      { modifier: chainLightning, stacks },
+      ...(stacks >= 2 ? [{ modifier: intruders, stacks: 3 }] : []),
+      ...(stacks >= 3 ? [{ modifier: loki, stacks: 1 }] : []),
+    ];
+    const excised: string[] = [];
+    const engine = new RoundEngine(catalog, `chain-lightning-x${stacks}`, { modifiers, rng: deterministicRng, onTargetExcised: id => excised.push(id) });
+    engine.startRound(800, 600, 'LILITH');
+    const profile = chainLightningProfile(stacks);
+    const linked = engine.snapshot().targets.filter(target => !!target.chainLightningGroup);
+    const expectedCount = Math.min(profile.maximumTargets, engine.snapshot().targets.length);
+    expect(linked).toHaveLength(expectedCount);
+    expect(linked.length).toBeGreaterThanOrEqual(profile.minimumTargets);
+    engine.clickAt(linked[0]!.x, linked[0]!.y);
+    expect(new Set(excised)).toEqual(new Set(linked.map(target => target.id)));
+  });
+  it('restores one Heart, clears corruption, and respects Fragile Vessel maximum Hearts', () => {
+    const vessel = MODIFIER_REGISTRY.getHazard('FRAGILE_VESSEL')!;
+    const hateSpeech = MODIFIER_REGISTRY.getHazard('HATE_SPEECH')!;
+    const engine = new RoundEngine(catalog, 'heart-recovery-fragile-vessel', { modifiers: [{ modifier: vessel }, { modifier: hateSpeech }] });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.maximumHearts).toBe(2);
+    engine.clickAt(-100, -100);
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(1);
+    expect(engine.restoreHeart()).toBe(true);
+    expect(engine.snapshot()).toMatchObject({ hearts: 2, corruption: 0 });
+    expect(engine.restoreHeart()).toBe(false);
+    expect(engine.snapshot().hearts).toBe(2);
+  });
+  it('ignores non-positive and non-finite frame deltas without poisoning timers', () => {
+    const engine = new RoundEngine(catalog, 'invalid-frame-delta');
+    engine.startRound(800, 600, 'LILITH');
+    const before = engine.snapshot();
+    engine.tick(0);
+    engine.tick(-1);
+    engine.tick(Number.NaN);
+    engine.tick(Number.POSITIVE_INFINITY);
+    expect(engine.snapshot().roundRemainingMs).toBe(before.roundRemainingMs);
+    expect(engine.snapshot().targetRemainingMs).toBe(before.targetRemainingMs);
+  });
+  it('normalizes tiny and fractional viewport bounds before random field placement', () => {
+    const engine = new RoundEngine(catalog, 'fractional-tiny-viewport');
+    expect(() => engine.startRound(0.5, 0.5, 'HASTUR')).not.toThrow();
+    expect(() => engine.resizeField(0.25, 0.75)).not.toThrow();
+    expect(() => engine.tick(16)).not.toThrow();
+    expect(engine.snapshot().target).toMatchObject({ x: expect.any(Number), y: expect.any(Number) });
+  });
+  it('adds Blight expiry duration equally to target and round timers and removes only the added delta', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const engine = new RoundEngine(catalog, 'modifier-timer-delta', { modifiers: [{ modifier: mirror, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs + 800);
+    expect(engine.snapshot().targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs + 800);
+    engine.tick(100);
+    engine.setModifiers([]);
+    expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs - 100);
+    expect(engine.snapshot().targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs - 100);
+  });
+  it('randomizes all Corner Tendril emoji positions and strikes faster with stacks', () => {
+    const tendril = MODIFIER_REGISTRY.getHazard('CORNER_TENDRIL')!;
+    const engine = new RoundEngine(catalog, 'corner-tendril-sweep', { modifiers: [{ modifier: tendril, stacks: 2 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    const initial = engine.snapshot();
+    expect(initial.targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs + 600);
+    expect(initial.roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs + 600);
+    engine.tick(4_999);
+    expect(engine.snapshot().cornerTendrilProgress).toBeNull();
+    engine.tick(1);
+    const swept = engine.snapshot();
+    expect(swept.cornerTendrilProgress).toBe(0);
+    const target = swept.target!;
+    const oldTarget = initial.target!;
+    expect(target.x !== oldTarget.x || target.y !== oldTarget.y).toBe(true);
+    engine.tick(600);
+    expect(engine.snapshot().cornerTendrilProgress).toBeNull();
+    engine.tick(1_900);
+    expect(engine.snapshot().cornerTendrilProgress).toBe(0);
+  });
+  it('activates Tent-So-Cruel overlays and only escalates overlays and coral ropes with Fecundity', () => {
+    const tent = MODIFIER_REGISTRY.getHazard('TENT_SO_CRUEL')!;
+    const base = new RoundEngine(catalog, 'tent-so-cruel-base', { modifiers: [{ modifier: tent, stacks: 2 }] });
+    base.startRound(800, 600, 'HASTUR');
+    expect(base.snapshot().targets.concat(base.snapshot().ambient).filter(entity => entity.tentacled)).toHaveLength(5);
+    const noFecundityP2 = new RoundEngine(catalog, 'tent-so-cruel-no-fecundity-p2', {
+      modifiers: [{ modifier: tent, stacks: 2 }], bossPhase: () => 2,
+    });
+    noFecundityP2.startRound(800, 600, 'HASTUR');
+    noFecundityP2.tick(16);
+    expect(noFecundityP2.snapshot().coralLineY).toBeNull();
+
+    const fecundity = new RoundEngine(catalog, 'tent-so-cruel-fecundity', {
+      modifiers: [{ modifier: tent, stacks: 2 }], cultStack: ['LILITH'], bossPhase: () => 2,
+    });
+    fecundity.startRound(800, 600, 'CTHULHU');
+    expect(fecundity.snapshot().targets.concat(fecundity.snapshot().ambient).filter(entity => entity.tentacled)).toHaveLength(7);
+    fecundity.tick(16);
+    expect(fecundity.snapshot().coralLineY).not.toBeNull();
+  });
+  it('scales Timecundity expiry by active extra-copy count without applying a baseline reset', () => {
+    const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const timecundity = MODIFIER_REGISTRY.getBoon('TIMECUNDITY')!;
+    const base = new RoundEngine(catalog, 'timecundity-copy-base', { modifiers: [{ modifier: intruders, stacks: 2 }] });
+    const stacked = new RoundEngine(catalog, 'timecundity-copy-stacked', { modifiers: [{ modifier: intruders, stacks: 2 }, { modifier: timecundity, stacks: 2 }] });
+    base.startRound(800, 600, 'LILITH');
+    stacked.startRound(800, 600, 'LILITH');
+    expect(stacked.snapshot().targetRemainingMs - base.snapshot().targetRemainingMs).toBe(1_200);
+  });
+  it('activates Mirror Mirage phantoms and additive Boon grace duration from inventory', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const steady = MODIFIER_REGISTRY.getBoon('STEADY_HAND')!;
+    const engine = new RoundEngine(catalog, 'modifier-custom-effects', { modifiers: [{ modifier: mirror, stacks: 2 }, { modifier: steady, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.snapshot().ambient.filter(entity => entity.role === 'DECOY')).toHaveLength(2);
+    const before = engine.snapshot();
+    engine.clickAt(before.target!.x, before.target!.y);
+    const spentTarget = before.target!;
+    engine.tick(201);
+    engine.clickAt(spentTarget.x, spentTarget.y);
+    expect(engine.snapshot().hearts).toBe(3);
+  });
+  it('spawns Unblinking Eye markers near expiry and applies its corruption tradeoff', () => {
+    const eye = MODIFIER_REGISTRY.getBoon('UNBLINKING_EYE')!;
+    const engine = new RoundEngine(catalog, 'unblinking-eye-hook', { modifiers: [{ modifier: eye, stacks: 1 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs - 1_000);
+    const marker = engine.snapshot().ambient.find(entity => entity.modifierMarker === 'UNBLINKING_EYE');
+    expect(marker).toBeDefined();
+    engine.clickAt(marker!.x, marker!.y);
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+  });
+  it('spawns translucent Imposter Impasta copies that add two-thirds corruption with Heart spillover', () => {
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const engine = new RoundEngine(catalog, 'imposter-impasta-corruption', { modifiers: [{ modifier: impasta, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    let state = engine.snapshot();
+    let imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    expect(imposters).toHaveLength(2);
+    expect(imposters.every(entity => entity.emoji.hexcode === state.target?.emoji.hexcode)).toBe(true);
+    imposters.forEach(entity => expect(entity.opacity).toBeCloseTo(0.65));
+    const distinctFrom = (entity: typeof imposters[number], others: readonly typeof imposters[number][]) => others.every(other => other.id === entity.id
+      || Math.abs(entity.x - other.x) >= (entity.size + other.size) / 2
+      || Math.abs(entity.y - other.y) >= (entity.size + other.size) / 2);
+    const first = imposters.find(entity => distinctFrom(entity, [state.target as typeof entity, ...imposters]));
+    expect(first).toBeDefined();
+    engine.clickAt(first!.x, first!.y);
+    state = engine.snapshot();
+    expect(state.hearts).toBe(GAME_CONFIG.hearts.max);
+    expect(state.corruption).toBeCloseTo(2 / 3);
+    imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    const second = imposters.find(entity => distinctFrom(entity, [state.target as typeof entity, ...imposters]));
+    expect(second).toBeDefined();
+    engine.clickAt(second!.x, second!.y);
+    state = engine.snapshot();
+    expect(state.hearts).toBe(GAME_CONFIG.hearts.max - 1);
+    expect(state.corruption).toBeCloseTo(1 / 3);
+  });
+  it('keeps Double Agent cluster decoys as ordinary targets while OddOut is active', () => {
+    const doubleAgent = MODIFIER_REGISTRY.getHazard('DOUBLE_AGENT')!;
+    const engine = new RoundEngine(oddOutCatalog, 'double-agent-oddout', { modifiers: [{ modifier: doubleAgent, stacks: 2 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    const state = engine.snapshot();
+    expect(state.scannerOddOutClues).not.toBeNull();
+    expect(state.targets).toHaveLength(3);
+    expect(state.targets.slice(1).every(target => target.role === 'TARGET')).toBe(true);
+    expect(state.ambient.some(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')).toBe(false);
+    expect(state.scannerAdditionalTargets).toHaveLength(0);
+    expect(state.additionalTargets.filter(target => target.modifierMarker === 'DOUBLE_AGENT_TARGET')).toHaveLength(2);
+    const agent = state.targets[1]!;
+    engine.clickAt(agent.x, agent.y);
+    expect(engine.snapshot().targets.some(target => target.id === agent.id)).toBe(false);
+  });
+  it('marks random ambient emojis as timed Double Agent targets outside OddOut and scales missed corruption by stacks', () => {
+    const doubleAgent = MODIFIER_REGISTRY.getHazard('DOUBLE_AGENT')!;
+    const config = { ...GAME_CONFIG, spawn: { ...GAME_CONFIG.spawn, ambientSpawnMinMs: 60_000, ambientSpawnMaxMs: 60_000 } } as unknown as GameConfig;
+    const engine = new RoundEngine(catalog, 'double-agent-ambient-missed', { config, shrinkDurationMs: 20_000, modifiers: [{ modifier: doubleAgent, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    const marked = engine.snapshot().ambient.filter(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET');
+    expect(marked).toHaveLength(2);
+    engine.clickAt(marked[0]!.x, marked[0]!.y);
+    engine.tick(8_001);
+    expect(engine.snapshot().corruption).toBeCloseTo(2 / 3);
+  });
+  it('shows non-OddOut Double Agents on the scanner without promoting them to gameplay targets', () => {
+    const doubleAgent = MODIFIER_REGISTRY.getHazard('DOUBLE_AGENT')!;
+    const engine = new RoundEngine(catalog, 'double-agent-scanner', { modifiers: [{ modifier: doubleAgent, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    const state = engine.snapshot();
+    const markedAmbient = state.ambient.filter(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET');
+    expect(markedAmbient).toHaveLength(2);
+    expect(state.scannerAdditionalTargets.map(entity => entity.id).sort()).toEqual(markedAmbient.map(entity => entity.id).sort());
+    expect(state.scannerAdditionalTargets.every(entity => entity.role === 'AMBIENT')).toBe(true);
+    expect(state.additionalTargets.some(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')).toBe(false);
+    expect(state.targets.some(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')).toBe(false);
+  });
+  it('clears a clicked ambient Double Agent target without corruption', () => {
+    const doubleAgent = MODIFIER_REGISTRY.getHazard('DOUBLE_AGENT')!;
+    const engine = new RoundEngine(catalog, 'double-agent-ambient-clicked', { modifiers: [{ modifier: doubleAgent }] });
+    engine.startRound(800, 600, 'LILITH');
+    const target = engine.snapshot().ambient.find(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')!;
+    expect(engine.snapshot().scannerAdditionalTargets.some(entity => entity.id === target.id)).toBe(true);
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().ambient.some(entity => entity.id === target.id)).toBe(false);
+    expect(engine.snapshot().scannerAdditionalTargets.some(entity => entity.id === target.id)).toBe(false);
+    expect(engine.snapshot().corruption).toBe(0);
+  });
+  it('applies stacked Double Bubble hits and opacity progression through the Cthulhu mechanic', () => {
+    const bubble = MODIFIER_REGISTRY.getHazard('DOUBLE_BUBBLE')!;
+    const activator = MODIFIER_REGISTRY.getHazard('POPIT_GIRL')!;
+    const engine = new RoundEngine(catalog, 'double-bubble-modifier', { modifiers: [{ modifier: bubble, stacks: 2 }, { modifier: activator }] });
+    engine.startRound(800, 600, 'LILITH');
+    let target = engine.snapshot().target!;
+    for (let hit = 0; hit < 3; hit++) {
+      engine.clickAt(target.x, target.y);
+      expect(engine.snapshot().target?.id).toBe(target.id);
+      target = engine.snapshot().target!;
+    }
+    expect(engine.snapshot().target?.bubbleOpacity).toBeCloseTo(0.3);
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+  it('expands bubbled target hitboxes by the stacked Overpressure delta', () => {
+    const overpressure = MODIFIER_REGISTRY.getBoon('OVERPRESSURE')!;
+    const engine = new RoundEngine(catalog, 'overpressure-hitbox', { modifiers: [{ modifier: overpressure, stacks: 3 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.bubble).toBe(true);
+    const expandedEdgeX = target.x + (target.x < 400 ? 1 : -1) * target.size * 0.65;
+    engine.clickAt(expandedEdgeX, target.y);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+  it('temporarily suppresses random Boons under The Lazing Chaos without changing expiry penalties', () => {
+    const chaos = MODIFIER_REGISTRY.getHazard('THE_LAZING_CHAOS')!;
+    const boon = MODIFIER_REGISTRY.getBoon('TWIN_RESONANCE')!;
+    const engine = new RoundEngine(catalog, 'nya-lazing-chaos', { modifiers: [{ modifier: chaos }, { modifier: boon }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs);
+    engine.tick(4_000);
+    expect(engine.snapshot().status).toBe('ACTIVE');
+    engine.tick(engine.snapshot().targetRemainingMs + 1);
+    expect(engine.snapshot().status).toBe('ACTIVE');
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+  });
+  it('freezes target and round timers for Kelvinsecond and resumes them after its stacked duration', () => {
+    const kelvin = MODIFIER_REGISTRY.getBoon('KELVINSECOND')!;
+    const engine = new RoundEngine(catalog, 'kelvinsecond-live-hook', { modifiers: [{ modifier: kelvin, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    const duration = engine.snapshot().targetRemainingMs;
+    engine.tick(duration - 100);
+    engine.tick(100);
+    expect(engine.snapshot().targetRemainingMs).toBe(100);
+    expect(engine.snapshot().target?.frozen).toBe(true);
+    engine.tick(2_900);
+    expect(engine.snapshot().target?.frozen).toBe(false);
+    expect(engine.snapshot().targetRemainingMs).toBe(100);
+  });
+  it('uses Harpoon exclusively as a Cthulhu Boon and launches its pride flag at the stacked interval', () => {
+    const harpoon = MODIFIER_REGISTRY.getBoon('HARPOON')!;
+    expect(MODIFIER_REGISTRY.getHazard('HARPOON')).toBeUndefined();
+    expect(MODIFIER_REGISTRY.getBoon('CURSOR_PIN')).toBeUndefined();
+    expect(MODIFIER_REGISTRY.getHazard('CURSOR_PIN')).toMatchObject({ tier: 'Rare', stackLimit: 3, kind: 'BLIGHT' });
+    const engine = new RoundEngine(catalog, 'harpoon-boon-hook', { modifiers: [{ modifier: harpoon, stacks: 2 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    for (let elapsed = 0; elapsed < 3_980; elapsed += 20) engine.tick(20);
+    expect(engine.snapshot().prideFlag).toBeUndefined();
+    engine.tick(20);
+    expect(engine.snapshot().prideFlag).toBeDefined();
+  });
+  it('skips Harpoon launches while an OddOut cluster is active', () => {
+    const harpoon = MODIFIER_REGISTRY.getBoon('HARPOON')!;
+    const engine = new RoundEngine(catalog, 'harpoon-oddout-immunity', { modifiers: [{ modifier: harpoon, stacks: 1 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    for (let elapsed = 0; elapsed < 5_000; elapsed += 20) engine.tick(20);
+    expect(engine.snapshot().prideFlag).toBeUndefined();
+  });
+  it('ramps SpotOut arrows toward valid targets only after half of their expiry window', () => {
+    const boon = MODIFIER_REGISTRY.getBoon('SPOTOUT')!;
+    const engine = new RoundEngine(catalog, 'spotout-valid-target-arrows', { modifiers: [{ modifier: boon, stacks: 3 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    engine.tick(3_500);
+    let snapshot = engine.snapshot();
+    let arrows = snapshot.ambient.filter(entity => entity.modifierMarker === 'SPOTOUT_ARROW');
+    expect(arrows).toHaveLength(snapshot.targets.length);
+    expect(arrows.every(arrow => snapshot.targets.some(target => target.id === arrow.arrowTargetId))).toBe(true);
+    expect(arrows.every(arrow => arrow.opacity === 0)).toBe(true);
+    engine.tick(1_750);
+    snapshot = engine.snapshot();
+    arrows = snapshot.ambient.filter(entity => entity.modifierMarker === 'SPOTOUT_ARROW');
+    expect(arrows.every(arrow => (arrow.opacity ?? 0) > 0 && (arrow.opacity ?? 0) <= 1)).toBe(true);
+  });
+  it('spawns PointOut only toward non-target field entities, with stacked countdowns and safe clicks', () => {
+    for (const [stacks, lifetime] of [[1, 4_000], [2, 3_000], [3, 2_000]] as const) {
+      const blight = MODIFIER_REGISTRY.getHazard('POINTOUT')!;
+      const engine = new RoundEngine(catalog, `pointout-${stacks}`, { modifiers: [{ modifier: blight, stacks }] });
+      engine.startRound(800, 600, 'HASTUR');
+      const state = engine.snapshot();
+      const arrows = state.ambient.filter(entity => entity.modifierMarker === 'POINTOUT_ARROW');
+      expect(arrows).toHaveLength(stacks);
+      expect(arrows.every(arrow => arrow.arrowRemainingMs === lifetime)).toBe(true);
+      expect(arrows.every(arrow => !state.targets.some(target => target.id === arrow.arrowTargetId))).toBe(true);
+      if (stacks === 1) {
+        engine.clickAt(arrows[0]!.x, arrows[0]!.y);
+        expect(engine.snapshot().hearts).toBe(state.hearts);
+        expect(engine.snapshot().corruption).toBe(0);
+        expect(engine.snapshot().lastOutcome).toBe('PointOut arrow cleared safely');
+      } else {
+        engine.tick(lifetime);
+        expect(engine.snapshot().hearts).toBe(state.hearts - Math.floor(stacks * 2 / 3));
+        expect(engine.snapshot().corruption).toBeCloseTo((stacks * 2 % 3) / 3);
+      }
+    }
+  });
+  it('locks player cursor input every five seconds for the stack-scaled Cursor Pin Blight window', () => {
+    const blight = MODIFIER_REGISTRY.getHazard('CURSOR_PIN')!;
+    const engine = new RoundEngine(catalog, 'cursor-pin-lock', { modifiers: [{ modifier: blight, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    const targetId = engine.snapshot().target!.id;
+    engine.tick(5_000);
+    expect(engine.snapshot().cursorLocked).toBe(true);
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.id).toBe(targetId);
+    engine.tick(599);
+    expect(engine.snapshot().cursorLocked).toBe(true);
+    engine.tick(1);
+    expect(engine.snapshot().cursorLocked).toBe(false);
+  });
+  it('keeps the Machine laser on a slower stacked cadence and only corrupts on mouse contact', () => {
+    const laser = MODIFIER_REGISTRY.getHazard('THE_MACHINE_IS_A_DEADLY_LASER')!;
+    const engine = new RoundEngine(catalog, 'machine-laser-sweep', { modifiers: [{ modifier: laser, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().laserX).toBeNull();
+    engine.tick(1_799);
+    expect(engine.snapshot().laserX).toBeNull();
+    engine.tick(1);
+    expect(engine.snapshot().laserX).toBe(0);
+    engine.pointerMove(0, 300, 'touch');
+    engine.pointerMove(0, 300, 'pen');
+    expect(engine.snapshot().corruption).toBe(0);
+    engine.pointerMove(0, 300, 'mouse');
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+  });
+  it('lets a moving laser hit a stationary mouse cursor but not empty space', () => {
+    const laser = MODIFIER_REGISTRY.getHazard('THE_MACHINE_IS_A_DEADLY_LASER')!;
+    const stationaryMouse = new RoundEngine(catalog, 'machine-laser-stationary-mouse', { modifiers: [{ modifier: laser }] });
+    stationaryMouse.startRound(800, 600, 'TECH');
+    stationaryMouse.pointerMove(400, 300, 'mouse');
+    stationaryMouse.tick(2_000);
+    expect(stationaryMouse.snapshot().laserX).toBe(0);
+    for (let tick = 0; tick < 20; tick += 1) stationaryMouse.tick(20);
+    expect(stationaryMouse.snapshot().corruption).toBeCloseTo(1 / 3);
+
+    const noMouse = new RoundEngine(catalog, 'machine-laser-empty-field', { modifiers: [{ modifier: laser }] });
+    noMouse.startRound(800, 600, 'TECH');
+    noMouse.tick(2_200);
+    noMouse.clickAt(-100, -100);
+    expect(noMouse.snapshot().corruption).toBe(0);
+  });
+  it('fires Ra-nya-omizer randomization once for each player click and not for automatic clicks', () => {
+    const randomizer = MODIFIER_REGISTRY.getHazard('RA_NYA_OMIZER_RUN')!;
+    let randomizations = 0;
+    const engine = new RoundEngine(catalog, 'ra-nya-omizer-clicks', {
+      modifiers: [{ modifier: randomizer, stacks: 2 }], onPlayerClick: () => { randomizations += 2; },
+    });
+    engine.startRound(800, 600, 'NYARLATHOTEP');
+    engine.clickAt(-100, -100);
+    engine.clickAt(-100, -100, true);
+    expect(randomizations).toBe(2);
+  });
+  it('blocks clicks behind Please Unlock Ritual until a correct slider drag returns time to both timers', () => {
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const w4y = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const engine = new RoundEngine(catalog, 'unlock-ritual-slider', { modifiers: [{ modifier: unlock, stacks: 2 }, { modifier: w4y }] });
+    engine.startRound(800, 600, 'TECH');
+    engine.tick(4_000);
+    const direction = engine.snapshot().unlockDirection;
+    expect(direction).not.toBeNull();
+    const targetId = engine.snapshot().target!.id;
+    const beforeRound = engine.snapshot().roundRemainingMs;
+    const beforeTarget = engine.snapshot().targetRemainingMs;
+    engine.clickAt(400, 300);
+    expect(engine.snapshot().target?.id).toBe(targetId);
+    engine.pointerDown(300, 300);
+    const end = direction === 'LEFT' ? { x: 200, y: 300 } : direction === 'RIGHT' ? { x: 400, y: 300 }
+      : direction === 'UP' ? { x: 300, y: 200 } : { x: 300, y: 400 };
+    expect(engine.pointerUp(end.x, end.y)).toBe(true);
+    expect(engine.snapshot().unlockDirection).toBeNull();
+    expect(engine.snapshot().roundRemainingMs).toBe(beforeRound + 2_000);
+    expect(engine.snapshot().targetRemainingMs).toBe(beforeTarget + 2_000);
+  });
+  it('spawns stacked Corralling coral lines on cadence and removes them after one second', () => {
+    const coral = MODIFIER_REGISTRY.getHazard('CORAL_CORRALLING')!;
+    const engine = new RoundEngine(catalog, 'coral-corralling-cadence', { modifiers: [{ modifier: coral, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().coralLineY).toBeNull();
+    engine.tick(1_240);
+    expect(engine.snapshot().coralLineY).toBeNull();
+    engine.tick(10);
+    const lineY = engine.snapshot().coralLineY;
+    expect(lineY).not.toBeNull();
+    expect(engine.isOnCoralLine(400, lineY!)).toBe(true);
+    engine.tick(1_000);
+    expect(engine.snapshot().coralLineY).toBeNull();
+  });
+  it('uses tracked click accuracy for Machine Learning autoclicks and corruption', () => {
+    const machine = MODIFIER_REGISTRY.getHazard('MACHINE_LEARNING')!;
+    const accurate = new RoundEngine(catalog, 'machine-learning-accurate', {
+      roundDurationMs: 60_000, shrinkDurationMs: 20_000, modifiers: [{ modifier: machine }],
+    });
+    accurate.startRound(800, 600, 'TECH');
+    const firstTarget = accurate.snapshot().target!.id;
+    accurate.tick(9_000);
+    expect(accurate.snapshot().target?.id).not.toBe(firstTarget);
+
+    const error = new RoundEngine(catalog, 'machine-learning-error', {
+      roundDurationMs: 60_000, shrinkDurationMs: 20_000, modifiers: [{ modifier: machine }],
+    });
+    error.startRound(800, 600, 'TECH');
+    error.clickAt(-100, -100);
+    const hearts = error.snapshot().hearts;
+    error.tick(9_000);
+    expect(error.snapshot().hearts).toBe(hearts - 1);
+  });
+  it('shows the Helping Bubble ring after its hover threshold and clears it on target excision', () => {
+    const helping = MODIFIER_REGISTRY.getBoon('HELPING_BUBBLE')!;
+    const engine = new RoundEngine(catalog, 'helping-bubble-hover', { modifiers: [{ modifier: helping, stacks: 2 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    let target = engine.snapshot().target!;
+    engine.pointerMove(target.x, target.y);
+    engine.tick(425);
+    expect(engine.snapshot().target?.helpingRing).toBe(true);
+    engine.clickAt(target.x, target.y);
+    target = engine.snapshot().target!;
+    expect(target.helpingRing).toBe(false);
+  });
+  it('runs Pop Helper at its one-second cadence and respects Clanker Think', () => {
+    const helper = MODIFIER_REGISTRY.getBoon('POP_HELPER')!;
+    const disabled = MODIFIER_REGISTRY.getHazard('CLANKER_THINK')!;
+    const active = new RoundEngine(catalog, 'pop-helper-cadence', { modifiers: [{ modifier: helper }] });
+    active.startRound(800, 600, 'CTHULHU');
+    active.tick(1_000);
+    expect(active.snapshot().target?.bubble).toBe(true);
+
+    const blocked = new RoundEngine(catalog, 'pop-helper-disabled', { modifiers: [{ modifier: helper }, { modifier: disabled }] });
+    blocked.startRound(800, 600, 'CTHULHU');
+    const blockedTarget = blocked.snapshot().target!;
+    blocked.tick(1_000);
+    expect(blocked.snapshot().target?.id).toBe(blockedTarget.id);
+    expect(blocked.snapshot().target?.bubble).toBeFalsy();
+  });
+  it('applies the ambient emoji delta as additional live entities', () => {
+    const ambience = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;
+    const baseline = new RoundEngine(catalog, 'added-ambience-count');
+    baseline.startRound(800, 600, 'TECH');
+    const engine = new RoundEngine(catalog, 'added-ambience-count', { modifiers: [{ modifier: ambience }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().ambient.length).toBeGreaterThanOrEqual(baseline.snapshot().ambient.length + 5);
+  });
+  it('grants temporary Boons per intruder from Fool’s Boon and at each Rumpel expiry', () => {
+    const grants: number[] = [];
+    const fool = MODIFIER_REGISTRY.getBoon('FOOL_S_BOON')!;
+    const engine = new RoundEngine(catalog, 'fools-boon-grants', {
+      modifiers: [{ modifier: fool, stacks: 2 }],
+      onTemporaryBoonGranted: (_id, count) => grants.push(count),
+    });
+    engine.startRound(800, 600, 'LILITH');
+    expect(grants).toEqual([2, 2]);
+
+    const expiryGrants: number[] = [];
+    const rumpel = MODIFIER_REGISTRY.getBoon('RUMPEL_S_BARGAIN')!;
+    const expiring = new RoundEngine(catalog, 'rumpel-expiry-grants', {
+      shrinkDurationMs: 500, modifiers: [{ modifier: rumpel, stacks: 2 }],
+      onTemporaryBoonGranted: (_id, count) => expiryGrants.push(count),
+    });
+    expiring.startRound(800, 600, 'LILITH');
+    expiring.tick(500);
+    expect(expiryGrants).toEqual([4]);
+  });
+  it('applies Soul Tithe, Soul Tithe Debt, and Soul Ledger on real excisions', () => {
+    const tithe = MODIFIER_REGISTRY.getBoon('SOUL_TITHE')!;
+    const titheEngine = new RoundEngine(catalog, 'soul-tithe-cadence', { modifiers: [{ modifier: tithe }] });
+    titheEngine.startRound(800, 600, 'TECH');
+    const titheStart = titheEngine.snapshot().souls;
+    for (let i = 0; i < 6; i += 1) { const target = titheEngine.snapshot().target!; titheEngine.clickAt(target.x, target.y); }
+    expect(titheEngine.snapshot().souls - titheStart).toBe(7);
+
+    const debt = MODIFIER_REGISTRY.getHazard('SOUL_TITHE_DEBT')!;
+    const debtEngine = new RoundEngine(catalog, 'soul-tithe-debt-cadence', { modifiers: [{ modifier: debt }] });
+    debtEngine.startRound(800, 600, 'TECH');
+    const debtStart = debtEngine.snapshot().souls;
+    for (let i = 0; i < 5; i += 1) { const target = debtEngine.snapshot().target!; debtEngine.clickAt(target.x, target.y); }
+    expect(debtEngine.snapshot().souls - debtStart).toBe(4);
+
+    const ledger = MODIFIER_REGISTRY.getBoon('SOUL_LEDGER')!;
+    const ledgerEngine = new RoundEngine(catalog, 'soul-ledger-payout', { initialRemainingMs: 10, modifiers: [{ modifier: ledger, stacks: 2 }] });
+    ledgerEngine.startRound(800, 600, 'TECH');
+    const ledgerStart = ledgerEngine.snapshot().souls;
+    for (let i = 0; i < 5; i += 1) { const target = ledgerEngine.snapshot().target!; ledgerEngine.clickAt(target.x, target.y); }
+    ledgerEngine.tick(10);
+    expect(ledgerEngine.snapshot().souls - ledgerStart).toBe(9);
+  });
+  it('generates permanent Blights on target expiry from Fool’s Blight stacks', () => {
+    const generated: number[] = [];
+    const fool = MODIFIER_REGISTRY.getHazard('FOOL_S_BLIGHT')!;
+    const engine = new RoundEngine(catalog, 'fools-blight-generation', {
+      shrinkDurationMs: 500, modifiers: [{ modifier: fool, stacks: 2 }],
+      onPermanentBlightGenerated: count => generated.push(count),
+    });
+    engine.startRound(800, 600, 'TECH');
+    engine.tick(500);
+    expect(generated).toEqual([2]);
+  });
+  it('moves the single Nya-rnball projectile during an active round', () => {
+    const yarnball = MODIFIER_REGISTRY.getBoon('NYA_RN_BALL')!;
+    const engine = new RoundEngine(catalog, 'nya-rnball-motion', { modifiers: [{ modifier: yarnball, stacks: 2 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const before = engine.snapshot().yarnball!;
+    engine.tick(1_000);
+    const after = engine.snapshot().yarnball!;
+    expect(after.x !== before.x || after.y !== before.y).toBe(true);
+  });
+  it('applies scanner flash and update-delay deltas from modifier stacks', () => {
+    const flash = MODIFIER_REGISTRY.getBoon('CALIBRATION_FLASH')!;
+    const delay = MODIFIER_REGISTRY.getHazard('STATIC_FLICKER')!;
+    const engine = new RoundEngine(catalog, 'scanner-modifier-deltas', {
+      modifiers: [{ modifier: flash, stacks: 2 }, { modifier: delay, stacks: 1 }],
+    });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().scannerVisible).toBe(false);
+    engine.tick(250);
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    engine.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 150);
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    engine.tick(101);
+    expect(engine.snapshot().scannerVisible).toBe(false);
+  });
+  it('can initialize a Homecoming round with only 50 seconds remaining', () => {
+    const engine = new RoundEngine(catalog, 'homecoming-last-fifty', { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, initialRemainingMs: GAME_CONFIG.bossRound.phase2RemainingMs, roundNumber: 4 });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().roundNumber).toBe(4);
+    expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.bossRound.phase2RemainingMs);
+  });
+  it('starts with one target and ambient field entities, awards Souls, and advances the target', () => {
+    const engine = new RoundEngine(catalog, 'round-seed');
+    engine.startRound(800, 600, 'LILITH');
+    const before = engine.snapshot();
+    expect(before.status).toBe('ACTIVE');
+    expect(before.target).not.toBeNull();
+    expect(before.ambient.length).toBeGreaterThanOrEqual(GAME_CONFIG.spawn.initialAmbientCount);
+    expect(before.additionalTargets).toHaveLength(1);
+    expect(before.ambient.some((entity) => entity.ambientCopyOfEntityId)).toBe(true);
+    engine.clickAt(before.target!.x, before.target!.y);
+    const after = engine.snapshot();
+    expect(after.souls).toBe(1);
+    expect(after.target?.id).not.toBe(before.target?.id);
+  });
+
+  it('keeps Fecundity ambient copies untied to their source and to target-pair resolution', () => {
+    const engine = new RoundEngine(catalog, 'ambient-copy-lifecycle');
+    engine.startRound(800, 600, 'LILITH');
+    const before = engine.snapshot();
+    const ambientCopy = before.ambient.find((entity) => entity.ambientCopyOfEntityId)!;
+    const sourceId = ambientCopy.ambientCopyOfEntityId!;
+    const targetIds = [before.target!.id, ...before.additionalTargets.map((target) => target.id)];
+
+    engine.clickAt(before.target!.x, before.target!.y);
+    const survivingTarget = engine.snapshot().target!;
+    engine.clickAt(survivingTarget.x, survivingTarget.y);
+
+    const after = engine.snapshot();
+    expect(after.ambient.some((entity) => entity.id === ambientCopy.id)).toBe(true);
+    expect(after.ambient.some((entity) => entity.id === sourceId)).toBe(true);
+    expect(after.target?.id).not.toBe(targetIds[0]);
+  });
+
+  it('spawns independent untied ambient entities alongside advancing targets', () => {
+    let independentSpawnObserved = false;
+    for (let seed = 0; seed < 40 && !independentSpawnObserved; seed += 1) {
+      const engine = new RoundEngine(catalog, `untied-ambient-${seed}`);
+      engine.startRound(800, 600, 'HASTUR');
+      const before = engine.snapshot();
+      const ambientIds = before.ambient.map((entity) => entity.id);
+      engine.clickAt(before.target!.x, before.target!.y);
+      const after = engine.snapshot();
+      if (after.ambient.length > before.ambient.length) {
+        expect(after.ambient.some((entity) => ambientIds.includes(entity.id))).toBe(true);
+        expect(after.target?.id).not.toBe(before.target?.id);
+        independentSpawnObserved = true;
+      }
+    }
+    expect(independentSpawnObserved).toBe(true);
+  });
+
+  it.each([
+    ['a boss encounter', { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: GAME_CONFIG.bossRound.intruderShrinkMs, bossPhase: (): number => 1 }],
+    ['Homecoming', { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, shrinkDurationMs: GAME_CONFIG.gauntlet.intruderShrinkMs, bossPhase: (): number => 1, homecoming: true }],
+  ])('continues spawning untied ambient emojis with targets in %s outside Lilith', (_label, options) => {
+    const engine = new RoundEngine(catalog, `ambient-outside-lilith-${_label}`, options);
+    engine.startRound(800, 600, 'HASTUR');
+    const before = engine.snapshot();
+    engine.tick(GAME_CONFIG.spawn.ambientSpawnMaxMs);
+    const after = engine.snapshot();
+    expect(after.target?.id).toBe(before.target?.id);
+    expect(after.ambient.length).toBeGreaterThan(before.ambient.length);
+    expect(after.ambient.every((entity) => entity.role === 'AMBIENT' && !entity.ambientCopyOfEntityId)).toBe(true);
+  });
+
+  it('grows ambient emojis and removes them after 6–8 seconds without a heart penalty', () => {
+    const engine = new RoundEngine(catalog, 'ambient-growth-seed', { shrinkDurationMs: 10_000 });
+    engine.startRound(800, 600, 'HASTUR');
+    const start = engine.snapshot();
+    const originalIds = start.ambient.map((entity) => entity.id);
+    expect(start.ambient.every((entity) => entity.visualScale === 1)).toBe(true);
+
+    engine.tick(5_999);
+    const originalAmbient = engine.snapshot().ambient.filter((entity) => originalIds.includes(entity.id));
+    expect(originalAmbient).toHaveLength(originalIds.length);
+    expect(originalAmbient.every((entity) => entity.visualScale > 1 && entity.visualScale < 2)).toBe(true);
+
+    engine.tick(2_001);
+    expect(engine.snapshot().ambient.some((entity) => originalIds.includes(entity.id))).toBe(false);
+    expect(engine.snapshot().hearts).toBe(start.hearts);
+    expect(engine.snapshot().target?.id).toBe(start.target?.id);
+  });
+
+  it('grows intruders and their hitboxes for the configured expiry window', () => {
+    const engine = new RoundEngine(catalog, 'intruder-growth-seed', { shrinkDurationMs: 4_000 });
+    engine.startRound(8_000, 6_000, 'HASTUR');
+    const target = engine.snapshot().target!;
+    const grownX = target.x + target.size * 0.7;
+    expect(target.visualScale).toBe(1);
+    engine.clickAt(grownX, target.y);
+    expect(engine.snapshot().target?.id).toBe(target.id);
+
+    engine.tick(2_000);
+    expect(engine.snapshot().target?.visualScale).toBe(1.5);
+    engine.clickAt(grownX, target.y);
+    const next = engine.snapshot();
+    expect(next.target?.id).not.toBe(target.id);
+    expect(next.target?.visualScale).toBe(1);
+
+    engine.tick(3_999);
+    expect(engine.snapshot().target?.id).toBe(next.target?.id);
+    expect(engine.snapshot().target?.visualScale).toBeCloseTo(2);
+    engine.tick(1);
+    expect(engine.snapshot().target?.id).not.toBe(next.target?.id);
+    expect(engine.snapshot().hearts).toBe(next.hearts - 1);
+  });
+
+  it('shows both halves of the field for the Technology cult', () => {
+    const engine = new RoundEngine(catalog, 'tech-split-seed');
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().splitField).toBe(true);
+    expect(engine.snapshot().scannerClue).toBe('COLOR');
+  });
+
+  it('grants monochrome leeway only for a lookalike matching the active God-Machine target', () => {
+    const variants: EmojiEntity[] = [
+      { ...catalog[0]!, hexcode: '1F44B', character: '👍' },
+      { ...catalog[1]!, hexcode: '1F44B-1F3FD', character: '👍🏽' },
+    ];
+    const engine = new RoundEngine(variants, 'god-machine-target-lookalike', { bossPhase: () => 2, isGodMachineBoss: () => true });
+    engine.startRound(800, 600, 'TECH');
+    const before = engine.snapshot();
+    const lookalike = before.ambient.find((entity) => entity.emoji.hexcode !== before.target!.emoji.hexcode)!;
+    engine.clickAt(lookalike.x, lookalike.y);
+    const after = engine.snapshot();
+    expect(after.hearts).toBe(before.hearts);
+    expect(after.targetRemainingMs).toBe(before.targetRemainingMs - 100);
+  });
+
+  it('applies Monochrome Lens to the God-Machine boss effect even when TECH is not in the active cult stack', () => {
+    const variants: EmojiEntity[] = [
+      { ...catalog[0]!, hexcode: '1F44B', character: '👍' },
+      { ...catalog[1]!, hexcode: '1F44B-1F3FD', character: '👍🏽' },
+    ];
+    const lens = MODIFIER_REGISTRY.getBoon('MONOCHROME_LENS')!;
+    const engine = new RoundEngine(variants, 'monochrome-lens-god-machine-boss', {
+      bossPhase: () => 2, isGodMachineBoss: () => true, modifiers: [{ modifier: lens, stacks: 1 }],
+    });
+    engine.startRound(800, 600, 'CTHULHU');
+    const before = engine.snapshot();
+    const lookalike = before.ambient.find(entity => entity.emoji.hexcode !== before.target!.emoji.hexcode)!;
+    engine.clickAt(lookalike.x, lookalike.y);
+    expect(engine.snapshot().hearts).toBe(before.hearts);
+    expect(engine.snapshot().targetRemainingMs).toBe(before.targetRemainingMs - 50);
+  });
+
+  it('charges a Heart for a monochrome lookalike that does not match the active target', () => {
+    const variants: EmojiEntity[] = [
+      { ...catalog[0]!, hexcode: '1F44B', character: '👍' },
+      { ...catalog[1]!, hexcode: '1F44B-1F3FD', character: '👍🏽' },
+      { ...catalog[2]!, hexcode: '1F44B-1F3FE', character: '👍🏾' },
+      { ...catalog[3]!, hexcode: '1F44B-1F3FF', character: '👍🏿' },
+      { ...catalog[4]!, hexcode: '1F44D', character: '👎' },
+      { ...catalog[5]!, hexcode: '1F44D-1F3FD', character: '👎🏽' },
+      { ...catalog[6]!, hexcode: '1F44D-1F3FE', character: '👎🏾' },
+      { ...catalog[7]!, hexcode: '1F44D-1F3FF', character: '👎🏿' },
+    ];
+    let selected: { engine: RoundEngine; before: ReturnType<RoundEngine['snapshot']>; lookalike: NonNullable<ReturnType<RoundEngine['snapshot']>['ambient'][number]> } | undefined;
+    for (let seed = 0; seed < 50 && !selected; seed += 1) {
+      const engine = new RoundEngine(variants, `god-machine-nontarget-${seed}`, { bossPhase: () => 2, isGodMachineBoss: () => true });
+      engine.startRound(800, 600, 'TECH');
+      const before = engine.snapshot();
+      const targetBase = before.target!.emoji.hexcode.split('-')[0];
+      const lookalike = before.ambient.find((entity) => entity.emoji.hexcode !== before.target!.emoji.hexcode
+        && entity.emoji.hexcode.split('-')[0] !== targetBase);
+      if (lookalike) selected = { engine, before, lookalike };
+    }
+    expect(selected).toBeDefined();
+    selected!.engine.clickAt(selected!.lookalike.x, selected!.lookalike.y);
+    expect(selected!.engine.snapshot().hearts).toBe(selected!.before.hearts - 1);
+    expect(selected!.engine.snapshot().targetRemainingMs).toBe(selected!.before.targetRemainingMs);
+  });
+
+  it('keeps taxonomy clues for EyeSpy and OddOut while standard rounds use the icon scanner', () => {
+    for (const cult of ['NYARLATHOTEP', 'HASTUR'] as const) {
+      const engine = new RoundEngine(catalog, `scanner-${cult}`);
+      engine.startRound(800, 600, cult);
+      expect(engine.snapshot().scannerUsesTaxonomy).toBe(true);
+    }
+    const standard = new RoundEngine(catalog, 'scanner-icon');
+    standard.startRound(800, 600, 'LILITH');
+    expect(standard.snapshot().scannerUsesTaxonomy).toBe(false);
+  });
+
+  it('keeps new OddOut ambient entities in the current shared category while old clusters fizzle naturally', () => {
+    const engine = new RoundEngine(oddOutCatalog, 'oddout-ambient-seed');
+    engine.startRound(800, 600, 'HASTUR');
+    const first = engine.snapshot();
+    const firstClues = first.scannerOddOutClues!;
+    const originalIds = new Set(first.ambient.map((entity) => entity.id));
+    expect(first.ambient.every((entity) => entity.emoji.primaryCategories.includes(firstClues.main)
+      && entity.emoji.subCategories.includes(firstClues.sub)
+      && entity.emoji.colorCategories.includes(firstClues.color))).toBe(true);
+
+    engine.clickAt(first.target!.x, first.target!.y);
+    const next = engine.snapshot();
+    expect(next.ambient.some((entity) => originalIds.has(entity.id))).toBe(true);
+    const nextClues = next.scannerOddOutClues!;
+    engine.tick(GAME_CONFIG.spawn.ambientSpawnMaxMs);
+    const afterSpawn = engine.snapshot();
+    const newEntities = afterSpawn.ambient.filter((entity) => !originalIds.has(entity.id));
+    expect(newEntities.length).toBeGreaterThan(0);
+    expect(newEntities.every((entity) => entity.emoji.primaryCategories.includes(nextClues.main)
+      && entity.emoji.subCategories.includes(nextClues.sub)
+      && entity.emoji.colorCategories.includes(nextClues.color))).toBe(true);
+  });
+
+  it('charges Hearts for current OddOut decoys and deducts 100ms from the target window for previous categories', () => {
+    let seed = '';
+    for (let attempt = 0; attempt < 50 && !seed; attempt += 1) {
+      const candidateSeed = `oddout-ambient-seed-${attempt}`;
+      const candidate = new RoundEngine(oddOutCatalog, candidateSeed);
+      candidate.startRound(8_000, 6_000, 'HASTUR');
+      const before = candidate.snapshot();
+      candidate.clickAt(before.target!.x, before.target!.y);
+      if (JSON.stringify(before.scannerOddOutClues) !== JSON.stringify(candidate.snapshot().scannerOddOutClues)) seed = candidateSeed;
+    }
+    expect(seed).not.toBe('');
+    const engine = new RoundEngine(oddOutCatalog, seed);
+    engine.startRound(8_000, 6_000, 'HASTUR');
+    const first = engine.snapshot();
+    const clusterMember = first.ambient[0]!;
+    const ambient = first.ambient[GAME_CONFIG.oddOut.clusterSize - 1]!;
+    const lingeringAmbient = first.ambient.at(-1)!;
+
+    engine.clickAt(clusterMember.x, clusterMember.y);
+    expect(engine.snapshot().hearts).toBe(first.hearts - 1);
+    engine.clickAt(ambient.x, ambient.y);
+    expect(engine.snapshot().hearts).toBe(first.hearts - 2);
+    expect(engine.snapshot().targetRemainingMs).toBe(first.targetRemainingMs);
+
+    engine.clickAt(first.target!.x, first.target!.y);
+    const next = engine.snapshot();
+    expect(next.scannerOddOutClues).not.toEqual(first.scannerOddOutClues);
+    engine.clickAt(lingeringAmbient.x, lingeringAmbient.y);
+
+    const result = engine.snapshot();
+    expect(result.hearts).toBe(next.hearts);
+    expect(result.targetRemainingMs).toBe(next.targetRemainingMs - 100);
+    expect(result.roundRemainingMs).toBe(next.roundRemainingMs);
+    expect(result.ambient.some((entity) => entity.id === lingeringAmbient.id)).toBe(false);
+  });
+
+  it('mirrors ambient emojis across the center line and keeps target copies on their chosen side', () => {
+    const engine = new RoundEngine(catalog, 'split-placement-seed', { cultStack: ['TECH', 'LILITH'] });
+    engine.startRound(800, 600, 'TECH');
+    const state = engine.snapshot();
+    expect(state.ambient.length).toBeGreaterThanOrEqual(2 * GAME_CONFIG.spawn.initialAmbientCount);
+    expect(state.ambient.length % 2).toBe(0);
+    for (const ambient of state.ambient) {
+      const mirror = state.ambient.find((entity) => entity.side !== ambient.side
+        && entity.emoji.hexcode === ambient.emoji.hexcode && entity.x === 800 - ambient.x);
+      expect(mirror).toMatchObject({ y: ambient.y, size: ambient.size, visualScale: ambient.visualScale });
+    }
+    expect(state.target?.side).toBeDefined();
+    expect(state.additionalTargets).toHaveLength(1);
+    expect(state.additionalTargets[0]?.side).toBe(state.target?.side);
+    const allTargets = [state.target!, ...state.additionalTargets];
+    for (const target of allTargets) {
+      if (target.side === 'LEFT') expect(target.x + target.size / 2).toBeLessThanOrEqual(400);
+      else expect(target.x - target.size / 2).toBeGreaterThanOrEqual(400);
+    }
+
+    engine.resizeField(1_000, 600);
+    engine.tick(GAME_CONFIG.spawn.ambientSpawnMaxMs);
+    const resized = engine.snapshot();
+    for (const ambient of resized.ambient) {
+      const mirror = resized.ambient.find((entity) => entity.side !== ambient.side
+        && entity.emoji.hexcode === ambient.emoji.hexcode && Math.abs(entity.x + ambient.x - 1_000) < 0.001);
+      expect(mirror).toMatchObject({ y: ambient.y, size: ambient.size, visualScale: ambient.visualScale });
+    }
+    for (const target of [resized.target!, ...resized.additionalTargets]) {
+      if (target.side === 'LEFT') expect(target.x + target.size / 2).toBeLessThanOrEqual(500);
+      else expect(target.x - target.size / 2).toBeGreaterThanOrEqual(500);
+    }
+  });
+
+  it('removes both mirror copies for one ambient misclick in Spot the Difference', () => {
+    const engine = new RoundEngine(catalog, 'mirrored-ambient-click', { cultStack: ['TECH'] });
+    engine.startRound(8_000, 6_000, 'TECH');
+    const before = engine.snapshot();
+    expect(before.additionalTargets).toEqual([]);
+    const ambient = before.ambient[0]!;
+    const mirror = before.ambient[1]!;
+    engine.clickAt(mirror.x, mirror.y);
+    const after = engine.snapshot();
+    expect(after.hearts).toBe(before.hearts - 1);
+    expect(after.ambient.some((entity) => entity.id === ambient.id || entity.id === mirror.id)).toBe(false);
+  });
+
+  it('gives targets and ambient emojis similar, slightly varied sizes', () => {
+    const engine = new RoundEngine(catalog, 'size-variance-seed');
+    engine.startRound(800, 600, 'TECH');
+    const targetSizes: number[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      const target = engine.snapshot().target!;
+      targetSizes.push(target.size);
+      engine.clickAt(target.x, target.y);
+      const ambientSizes = engine.snapshot().ambient.map((entity) => entity.size);
+      expect(ambientSizes.every((size) => size >= 31 && size <= 41)).toBe(true);
+    }
+    expect(targetSizes.every((size) => size >= 32 && size <= 40)).toBe(true);
+    expect(new Set(targetSizes).size).toBeGreaterThan(1);
+    expect(new Set(engine.snapshot().ambient.map((entity) => entity.size)).size).toBeGreaterThan(1);
+  });
+
+  it('charges a Heart for an ambient click, leaves a blank miss harmless, and ends at zero Hearts', () => {
+    const ending = vi.fn();
+    const engine = new RoundEngine(catalog, 'misclick-seed', { onEnding: ending });
+    engine.startRound(800, 600, 'HASTUR');
+    const missStart = engine.snapshot();
+    engine.clickAt(0, 0);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max);
+
+    let state = engine.snapshot();
+    for (let hit = 0; hit < GAME_CONFIG.hearts.max; hit += 1) {
+      const ambient = state.ambient.find((entity) => Math.abs(entity.x - state.target!.x) >= (entity.size + state.target!.size) / 2
+        || Math.abs(entity.y - state.target!.y) >= (entity.size + state.target!.size) / 2);
+      expect(ambient).toBeDefined();
+      engine.clickAt(ambient!.x, ambient!.y);
+      state = engine.snapshot();
+    }
+    expect(state.hearts).toBe(0);
+    expect(state.status).toBe('BAD_END');
+    expect(ending).toHaveBeenCalledWith('BAD_END');
+    expect(missStart.status).toBe('ACTIVE');
+  });
+
+  it('expires targets for one Heart and completes when the round timer reaches zero', () => {
+    const engine = new RoundEngine(catalog, 'expiry-seed');
+    engine.startRound(800, 600);
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+    expect(engine.snapshot().target).not.toBeNull();
+
+    const survivor = new RoundEngine(catalog, 'survivor-seed');
+    survivor.startRound(800, 600);
+    for (let elapsed = 0; elapsed < GAME_CONFIG.standardRound.durationMs; elapsed += 1_000) {
+      const target = survivor.snapshot().target;
+      expect(target).not.toBeNull();
+      survivor.clickAt(target!.x, target!.y);
+      survivor.tick(1_000);
+      if (survivor.snapshot().status !== 'ACTIVE') break;
+    }
+    expect(survivor.snapshot().status).toBe('COMPLETE');
+  });
+
+  it('spawns Fecundity as a two-copy pair with one shared expiry and revokes Souls already earned by that pair', () => {
+    const engine = new RoundEngine(catalog, 'fecundity-seed');
+    engine.startRound(800, 600, 'LILITH');
+    const pair = engine.snapshot();
+    expect(pair.additionalTargets).toHaveLength(1);
+    expect(pair.target?.emoji.hexcode).toBe(pair.additionalTargets[0]?.emoji.hexcode);
+    engine.clickAt(pair.target!.x, pair.target!.y);
+    expect(engine.snapshot().souls).toBe(1);
+    expect(engine.snapshot().target).not.toBeNull();
+    expect(engine.snapshot().additionalTargets).toHaveLength(0);
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(engine.snapshot().souls).toBe(0);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+    expect(engine.snapshot().additionalTargets).toHaveLength(1);
+  });
+
+  it("adds Loki's same-emoji target copies per stack and advances after their excision", () => {
+    const loki = MODIFIER_REGISTRY.getHazard('LOKI_S_2_CENTS')!;
+    const engine = new RoundEngine(catalog, 'loki-copies', { modifiers: [{ modifier: loki, stacks: 2 }] });
+    engine.startRound(800, 600, 'NYARLATHOTEP');
+    const initial = engine.snapshot();
+    expect(initial.targets).toHaveLength(6); // primary, the activated Fecundity copy, plus two per Loki stack
+    expect(initial.targets.every(target => target.emoji.hexcode === initial.target?.emoji.hexcode)).toBe(true);
+    for (const target of initial.targets) engine.clickAt(target.x, target.y);
+    const next = engine.snapshot();
+    expect(next.status).toBe('ACTIVE');
+    expect(next.target).not.toBeNull();
+    expect(Number.isFinite(next.targetRemainingMs)).toBe(true);
+    const beforeTick = next.roundRemainingMs;
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(beforeTick - 100);
+  });
+
+  it('spawns distinct Intruding Intruders with one shared timer and additive round-time bonuses', () => {
+    const modifier = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const engine = new RoundEngine(distinctIntruderCatalog, 'intruding-intruders-runtime', { modifiers: [{ modifier, stacks: 3 }] });
+    engine.startRound(1_200, 800, 'NYARLATHOTEP');
+    const snapshot = engine.snapshot();
+    expect(snapshot.targets).toHaveLength(4);
+    expect(new Set(snapshot.targets.map(entity => entity.emoji.hexcode)).size).toBe(4);
+    expect(new Set(snapshot.targets.map(entity => entity.emoji.annotation)).size).toBe(4);
+    for (const pick of ['primaryCategories', 'subCategories', 'colorCategories'] as const) {
+      expect(new Set(snapshot.targets.map(entity => entity.emoji[pick][0])).size).toBe(4);
+    }
+    expect(snapshot.targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs + 3_000);
+    expect(snapshot.roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs + 3_000);
+  });
+
+  it('keeps the shared timer advancing as Intruding Intruders are excised one by one', () => {
+    const modifier = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const engine = new RoundEngine(distinctIntruderCatalog, 'intruding-intruders-excision', { modifiers: [{ modifier }] });
+    engine.startRound(1_200, 800, 'LILITH');
+    const initial = engine.snapshot();
+    const primaryId = initial.target!.id;
+    const intruder = initial.additionalTargets.find(target => target.emoji.hexcode !== initial.target!.emoji.hexcode)!;
+    expect(intruder).toBeDefined();
+
+    engine.clickAt(intruder.x, intruder.y);
+    const afterIntruder = engine.snapshot();
+    expect(afterIntruder.souls).toBe(initial.souls + 1);
+    expect(afterIntruder.target?.id).toBe(primaryId);
+    expect(afterIntruder.targetRemainingMs).toBe(initial.targetRemainingMs);
+    engine.tick(500);
+    expect(engine.snapshot().targetRemainingMs).toBe(initial.targetRemainingMs - 500);
+
+    const primary = engine.snapshot().target!;
+    const fecundityCopy = engine.snapshot().additionalTargets[0]!;
+    engine.clickAt(primary.x, primary.y);
+    expect(engine.snapshot().target?.id).toBe(fecundityCopy.id);
+    const remaining = engine.snapshot().targetRemainingMs;
+    engine.tick(250);
+    expect(engine.snapshot().targetRemainingMs).toBe(remaining - 250);
+    const last = engine.snapshot().target!;
+    engine.clickAt(last.x, last.y);
+    const advanced = engine.snapshot();
+    expect(advanced.souls).toBe(initial.souls + 3);
+    expect(advanced.status).toBe('ACTIVE');
+    expect(advanced.target).not.toBeNull();
+    expect(advanced.target?.id).not.toBe(last.id);
+    expect(Number.isFinite(advanced.targetRemainingMs)).toBe(true);
+    const roundBefore = advanced.roundRemainingMs;
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(roundBefore - 100);
+  });
+
+  it('expires the shared Intruding Intruders slot once and continues the round simulation', () => {
+    const modifier = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const engine = new RoundEngine(distinctIntruderCatalog, 'intruding-intruders-expiry', { modifiers: [{ modifier }] });
+    engine.startRound(1_200, 800, 'LILITH');
+    const initial = engine.snapshot();
+    engine.tick(initial.targetRemainingMs);
+    const afterExpiry = engine.snapshot();
+    expect(afterExpiry.hearts).toBe(initial.hearts - 1);
+    expect(afterExpiry.status).toBe('ACTIVE');
+    expect(afterExpiry.target).not.toBeNull();
+    expect(afterExpiry.additionalTargets).toHaveLength(2);
+    const roundBefore = afterExpiry.roundRemainingMs;
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(roundBefore - 100);
+  });
+
+  it('refunds Un/Re-cundity in Lilith when removing one of the two paired intruders would break the two-target minimum', () => {
+    const wallet = new SoulWallet(20);
+    const inventory = new DraftManager('un-recundity-refund', wallet);
+    inventory.configureDraft(1, false, { cult: 'LILITH' });
+    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    expect(wallet.balance).toBe(16);
+    const resolved = vi.fn((id: string, refund: boolean) => inventory.resolveOneShotBoon(id, refund));
+    const engine = new RoundEngine(catalog, 'un-recundity-pair', {
+      soulWallet: wallet,
+      cultStack: ['LILITH'],
+      modifiers: [{ modifier: MODIFIER_REGISTRY.getBoon('UN_RE_CUNDITY')! }],
+      onOneShotBoonResolved: resolved,
+    });
+    engine.startRound(800, 600, 'LILITH');
+    expect(resolved).toHaveBeenCalledWith('UN_RE_CUNDITY', true);
+    expect(wallet.balance).toBe(20);
+    expect(inventory.inventory().boons).toHaveLength(0);
+    expect(engine.snapshot().additionalTargets).toHaveLength(1);
+  });
+
+  it('refunds Un/Re-cundity acquired during a live Lilith pair without leaving stale modifier state', () => {
+    const wallet = new SoulWallet(20);
+    const inventory = new DraftManager('live-un-recundity', wallet);
+    inventory.configureDraft(1, false, { cult: 'LILITH' });
+    const engine = new RoundEngine(catalog, 'live-un-recundity-pair', {
+      soulWallet: wallet,
+      onOneShotBoonResolved: (id, refund) => {
+        inventory.resolveOneShotBoon(id, refund);
+        engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
+      },
+    });
+    engine.startRound(800, 600, 'LILITH');
+    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
+    expect(wallet.balance).toBe(20);
+    expect(inventory.inventory().boons).toHaveLength(0);
+    expect(engine.snapshot().additionalTargets).toHaveLength(1);
+  });
+
+  it('inverts emoji size from maximum to base size as the target expires', () => {
+    const engine = new RoundEngine(catalog, 'inversion-shrink', {
+      shrinkDurationMs: 4_000,
+      modifiers: [{ modifier: MODIFIER_REGISTRY.getHazard('INVERSION')! }],
+    });
+    engine.startRound(800, 600, 'CTHULHU');
+    expect(engine.snapshot().target?.visualScale).toBe(GAME_CONFIG.spawn.maxEmojiScale);
+    expect(engine.snapshot().ambient.every(entity => entity.visualScale === GAME_CONFIG.spawn.maxEmojiScale)).toBe(true);
+    engine.tick(2_000);
+    expect(engine.snapshot().target?.visualScale).toBeCloseTo(1.5);
+    engine.tick(1_999);
+    expect(engine.snapshot().target?.visualScale).toBeCloseTo(1, 3);
+    engine.tick(1);
+    expect(engine.snapshot().target?.visualScale).toBe(GAME_CONFIG.spawn.maxEmojiScale);
+  });
+
+  it('widens the inverted spawn differential and accelerates the shrink curve by stack', () => {
+    const engine = new RoundEngine(catalog, 'inversion-stacks', {
+      shrinkDurationMs: 4_000,
+      modifiers: [{ modifier: MODIFIER_REGISTRY.getHazard('INVERSION')!, stacks: 3 }],
+    });
+    engine.startRound(800, 600, 'CTHULHU');
+    expect(engine.snapshot().target?.visualScale).toBe(4);
+    engine.tick(2_000);
+    const scale = engine.snapshot().target!.visualScale;
+    expect(scale).toBeGreaterThan(1);
+    expect(scale).toBeLessThan(2);
+  });
+
+  it('uses Coral Corralling reef clicks to bind and then consume a Heart using Cthulhu rules', () => {
+    const engine = new RoundEngine(catalog, 'coral-corralling-tentacle', {
+      modifiers: [{ modifier: MODIFIER_REGISTRY.getHazard('CORAL_CORRALLING')! }],
+    });
+    engine.startRound(800, 600, 'CTHULHU');
+    engine.triggerCoralTentacle();
+    expect(engine.snapshot().heartTentacled).toBe(true);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max);
+    engine.triggerCoralTentacle();
+    expect(engine.snapshot().heartTentacled).toBe(false);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+  });
+
+  it('applies the Cthulhu bubble hit, click grace, second-hit clear, and two Souls', () => {
+    const engine = new RoundEngine(catalog, 'girly-pop-seed');
+    engine.startRound(800, 600, 'CTHULHU');
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.bubble).toBe(true);
+    expect(engine.snapshot().souls).toBe(1);
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().souls).toBe(2);
+    engine.tick(GAME_CONFIG.input.graceBufferMs + 1);
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().souls).toBe(2);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+
+  it('shows the Technology scanner only for the configured flash window', () => {
+    const engine = new RoundEngine(catalog, 'tech-scan-seed');
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    engine.tick(GAME_CONFIG.spotDifference.scannerFlashMs - 1);
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    engine.tick(1);
+    expect(engine.snapshot().scannerVisible).toBe(false);
+  });
+
+  it('composes Girly-Pop with Fecundity without double-counting and revokes both pair Souls on expiry', () => {
+    const engine = new RoundEngine(catalog, 'stack-seed', { cultStack: ['LILITH', 'CTHULHU'] });
+    engine.startRound(800, 600, 'LILITH');
+    const firstCopy = engine.snapshot().target!;
+    engine.clickAt(firstCopy.x, firstCopy.y);
+    expect(engine.snapshot().souls).toBe(1);
+    engine.tick(GAME_CONFIG.input.graceBufferMs + 1);
+    engine.clickAt(firstCopy.x, firstCopy.y);
+    expect(engine.snapshot().souls).toBe(2);
+    expect(engine.snapshot().target).not.toBeNull();
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(engine.snapshot().souls).toBe(0);
+  });
+
+  it('takes a full heart on EyeSpy expiry, including a previously corrupted heart', () => {
+    const engine = new RoundEngine(catalog, 'eyes-expiry-seed');
+    engine.startRound(800, 600, 'NYARLATHOTEP');
+    const first = engine.snapshot();
+    const ambient = first.ambient.find((entity) => Math.abs(entity.x - first.target!.x) > (entity.size + first.target!.size) / 2
+      || Math.abs(entity.y - first.target!.y) > (entity.size + first.target!.size) / 2)!;
+    engine.clickAt(ambient.x, ambient.y);
+    expect(engine.snapshot().scannerClue).toBe('SUB');
+    expect(engine.snapshot().hearts).toBe(first.hearts);
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(engine.snapshot().scannerClue).toBe('MAIN');
+    expect(engine.snapshot().hearts).toBe(first.hearts - 1);
+    expect(engine.snapshot().corruption).toBe(0);
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(engine.snapshot().hearts).toBe(first.hearts - 2);
+  });
+
+  it('keeps Cthulhu overlays active in Phase 1 and refreshes them after one second', () => {
+    let phase = 1;
+    const engine = new RoundEngine(catalog, 'cthulhu-tentacle-seed', { bossPhase: () => phase, cthulhuTentaclesActive: () => phase >= 1 });
+    engine.startRound(8_000, 6_000, 'CTHULHU');
+    const phaseOne = engine.snapshot();
+    expect([phaseOne.target, ...phaseOne.additionalTargets, ...phaseOne.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
+    phase = 2;
+    engine.tick(16);
+    const first = engine.snapshot();
+    expect([first.target, ...first.additionalTargets, ...first.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
+    const firstExpiry = first.target!.tentacledUntilMs!;
+    engine.tick(GAME_CONFIG.cthulhu.overlayLifetimeMs);
+    const refreshed = engine.snapshot();
+    expect(refreshed.target?.tentacled).toBe(false);
+    expect(refreshed.target?.tentacleImmuneUntilMs).toBeGreaterThanOrEqual(firstExpiry + GAME_CONFIG.cthulhu.overlayCooldownMs);
+    expect([refreshed.target, ...refreshed.additionalTargets, ...refreshed.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
+    const overlay = refreshed.ambient.find((entity) => entity.tentacled)!;
+    engine.clickAt(overlay.x, overlay.y);
+    expect(engine.snapshot().heartTentacled).toBe(true);
+    expect(engine.snapshot().hearts).toBe(first.hearts);
+    engine.clearHeartTentacle();
+    expect(engine.snapshot().hearts).toBe(first.hearts);
+    expect(engine.snapshot().heartTentacled).toBe(false);
+  });
+
+  it('costs one Heart when another squid/octopus lands on an already tentacled Heart', () => {
+    const engine = new RoundEngine(catalog, 'cthulhu-occupied-heart', {
+      bossPhase: () => 1, cthulhuTentaclesActive: () => true,
+    });
+    engine.startRound(8_000, 6_000, 'CTHULHU');
+    const before = engine.snapshot();
+    const overlays = before.ambient.filter((entity) => entity.tentacled);
+    expect(overlays.length).toBeGreaterThanOrEqual(2);
+    engine.clickAt(overlays[0]!.x, overlays[0]!.y);
+    expect(engine.snapshot().heartTentacled).toBe(true);
+    const afterFirst = engine.snapshot();
+    const remainingOverlay = afterFirst.ambient.find((entity) => entity.tentacled)!;
+    engine.clickAt(remainingOverlay.x, remainingOverlay.y);
+    const afterSecond = engine.snapshot();
+    expect(afterSecond.hearts).toBe(before.hearts - 1);
+    expect(afterSecond.heartTentacled).toBe(false);
+  });
+
+  it('clears an occupied Heart by direct click without losing another Heart', () => {
+    const engine = new RoundEngine(catalog, 'cthulhu-heart-direct-clear', {
+      bossPhase: () => 2, cthulhuTentaclesActive: () => true,
+    });
+    engine.startRound(8_000, 6_000, 'CTHULHU');
+    const firstOverlay = engine.snapshot().ambient.find((entity) => entity.tentacled)!;
+    engine.clickAt(firstOverlay.x, firstOverlay.y);
+    const occupied = engine.snapshot();
+    engine.clearHeartTentacle();
+    const cleared = engine.snapshot();
+    expect(cleared.heartTentacled).toBe(false);
+    expect(cleared.hearts).toBe(occupied.hearts);
+    engine.clearHeartTentacle();
+    expect(engine.snapshot().hearts).toBe(occupied.hearts);
+  });
+
+  it('binds coral clicks to the heart only in Cthulhu Phase 2', () => {
+    let phase = 1;
+    const engine = new RoundEngine(catalog, 'cthulhu-overdrive-seed', { bossPhase: () => phase, cthulhuTentaclesActive: () => phase >= 1 });
+    engine.startRound(8_000, 6_000, 'CTHULHU');
+    const first = engine.snapshot();
+    engine.triggerCoralTentacle();
+    expect(engine.snapshot().heartTentacled).toBe(false);
+    phase = 2;
+    engine.triggerCoralTentacle();
+    expect(engine.snapshot().heartTentacled).toBe(true);
+    expect(engine.snapshot().hearts).toBe(first.hearts);
+    engine.clearHeartTentacle();
+    expect(engine.snapshot().hearts).toBe(first.hearts);
+  });
+
+  it('does not apply Phase 2 boss actions from stacked cults during another cult encounter', () => {
+    const engine = new RoundEngine(catalog, 'scoped-stacked-boss-actions', {
+      cultStack: ['LILITH', 'CTHULHU'], bossPhase: () => 2,
+    });
+    engine.startRound(800, 600, 'LILITH');
+    engine.triggerCoralTentacle();
+    expect(engine.snapshot().heartTentacled).toBe(false);
+  });
+
+  it('keeps Hastur cult categories visible without its boss emoji during an unrelated Phase 2 encounter', () => {
+    const engine = new RoundEngine(oddOutCatalog, 'scoped-nyarlathotep-scanner', {
+      cultStack: ['HASTUR', 'NYARLATHOTEP'], bossPhase: () => 2,
+    });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().scannerUsesTaxonomy).toBe(true);
+    expect(engine.snapshot().scannerOddOutClues).not.toBeNull();
+    expect(engine.snapshot().scannerEmoji).toBeNull();
+  });
+
+  it('shows the Hastur cult categories continuously without a matching emoji or emoji timer', () => {
+    const engine = new RoundEngine(oddOutCatalog, 'hastur-cult-scanner', { shrinkDurationMs: 6_000 });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().scannerUsesTaxonomy).toBe(true);
+    expect(engine.snapshot().scannerOddOutClues).not.toBeNull();
+    expect(engine.snapshot().scannerEmoji).toBeNull();
+
+    engine.tick(3_000);
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    expect(engine.snapshot().scannerEmoji).toBeNull();
+  });
+
+  it('shows the Hastur boss emoji for five seconds and resets the window on target expiry', () => {
+    const engine = new RoundEngine(oddOutCatalog, 'hastur-boss-scanner-window', {
+      shrinkDurationMs: 6_000, hasturBossEncounter: true,
+    });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().scannerUsesTaxonomy).toBe(false);
+    expect(engine.snapshot().scannerOddOutClues).toBeNull();
+    expect(engine.snapshot().scannerEmoji).not.toBeNull();
+
+    engine.tick(GAME_CONFIG.hastur.p1ScannerWindowMs - 1);
+    expect(engine.snapshot().scannerEmoji).not.toBeNull();
+    engine.tick(1);
+    expect(engine.snapshot().scannerVisible).toBe(false);
+    expect(engine.snapshot().scannerEmoji).toBeNull();
+
+    engine.tick(1_000);
+    expect(engine.snapshot().scannerEmoji).not.toBeNull();
+  });
+
+  it('uses a one-second Hastur Phase 2 window and blanks Homecoming Phase 2', () => {
+    let phase = 1;
+    const boss = new RoundEngine(oddOutCatalog, 'hastur-boss-phase-two', {
+      hasturBossEncounter: true, bossPhase: () => phase,
+    });
+    boss.startRound(800, 600, 'HASTUR');
+    expect(boss.snapshot().scannerEmoji).not.toBeNull();
+    boss.tick(GAME_CONFIG.hastur.p1ScannerWindowMs);
+    expect(boss.snapshot().scannerEmoji).toBeNull();
+    phase = 2;
+    boss.tick(1);
+    expect(boss.snapshot().scannerEmoji).not.toBeNull();
+    boss.tick(GAME_CONFIG.hastur.p2ScannerWindowMs - 1);
+    expect(boss.snapshot().scannerEmoji).toBeNull();
+
+    const homecoming = new RoundEngine(oddOutCatalog, 'hastur-homecoming-phase-two', {
+      hasturBossEncounter: true, homecoming: true, bossPhase: () => phase,
+      cultStack: ['LILITH', 'CTHULHU', 'TECH', 'HASTUR'],
+    });
+    homecoming.startRound(800, 600, 'HASTUR');
+    expect(homecoming.snapshot().scannerVisible).toBe(false);
+    expect(homecoming.snapshot().scannerEmoji).toBeNull();
+  });
+
+  it('uses the configured three-second Hastur Homecoming Phase 1 expiry-reset window', () => {
+    const engine = new RoundEngine(oddOutCatalog, 'hastur-homecoming-phase-one', {
+      shrinkDurationMs: 6_000, hasturBossEncounter: true, homecoming: true, bossPhase: () => 1,
+    });
+    engine.startRound(800, 600, 'HASTUR');
+    engine.tick(GAME_CONFIG.hastur.homecomingP1ScannerWindowMs);
+    expect(engine.snapshot().scannerEmoji).toBeNull();
+
+    engine.tick(3_000);
+    expect(engine.snapshot().scannerEmoji).not.toBeNull();
+  });
+
+  it('blocks tentacle overlays from returning to an emoji for two seconds after removal', () => {
+    const engine = new RoundEngine(catalog, 'cthulhu-overlay-immunity', { bossPhase: () => 1, cthulhuTentaclesActive: () => true });
+    engine.startRound(8_000, 6_000, 'CTHULHU');
+    const original = engine.snapshot().target!;
+    expect(original.tentacled).toBe(true);
+    engine.clickAt(original.x, original.y);
+    let target = engine.snapshot().target!;
+    expect(target.id).toBe(original.id);
+    expect(target.tentacled).toBe(false);
+    expect(target.tentacleImmuneUntilMs).toBe(GAME_CONFIG.cthulhu.overlayCooldownMs);
+    engine.tick(GAME_CONFIG.cthulhu.overlayCooldownMs - 1);
+    target = engine.snapshot().target!;
+    expect(target.tentacled).toBe(false);
+    engine.tick(GAME_CONFIG.cthulhu.overlayLifetimeMs);
+    engine.tick(1);
+    expect(engine.snapshot().target?.tentacled).toBe(true);
+  });
+
+  it('removes intruder-bound temporary hazards when targets expire', () => {
+    const spawned: string[] = [];
+    const resolved: string[] = [];
+    const engine = new RoundEngine(catalog, 'intruder-hazard-lifecycle', {
+      onIntruderSpawned: (id) => spawned.push(id), onIntruderResolved: (id) => resolved.push(id),
+    });
+    engine.startRound(800, 600, 'LILITH');
+    expect(spawned).toHaveLength(2);
+    const initialIntruders = [...spawned];
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
+    expect(resolved).toEqual(initialIntruders);
+    expect(spawned).toHaveLength(4);
+  });
+
+  it('adds Homecoming Phase 2 permanent hazards on target spawn, never on an ambient click', () => {
+    const boss = new BossEngine('phase-two-hazard-spawn', undefined, undefined, ['BRISK_DECAY'], true);
+    const inventory = new DraftManager('phase-two-hazard-spawn');
+    boss.start('NYARLATHOTEP');
+    const engine = new RoundEngine(catalog, 'phase-two-hazard-spawn', {
+      onIntruderSpawned: () => boss.onIntruderSpawned().permanentHazards.forEach((id) => inventory.addHazardToInventory(id)),
+      onTargetExcised: () => { boss.onIntruderCleared(); },
+    });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(inventory.inventory().hazards).toHaveLength(0);
+    boss.tick(GAME_CONFIG.bossRound.durationMs - GAME_CONFIG.bossRound.phase2RemainingMs);
+    const phaseTwo = engine.snapshot();
+    const ambient = phaseTwo.ambient.find((entity) => Math.abs(entity.x - phaseTwo.target!.x) > (entity.size + phaseTwo.target!.size) / 2
+      || Math.abs(entity.y - phaseTwo.target!.y) > (entity.size + phaseTwo.target!.size) / 2)!;
+    engine.clickAt(ambient.x, ambient.y);
+    expect(inventory.inventory().hazards).toHaveLength(0);
+    engine.clickAt(phaseTwo.target!.x, phaseTwo.target!.y);
+    expect(inventory.inventory().hazards).toHaveLength(2);
+  });
+});

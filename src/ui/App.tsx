@@ -1,0 +1,801 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { assetRegistry, emojiAssetId, registerEmojiAssets } from '../assets/AssetRegistry';
+import { GAME_CONFIG } from '../config/GameConfig';
+import { GameStateMachine } from '../core/GameStateMachine';
+import type { GameState } from '../core/GameStateMachine';
+import { SoulWallet } from '../core/SoulWallet';
+import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager';
+import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
+import { DraftManager } from '../modifiers/DraftManager';
+import { modifierBasePrice } from '../modifiers/ShopEngine';
+import { BossEngine } from '../mechanics/BossEngine';
+import { GauntletManager } from '../mechanics/GauntletManager';
+import { PinballWidget } from '../minigames/PinballWidget';
+import { canPinballAdvance } from '../minigames/pinballAvailability';
+import { useDraggableDock } from './useDraggableDock';
+import type { EmojiEntity } from '../data/emoji_taxonomy';
+import { BottomScanner, modifierPreviewState } from './BottomScanner';
+import { AssetGallery } from './AssetGallery';
+import { RitualCanvas } from './RitualCanvas';
+import { PinballTable } from './PinballTable';
+import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
+import { modifierInventoryPreviewItems } from './vitalSigns';
+import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
+import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
+import { homecomingLaunchBlockReason } from './homecomingLaunch';
+import { canOpenMidRoundShop, nyaRcolepticShopThreshold, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
+import './boss.css';
+
+const CULTS: readonly { id: CultId; name: string; description: string }[] = [
+  { id: 'LILITH', name: 'Lilith', description: 'The first covenant' },
+  { id: 'CTHULHU', name: 'Cthulhu', description: 'The sleeping deep' },
+  { id: 'TECH', name: 'God-Machine', description: 'A perfect machine' },
+  { id: 'HASTUR', name: 'Hastur', description: 'The distant king' },
+  { id: 'BROTHERHOOD', name: 'Brotherhood', description: 'A hidden order' },
+  { id: 'NYARLATHOTEP', name: 'Nyarlathotep', description: 'The crawling chaos' },
+];
+const GAUNTLET_CULTS: readonly CultId[] = ['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP'];
+const isHomecomingPhase = (phase: GameState) => ['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'SHOP'].includes(phase);
+
+const emptyRound: RoundSnapshot = {
+  status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max,
+  souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, targetRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
+  scannerClue: 'COLOR', scannerVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, unlockDirection: null, coralLineY: null, cornerTendrilProgress: null, heartTentacled: false,
+};
+
+function DragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElement>; label: string }) {
+  return <button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label={`Drag ${label}`} title="Drag to dock left or right. Right-click while holding to keep this exact position.">⠿</button>;
+}
+
+export function App() {
+  const [catalog, setCatalog] = useState<EmojiEntity[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [cult, setCult] = useState<CultId>('LILITH');
+  const [round, setRound] = useState(emptyRound);
+  const [seed, setSeed] = useState('');
+  const [message, setMessage] = useState('Choose a patron to begin your first ritual.');
+  const [showGallery, setShowGallery] = useState(false);
+  const [showHomecomingSetup, setShowHomecomingSetup] = useState(false);
+  const [homecomingStartRound, setHomecomingStartRound] = useState(1);
+  const [homecomingLastFiftySeconds, setHomecomingLastFiftySeconds] = useState(false);
+  const [homecomingSetupError, setHomecomingSetupError] = useState('');
+  const [gamePhase, setGamePhase] = useState<GameState>('TITLE');
+  const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
+  const [pinballView, setPinballView] = useState({ score: 0, active: false, cooldownMs: 0 });
+  const [inventory, setInventory] = useState<{ boons: readonly string[]; hazards: readonly string[] }>({ boons: [], hazards: [] });
+  const [temporaryHazardIds, setTemporaryHazardIds] = useState<readonly string[]>([]);
+  const [reselectionBoonsRemaining, setReselectionBoonsRemaining] = useState(0);
+  const [pixelBackground, setPixelBackground] = useState<{color:string;light:boolean}|null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [shopOverlayOpen, setShopOverlayOpen] = useState(false);
+  const [runtimeError, setRuntimeError] = useState('');
+  const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string } | null>(null);
+  const engineRef = useRef<RoundEngine | null>(null);
+  const machineRef = useRef(new GameStateMachine());
+  const campaignRef = useRef<CampaignManager | null>(null);
+  const shopRef = useRef<DraftManager | null>(null);
+  const soulWalletRef = useRef(new SoulWallet(GAME_CONFIG.shop.initialSouls));
+  const bossRef = useRef<BossEngine | null>(null);
+  const gauntletRef = useRef<GauntletManager | null>(null);
+  const pinballRef = useRef<PinballWidget | null>(null);
+  const fieldSizeRef = useRef({ width: 0, height: 0 });
+  const topbarDock = useDraggableDock('topbar');
+  const fieldDock = useDraggableDock('field');
+  const vitalsDock = useDraggableDock('vitals');
+  const contractDock = useDraggableDock('contract');
+  const patronDock = useDraggableDock('patron');
+  const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
+  const footerDock = useDraggableDock('footer');
+  const menuDock = useDraggableDock('menu');
+  const syncInventory = () => {
+    const manager = shopRef.current;
+    if (!manager) return;
+    const items = manager.inventory();
+    setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+    setTemporaryHazardIds(manager.temporaryHazards().map((item) => item.id));
+  };
+  const currentModifierEntries = () => {
+    const items = shopRef.current?.inventory();
+    return items ? [...items.boons, ...items.hazards].map(modifier => ({ modifier })) : [];
+  };
+  const pausedRef = useRef(false);
+  const bossPhaseRef = useRef(0);
+  const nyarlaRandomizeMsRef = useRef(0);
+  const nyaRcolepticTriggeredRef = useRef(false);
+  const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; startLast50Seconds: boolean } | null>(null);
+  pausedRef.current = paused;
+  const pinballInputBlocked = () => {
+    const liveRound = engineRef.current?.snapshot();
+    const phase = machineRef.current.state;
+    return !liveRound || !canPinballAdvance(pausedRef.current, liveRound.hearts, liveRound.status, phase);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/data/emoji_catalog.json').then((response) => {
+      if (!response.ok) throw new Error(`Catalog request failed (${response.status})`);
+      return response.json() as Promise<EmojiEntity[]>;
+    }).then((entries) => {
+      if (cancelled) return;
+      registerEmojiAssets(entries);
+      setCatalog(entries);
+    }).catch((error: unknown) => {
+      if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Could not load emoji catalog');
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const pinball = pinballRef.current;
+      if (pinball) setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const pinball = pinballRef.current;
+      if (!pinball) return;
+      if (pinballInputBlocked()) { pinball.setEnabled(false); return; }
+      pinball.setEnabled(true);
+      if (['ArrowLeft', 'a', 'A'].includes(event.key)) {
+        event.preventDefault();
+        pinball.pressFlipper('left');
+      }
+      if (['ArrowRight', 'd', 'D'].includes(event.key)) { event.preventDefault(); pinball.pressFlipper('right'); }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (pinball.drainBall()) engineRef.current?.loseExternalHearts(pinball.consumeHeartLosses());
+      }
+      setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
+    };
+    const onKeyUp = (event: KeyboardEvent) => { const pinball = pinballRef.current; if (!pinball) return; if (['ArrowLeft','a','A'].includes(event.key)) pinball.releaseFlipper('left'); if (['ArrowRight','d','D'].includes(event.key)) pinball.releaseFlipper('right'); };
+    window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp);
+    return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); };
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    let previous = 0;
+    let carry = 0;
+    const fixedStep = GAME_CONFIG.simulation.fixedStepMs;
+    const animate = (now: number) => {
+      try {
+        if (previous > 0 && engineRef.current && !pausedRef.current) {
+          const elapsed = now - previous;
+          if (Number.isFinite(elapsed) && elapsed > 0) carry += Math.min(elapsed, 100);
+          while (carry >= fixedStep && !pausedRef.current) {
+            engineRef.current.tick(fixedStep);
+            const shopManager = shopRef.current;
+            const runSetup = runSetupRef.current;
+            if (!nyaRcolepticTriggeredRef.current && shopManager && runSetup) {
+              const stacks = shopManager.inventory().boons.filter(item => item.id === 'NYA_RCOLEPTIC_SHOP').length;
+              const threshold = nyaRcolepticShopThreshold(stacks);
+              if (threshold !== null) {
+                const totalRounds = runSetup.isGauntlet || runSetup.isAzathoth ? GAME_CONFIG.gauntlet.roundCount : GAME_CONFIG.standardRound.count;
+                const snapshot = engineRef.current.snapshot();
+                const baseRoundDuration = runSetup.isGauntlet || runSetup.isAzathoth ? GAME_CONFIG.gauntlet.durationMs : GAME_CONFIG.standardRound.durationMs;
+                const activeRoundDuration = Math.max(1, baseRoundDuration + currentModifierEntries().reduce((delta, entry) => delta + (entry.modifier.roundTimerDeltaSeconds ?? 0) * 1_000 + (entry.modifier.statDeltas?.roundTimerSeconds ?? 0) * 1_000, 0));
+                const progress = runProgress(runSetup.round, totalRounds, snapshot.roundRemainingMs, activeRoundDuration);
+                if (progress >= threshold) {
+                  nyaRcolepticTriggeredRef.current = true;
+                shopManager.openNyaRcolepticShop();
+                  setShopOverlayOpen(true);
+                  pausedRef.current = true;
+                  setPaused(true);
+                  pinballRef.current?.setEnabled(false);
+                  setMessage('Nya-rcoleptic Shop opened. The ritual is paused while you browse.');
+                  carry = 0;
+                  break;
+                }
+              }
+            }
+            bossRef.current?.tick(fixedStep);
+            const bossSnapshot = bossRef.current?.snapshot();
+            if (bossSnapshot?.boss === 'NYARLATHOTEP') {
+              if (bossSnapshot.phase !== bossPhaseRef.current) {
+                if (bossSnapshot.phase === 2) {
+                  shopRef.current?.randomizeInventory();
+                  const items = shopRef.current?.inventory();
+                  if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+                }
+                bossPhaseRef.current = bossSnapshot.phase;
+                nyarlaRandomizeMsRef.current = 0;
+              } else if (bossSnapshot.phase === 2) {
+                nyarlaRandomizeMsRef.current += fixedStep;
+                if (nyarlaRandomizeMsRef.current >= 10_000) {
+                  nyarlaRandomizeMsRef.current -= 10_000;
+                  shopRef.current?.randomizeInventory();
+                  const items = shopRef.current?.inventory();
+                  if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+                }
+              }
+            }
+            gauntletRef.current?.tick(fixedStep);
+            const pinball = pinballRef.current;
+            if (pinball) {
+              const liveRound = engineRef.current.snapshot();
+              const phase = machineRef.current.state;
+              pinball.setEnabled(canPinballAdvance(pausedRef.current, liveRound.hearts, liveRound.status, phase));
+              const boss = bossRef.current?.snapshot();
+              if (boss?.boss === 'DAGON') pinball.baseDrainRatePerSecond = boss.passiveDrainPerSecond;
+              pinball.tick(fixedStep);
+              const soulMilestones = pinball.consumeSoulMilestones();
+              if (soulMilestones) engineRef.current.awardSouls(soulMilestones, 'PINBALL');
+              const heartLosses = pinball.consumeHeartLosses();
+              if (heartLosses) engineRef.current.loseExternalHearts(heartLosses);
+            }
+            carry -= fixedStep;
+          }
+        }
+      } catch (error) {
+        const details = error instanceof Error ? error.message : String(error);
+        console.error('[EyeSpiraling] Simulation loop failed; gameplay paused safely.', error);
+        pausedRef.current = true;
+        setPaused(true);
+        setRuntimeError(details || 'Unknown simulation error');
+        setMessage('The simulation hit an error and was paused. Restart the round to continue safely.');
+      } finally {
+        previous = now;
+        frame = requestAnimationFrame(animate);
+      }
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const transitionTo = (next: GameState) => {
+    if (machineRef.current.state !== next) machineRef.current.transition(next);
+    setGamePhase(next);
+    const freeze = next === 'SHOP' || next === 'DRAFT' || next === 'RESET' || next === 'ROUND_ENDING' || next === 'GAUNTLET_TRANSITION';
+    if (!shopOverlayOpen) { pausedRef.current = freeze; setPaused(freeze); }
+  };
+
+  const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, startLast50Seconds = false) => {
+    const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy' };
+    const activeCults = isGauntlet || isAzathoth ? GAUNTLET_CULTS.slice(0, isAzathoth ? GAME_CONFIG.gauntlet.roundCount : roundNumber) : [chosen];
+    const mechanicPool = [
+      ...activeCults.map(activeCult => mechanicByCult[activeCult]),
+    ];
+    shopRef.current?.configureDraft(roundNumber, isGauntlet || isAzathoth, { cult: chosen, boss: isBoss ? chosen : undefined, mechanics: mechanicPool });
+    if (!catalog.length || !fieldSizeRef.current.width) return;
+    const nextSeed = crypto.randomUUID();
+    runSetupRef.current = { cult: chosen, round: roundNumber, souls, isBoss, isGauntlet, isAzathoth, startLast50Seconds };
+    setSeed(nextSeed);
+    const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, undefined, undefined, ['BRISK_DECAY'], isGauntlet || isAzathoth) : null;
+    const initialRemainingMs = startLast50Seconds ? GAME_CONFIG.bossRound.phase2RemainingMs : undefined;
+    if (bossEngine) { bossEngine.start(isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
+    else bossRef.current = null;
+    const pinball = chosen === 'BROTHERHOOD' || isAzathoth || (isGauntlet && roundNumber >= 5)
+      ? new PinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
+    if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
+      setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
+      setReselectionBoonsRemaining(Math.max(1, inventory.boons.length));
+      const currentInventory = shopRef.current.inventory();
+      const temporary = [...temporaryHazardIds];
+      const permanent = inventory.hazards.filter((id) => {
+        const index = temporary.indexOf(id);
+        if (index < 0) return true;
+        temporary.splice(index, 1); return false;
+      });
+      const vaultEntry = currentModifierEntries().find(entry => entry.modifier.id === 'VAULT_LOCK');
+      const preserveOneBoon = vaultEntry ? currentInventory?.boons.find(item => item.id !== 'VAULT_LOCK')?.id : undefined;
+      const preservedSouls = vaultEntry ? Math.min(soulWalletRef.current.balance, vaultEntry.modifier.statDeltas?.preservedSouls ?? 0) : 0;
+      shopRef.current.refundAndClearInventory(permanent, preserveOneBoon ? [preserveOneBoon] : []);
+      soulWalletRef.current.set(Math.max(soulWalletRef.current.balance, preservedSouls, 5));
+      shopRef.current.setForcedHazardPicks(GAME_CONFIG.nyarlathotep.forcedHazardPicks);
+      setTemporaryHazardIds([]);
+      syncInventory();
+      setMessage('Nyarlathotep refunds your inventory. Re-draft Boons and Hazards before the encounter ends.');
+    }
+    pinballRef.current = pinball;
+    setPinballView({ score: pinball?.score ?? 0, active: pinball?.isActive ?? false, cooldownMs: 0 });
+    const hazyBlightStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'HALIA_S_HAZY_BLIGHTS').length;
+    if (hazyBlightStacks) {
+      shopRef.current?.addRandomTemporaryHazards(hazyBlightStacks, `round-${roundNumber}`);
+      syncInventory();
+    }
+    const engine = new RoundEngine(catalog, nextSeed, {
+      ...(isAzathoth ? { roundDurationMs: GAME_CONFIG.azathoth.durationMs, shrinkDurationMs: GAME_CONFIG.azathoth.intruderShrinkMs }
+        : isGauntlet ? { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, shrinkDurationMs: GAME_CONFIG.gauntlet.intruderShrinkMs }
+          : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: GAME_CONFIG.bossRound.intruderShrinkMs } : {}),
+      ...(initialRemainingMs !== undefined ? { initialRemainingMs } : {}),
+      initialSouls: souls, soulWallet: soulWalletRef.current, roundNumber,
+      modifiers: currentModifierEntries(),
+      onPlayerClick: () => {
+        const manager = shopRef.current;
+        const rolls = manager?.inventory().hazards.filter(item => item.id === 'RA_NYA_OMIZER_RUN').length ?? 0;
+        if (manager && rolls > 0 && manager.randomizeActiveModifierOnClick(rolls) > 0) {
+          syncInventory();
+          engineRef.current?.setModifiers(currentModifierEntries());
+        }
+      },
+      ...(isGauntlet ? { cultStack: GAUNTLET_CULTS.slice(0, roundNumber) } : isAzathoth ? { cultStack: GAUNTLET_CULTS } : {}),
+      ...(bossEngine ? {
+        bossPhase: () => bossEngine.snapshot().phase,
+        isGodMachineBoss: () => bossEngine.snapshot().boss === 'TECH',
+      } : {}),
+      ...((isBoss && chosen === 'HASTUR') || (isGauntlet && chosen === 'HASTUR') ? { hasturBossEncounter: true } : {}),
+      ...(isGauntlet && chosen === 'HASTUR' ? { homecoming: true } : {}),
+      ...(((isBoss || isGauntlet) && chosen === 'CTHULHU' && bossEngine)
+        ? { cthulhuTentaclesActive: () => (bossEngine?.snapshot().phase ?? 0) >= 1 } : {}),
+      onIntruderSpawned: (intruderId) => {
+        const boss = bossEngine?.snapshot();
+        const lilithPhaseOne = boss?.phase === 1 && ((isBoss && chosen === 'LILITH') || (isGauntlet && roundNumber === 1));
+        const spawnRewards = bossEngine?.onIntruderSpawned();
+        if (shopRef.current && spawnRewards) {
+          if (lilithPhaseOne) spawnRewards.temporaryHazards.forEach((id) => shopRef.current?.addTemporaryHazardToInventory(id, intruderId));
+          if (isBoss || isGauntlet || isAzathoth) spawnRewards.permanentHazards.forEach((id) => shopRef.current?.addHazardToInventory(id));
+          engineRef.current?.setModifiers(currentModifierEntries());
+          syncInventory();
+        }
+      },
+      onIntruderResolved: (intruderId) => {
+        shopRef.current?.removeTemporaryHazardForIntruder(intruderId);
+        shopRef.current?.removeTemporaryBoonForIntruder(intruderId);
+        engineRef.current?.setModifiers(currentModifierEntries());
+        syncInventory();
+      },
+      onTemporaryBoonGranted: (intruderId, count) => {
+        shopRef.current?.addTemporaryBoonForIntruder(intruderId, count);
+        engineRef.current?.setModifiers(currentModifierEntries());
+        syncInventory();
+      },
+      onPermanentBlightGenerated: count => {
+        shopRef.current?.addRandomPermanentHazards(count);
+        engineRef.current?.setModifiers(currentModifierEntries());
+        syncInventory();
+      },
+      onOneShotBoonResolved: (id, refund) => {
+        const returned = shopRef.current?.resolveOneShotBoon(id, refund) ?? 0;
+        syncInventory();
+        engineRef.current?.setModifiers(currentModifierEntries());
+        if (returned > 0) {
+          setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
+          setMessage(`${id === 'UN_RE_CUNDITY' ? '(Un/Re)cundity' : id} refunded ${returned} Banked Souls to preserve the active target minimum.`);
+        }
+      },
+      onTargetExcised: () => {
+        bossEngine?.onIntruderCleared();
+        if (bossEngine?.snapshot().boss === 'DAGON' && bossEngine.snapshot().phase === 1) pinball?.addScore(GAME_CONFIG.dagon.p1ExciseBonusPoints);
+      },
+      onEnding: (ending) => {
+        shopRef.current?.clearTemporaryBoons();
+        shopRef.current?.clearTemporaryHazards();
+        setTemporaryHazardIds([]);
+        if (ending === 'BAD_END') {
+          shopRef.current?.clearInventory(); syncInventory();
+          if (isAzathoth) gauntletRef.current?.finishAzathoth(0, false);
+          else if (isGauntlet) gauntletRef.current?.finishRound(0);
+          else if (isBoss) campaignRef.current?.finishBoss(false);
+          transitionTo(isAzathoth ? 'TRUE_BAD_END' : 'BAD_END');
+          setMessage('The ritual collapsed. Choose a patron to begin again.');
+          return;
+        }
+        if (isAzathoth) {
+          shopRef.current?.clearInventory(); syncInventory();
+          gauntletRef.current?.finishAzathoth(engineRef.current?.snapshot().hearts ?? 0, true);
+          transitionTo('TRUE_GOOD_END');
+          setMessage('The Final Stage is complete.');
+          return;
+        }
+        if (isGauntlet) {
+          shopRef.current?.clearTemporaryHazards(); setTemporaryHazardIds([]);
+          const items = shopRef.current?.inventory();
+          if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+          const progress = gauntletRef.current?.finishRound(engineRef.current?.snapshot().hearts ?? 0);
+          if (progress?.step === 'AZATHOTH') {
+            transitionTo('AZATHOTH');
+            setMessage('Six rounds survived. Azathoth awaits.');
+          } else if (progress?.step === 'TRANSITION') {
+            const nextRound = roundNumber + 1;
+            const nextCult = GAUNTLET_CULTS[nextRound - 1] ?? chosen;
+            const mechanics = [
+              ...GAUNTLET_CULTS.slice(0, nextRound).map(activeCult => ({ LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy' })[activeCult]),
+            ];
+            shopRef.current?.configureDraft(nextRound, true, { cult: nextCult, mechanics });
+            transitionTo('GAUNTLET_TRANSITION');
+            setMessage(`Gauntlet round ${roundNumber} survived. The cult effects stack for the next round.`);
+          }
+          return;
+        }
+        if (isBoss) {
+          shopRef.current?.clearInventory(); syncInventory();
+          setCampaign(campaignRef.current?.finishBoss(true) ?? null);
+          transitionTo('GOOD_END');
+          setMessage('The boss has fallen. Your campaign is complete.');
+        } else {
+          const earnedSouls = engineRef.current?.snapshot().souls ?? souls;
+          soulWalletRef.current.set(earnedSouls);
+          const nextShopRound = roundNumber + 1;
+          shopRef.current?.configureDraft(nextShopRound, false, {
+            cult: chosen,
+            ...(roundNumber === GAME_CONFIG.standardRound.count ? { boss: chosen } : {}),
+          });
+          const shopState = campaignRef.current?.finishRound(earnedSouls) ?? null;
+          if (shopState) shopRef.current?.setForcedHazardPicks(shopState.draftPicks);
+          setCampaign(shopState);
+          transitionTo('ROUND_ENDING');
+          setMessage(`Round ${roundNumber} complete. Open the shop to spend Souls, or continue.`);
+        }
+      },
+    });
+    engineRef.current = engine;
+    engine.subscribe(setRound);
+    engine.startRound(fieldSizeRef.current.width, fieldSizeRef.current.height, chosen);
+    setCult(chosen);
+    setMessage(isBoss ? 'Final cult boss encounter. Survive the boss timer.' : 'Find the intruder shown by the scanner. Avoid ambient spirits.');
+  };
+
+  const startRound = (chosen: CultId) => {
+    if (!catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
+    const manager = new CampaignManager();
+    nyaRcolepticTriggeredRef.current = false;
+    campaignRef.current = manager;
+    const started = manager.start(chosen, GAME_CONFIG.shop.initialSouls);
+    soulWalletRef.current.set(started.souls);
+    setCampaign(started);
+    shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+    setInventory({ boons: [], hazards: [] });
+    setTemporaryHazardIds([]);
+    if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+    launchRound(chosen, 1, started.souls, false);
+    if (machineRef.current.state === 'CULT_SELECT') transitionTo('ROUND_ACTIVE');
+  };
+
+  const openShop = () => {
+    if (machineRef.current.state === 'ROUND_ENDING') transitionTo('SHOP');
+    else if (['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state)) { setShopOverlayOpen(true); pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); }
+  };
+  const closeShopOverlay = () => { shopRef.current?.closeNyaRcolepticShop(); setShopOverlayOpen(false); setModifierPreview(null); pausedRef.current = false; setPaused(false); };
+
+  const buyModifier = (kind: 'boon' | 'hazard', id?: string, slotIndex?: number) => {
+    const shop = shopRef.current;
+    if (!shop) return;
+    const selected = kind === 'boon' ? shop.offeredBoons.find(item => item.id === id) : shop.offeredHazards.find(item => item.id === id);
+    const bought = kind === 'boon' ? selected ? shop.buyBoon(selected.id, undefined, slotIndex) : false : selected ? shop.buyHazard(selected.id) : false;
+    if (!bought) {
+      setMessage(kind === 'boon' ? 'Not enough Banked Souls for that Boon.' : 'Take the required Blight picks to continue.');
+      return;
+    }
+    const items = shop.inventory();
+    if (kind === 'boon' && reselectionBoonsRemaining > 0) setReselectionBoonsRemaining((count) => Math.max(0, count - 1));
+    setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+    engineRef.current?.setModifiers(currentModifierEntries());
+    setRound((current) => ({ ...current, souls: soulWalletRef.current.balance }));
+    setMessage(`${kind === 'boon' ? 'Boon' : 'Blight'} added to inventory.`);
+  };
+
+  const buyNyarlathotepBundle = (offerIndex: number) => {
+    const shop = shopRef.current;
+    const offer = shop?.nyarlathotepOfferAt(offerIndex);
+    if (!shop || !offer || !shop.buyNyarlathotepOffer(offer, offerIndex)) return;
+    const items = shop.inventory();
+    setInventory({ boons: items.boons.map(item => item.id), hazards: items.hazards.map(item => item.id) });
+    engineRef.current?.setModifiers(currentModifierEntries());
+    setReselectionBoonsRemaining(count => Math.max(0, count - offer.stacks));
+    setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
+    setMessage(`${offer.boon.name} ×${offer.stacks} purchased for ${offer.price} Banked Souls.`);
+  };
+
+  const buyNyaHeartRecovery = (slot: number) => {
+    const shop = shopRef.current;
+    const engine = engineRef.current;
+    if (!shop || !engine || !shop.canBuyHeartRecovery(slot) || engine.snapshot().hearts >= engine.maximumHearts) return;
+    if (!shop.buyHeartRecovery(slot)) return;
+    if (!engine.restoreHeart()) { soulWalletRef.current.add(10); return; }
+    setRound(engine.snapshot());
+    setMessage('Heart recovery purchased for 10 Banked Souls. +1 Heart restored and corruption cleared.');
+  };
+
+  const toggleBoonFreeze = (index: number, priced = false) => {
+    const nowFrozen = shopRef.current?.toggleBoonSlotFreeze(index, priced) ?? false;
+    setMessage(nowFrozen ? 'Boon held through rerolls and the next round shop.' : 'Boon unfrozen.');
+  };
+
+  const rerollBoons = () => {
+    const shop = shopRef.current;
+    if (!shop) return;
+    const cost = shop.boonRerollCost;
+    if (!shop.rerollBoons()) { setMessage(`Not enough Banked Souls to reroll Boons (${cost} required).`); return; }
+    setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
+    setMessage(`Boon offers rerolled for ${cost} Banked Soul${cost === 1 ? '' : 's'}.`);
+  };
+
+  const continueCampaign = () => {
+    const manager = campaignRef.current;
+    const shop = shopRef.current;
+    if (!manager || !shop || machineRef.current.state !== 'SHOP') return;
+    if (shop.hazardsRemainingToTake > 0) {
+      setMessage(`You must take ${shop.hazardsRemainingToTake} more Hazard pick${shop.hazardsRemainingToTake === 1 ? '' : 's'} before continuing.`);
+      return;
+    }
+    const next = manager.finishShop(soulWalletRef.current.balance);
+    setCampaign(next);
+    engineRef.current = null;
+    if (next.step === 'BOSS') {
+      transitionTo('BOSS_ACTIVE');
+      launchRound(cult, GAME_CONFIG.standardRound.count + 1, next.souls, true);
+    } else {
+      transitionTo('ROUND_ACTIVE');
+      launchRound(cult, next.round, next.souls, false);
+    }
+  };
+
+  const startGauntlet = () => {
+    setHomecomingSetupError('');
+    setShowHomecomingSetup(true);
+  };
+
+  const beginGauntlet = () => {
+    const blockReason = homecomingLaunchBlockReason(catalog.length, fieldSizeRef.current.width);
+    if (blockReason) {
+      setHomecomingSetupError(blockReason);
+      return;
+    }
+    const manager = new GauntletManager();
+    nyaRcolepticTriggeredRef.current = false;
+    gauntletRef.current = manager;
+    const selectedRound = Math.max(1, Math.min(GAME_CONFIG.gauntlet.roundCount, homecomingStartRound));
+    manager.startAt(selectedRound, homecomingLastFiftySeconds);
+    const carriedSouls = soulWalletRef.current.balance;
+    if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+    transitionTo('GAUNTLET_ROUND');
+    setCampaign(null);
+    const startCult = GAUNTLET_CULTS[selectedRound - 1] ?? 'NYARLATHOTEP';
+    setCult(startCult);
+    if (!shopRef.current) shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+    const items = shopRef.current.inventory();
+    setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+    setShowHomecomingSetup(false);
+    launchRound(startCult, selectedRound, carriedSouls, false, true, false, homecomingLastFiftySeconds);
+  };
+
+  const continueGauntlet = () => {
+    const manager = gauntletRef.current;
+    if (!manager || (gamePhase !== 'GAUNTLET_TRANSITION' && gamePhase !== 'SHOP')) return;
+    if ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0) { setMessage(`Take ${shopRef.current?.hazardsRemainingToTake} required Hazard picks.`); return; }
+    if (gamePhase === 'SHOP') transitionTo('GAUNTLET_TRANSITION');
+    const next = manager.advance();
+    const nextCult = GAUNTLET_CULTS[next.round - 1] ?? 'NYARLATHOTEP';
+    setCult(nextCult);
+    transitionTo('GAUNTLET_ROUND');
+    launchRound(nextCult, next.round, soulWalletRef.current.balance, false, true);
+  };
+
+  const enterAzathoth = () => {
+    if (gamePhase !== 'AZATHOTH') return;
+    setCult('NYARLATHOTEP');
+    launchRound('NYARLATHOTEP', GAME_CONFIG.gauntlet.roundCount + 1, soulWalletRef.current.balance, false, false, true);
+  };
+
+  const flipPinball = (side: 'left' | 'right', pressed: boolean) => {
+    const pinball = pinballRef.current;
+    if (!pinball) return;
+    if (pinballInputBlocked()) { pinball.setEnabled(false); return; }
+    pinball.setEnabled(true);
+    if (pressed) pinball.pressFlipper(side); else pinball.releaseFlipper(side);
+    setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
+  };
+  const drainPinball = () => {
+    const pinball = pinballRef.current;
+    if (pinballInputBlocked()) { pinball?.setEnabled(false); return; }
+    if (!pinball?.drainBall()) return;
+    engineRef.current?.loseExternalHearts(pinball.consumeHeartLosses());
+    setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
+  };
+
+  const startAgain = () => {
+    engineRef.current = null;
+    bossRef.current = null;
+    campaignRef.current = null;
+    shopRef.current = null;
+    gauntletRef.current = null;
+    pinballRef.current = null;
+    runSetupRef.current = null;
+    pausedRef.current = false;
+    setPaused(false);
+    setShowMenu(false);
+    machineRef.current = new GameStateMachine();
+    setGamePhase('TITLE');
+    setCampaign(null);
+    setRound(emptyRound);
+    setInventory({ boons: [], hazards: [] });
+    setTemporaryHazardIds([]);
+    setMessage('Choose a patron to begin another ritual.');
+  };
+
+  const resumeGame = () => { setShowMenu(false); pausedRef.current = false; setPaused(false); };
+  const restartRun = () => {
+    const chosen = cult;
+    startAgain();
+    startRound(chosen);
+  };
+  const restartCurrentRound = () => {
+    const setup = runSetupRef.current;
+    if (!setup) { resumeGame(); return; }
+    if (setup.isAzathoth) gauntletRef.current?.restartAzathoth();
+    else if (setup.isGauntlet) gauntletRef.current?.restartCurrentRound();
+    else if (campaignRef.current) campaignRef.current.restartEncounter(setup.isBoss, round.souls);
+    engineRef.current = null;
+    const nextState: GameState = setup.isAzathoth ? 'AZATHOTH' : setup.isGauntlet ? 'GAUNTLET_ROUND' : setup.isBoss ? 'BOSS_ACTIVE' : 'ROUND_ACTIVE';
+    if (machineRef.current.state !== nextState) transitionTo(nextState);
+    launchRound(setup.cult, setup.round, round.souls, setup.isBoss, setup.isGauntlet, setup.isAzathoth, setup.startLast50Seconds);
+    resumeGame();
+  };
+  const goHome = () => startAgain();
+
+  const selectedCult = CULTS.find((entry) => entry.id === cult) ?? CULTS[0];
+  const scannerImmune = inventory.boons.includes('TRUE_SIGHT_MATRIX');
+  const blindspotStacks = inventory.hazards.filter(id => id === 'BLINDSPOT').length;
+  const maskedBadges: ('MAIN' | 'SUB' | 'COLOR')[] = scannerImmune ? [] : [
+    ...(inventory.hazards.includes('CHROMATIC_BLINDNESS') ? ['COLOR' as const] : []),
+    ...(inventory.hazards.includes('SUB_TAG_SCRAMBLE') ? ['SUB' as const] : []),
+    ...(round.scannerUsesTaxonomy ? (['MAIN', 'SUB', 'COLOR'] as const).slice(0, Math.min(blindspotStacks, 2)) : []),
+  ];
+  const entities = [...round.ambient, ...round.additionalTargets, ...(round.target ? [round.target] : [])];
+  const inventoryModifierItems = modifierInventoryPreviewItems(inventory.boons, inventory.hazards, temporaryHazardIds);
+  const boonPreviewItems = inventoryModifierItems.filter(item => item.kind === 'BOON');
+  const hazardPreviewItems = inventoryModifierItems.filter(item => item.kind === 'HAZARD');
+  const heartSrc = assetRegistry.resolve('UI_HEART_FULL')?.src;
+  const soulSrc = assetRegistry.resolve('UI_SOUL_ICON')?.src;
+  const ready = round.status === 'READY';
+  const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
+  const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
+  const nyarlathotepShopActive = !!shopRef.current?.isNyaRcolepticShopOpen || inventory.boons.includes('NYA_RCOLEPTIC_SHOP') && (inShop || gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND');
+  const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
+  const canOpenShopMidRound = canOpenMidRoundShop(gamePhase, {
+    cult,
+    bossActive: !!bossRef.current && ['BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(gamePhase),
+    modifierTrigger: currentModifierEntries().some(({ modifier }) => modifier.opensShopMidRound === true),
+  });
+  const nyarlathotepOffers = nyarlathotepShopActive ? Array.from({ length: shopRef.current?.offerSlots.boons ?? 3 }, (_, index) => shopRef.current?.nyarlathotepOfferAt(index) ?? null) : [];
+  const gauntletRound = gauntletRef.current?.snapshot().round ?? 1;
+  const currentRound = (['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'AZATHOTH', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase) || (gamePhase === 'SHOP' && !!gauntletRef.current))
+    ? (gamePhase === 'AZATHOTH' || gamePhase.startsWith('TRUE_') ? GAME_CONFIG.gauntlet.roundCount + 1 : gauntletRound)
+    : campaign?.step === 'BOSS' || gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GOOD_END' ? GAME_CONFIG.standardRound.count + 1 : campaign?.round ?? 1;
+  const roundIndicator = gamePhase === 'AZATHOTH' || gamePhase.startsWith('TRUE_')
+    ? 'AZATHOTH' : `${round.status === 'READY' ? '—' : currentRound} / ${isHomecomingPhase(gamePhase) ? GAME_CONFIG.gauntlet.roundCount : GAME_CONFIG.standardRound.count}`;
+  const godMachineBossPhaseTwo = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND')
+    && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase >= 1;
+  const monochromeField = godMachineBossPhaseTwo;
+  const godMachineHomecomingP2 = gamePhase === 'GAUNTLET_ROUND' && cult === 'TECH' && bossRef.current?.snapshot().phase === 2;
+  const godMachinePhaseTwo = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND')
+    && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase === 2;
+  const cthulhuEncounter = bossRef.current?.snapshot();
+  const setup = runSetupRef.current;
+  const hasturEncounterScanner = !!setup && setup.cult === 'HASTUR'
+    && ((setup.isBoss && gamePhase === 'BOSS_ACTIVE') || (setup.isGauntlet && gamePhase === 'GAUNTLET_ROUND'));
+  const hasturHomecomingPhaseTwo = !!setup?.isGauntlet && gamePhase === 'GAUNTLET_ROUND'
+    && setup.cult === 'HASTUR' && bossRef.current?.snapshot().phase === 2;
+  const homecomingCthulhuActive = !!setup?.isGauntlet && setup.cult === 'CTHULHU';
+  const cthulhuPhaseTwo = shouldShowCoralLines(cthulhuEncounter?.boss, cthulhuEncounter?.phase, homecomingCthulhuActive);
+  const showCoralLines = cthulhuPhaseTwo || round.coralLineY !== null;
+  const spotDifferenceActive = setup?.isBoss
+    ? setup.cult === 'TECH'
+    : setup?.isGauntlet
+      ? GAUNTLET_CULTS.slice(0, setup.round).includes('TECH')
+      : setup?.isAzathoth === true;
+  const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive, cthulhuEncounter?.phase);
+  const arenaTheme = setup?.isGauntlet || setup?.isAzathoth ? 'HOMECOMING' : cult;
+  const background = pixelBackground ?? fieldBackground(arenaTheme, entities.map((entity) => entity.emoji), monochromeField);
+  const iconForModifier = (name: string) => {
+    const emoji = name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0];
+    if (!emoji) return undefined;
+    const hex = Array.from(emoji).map(char => char.codePointAt(0)!.toString(16).toUpperCase()).join('-');
+    return assetRegistry.resolve(emojiAssetId(hex))?.src;
+  };
+  const previewModifier = (modifier: { name: string; description?: string; summary?: string; statDeltas?: Readonly<Record<string, number>>; expiryDeltaSeconds?: number }) => {
+    const inferred = Object.entries(modifier.statDeltas ?? {}).map(([stat, delta]) => `${delta >= 0 ? 'Adds' : 'Removes'} ${Math.abs(delta)} ${stat.replace(/([A-Z])/g, ' $1').toLowerCase()} per stack.`);
+    if (modifier.expiryDeltaSeconds) inferred.push(`${modifier.expiryDeltaSeconds > 0 ? 'Adds' : 'Removes'} ${Math.abs(modifier.expiryDeltaSeconds)} seconds to target expiry per stack.`);
+    const mechanic = modifier as typeof modifier & { mechanic?: string; activatesMechanic?: string };
+    if (mechanic.mechanic) inferred.push(`Requires the ${mechanic.mechanic} mechanic to be active.`);
+    if (mechanic.activatesMechanic) inferred.push(`Activates the ${mechanic.activatesMechanic} mechanic.`);
+    const description = modifier.summary ?? modifier.description ?? 'Changes the ritual rules while this modifier is in your inventory.';
+    const mechanicNote = [mechanic.mechanic && `Prerequisite: ${mechanic.mechanic}.`, mechanic.activatesMechanic && `Activates: ${mechanic.activatesMechanic}.`].filter(Boolean).join(' ');
+    setModifierPreview(modifierPreviewState({ ...modifier, description: mechanicNote ? `${description} ${mechanicNote}` : description === 'Changes the ritual rules while this modifier is in your inventory.' && inferred.length ? inferred.join(' ') : description }, iconForModifier(modifier.name)));
+  };
+  useEffect(() => { let current = true; void fieldBackgroundFromAssets(arenaTheme, entities.map((entity) => entity.emoji), monochromeField).then((value) => { if (current) setPixelBackground(value); }); return () => { current = false; }; }, [arenaTheme, entities.map((entity) => entity.emoji.hexcode).join(','), monochromeField]);
+
+  return (
+    <main class="game-shell">
+      {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
+      {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
+      <header ref={topbarDock.panelRef} class="topbar dockable-panel">
+        <DragGrip handleRef={topbarDock.handleRef} label="header" />
+        <div class="brand-mark">E<span>👁</span></div>
+        <div><p class="eyebrow">RITUAL STABILIZATION CONTRACT</p><h1>EyeSpiraling</h1></div>
+        <button class="gallery-open" type="button" onClick={() => setShowGallery(true)}>ASSET GALLERY</button>
+        <button class="gallery-open menu-open" type="button" onClick={() => { setPaused(true); pausedRef.current = true; pinballRef.current?.setEnabled(false); setShowMenu(true); }}>MENU</button>
+        <div class="topbar-status"><span class={`status-dot ${round.status === 'ACTIVE' ? 'live' : ''}`} /> {round.status === 'ACTIVE' ? 'RITUAL ACTIVE' : catalog.length ? 'SYSTEM READY' : 'LOADING CATALOG'}</div>
+      </header>
+      <section class="game-layout">
+        <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
+          <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
+          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`}>
+            <RitualCanvas entities={entities} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLineY={round.coralLineY} cornerTendrilProgress={round.cornerTendrilProgress} cursorLocked={round.cursorLocked} laserX={round.laserX} unlockDirection={round.unlockDirection} splitField={round.splitField} quadrantSplit={round.quadrantSplit} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+              fieldSizeRef.current = { width, height };
+              engineRef.current?.resizeField(width, height);
+            }} />
+            {((gamePhase === 'BOSS_ACTIVE' && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase >= 2) || godMachineHomecomingP2) && <div class="gm-points">POINTS · {round.souls}</div>}
+            {ready && <div class="field-prompt"><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></div>}
+            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{gamePhase === 'ROUND_ENDING' ? <button onClick={openShop}>OPEN SHOP</button> : gamePhase === 'GAUNTLET_TRANSITION' ? <button onClick={() => { shopRef.current?.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[gauntletRound] ?? 0); transitionTo('SHOP'); }}>OPEN HOMECOMING SHOP</button> : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : <button onClick={startAgain}>RETURN TO CULT SELECT</button>}</div>}
+            <div class="corner corner-tl" /><div class="corner corner-tr" /><div class="corner corner-bl" /><div class="corner corner-br" />
+          </div>
+          <div class="field-footer"><span>◈ {round.status === 'ACTIVE' ? 'TARGET FIELD LIVE' : 'TARGET FIELD STANDBY'}</span><span>SEED {seed || '————————'}</span></div>
+        </div>
+        <aside class="side-panel">
+          <section ref={vitalsDock.panelRef} class="vitals panel-card dockable-panel">
+            <div class="panel-label"><DragGrip handleRef={vitalsDock.handleRef} label="vitals" />VITAL SIGNS <span>EXORCIST</span></div>
+            <div class="hearts" aria-label={`${round.hearts} hearts remaining`}>
+              {Array.from({ length: GAME_CONFIG.hearts.max }, (_, index) => {
+                const isLost = index >= round.hearts;
+                const corruption = round.status === 'ACTIVE' && index === round.hearts - 1 ? round.corruption : 0;
+                const isTentacled = index === round.hearts - 1 && round.heartTentacled;
+                return (
+                  <span class="heart-slot" key={index} onClick={() => engineRef.current?.clearHeartTentacle()} title={round.heartTentacled ? 'Clear the tentacle overlay' : undefined}>
+                    <img
+                      src={heartSrc}
+                      class={isLost ? 'heart-empty' : undefined}
+                      style={corruption > 0 ? { filter: `brightness(${1 - corruption})` } : undefined}
+                      alt={isLost ? 'Lost heart' : corruption > 0 ? `Heart, ${Math.round(corruption * 100)}% corrupted` : 'Heart'}
+                    />
+                    {isTentacled && <span class="heart-tentacle-x" aria-label="Heart caught by tentacles"><img src="/assets/openmoji/1F991.svg" alt=""/><img src="/assets/openmoji/1F419.svg" alt=""/></span>}
+                  </span>
+                );
+              })}
+            </div>
+            <div class="souls"><span>SOULS BANKED</span><strong><img src={soulSrc} alt="" /> <b>{String(round.souls).padStart(2, '0')}</b></strong></div>
+            <div class="inventory">
+              <span class="inventory-kind">BOONS</span>
+              <div class="inventory-modifiers">{boonPreviewItems.length ? boonPreviewItems.map(item => <button key={`${item.kind}:${item.id}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+              <span class="inventory-kind">HAZARDS</span>
+              <div class="inventory-modifiers">{hazardPreviewItems.length ? hazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+            </div>
+          </section>
+          <section ref={contractDock.panelRef} class="objective panel-card dockable-panel">
+            <div class="panel-label"><DragGrip handleRef={contractDock.handleRef} label="contract" />CURRENT CONTRACT</div>
+            <div class="objective-icon">◌</div><h2>{inShop ? `${selectedCult.name} · Shop` : gamePhase === 'GOOD_END' ? 'Final Stage Unlocked' : gamePhase === 'GAUNTLET_TRANSITION' ? `Gauntlet Round ${gauntletRound} Complete` : gamePhase === 'AZATHOTH' ? 'Azathoth Encounter' : ready ? 'First Ritual' : round.status === 'ACTIVE' ? `${selectedCult.name} Covenant` : round.status === 'COMPLETE' ? 'Contract fulfilled' : 'Ritual collapsed'}</h2>
+            <p>{loadError || message}</p>
+            {ready && <button type="button" disabled={!catalog.length} onClick={() => startRound(cult)}>INITIALIZE RITUAL <span>→</span></button>}
+            {gamePhase === 'ROUND_ENDING' && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
+            {round.status === 'ACTIVE' && canOpenShopMidRound && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
+            {gamePhase === 'GOOD_END' && <button type="button" onClick={startAgain}>CHOOSE AGAIN <span>→</span></button>}
+            {gamePhase === 'GOOD_END' && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
+            {round.status === 'BAD_END' && <button type="button" onClick={startAgain}>CHOOSE AGAIN <span>→</span></button>}
+            {(inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
+              <div class="shop-boon-toolbar"><span>BOON OFFERS</span><button class="shop-reroll-button" type="button" onClick={rerollBoons} disabled={!shopRef.current || soulWalletRef.current.balance < (shopRef.current?.boonRerollCost ?? 1)} aria-label={`Reroll Boon offers for ${shopRef.current?.boonRerollCost ?? 1} Souls`} title={`Reroll Boon offers · ${shopRef.current?.boonRerollCost ?? 1} Souls`}>↻<small>{shopRef.current?.boonRerollCost ?? 1} SOUL</small></button></div>
+              {nyarlathotepShopActive ? <div class="shop-offer-grid" aria-label="Nyarlathotep Boon bundles">{nyarlathotepOffers.map((offer, index) => <div class={`shop-boon-card${offer ? '' : ' empty'}`} key={`nyarl-boon-slot-${index}`}>
+                {offer ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(offer.boon)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(offer.boon)} onBlur={() => setModifierPreview(null)} onClick={() => buyNyarlathotepBundle(index)} disabled={!shopRef.current?.canBuyNyarlathotepOffer(index) || !!nyarlathotepBossDraft && reselectionBoonsRemaining === 0}><strong>{offer.boon.name} ×{offer.stacks}</strong><small>{offer.price} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
+                {offer && <button class={`boon-freeze-button${shopRef.current?.isBoonSlotFrozen(index, true) ? ' frozen' : ''}`} type="button" aria-label={shopRef.current?.isBoonSlotFrozen(index, true) ? 'Unfreeze Boon slot' : 'Freeze Boon for next round'} aria-pressed={shopRef.current?.isBoonSlotFrozen(index, true) ?? false} title="Hold this Boon through rerolls and the next round shop" onClick={() => toggleBoonFreeze(index, true)}>❄</button>}
+              </div>)}</div> : <div class="shop-offer-grid" aria-label="Boon offers">{Array.from({ length: shopRef.current?.offerSlots.boons ?? 3 }, (_, index) => {
+                const item = shopRef.current?.boonOfferAt(index) ?? null;
+                return <div class={`shop-boon-card${item ? '' : ' empty'}`} key={`boon-slot-${index}`}>
+                  {item ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('boon', item.id, index)} disabled={!inShop && reselectionBoonsRemaining === 0}><strong>{item.name}</strong><small>{modifierBasePrice(item)} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
+                  {item && <button class={`boon-freeze-button${shopRef.current?.isBoonSlotFrozen(index) ? ' frozen' : ''}`} type="button" aria-label={shopRef.current?.isBoonSlotFrozen(index) ? 'Unfreeze Boon slot' : 'Freeze Boon for next round'} aria-pressed={shopRef.current?.isBoonSlotFrozen(index) ?? false} title="Hold this Boon through rerolls and the next round shop" onClick={() => toggleBoonFreeze(index)}>❄</button>}
+                </div>;
+              })}</div>}
+              {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map(item => <button key={item.id} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
+              {shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid heart-recovery-options" aria-label="Heart recovery options">{shopRef.current.heartRecoveryOffers.map(offer => <button key={`heart-recovery-${offer.slot}`} type="button" onClick={() => buyNyaHeartRecovery(offer.slot)} disabled={!shopRef.current?.canBuyHeartRecovery(offer.slot) || round.hearts >= (engineRef.current?.maximumHearts ?? GAME_CONFIG.hearts.max)}><strong>+1 HEART</strong><small>{offer.cost} SOULS</small></button>)}</div>}
+              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0}>RESUME RITUAL <span>→</span></button>}</div>}
+          </section>
+          <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
+            <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
+            <div class="cult-options">{CULTS.map((entry) => <button key={entry.id} class={cult === entry.id ? 'selected' : ''} disabled={!ready || !catalog.length} onClick={() => setCult(entry.id)} aria-pressed={cult === entry.id}>{entry.name}</button>)}</div>
+            {ready && <button class="homecoming-button" type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
+            <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
+          </section>
+          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><button class="pinball-drain" onClick={drainPinball} disabled={!pinballView.active}>DRAIN BALL · −1 HEART</button><p>{pinballView.active ? 'A / D or arrow keys flip · Space drains.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
+        </aside>
+      </section>
+      <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
+      <BottomScanner target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1} hint={round.scannerHint} showTaxonomy={round.scannerUsesTaxonomy} forceCategoryMode={inventory.hazards.includes('DIRECTIONAL_INDICATION')} maskedBadges={maskedBadges} scannerDisabled={!scannerImmune && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && round.additionalTargets.length === 0 ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={blindspotStacks} attributeLock={inventory.hazards.includes('ATTRIBUTE_LOCK')} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} modifierPreview={modifierPreview} />
+      {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
+      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><input type="checkbox" checked={homecomingLastFiftySeconds} onChange={(event) => setHomecomingLastFiftySeconds((event.currentTarget as HTMLInputElement).checked)} /><span>Start in the last 50 seconds <small>Phase 2 begins immediately; round timer starts at 50s.</small></span></label>{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
+      {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><button onClick={resumeGame}>RESUME</button><button onClick={goHome}>HOME</button><button onClick={restartRun}>RESTART RUN</button><button onClick={restartCurrentRound} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD LAYOUT</button></section></div>}
+    </main>
+  );
+}

@@ -1,0 +1,147 @@
+import type { IBoonModifier, IHazardModifier, IModifierDefinition, IModifierRegistry, ModifierTier } from './ModifierHooks';
+import { SPEC_BLIGHT_DEFINITIONS, SPEC_BOON_DEFINITIONS } from './ModifierCatalogSpecData';
+import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
+
+const tiers: ModifierTier[] = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
+
+/** Nya-rcoleptic Shop's recovery item, independent of the modifier catalog roster. */
+export const NYARLATHOTEP_HEART_RECOVERY = { soulCost: 10, heartsRestored: 1, maxOfferSlots: 3 } as const;
+export function chainLightningProfile(stacks: number): { readonly chance: number; readonly minimumTargets: number; readonly maximumTargets: number } {
+  const count = Math.min(3, Math.max(0, Math.floor(stacks)));
+  return { chance: count ? 0.2 + 0.15 * (count - 1) : 0, minimumTargets: count ? count >= 3 ? 3 : 2 : 0, maximumTargets: count ? 3 + 2 * (count - 1) : 0 };
+}
+
+// The catalog stores per-stack deltas. Runtime composition always applies these to current values.
+// Runtime values are effect deltas only. Side, tier, stack cap, cost, and roster grouping come from the canonical spec data.
+const RUNTIME_DELTAS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  STEADY_HAND: { graceBufferMs: 80 }, BROOD_VITALITY: { graceBufferMs: 50 }, CALIBRATION_FLASH: { scannerFlashMs: 150 },
+  TIMECUNDITY: { duplicateExpirySeconds: 0.2 }, TWIN_RESONANCE: { twinExpirySeconds: 0.5 }, HELPING_BUBBLE: { ringDurationSeconds: 0.5 },
+  THESPIANS_GRACE: { targetExpirySeconds: 0.5 }, SOUL_TITHE: { excisionCadence: -1 }, SOUL_LEDGER: { reserveSouls: 2 },
+  POP_HELPER: { helperCount: 1 }, MONOCHROME_LENS: { lookalikePenaltySeconds: -0.05 }, SIGIL_SEVERANCE: { temporaryBlightNegationChance: 0.25 },
+  TIDAL_WARD: { invulnerabilitySeconds: 0.75 }, COURT_CRIER: { clueWindowSeconds: 0.75 }, KELVINSECOND: { freezeSeconds: 1 },
+  VAULT_LOCK: { preservedSouls: 10 }, NYA_RN_BALL: { concurrentTethers: 1, bounceVelocityPercent: 15 },
+  UNBLINKING_EYE: { watchedTargets: 1 }, THE_UNBLINKING_EYE: { watchedTargets: 1 }, VESSEL_WARD: { heartLossPrevention: 1 },
+  TRUE_SIGHT_MATRIX: { scannerOpacity: 1 }, BAZAAR_EXPANSION: { boonOfferSlots: 1 }, OMEN_VARIETY: { blightOfferSlots: 1 },
+  BRISK_DECAY: { targetShrinkSeconds: -0.4 }, STATIC_FLICKER: { scannerDelaySeconds: 0.2 }, LOKI_S_2_CENTS: { copies: 2 },
+  ADDED_AMBIENCE: { ambientEmojis: 5 }, HEAVY_HAND: { graceBufferMs: -50 }, MIRROR_MIRAGE: { phantomCount: 1 },
+  CORAL_CORRALLING: { clickRadius: -1 }, W4Y: { quadrantSplit: 1 }, SOUL_TITHE_DEBT: { soulSuppressionCadence: -1 },
+  BLINDSPOT: { maskedBadges: 1 }, ADDITION: { oddOutClusters: 1 }, FLEETING_OMEN: { clueWindowSeconds: -0.5 },
+  CORNER_TENDRIL: { cornerTendrilPushPx: 24 },
+  POINTOUT: { pointOutArrowLifetimeSeconds: -1 },
+  CLANKER_THINK: { autoclickersDisabled: 1 }, HATE_SPEECH: { emptyClickCorruption: 1 / 3 }, LINE_NOISE: { canvasBlur: 0.1 },
+  FRAGILE_VESSEL: { maxHearts: -1 },
+  OVERPRESSURE: { hitboxExpansionPercent: 0.15 },
+  SCARCITY_CLAUSE: { boonOfferSlots: -1 }, NARROWED_FATE: { blightOfferSlots: -1 },
+};
+const BLIGHT_EXPIRY_BONUS_SECONDS: Readonly<Record<string, number>> = {
+  INTRUDING_INTRUDERS: 1, LOKI_S_2_CENTS: 0.3, ADDED_AMBIENCE: 0.2, MIRROR_MIRAGE: 0.4, DOUBLE_BUBBLE: 0.3,
+  BUBBLE_DRIFT: 0.4, THICKENED_MEMBRANE: 0.4, PLEASE_UNLOCK_RITUAL: 1.5, ADD_SPOT_DIFFERENCE_EXE: 0.5,
+  DIRECTIONAL_INDICATION: 0.5, MIRROR_JITTER: 0.3, LINE_NOISE: 0.3, BLINDSPOT: 0.6, ADDITION: 1,
+  EXPANDED_FLOCK: 0.3, DOUBLE_AGENT: 0.3, CORAL_CORRALLING: 0.4, POPIT_GIRL: 0.5,
+};
+const SPEC_ID_ALIASES: Readonly<Record<string, string>> = {
+  "theunblinkingeye": "UNBLINKING_EYE", "nyarnball": "NYA_RN_BALL", "unrecundity": "UN_RE_CUNDITY",
+  "harpoon": "HARPOON", "cursorpin": "CURSOR_PIN", "corralling": "CORAL_CORRALLING",
+};
+const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
+  TIMECUNDITY: 'Fecundity', TWIN_RESONANCE: 'Fecundity', WILD_PROLIFERATION: 'Fecundity',
+  DOUBLE_BUBBLE: 'Girly-Pop', FROM_THE_SHALLOWS: 'Girly-Pop', SOAP_NEEDLE: 'Girly-Pop',
+  ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
+  ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',
+};
+
+const canonicalName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+function addRuntimeDeltas<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
+  return items.map(item => {
+    const alias = SPEC_ID_ALIASES[canonicalName(item.name)];
+    const id = alias ?? item.id;
+    const runtimeDeltas = RUNTIME_DELTAS[id] ?? {};
+    const expiryDeltaSeconds = item.expiryDeltaSeconds ?? BLIGHT_EXPIRY_BONUS_SECONDS[id];
+    const roundTimerDeltaSeconds = item.roundTimerDeltaSeconds ?? BLIGHT_EXPIRY_BONUS_SECONDS[id];
+    return {
+      ...item, id,
+      ...(item.mechanic || !MECHANIC_BY_ID[id] ? {} : { mechanic: MECHANIC_BY_ID[id], thematic: false }),
+      statDeltas: { ...item.statDeltas, ...runtimeDeltas },
+      ...(expiryDeltaSeconds !== undefined ? { expiryDeltaSeconds } : {}),
+      ...(roundTimerDeltaSeconds !== undefined ? { roundTimerDeltaSeconds } : {}),
+    } as T;
+  });
+}
+function cleanPlayerDescription(source: string): string {
+  const lines = source.split('\n');
+  const behavior = lines.flatMap(line => {
+    const text = line.trim();
+    if (!text || /What (?:Does Not )?Stacks:|^---$|Scope:|Tier:|Max Stack:/.test(text)) return [];
+    if (text.startsWith('- **') && text.includes('):')) {
+      const afterHeader = text.slice(text.indexOf('):') + 2).trim();
+      return afterHeader ? [afterHeader] : [];
+    }
+    if (text.startsWith('- **')) return [];
+    return [text.replace(/^[-*]\s*/, '')];
+  }).join(' ');
+  return behavior.replace(/\*\*/g, '').replace(/[*`]/g, '').replace(/\[([^\]]+)\]/g, '$1').replace(/\s+/g, ' ').trim();
+}
+const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
+  TWIN_RESONANCE: '💞', BROOD_VITALITY: '🌱', SIGIL_SEVERANCE: '🗡️', SOAP_NEEDLE: '🧼', TIDAL_WARD: '🌊', R_LYEH_BENEDICTION: '🐙',
+  CALIBRATION_FLASH: '⚡', MONOCHROME_LENS: '🌑', OUTLIER_INTUITION: '🔎', THESPIAN_S_GRACE: '🎭', COURT_CRIER: '📣', LUCID_ANCHOR: '⚓',
+  BLACK_PHARAOH_FAVOR: '👑', VAULT_LOCK: '🔐', WILD_PROLIFERATION: '🌿', LINGERING_CURSE: '🕯️', THICKENED_MEMBRANE: '🛡️',
+  ABYSSAL_SWARM: '🦑', MIRROR_JITTER: '🪞', LINE_NOISE: '📺', EXPANDED_FLOCK: '🕊️', FLEETING_OMEN: '🔮', FEVERED_WHISPERS: '💬',
+  VOLATILE_DECK: '🃏', FOOL_S_BLIGHT: '🎭', RUMPEL_S_BARGAIN: '💰', TENT_SO_CRUEL: '🐙', CORNER_TENDRIL: '🦑',
+  HARPOON: '🏳️‍🌈', CURSOR_PIN: '📌', RECAPTCHA: '🔍', W4Y: '↔️', POINTOUT: '📍', IMPOSTER_IMPASTA: '🍝', CHAIN_LIGHTNING: '⚡', NYA_RCOLEPTIC_SHOP: '😴',
+  HELPING_BUBBLE: '🫧', POP_HELPER: '🫧', KELVINSECOND: '❄️', TRUE_SIGHT_MATRIX: '👁️', STATIC_FLICKER: '📺',
+  ADDED_AMBIENCE: '🎶', SOUL_TITHE_DEBT: '💸', BLINDSPOT: '🙈', ADDITION: '➕', CLANKER_THINK: '🤖', HATE_SPEECH: '🗯️',
+  UNBLINKING_EYE_BLIGHT: '👁️', BAZAAR_EXPANSION: '🛍️', OMEN_VARIETY: '⚖️', SCARCITY_CLAUSE: '🔒', NARROWED_FATE: '🫣',
+};
+const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {
+  LOKI_S_2_CENTS: 'Fecundity', POPIT_GIRL: 'Girly-Pop', ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', ADDITION: 'OddOut',
+};
+function addModifierEmoji<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
+  return items.map(item => {
+    const activatesMechanic = item.activatesMechanic ?? ACTIVATED_MECHANIC_BY_ID[item.id];
+    const description = PLAIN_DESCRIPTIONS[item.id] ?? (cleanPlayerDescription(item.description ?? '') || item.name);
+    const withActivation = { ...item, description, summary: description, ...(activatesMechanic ? { activatesMechanic } : {}) };
+    if (/^\p{Extended_Pictographic}/u.test(item.name)) return withActivation;
+    const emoji = MODIFIER_EMOJI[item.id];
+    if (!emoji) throw new Error(`Modifier ${item.id} is missing its explicit emoji icon`);
+    return { ...withActivation, name: `${emoji} ${item.name}` };
+  });
+}
+export const BOON_CATALOG: readonly IBoonModifier[] = addModifierEmoji(addRuntimeDeltas(SPEC_BOON_DEFINITIONS.map(item => ({ ...item, kind: 'BOON' as const }))));
+export const BLIGHT_CATALOG: readonly IHazardModifier[] = addModifierEmoji(addRuntimeDeltas(SPEC_BLIGHT_DEFINITIONS.map(item => ({ ...item, kind: 'BLIGHT' as const }))));
+export const RESERVED_MODIFIER_SLOTS = [
+  { kind: 'BOON', owner: 'Dagon & Brotherhood', group: 'Main', status: 'reserved' },
+  { kind: 'BOON', owner: 'Dagon & Brotherhood', group: 'Other', status: 'reserved' },
+  { kind: 'BLIGHT', owner: 'Dagon & Brotherhood', group: 'Main', status: 'reserved' },
+  { kind: 'BLIGHT', owner: 'Dagon & Brotherhood', group: 'Other', status: 'reserved' },
+] as const;
+
+const byId = <T extends IModifierDefinition>(items: readonly T[]) => new Map(items.map(item => [item.id, item]));
+const boons = byId(BOON_CATALOG), blights = byId(BLIGHT_CATALOG);
+export const MODIFIER_REGISTRY: IModifierRegistry = {
+  getBoon: id => boons.get(id), getHazard: id => blights.get(id),
+};
+export function modifierDelta(definition: IModifierDefinition, stacks: number, key: string): number {
+  return (definition.statDeltas?.[key] ?? 0) * Math.max(0, stacks);
+}
+export function applyModifierDelta(current: number, delta: number, minimum = Number.NEGATIVE_INFINITY, maximum = Number.POSITIVE_INFINITY): number {
+  return Math.min(maximum, Math.max(minimum, current + delta));
+}
+export function blightNegationChance(boonId: string, stacks: number, temporary: boolean, perStackChance = 0.25): number {
+  if (boonId !== 'SIGIL_SEVERANCE') return 0;
+  const capped = Math.min(3, Math.max(0, stacks));
+  return temporary ? Math.min(1, capped * perStackChance) : capped === 3 ? perStackChance : 0;
+}
+export function unlockedModifierTiers(round: number, homecoming = false): readonly ModifierTier[] {
+  const count = Math.max(1, Math.min(6, homecoming ? round : round + 1));
+  return tiers.slice(0, count);
+}
+export function isModifierEligible(modifier: IModifierDefinition, context: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] }): boolean {
+  if (modifier.thematic || !modifier.mechanic) return true;
+  // A Blight that introduces its own mechanic must be available to activate it.
+  if (modifier.kind === 'BLIGHT' && modifier.activatesMechanic === modifier.mechanic) return true;
+  const active = context.mechanics ?? [];
+  const cultForMechanic: Record<string, string> = { Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'DAGON', EyeSpy: 'NYARLATHOTEP' };
+  return active.includes(modifier.mechanic)
+    || cultForMechanic[modifier.mechanic] === context.cult
+    || modifier.scope === 'GOD_SPECIFIC' && modifier.mechanic === context.boss;
+}

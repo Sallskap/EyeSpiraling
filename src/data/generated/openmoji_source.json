@@ -1,0 +1,8 @@
+{
+  "name": "OpenMoji",
+  "version": "17.0.0",
+  "repository": "https://github.com/hfg-gmuend/openmoji",
+  "archiveUrl": "https://github.com/hfg-gmuend/openmoji/archive/refs/tags/17.0.0.tar.gz",
+  "metadataPath": "data/openmoji.json",
+  "svgVariant": "color/svg"
+}

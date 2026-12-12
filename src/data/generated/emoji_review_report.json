@@ -1,0 +1,2108 @@
+{
+  "sourceVersion": "17.0.0",
+  "missingAssets": [],
+  "duplicateIds": [],
+  "unmappedSourceGroups": [],
+  "ambiguousTaxonomyAssignments": [],
+  "missingClassifications": [],
+  "failedColorAnalysis": [],
+  "excludedEntries": [
+    {
+      "hexcode": "E000",
+      "annotation": "goldfish",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E001",
+      "annotation": "donkey",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E002",
+      "annotation": "poppy",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E003",
+      "annotation": "doe",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E004",
+      "annotation": "spouting-orca",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E006",
+      "annotation": "narwhal",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E007",
+      "annotation": "beluga",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E008",
+      "annotation": "porpoise",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E009",
+      "annotation": "pigeon",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E010",
+      "annotation": "macaw",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E011",
+      "annotation": "microbe",
+      "group": "extras-openmoji",
+      "subgroup": "animals-nature",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E040",
+      "annotation": "Twitter",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E041",
+      "annotation": "pinterest",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E042",
+      "annotation": "facebook",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E043",
+      "annotation": "instagram",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E044",
+      "annotation": "youtube",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E045",
+      "annotation": "github",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E046",
+      "annotation": "linkedin",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E047",
+      "annotation": "android",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E048",
+      "annotation": "musicbrainz",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E049",
+      "annotation": "openfoodfact",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04A",
+      "annotation": "openstreetmap",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04B",
+      "annotation": "wikidata",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04C",
+      "annotation": "dotnet",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04D",
+      "annotation": "golang",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04E",
+      "annotation": "kotlin",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E04F",
+      "annotation": "ruby",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E050",
+      "annotation": "Firefox",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E051",
+      "annotation": "Safari",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E052",
+      "annotation": "Opera",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E053",
+      "annotation": "Chromium",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E054",
+      "annotation": "Chrome",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E055",
+      "annotation": "Netscape Navigator",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E056",
+      "annotation": "Internet Explorer",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E057",
+      "annotation": "Edge",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E058",
+      "annotation": "iNaturalist",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E059",
+      "annotation": "gitlab",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05A",
+      "annotation": "mastodon",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05B",
+      "annotation": "peertube",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05C",
+      "annotation": "pixelfed",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05D",
+      "annotation": "signal",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05E",
+      "annotation": "element",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E05F",
+      "annotation": "jellyfin",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E060",
+      "annotation": "reddit",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E061",
+      "annotation": "discord",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E062",
+      "annotation": "c",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E063",
+      "annotation": "cplusplus",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E064",
+      "annotation": "csharp",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E065",
+      "annotation": "chrome canary",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E066",
+      "annotation": "firefox developer",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E067",
+      "annotation": "firefox nightly",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E068",
+      "annotation": "javascript",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E069",
+      "annotation": "typescript",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06A",
+      "annotation": "webassembly",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06B",
+      "annotation": "svg",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06C",
+      "annotation": "markdown",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06D",
+      "annotation": "winrar",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06E",
+      "annotation": "facetime",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E06F",
+      "annotation": "ecosia browser",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E070",
+      "annotation": "bluesky",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0FF",
+      "annotation": "ubuntu",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "F000",
+      "annotation": "windows",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "F77A",
+      "annotation": "artstation",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "F8FF",
+      "annotation": "apple",
+      "group": "extras-openmoji",
+      "subgroup": "brand",
+      "reason": "Brand group/path is excluded by project policy",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E080",
+      "annotation": "assembly point",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E081",
+      "annotation": "assembly group",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E082",
+      "annotation": "authority instruction",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E083",
+      "annotation": "help others",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E084",
+      "annotation": "drop cover hold",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E085",
+      "annotation": "evacuate",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E086",
+      "annotation": "evacuate vertical",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E087",
+      "annotation": "evacuate downstairs",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E088",
+      "annotation": "evacuate to shelter",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E089",
+      "annotation": "structural fire",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08A",
+      "annotation": "wild fire",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08B",
+      "annotation": "evacuate fire",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08C",
+      "annotation": "warning tsunami",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08D",
+      "annotation": "warning volcano",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08E",
+      "annotation": "warning fire",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E08F",
+      "annotation": "authority",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E090",
+      "annotation": "first aid",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E091",
+      "annotation": "flagged point",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E092",
+      "annotation": "flagged building",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E093",
+      "annotation": "authority building",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E094",
+      "annotation": "signpost",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E095",
+      "annotation": "mobile info",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E096",
+      "annotation": "mobile message",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E097",
+      "annotation": "charge plug",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E098",
+      "annotation": "shelter",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E099",
+      "annotation": "volcano eruption",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E09A",
+      "annotation": "volcano ashes",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E09B",
+      "annotation": "tsunami",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E09C",
+      "annotation": "earthquake",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E09E",
+      "annotation": "avalanche",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E09F",
+      "annotation": "flood",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A0",
+      "annotation": "north",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A1",
+      "annotation": "transmission",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A2",
+      "annotation": "sos stencil",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A3",
+      "annotation": "ok stencil",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A4",
+      "annotation": "no stencil",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A5",
+      "annotation": "warning strip",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A6",
+      "annotation": "warning strip right",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A7",
+      "annotation": "arrow turn right",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A8",
+      "annotation": "emergency exit door",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0A9",
+      "annotation": "location indicator red",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AA",
+      "annotation": "electric plug red",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AB",
+      "annotation": "timer",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AC",
+      "annotation": "person with medical mask",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AC-200D-2640-FE0F",
+      "annotation": "woman with medical mask",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AC-200D-2642-FE0F",
+      "annotation": "man with medical mask",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AD",
+      "annotation": "person sneezing into elbow",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AD-200D-2640-FE0F",
+      "annotation": "woman sneezing into elbow",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AD-200D-2642-FE0F",
+      "annotation": "man sneezing into elbow",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AE",
+      "annotation": "disinfect surface",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0AF",
+      "annotation": "quarantine",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0B0",
+      "annotation": "social distancing",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0B1",
+      "annotation": "sanitizer spray",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0B2",
+      "annotation": "wash hands",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0B3",
+      "annotation": "temperature taking",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0B4",
+      "annotation": "medical gloves",
+      "group": "extras-openmoji",
+      "subgroup": "emergency",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-200D-1F7E6-200D-1F7E9-200D-1F7E8",
+      "annotation": "berber flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F4CC-200D-2699-FE0F",
+      "annotation": "nail and gear flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E5",
+      "annotation": "red flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E6",
+      "annotation": "blue flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E6-200D-1F30C",
+      "annotation": "united federation of planets flag (star trek)",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E7",
+      "annotation": "orange flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E8",
+      "annotation": "yellow flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E9",
+      "annotation": "green flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7E9-200D-2B50-200D-1F7E9",
+      "annotation": "esperanto flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7EA",
+      "annotation": "purple flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F7EB",
+      "annotation": "brown flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-1F9CA-200D-1F48E",
+      "annotation": "true south (antarctica) flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F3-FE0F-200D-2B1C",
+      "annotation": "white flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F170-FE0F",
+      "annotation": "red and black flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E5",
+      "annotation": "deep red flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E6",
+      "annotation": "deep blue flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E7",
+      "annotation": "deep orange flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E8",
+      "annotation": "deep yellow flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E9",
+      "annotation": "deep green flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7E9-200D-2B50",
+      "annotation": "browncoat flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7EA",
+      "annotation": "deep purple flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F3F4-FE0F-200D-1F7EB",
+      "annotation": "deep brown flag",
+      "group": "extras-openmoji",
+      "subgroup": "flags",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C0",
+      "annotation": "half orange fruit",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C1",
+      "annotation": "maultasche",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C2",
+      "annotation": "lentils with spaetzle",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C3",
+      "annotation": "pretzel",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C4",
+      "annotation": "pomegranate",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C5",
+      "annotation": "latte macchiato",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C6",
+      "annotation": "roasted coffee bean",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C7",
+      "annotation": "cake",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C8",
+      "annotation": "champignon brown",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0C9",
+      "annotation": "champignon white",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0CA",
+      "annotation": "boule bread",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0CB",
+      "annotation": "glass bottle",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E0CC",
+      "annotation": "plastic bottle",
+      "group": "extras-openmoji",
+      "subgroup": "food-drink",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E100",
+      "annotation": "tap",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E101",
+      "annotation": "double tap",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E102",
+      "annotation": "three finger operation",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E103",
+      "annotation": "move",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E104",
+      "annotation": "scroll",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E105",
+      "annotation": "swipe",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E106",
+      "annotation": "scroll horizontal",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E107",
+      "annotation": "page move",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E108",
+      "annotation": "swipe left",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E109",
+      "annotation": "swipe up",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E10A",
+      "annotation": "swipe right",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E10B",
+      "annotation": "swipe down",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E10C",
+      "annotation": "finger pushing button",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E10D",
+      "annotation": "exit",
+      "group": "extras-openmoji",
+      "subgroup": "interaction",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E140",
+      "annotation": "first aid kit",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E141",
+      "annotation": "armchair",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E142",
+      "annotation": "picture",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E143",
+      "annotation": "lighter",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E144",
+      "annotation": "outlet",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E145",
+      "annotation": "guy fawkes mask",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E146",
+      "annotation": "spätzlepresse",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E147",
+      "annotation": "european name badge",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E148",
+      "annotation": "kehrwoche",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E149",
+      "annotation": "tardis",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E14A",
+      "annotation": "motorbike helmet",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E150",
+      "annotation": "espresso machine",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E151",
+      "annotation": "french press",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E152",
+      "annotation": "moka pot",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E153",
+      "annotation": "milk jug",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E154",
+      "annotation": "electric coffee percolator",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E155",
+      "annotation": "drip coffee maker",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E156",
+      "annotation": "coffee grinder",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E157",
+      "annotation": "horse jumping hurdle",
+      "group": "extras-openmoji",
+      "subgroup": "objects",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F468-200D-1FAA9",
+      "annotation": "dj man",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F469-200D-1FAA9",
+      "annotation": "dj woman",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1F9D1-200D-1FAA9",
+      "annotation": "dj",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E181",
+      "annotation": "drunk person",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E182",
+      "annotation": "person with dog",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E183",
+      "annotation": "trump",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E184",
+      "annotation": "horse riding",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E185",
+      "annotation": "barista",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E186",
+      "annotation": "man barista",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E187",
+      "annotation": "woman barista",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E188",
+      "annotation": "Greta Thunberg",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E189",
+      "annotation": "windsurfing",
+      "group": "extras-openmoji",
+      "subgroup": "people",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E420",
+      "annotation": "pride",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E421",
+      "annotation": "lesbian",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E422",
+      "annotation": "gay",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E423",
+      "annotation": "bisexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E424",
+      "annotation": "pansexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E425",
+      "annotation": "asexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E426",
+      "annotation": "demisexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E427",
+      "annotation": "greysexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E428",
+      "annotation": "polysexual",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E429",
+      "annotation": "aroace",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42A",
+      "annotation": "aromantic",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42B",
+      "annotation": "polyamory",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42C",
+      "annotation": "bdsm rights",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42D",
+      "annotation": "intersex",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42E",
+      "annotation": "nonbinary",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E42F",
+      "annotation": "genderfluid",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E430",
+      "annotation": "genderqueer",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E431",
+      "annotation": "agender",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E432",
+      "annotation": "demigirl",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E433",
+      "annotation": "demiboy",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E434",
+      "annotation": "demigender",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E435",
+      "annotation": "bigender",
+      "group": "extras-openmoji",
+      "subgroup": "queer-symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E280",
+      "annotation": "exhausted face",
+      "group": "extras-openmoji",
+      "subgroup": "smileys-emotion",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E281",
+      "annotation": "incredulous face",
+      "group": "extras-openmoji",
+      "subgroup": "smileys-emotion",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E282",
+      "annotation": "dejected face",
+      "group": "extras-openmoji",
+      "subgroup": "smileys-emotion",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E283",
+      "annotation": "annoyed face with tongue",
+      "group": "extras-openmoji",
+      "subgroup": "smileys-emotion",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1FBC6-200D-1F457",
+      "annotation": "stick figure with dress and arms raised",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1FBC7-200D-1F457",
+      "annotation": "stick figure with dress leaning left",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "1FBC8-200D-1F457",
+      "annotation": "stick figure with dress leaning right",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F308",
+      "annotation": "rainbow hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7E5",
+      "annotation": "red hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7E6",
+      "annotation": "blue hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7E7",
+      "annotation": "orange hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7E8",
+      "annotation": "yellow hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7E9",
+      "annotation": "green hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7EA",
+      "annotation": "purple hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "2B21-FE0F-200D-1F7EB",
+      "annotation": "brown hexagon",
+      "group": "extras-openmoji",
+      "subgroup": "symbol-other",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E380",
+      "annotation": "no handshaking",
+      "group": "extras-openmoji",
+      "subgroup": "symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E381",
+      "annotation": "web syndication",
+      "group": "extras-openmoji",
+      "subgroup": "symbols",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E200",
+      "annotation": "cafeteria",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E201",
+      "annotation": "emergency exit",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E202",
+      "annotation": "stairway",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E203",
+      "annotation": "town",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E204",
+      "annotation": "elevator",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E205",
+      "annotation": "eiffel tower",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E206",
+      "annotation": "parking garage",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E207",
+      "annotation": "schwäbisch gmünd forum gold und silber",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E208",
+      "annotation": "schwäbisch gmünd fünfknopfturm",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E209",
+      "annotation": "schwäbisch gmünd ratshaus",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20A",
+      "annotation": "stuttgart fernsehturm",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20B",
+      "annotation": "space shuttle",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20C",
+      "annotation": "viennese coffee house",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20D",
+      "annotation": "black hole",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20E",
+      "annotation": "foggy mountain",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E20F",
+      "annotation": "great pyramid of giza",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E210",
+      "annotation": "colossus of rhodes",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E211",
+      "annotation": "hanging gardens of babylon",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E212",
+      "annotation": "lighthouse of alexandria",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E213",
+      "annotation": "mausoleum at halicarnassus",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E214",
+      "annotation": "statue of zeus at olympia",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E215",
+      "annotation": "temple of artemis at ephesus",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    },
+    {
+      "hexcode": "E216",
+      "annotation": "moai",
+      "group": "extras-openmoji",
+      "subgroup": "travel-places",
+      "reason": "Extras subgroup is outside the approved allowlist",
+      "status": "excluded"
+    }
+  ],
+  "unsupportedEntries": []
+}

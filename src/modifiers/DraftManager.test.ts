@@ -1,0 +1,470 @@
+import { describe, expect, it } from 'vitest';
+import { DraftManager, bundlePrice, nyarlathotepBracketFloor } from './DraftManager';
+import { BOON_CATALOG, BLIGHT_CATALOG, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
+import { nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
+import { SoulWallet } from '../core/SoulWallet';
+import { formatHazards } from '../ui/vitalSigns';
+
+describe('modifier catalog and draft lifecycle', () => {
+  it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
+    const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX`.split(' ');
+    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
+    expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
+    expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
+    expect(BLIGHT_CATALOG.some(item => /Amorphous Chain Lightning|Puzzle Gate/i.test(item.name))).toBe(false);
+    expect(BOON_CATALOG.some(boon => BLIGHT_CATALOG.some(blight => blight.id === boon.id))).toBe(false);
+    const normalizedBoonNames = new Set(BOON_CATALOG.map(item => item.name.replace(/\p{Extended_Pictographic}/gu, '').replace(/[^a-z]/gi, '').toLowerCase()));
+    expect(BLIGHT_CATALOG.some(item => normalizedBoonNames.has(item.name.replace(/\p{Extended_Pictographic}/gu, '').replace(/[^a-z]/gi, '').toLowerCase()))).toBe(false);
+    for (const [items, kind] of [[BOON_CATALOG, 'BOON'], [BLIGHT_CATALOG, 'BLIGHT']] as const) {
+      for (const item of items) {
+        expect(item.kind).toBe(kind);
+        expect(item.name).toMatch(/^\p{Extended_Pictographic}/u);
+        expect(item.name).not.toMatch(/^(?:⚠️|▲)/u);
+        expect(item.description).not.toMatch(/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/);
+      }
+    }
+  });
+  it('registers Chain Lightning only as a Hastur Mythic Boon with the canonical scales and clean copy', () => {
+    expect(BOON_CATALOG.find(item => item.id === 'CHAIN_LIGHTNING')).toMatchObject({ kind: 'BOON', name: '⚡ Chain Lightning', roster: 'Hastur', scope: 'GOD_SPECIFIC', tier: 'Mythic', cost: 17, stackLimit: 3, description: '20% / 35% / 50% chance to link up to 3 / 5 / 7 active targets with lightning, excising all linked targets in unison.' });
+    expect(BLIGHT_CATALOG.some(item => item.name.includes('Chain Lightning'))).toBe(false);
+    for (const [stacks, chance, minimumTargets, maximumTargets] of [[1, .2, 2, 3], [2, .35, 2, 5], [3, .5, 3, 7]] as const) {
+      expect(chainLightningProfile(stacks)).toEqual({ chance, minimumTargets, maximumTargets });
+    }
+    const manager = Array.from({ length: 100 }, (_, seed) => {
+      const candidate = new DraftManager(`chain-lightning-boon-offer-${seed}`, new SoulWallet(100));
+      candidate.configureDraft(5, false, { cult: 'HASTUR' });
+      return candidate;
+    }).find(candidate => candidate.offeredBoons.some(item => item.id === 'CHAIN_LIGHTNING'));
+    expect(manager).toBeDefined();
+    expect(manager!.offeredHazards.some(item => item.name.includes('Chain Lightning'))).toBe(false);
+  });
+  it('defines Nya-rcoleptic Heart Recovery at 10 Souls for one Heart and up to three slots', () => {
+    expect(NYARLATHOTEP_HEART_RECOVERY).toEqual({ soulCost: 10, heartsRestored: 1, maxOfferSlots: 3 });
+  });
+  it('starts with three offers per category and applies additive slot modifiers with a one-slot minimum', () => {
+    expect(shopOfferSlots()).toEqual({ boons: 3, blights: 3 });
+    expect(shopOfferSlots(3, 2, 1, 0)).toEqual({ boons: 5, blights: 5 });
+    expect(shopOfferSlots(0, 0, 2, 2)).toEqual({ boons: 1, blights: 1 });
+    const manager = new DraftManager('three-slots', new SoulWallet(100));
+    expect(manager.offerSlots).toEqual({ boons: 3, blights: 3 });
+    expect(manager.offeredBoons).toHaveLength(3);
+    expect(manager.offeredHazards).toHaveLength(3);
+  });
+  it('prunes only the lowest Blight tiers after rounds 3 and 4, independently of unlocks and quotas', () => {
+    const manager = new DraftManager('hazard-tier-pruning', new SoulWallet(100));
+    manager.configureDraft(3);
+    expect(manager.hazardTiersAvailable).toEqual(['Common', 'Uncommon', 'Rare', 'Mythic']);
+    manager.configureDraft(4);
+    expect(manager.hazardTiersAvailable).toEqual(['Uncommon', 'Rare', 'Mythic', 'Legendary']);
+    manager.setForcedHazardPicks(3);
+    expect(manager.hazardsRemainingToTake).toBe(3);
+    manager.configureDraft(5);
+    expect(manager.hazardTiersAvailable).toEqual(['Rare', 'Mythic', 'Legendary', 'Ancient']);
+    expect(manager.hazardsRemainingToTake).toBe(3);
+    manager.configureDraft(6);
+    expect(manager.hazardTiersAvailable).toEqual(['Rare', 'Mythic', 'Legendary', 'Ancient']);
+  });
+  it('applies the same two-step Blight pruning to Homecoming while preserving round tier unlocks', () => {
+    const manager = new DraftManager('homecoming-hazard-pruning', new SoulWallet(100));
+    manager.configureDraft(4, true);
+    expect(manager.hazardTiersAvailable).toEqual(['Uncommon', 'Rare', 'Mythic']);
+    manager.configureDraft(5, true);
+    expect(manager.hazardTiersAvailable).toEqual(['Rare', 'Mythic', 'Legendary']);
+    manager.configureDraft(6, true);
+    expect(manager.hazardTiersAvailable).toEqual(['Rare', 'Mythic', 'Legendary', 'Ancient']);
+  });
+  it('refreshes only Blight offers after a Blight pick and keeps Boon offers until an explicit reroll', () => {
+    const manager = new DraftManager('separate-offer-refresh', new SoulWallet(100));
+    manager.configureDraft(5);
+    manager.setForcedHazardPicks(1);
+    const boons = manager.offeredBoons;
+    const blights = manager.offeredHazards;
+    const selectedBlight = blights.find(item => !item.activatesMechanic)!;
+    expect(selectedBlight).toBeDefined();
+    expect(manager.buyHazard(selectedBlight.id)).toBe(true);
+    expect(manager.offeredBoons).toBe(boons);
+    expect(manager.offeredHazards).not.toBe(blights);
+  });
+  it('charges 1 Soul then increases the Boon reroll cost by 1, resetting on each fresh round shop', () => {
+    const wallet = new SoulWallet(10);
+    const manager = new DraftManager('boon-reroll-price', wallet);
+    manager.configureDraft(3);
+    const blights = manager.offeredHazards;
+    const firstBoons = manager.offeredBoons;
+    expect(manager.boonRerollCost).toBe(1);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(wallet.balance).toBe(9);
+    expect(manager.boonRerollCost).toBe(2);
+    expect(manager.offeredBoons).not.toBe(firstBoons);
+    expect(manager.offeredHazards).toBe(blights);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(wallet.balance).toBe(7);
+    expect(manager.boonRerollCost).toBe(3);
+    const priorRoundBoons = manager.offeredBoons;
+    const priorRoundBlights = manager.offeredHazards;
+    manager.configureDraft(3);
+    expect(manager.boonRerollCost).toBe(1);
+    expect(manager.offeredBoons).not.toBe(priorRoundBoons);
+    expect(manager.offeredHazards).not.toBe(priorRoundBlights);
+    wallet.set(0);
+    expect(manager.rerollBoons()).toBe(false);
+    expect(manager.boonRerollCost).toBe(1);
+  });
+  it('opens Nya-rcoleptic Shop with fresh Boons, no Blight offers, and no mandatory Blight picks', () => {
+    const manager = new DraftManager('nya-rcoleptic-fresh-shop', new SoulWallet(100));
+    manager.configureDraft(5);
+    manager.setForcedHazardPicks(3);
+    const staleBoons = manager.offeredBoons;
+    manager.openNyaRcolepticShop();
+    expect(manager.offeredBoons).not.toBe(staleBoons);
+    expect(manager.offeredBoons.length).toBeGreaterThan(0);
+    expect(manager.offeredHazards).toEqual([]);
+    expect(manager.offerSlots.blights).toBe(0);
+    expect(manager.hazardsRemainingToTake).toBe(0);
+    expect(manager.isNyaRcolepticShopOpen).toBe(true);
+    manager.closeNyaRcolepticShop();
+    expect(manager.offerSlots.blights).toBeGreaterThan(0);
+  });
+  it('prices Heart Recovery at 10 Souls and allows one purchase per slot per shop opening', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('nya-heart-slots', wallet);
+    expect(manager.buyBoon('NYA_RCOLEPTIC_SHOP')).toBe(true);
+    manager.openNyaRcolepticShop();
+    expect(nyarlathotepHeartRecoveryOffers(1)).toEqual([{ slot: 0, cost: 10, heartsRestored: 1 }]);
+    expect(manager.heartRecoveryOffers).toHaveLength(1);
+    expect(manager.canBuyHeartRecovery(0)).toBe(true);
+    expect(manager.buyHeartRecovery(0)).toBe(true);
+    expect(wallet.balance).toBe(78);
+    expect(manager.canBuyHeartRecovery(0)).toBe(false);
+    expect(manager.buyHeartRecovery(0)).toBe(false);
+    manager.closeNyaRcolepticShop();
+    manager.openNyaRcolepticShop();
+    expect(manager.canBuyHeartRecovery(0)).toBe(true);
+    expect(manager.buyHeartRecovery(0)).toBe(true);
+    expect(wallet.balance).toBe(68);
+  });
+  it('offers one Heart slot per Nya-rcoleptic Shop stack and blocks purchases below the Soul price', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('nya-heart-slots-scaled', wallet);
+    for (let stack = 0; stack < 3; stack += 1) expect(manager.buyBoon('NYA_RCOLEPTIC_SHOP')).toBe(true);
+    manager.openNyaRcolepticShop();
+    expect(manager.heartRecoveryOffers).toHaveLength(3);
+    wallet.set(9);
+    expect(manager.canBuyHeartRecovery(0)).toBe(false);
+    expect(manager.buyHeartRecovery(0)).toBe(false);
+    expect(wallet.balance).toBe(9);
+  });
+  it('leaves purchased Boon slots empty until reroll and carries frozen Boons through rerolls and into the next shop', () => {
+    const manager = new DraftManager('frozen-boon-slots', new SoulWallet(100));
+    manager.configureDraft(4);
+    const purchased = manager.boonOfferAt(0)!;
+    const frozen = manager.boonOfferAt(1)!;
+    expect(manager.buyBoon(purchased.id, undefined, 0)).toBe(true);
+    expect(manager.boonOfferAt(0)).toBeNull();
+    expect(manager.boonOfferAt(1)?.id).toBe(frozen.id);
+    expect(manager.toggleBoonSlotFreeze(1)).toBe(true);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(manager.boonOfferAt(0)).not.toBeNull();
+    expect(manager.boonOfferAt(1)?.id).toBe(frozen.id);
+    expect(manager.isBoonSlotFrozen(1)).toBe(true);
+    manager.configureDraft(4);
+    expect(manager.boonOfferAt(1)?.id).toBe(frozen.id);
+    expect(manager.isBoonSlotFrozen(1)).toBe(true);
+  });
+  it('empties only the clicked regular Boon slot and rejects stale repeat purchases', () => {
+    const manager = new DraftManager('single-boon-slot-purchase', new SoulWallet(100));
+    manager.configureDraft(4);
+    const offers = Array.from({ length: manager.offerSlots.boons }, (_, index) => manager.boonOfferAt(index));
+    const chosen = offers[1]!;
+    expect(manager.buyBoon(chosen.id, undefined, 1)).toBe(true);
+    expect(manager.boonOfferAt(1)).toBeNull();
+    for (let index = 0; index < offers.length; index += 1) {
+      if (index !== 1) expect(manager.boonOfferAt(index)?.id).toBe(offers[index]?.id);
+    }
+    const balance = manager.soulWallet.balance;
+    expect(manager.buyBoon(chosen.id, undefined, 1)).toBe(false);
+    expect(manager.soulWallet.balance).toBe(balance);
+    expect(manager.boonOfferAt(0)?.id).toBe(offers[0]?.id);
+    expect(manager.boonOfferAt(2)?.id).toBe(offers[2]?.id);
+  });
+  it('keeps unpurchased Nyarlathotep bundle slots stable after balance and stack eligibility change', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('stable-priced-boon-slots', wallet);
+    manager.configureDraft(5, false, { cult: 'NYARLATHOTEP', boss: 'NYARLATHOTEP' });
+    manager.openNyaRcolepticShop();
+    const offers = Array.from({ length: manager.offerSlots.boons }, (_, index) => manager.nyarlathotepOfferAt(index));
+    const chosenIndex = offers.findIndex(offer => !!offer && offer.price > 50);
+    expect(chosenIndex).toBeGreaterThanOrEqual(0);
+    const chosen = offers[chosenIndex]!;
+    expect(manager.buyNyarlathotepOffer(chosen, chosenIndex)).toBe(true);
+    expect(manager.nyarlathotepOfferAt(chosenIndex)).toBeNull();
+    for (let index = 0; index < offers.length; index += 1) {
+      if (index === chosenIndex) continue;
+      expect(manager.nyarlathotepOfferAt(index)).toEqual(offers[index]);
+      expect(manager.canBuyNyarlathotepOffer(index)).toBe(false);
+    }
+    const balance = wallet.balance;
+    expect(manager.buyNyarlathotepOffer(chosen, chosenIndex)).toBe(false);
+    expect(wallet.balance).toBe(balance);
+  });
+  it('rerolls priced Nyarlathotep Boon bundle offers as well as ordinary Boon cards', () => {
+    const manager = new DraftManager('nyarlathotep-reroll', new SoulWallet(50));
+    manager.configureDraft(5, false, { cult: 'NYARLATHOTEP', boss: 'NYARLATHOTEP' });
+    const before = manager.nyarlathotepOffers.map(offer => `${offer.boon.id}:${offer.stacks}:${offer.price}`);
+    expect(manager.rerollBoons()).toBe(true);
+    const after = manager.nyarlathotepOffers.map(offer => `${offer.boon.id}:${offer.stacks}:${offer.price}`);
+    expect(after).not.toEqual(before);
+  });
+  it('defines the four requested slot modifiers with their specified tiers, costs and stack caps', () => {
+    expect(BOON_CATALOG.find(item => item.id === 'BAZAAR_EXPANSION')).toMatchObject({ tier: 'Rare', cost: 12, stackLimit: 3, statDeltas: { boonOfferSlots: 1 } });
+    expect(BOON_CATALOG.find(item => item.id === 'OMEN_VARIETY')).toMatchObject({ tier: 'Uncommon', cost: 8, stackLimit: 3, statDeltas: { blightOfferSlots: 1 } });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'SCARCITY_CLAUSE')).toMatchObject({ tier: 'Rare', stackLimit: 2, statDeltas: { boonOfferSlots: -1 } });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'NARROWED_FATE')).toMatchObject({ tier: 'Rare', stackLimit: 2, statDeltas: { blightOfferSlots: -1 } });
+  });
+  it('wires owned slot modifiers additively into offers without changing forced Blight quotas', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('slot-wiring', wallet);
+    manager.configureDraft(5);
+    expect(manager.buyBoon('BAZAAR_EXPANSION')).toBe(true);
+    expect(manager.buyBoon('BAZAAR_EXPANSION')).toBe(true);
+    expect(manager.offerSlots.boons).toBe(5);
+    expect(manager.buyBoon('OMEN_VARIETY')).toBe(true);
+    expect(manager.offerSlots.blights).toBe(4);
+    manager.setForcedHazardPicks(4);
+    expect(manager.buyHazard('SCARCITY_CLAUSE')).toBe(true);
+    expect(manager.buyHazard('SCARCITY_CLAUSE')).toBe(true);
+    expect(manager.offerSlots.boons).toBe(3);
+    expect(manager.hazardsRemainingToTake).toBe(2);
+    expect(manager.buyHazard('NARROWED_FATE')).toBe(true);
+    expect(manager.buyHazard('NARROWED_FATE')).toBe(true);
+    expect(manager.offerSlots.blights).toBe(2);
+    expect(manager.hazardsRemainingToTake).toBe(0);
+    const clamped = new DraftManager('slot-clamp', new SoulWallet(100));
+    clamped.configureDraft(5);
+    clamped.setForcedHazardPicks(4);
+    clamped.buyHazard('SCARCITY_CLAUSE');
+    clamped.buyHazard('SCARCITY_CLAUSE');
+    clamped.buyHazard('NARROWED_FATE');
+    clamped.buyHazard('NARROWED_FATE');
+    expect(clamped.offerSlots).toEqual({ boons: 1, blights: 1 });
+  });
+  it('has no inert entries and exposes the complete six tier ladder', () => {
+    expect(new Set([...BOON_CATALOG, ...BLIGHT_CATALOG].map(m => m.tier))).toEqual(new Set(['Common','Uncommon','Rare','Mythic','Legendary','Ancient']));
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(m => m.name && m.stackLimit > 0)).toBe(true);
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].some(m => /dud/i.test(`${m.id} ${m.name}`))).toBe(false);
+    expect(new Set([...BOON_CATALOG, ...BLIGHT_CATALOG].map(m => m.scope))).toEqual(new Set(['GLOBAL', 'CULT_SPECIFIC', 'GOD_SPECIFIC', 'SCANNER']));
+    expect(BOON_CATALOG.every(item => item.kind === 'BOON' && item.cost !== undefined && item.cost > 0)).toBe(true);
+    expect(BLIGHT_CATALOG.every(item => item.kind === 'BLIGHT' && item.cost === undefined)).toBe(true);
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
+    expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
+    expect(BOON_CATALOG).toHaveLength(53);
+    expect(BLIGHT_CATALOG).toHaveLength(53);
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
+    expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
+  });
+  it('keeps each canonical modifier on exactly one side with its roster metadata', () => {
+    const boonIds = BOON_CATALOG.map(item => item.id);
+    const blightIds = BLIGHT_CATALOG.map(item => item.id);
+    expect(new Set(boonIds).size).toBe(boonIds.length);
+    expect(new Set(blightIds).size).toBe(blightIds.length);
+    expect(boonIds).toContain('HARPOON');
+    expect(blightIds).not.toContain('HARPOON');
+    expect(blightIds).toContain('CURSOR_PIN');
+    expect(boonIds).not.toContain('CURSOR_PIN');
+    expect(BOON_CATALOG.find(item => item.id === 'HARPOON')).toMatchObject({ tier: 'Rare', cost: 12, stackLimit: 3, scope: 'CULT_SPECIFIC', group: 'Other' });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'CURSOR_PIN')).toMatchObject({ tier: 'Rare', stackLimit: 3, scope: 'CULT_SPECIFIC', group: 'Other', roster: 'The God-Machine' });
+    expect(BOON_CATALOG.find(item => item.id === 'RUMPEL_S_BARGAIN')).toMatchObject({ tier: 'Legendary', cost: 20, stackLimit: 3 });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'FOOL_S_BLIGHT')).toMatchObject({ tier: 'Mythic', stackLimit: 3 });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'CORAL_CORRALLING')).toMatchObject({ tier: 'Rare', stackLimit: 3 });
+    expect(BOON_CATALOG.find(item => item.id === 'RECAPTCHA')).toMatchObject({ tier: 'Uncommon', cost: 8, stackLimit: 3 });
+    expect(BOON_CATALOG.find(item => item.id === 'NYA_RCOLEPTIC_SHOP')).toMatchObject({ tier: 'Rare', cost: 12, stackLimit: 3 });
+    expect(BLIGHT_CATALOG.some(item => item.id === 'NYA_RCOLEPTIC_SHOP' || /Nya-rcoleptic Shop/i.test(item.name))).toBe(false);
+    expect(BLIGHT_CATALOG.some(item => /ReCaptcha|Harpoon|Nya-rcoleptic Shop/i.test(item.name))).toBe(false);
+  });
+  it('applies modifier values as additive per-stack deltas', () => {
+    const lineNoise = BLIGHT_CATALOG.find(m => m.id === 'LINE_NOISE')!;
+    const steadyHand = BOON_CATALOG.find(m => m.id === 'STEADY_HAND')!;
+    const current = 1200;
+    expect(applyModifierDelta(current, modifierDelta(lineNoise, 2, 'canvasBlur') * 100)).toBe(1220);
+    expect(applyModifierDelta(200, modifierDelta(steadyHand, 2, 'graceBufferMs'))).toBe(360);
+    expect(applyModifierDelta(20, -50, 0)).toBe(0);
+    expect(applyModifierDelta(1, -2, 0.5)).toBe(0.5);
+  });
+  it('keeps Blight expiry additions equal to round timer additions', () => {
+    for (const blight of BLIGHT_CATALOG.filter(item => item.expiryDeltaSeconds)) {
+      expect(blight.roundTimerDeltaSeconds).toBe(blight.expiryDeltaSeconds);
+    }
+  });
+  it('prices Nyarlathotep brackets and pre-stacked bundles within their discount rule', () => {
+    expect(nyarlathotepBracketFloor(14)).toBe(10);
+    expect(nyarlathotepBracketFloor(50)).toBe(10);
+    expect(bundlePrice(4, 2)).toBe(7);
+    expect(bundlePrice(4, 5)).toBe(12);
+    const offers = new ShopEngine().nyarlathotepOffers(14, 'Legendary');
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.every(offer => 10 < offer.price && offer.price <= 14)).toBe(true);
+    expect(offers.some(offer => offer.stacks >= 2)).toBe(true);
+  });
+  it('unlocks tiers progressively and formats temporary/permanent Blights separately', () => {
+    expect(unlockedModifierTiers(1)).toEqual(['Common','Uncommon']);
+    expect(unlockedModifierTiers(1, true)).toEqual(['Common']);
+    expect(formatHazards(['MIRROR_MIRAGE','MIRROR_MIRAGE'], ['MIRROR_MIRAGE'])).toBe('[🪞 Mirror Mirage], (🪞 Mirror Mirage)');
+  });
+  it('gates mechanic-tied entries but opens cult and god pools in Homecoming', () => {
+    const timecundity = BOON_CATALOG.find(item => item.id === 'TIMECUNDITY')!;
+    expect(isModifierEligible(timecundity, { cult: 'HASTUR' })).toBe(false);
+    expect(isModifierEligible(timecundity, { cult: 'LILITH' })).toBe(true);
+    expect(isModifierEligible(timecundity, { mechanics: ['Fecundity'] })).toBe(true);
+    expect(isModifierEligible(timecundity, { homecoming: true, mechanics: ['Fecundity'] })).toBe(true);
+    const fromTheShallows = BOON_CATALOG.find(item => item.id === 'FROM_THE_SHALLOWS')!;
+    expect(isModifierEligible(fromTheShallows, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(fromTheShallows, { homecoming: true, mechanics: ['Girly-Pop'] })).toBe(true);
+    const doubleBubble = BLIGHT_CATALOG.find(item => item.id === 'DOUBLE_BUBBLE')!;
+    expect(isModifierEligible(doubleBubble, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(doubleBubble, { mechanics: ['Girly-Pop'] })).toBe(true);
+    const wildProliferation = BLIGHT_CATALOG.find(item => item.id === 'WILD_PROLIFERATION')!;
+    expect(isModifierEligible(wildProliferation, { cult: 'HASTUR' })).toBe(false);
+    expect(isModifierEligible(wildProliferation, { mechanics: ['Fecundity'] })).toBe(true);
+    expect(BLIGHT_CATALOG.find(item => item.id === 'POPIT_GIRL')?.activatesMechanic).toBe('Girly-Pop');
+    const w4y = BLIGHT_CATALOG.find(item => item.id === 'W4Y')!;
+    expect(isModifierEligible(w4y, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(w4y, { cult: 'TECH' })).toBe(true);
+    expect(isModifierEligible(w4y, { mechanics: ['Spot the Difference'] })).toBe(true);
+    const addition = BLIGHT_CATALOG.find(item => item.id === 'ADDITION')!;
+    expect(addition.mechanic).toBe('OddOut');
+    expect(addition.activatesMechanic).toBe('OddOut');
+    expect(isModifierEligible(addition, { cult: 'LILITH' })).toBe(true);
+    expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'DIVISION')!, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'STEADY_HAND')!, {})).toBe(true);
+  });
+  it('reveals mechanic-dependent offers only when a cult or an active Blight enables their mechanic', () => {
+    const manager = new DraftManager('blight-mechanic-shop-unlock', new SoulWallet(1_000_000));
+    manager.configureDraft(5, false, { cult: 'LILITH' });
+    const fromTheShallows = BOON_CATALOG.find(item => item.id === 'FROM_THE_SHALLOWS')!;
+    expect(fromTheShallows.mechanic).toBe('Girly-Pop');
+    expect(manager.offeredBoons.some(item => item.id === fromTheShallows.id)).toBe(false);
+    manager.addTemporaryHazardToInventory('POPIT_GIRL', 'temporary-activator');
+    for (let reroll = 0; reroll < 300 && !manager.offeredBoons.some(item => item.id === fromTheShallows.id); reroll += 1) {
+      expect(manager.rerollBoons()).toBe(true);
+    }
+    expect(manager.offeredBoons.some(item => item.id === fromTheShallows.id)).toBe(true);
+    manager.removeTemporaryHazardForIntruder('temporary-activator');
+    expect(manager.offeredBoons.some(item => item.mechanic === 'Girly-Pop')).toBe(false);
+    manager.configureDraft(5, false, { cult: 'CTHULHU' });
+    for (let reroll = 0; reroll < 300 && !manager.offeredBoons.some(item => item.mechanic === 'Girly-Pop'); reroll += 1) {
+      expect(manager.rerollBoons()).toBe(true);
+    }
+    expect(manager.offeredBoons.some(item => item.mechanic === 'Girly-Pop')).toBe(true);
+  });
+  it('preserves the specified interactions for named high impact modifiers', () => {
+    expect(blightNegationChance('SIGIL_SEVERANCE', 2, true)).toBe(0.5);
+    expect(blightNegationChance('SIGIL_SEVERANCE', 3, false)).toBe(0.25);
+    expect(blightNegationChance('SIGIL_SEVERANCE', 2, false)).toBe(0);
+    expect(BOON_CATALOG.find(item => item.id === 'NYA_RN_BALL')?.statDeltas).toMatchObject({ concurrentTethers: 1, bounceVelocityPercent: 15 });
+    expect(BLIGHT_CATALOG.find(item => item.id === 'MIRROR_MIRAGE')).toMatchObject({ expiryDeltaSeconds: 0.4, roundTimerDeltaSeconds: 0.4 });
+    expect(BOON_CATALOG.find(item => item.id === 'UNBLINKING_EYE')?.statDeltas?.watchedTargets).toBe(1);
+  });
+  it('keeps Hastur SpotOut in the Boon pool and PointOut in the Blight pool with canonical tiers and caps', () => {
+    const spotOut = BOON_CATALOG.find(item => item.id === 'SPOTOUT');
+    const pointOut = BLIGHT_CATALOG.find(item => item.id === 'POINTOUT');
+    expect(spotOut).toMatchObject({ name: '🏹 SpotOut', scope: 'CULT_SPECIFIC', tier: 'Uncommon', cost: 8, stackLimit: 3, roster: 'Hastur' });
+    expect(pointOut).toMatchObject({ name: '🏹 PointOut', scope: 'CULT_SPECIFIC', tier: 'Rare', stackLimit: 3, roster: 'Hastur' });
+    expect(BLIGHT_CATALOG.some(item => item.id === 'SPOTOUT')).toBe(false);
+    expect(BOON_CATALOG.some(item => item.id === 'POINTOUT')).toBe(false);
+  });
+  it('limits Tent-So-Cruel to one stack without Fecundity and opens its second stack with Fecundity', () => {
+    const manager = new DraftManager('tent-so-cruel-dynamic-cap');
+    manager.configureDraft(2, false, { cult: 'TECH' });
+    expect(manager.hazardStackLimit('TENT_SO_CRUEL')).toBe(1);
+    manager.addHazardToInventory('TENT_SO_CRUEL');
+    manager.addHazardToInventory('TENT_SO_CRUEL');
+    expect(manager.inventory().hazards.filter(item => item.id === 'TENT_SO_CRUEL')).toHaveLength(1);
+    manager.configureDraft(2, false, { cult: 'LILITH' });
+    expect(manager.hazardStackLimit('TENT_SO_CRUEL')).toBe(2);
+    manager.addHazardToInventory('TENT_SO_CRUEL');
+    manager.addHazardToInventory('TENT_SO_CRUEL');
+    expect(manager.inventory().hazards.filter(item => item.id === 'TENT_SO_CRUEL')).toHaveLength(2);
+  });
+  it('guards empty shop candidate lists before attempting random selection', () => {
+    const manager = new DraftManager('empty-shop-offers');
+    manager.setForcedHazardPicks(1);
+    manager.offeredHazards = [];
+    expect(() => manager.draftHazardSlot(0)).toThrow('No Blight offers are available');
+    manager.offeredBoons = [];
+    expect(() => manager.draftBoonSlot(-1)).toThrow('That Boon slot is empty');
+  });
+  it('catalogs Tent-So-Cruel and Corner Tendril as distinct Blights with separate descriptions', () => {
+    const tent = BLIGHT_CATALOG.find(item => item.id === 'TENT_SO_CRUEL')!;
+    const corner = BLIGHT_CATALOG.find(item => item.id === 'CORNER_TENDRIL')!;
+    expect(tent).toMatchObject({ name: '🐙 Tent-So-Cruel', scope: 'GOD_SPECIFIC', tier: 'Mythic', stackLimit: 2 });
+    expect(tent.summary).toContain('Squid/Octopus overlays');
+    expect(tent.summary).not.toContain('pushes field emojis toward the corners');
+    expect(corner).toMatchObject({ name: '🦑 Corner Tendril', scope: 'CULT_SPECIFIC', tier: 'Rare', stackLimit: 3, expiryDeltaSeconds: 0.3, roundTimerDeltaSeconds: 0.3 });
+    expect(corner.statDeltas?.cornerTendrilPushPx).toBe(24);
+    expect(BOON_CATALOG.some(item => item.id === 'TENT_SO_CRUEL' || item.id === 'CORNER_TENDRIL')).toBe(false);
+  });
+  it('enforces stack caps and required picks without synthesizing inventory entries', () => {
+    const manager = new DraftManager('catalog', new SoulWallet(100));
+    manager.setForcedHazardPicks(1);
+    const selected = manager.offeredHazards[0]!;
+    expect(manager.buyHazard(selected.id)).toBe(true);
+    expect(manager.hazardsRemainingToTake).toBe(0);
+    expect(manager.inventory().hazards.map(x => x.id)).toEqual([selected.id]);
+  });
+  it('purchases a discounted Nyarlathotep bundle from the active bracket and debits Souls once', () => {
+    let manager: DraftManager | undefined;
+    let wallet: SoulWallet | undefined;
+    let offer: ReturnType<DraftManager['nyarlathotepOfferAt']> = null;
+    for (let seed = 0; seed < 100 && !offer; seed += 1) {
+      wallet = new SoulWallet(14);
+      manager = new DraftManager(`priced-purchase-${seed}`, wallet);
+      manager.configureDraft(5, false, { cult: 'NYARLATHOTEP', boss: 'NYARLATHOTEP' });
+      offer = manager.nyarlathotepOffers.find(candidate => candidate.stacks === 2 && candidate.price > 10 && candidate.price <= 14) ?? null;
+    }
+    expect(offer).toBeDefined();
+    expect(manager).toBeDefined();
+    expect(wallet).toBeDefined();
+    expect(manager!.buyNyarlathotepOffer(offer!)).toBe(true);
+    expect(wallet!.balance).toBe(14 - offer!.price);
+    expect(manager!.inventory().boons.filter(item => item.id === offer!.boon.id)).toHaveLength(2);
+  });
+  it('uses Sigil Severance stacks to probabilistically reject temporary Blights', () => {
+    const manager = new DraftManager('sigil-negation', new SoulWallet(100));
+    expect(manager.buyBoon('SIGIL_SEVERANCE')).toBe(true);
+    expect(manager.buyBoon('SIGIL_SEVERANCE')).toBe(true);
+    expect(manager.buyBoon('SIGIL_SEVERANCE')).toBe(true);
+    for (let index = 0; index < 20; index++) manager.addTemporaryHazardToInventory('MIRROR_MIRAGE', `spawn-${index}`);
+    expect(manager.temporaryHazardCount).toBeLessThan(20);
+    expect(manager.temporaryHazardCount).toBeGreaterThan(0);
+  });
+  it('adds and removes temporary Boons per intruder without changing purchased stacks', () => {
+    const manager = new DraftManager('temporary-boons', new SoulWallet(100));
+    const before = manager.inventory().boons.length;
+    manager.addTemporaryBoonForIntruder('target-a', 2);
+    expect(manager.inventory().boons).toHaveLength(before + 2);
+    manager.removeTemporaryBoonForIntruder('target-a');
+    expect(manager.inventory().boons).toHaveLength(before);
+  });
+  it('randomizes live inventory entries without changing side, rarity, or stack count', () => {
+    const manager = new DraftManager('ra-nya-omizer-live', new SoulWallet(200));
+    manager.configureDraft(5, false, { cult: 'NYARLATHOTEP' });
+    expect(manager.buyBoon('RUMPEL_S_BARGAIN')).toBe(true);
+    manager.addHazardToInventory('RA_NYA_OMIZER_RUN');
+    const before = manager.inventory();
+    const changed = manager.randomizeActiveModifierOnClick(100);
+    const after = manager.inventory();
+    expect(changed).toBeGreaterThan(0);
+    expect(after.boons).toHaveLength(before.boons.length);
+    expect(after.hazards).toHaveLength(before.hazards.length);
+    expect(after.boons.every(item => item.tier === 'Legendary')).toBe(true);
+    expect(after.hazards.every(item => item.tier === 'Mythic')).toBe(true);
+  });
+  it('adds the requested number of round-scoped temporary Blights', () => {
+    const manager = new DraftManager('hazy-blights', new SoulWallet(100));
+    manager.addRandomTemporaryHazards(2, 'round-1');
+    expect(manager.inventory().hazards).toHaveLength(2);
+    expect(manager.inventory().hazards.every(item => item.temporary)).toBe(true);
+    manager.clearTemporaryHazards();
+    expect(manager.inventory().hazards).toHaveLength(0);
+  });
+});
