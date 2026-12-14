@@ -17,6 +17,13 @@ describe('HUD dock positioning', () => {
     const translated = snapDockOffsets({ left: 80, top: -240, width: 200, height: 120 }, 0, 40, 1_000, 700, 10, false);
     expect(translated).toEqual({ x: 0, y: 40 });
   });
+  it('snaps a page-space panel to the visible page edge after scrolling without losing its document anchor', () => {
+    const releasedInViewport = { left: 7, top: 4, width: 200, height: 120 };
+    const documentBeforeSnap = dockRectInSpace(releasedInViewport, 'document', 0, 600);
+    const snappedDelta = snapDockOffsets(releasedInViewport, 0, 0, 1_000, 700, 10, false);
+    expect(snappedDelta).toEqual({ x: -7, y: -4 });
+    expect({ left: documentBeforeSnap.left + snappedDelta.x, top: documentBeforeSnap.top + snappedDelta.y }).toEqual({ left: 0, top: 600 });
+  });
   it('keeps a freely dragged panel inside all viewport edges', () => {
     const rect = { left: 240, top: 180, width: 260, height: 200 };
     expect(clampPanelTranslation(rect, -900, -700, 900, 700)).toEqual({ x: -240, y: -180 });
