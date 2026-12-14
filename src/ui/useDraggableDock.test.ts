@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDockPosition, clampPanelTranslation, dockDragOffset, dockPositionStorageKey, dockRectInSpace, dockTranslationForAnchor, readSavedDockPosition, saveDockPosition, serializeDockPosition, separatePanelTranslation, snapDockOffsets } from './useDraggableDock';
+import { clampDockPosition, clampPanelTranslation, dockDragOffset, dockPointerPosition, dockPositionStorageKey, dockRectInSpace, dockTransform, dockTranslationForAnchor, readSavedDockPosition, saveDockPosition, serializeDockPosition, separatePanelTranslation, snapDockOffsets } from './useDraggableDock';
 
 describe('HUD dock positioning', () => {
   it('snaps flush only when released within the edge threshold', () => {
@@ -64,9 +64,36 @@ describe('HUD dock positioning', () => {
     expect(scannerPosition).toEqual(clientRect);
     expect(scannerAfterScroll.top).toBe(40);
   });
-  it('includes document scroll movement only for a page-space drag', () => {
-    expect(dockDragOffset(10, 20, 5, 8, 'document', 0, 30)).toEqual({ x: 15, y: 58 });
-    expect(dockDragOffset(10, 20, 5, 8, 'viewport', 0, 30)).toEqual({ x: 15, y: 28 });
+  it('uses page coordinates for page HUD drags and client coordinates for scanners', () => {
+    expect(dockPointerPosition(10, 20, 'document', 0, 30)).toEqual({ x: 10, y: 50 });
+    expect(dockPointerPosition(10, 20, 'viewport', 0, 30)).toEqual({ x: 10, y: 20 });
+    expect(dockDragOffset(10, 20, 100, 200, 105, 208)).toEqual({ x: 15, y: 28 });
+  });
+  it('simulates pointerdown, pointermove, and pointerup and keeps the rendered page panel at its drop point', () => {
+    const baseRect = { left: 100, top: 450, width: 200, height: 100 };
+    const viewport = { width: 1_000, height: 700 };
+    const documentBounds = { width: 1_000, height: 1_000 };
+    const panel = { style: { transform: 'none' } };
+    const renderedRect = () => {
+      const offset = panel.style.transform.match(/translate3d\(([-\d.]+)px, ([-\d.]+)px, 0\)/);
+      return { left: baseRect.left + Number(offset?.[1] ?? 0), top: baseRect.top + Number(offset?.[2] ?? 0), width: baseRect.width, height: baseRect.height };
+    };
+
+    const pointerDown = { pointerId: 7, clientX: 300, clientY: 200, scrollX: 0, scrollY: 300 };
+    const start = dockPointerPosition(pointerDown.clientX, pointerDown.clientY, 'document', pointerDown.scrollX, pointerDown.scrollY);
+    const pointerMove = { pointerId: 7, clientX: 410, clientY: 300, scrollX: 0, scrollY: 350 };
+    const current = dockPointerPosition(pointerMove.clientX, pointerMove.clientY, 'document', pointerMove.scrollX, pointerMove.scrollY);
+    const moved = dockDragOffset(0, 0, start.x, start.y, current.x, current.y);
+    const clamped = clampPanelTranslation(baseRect, moved.x, moved.y, documentBounds.width, documentBounds.height);
+    panel.style.transform = dockTransform(clamped.x, clamped.y);
+    expect(renderedRect()).toMatchObject({ left: 210, top: 600 });
+
+    const pointerUp = { pointerId: 7, clientX: 410, clientY: 300, scrollX: 0, scrollY: 350 };
+    const clientRect = { ...renderedRect(), top: renderedRect().top - pointerUp.scrollY };
+    const dropped = snapDockOffsets(clientRect, clamped.x, clamped.y, viewport.width, viewport.height, 10, false);
+    const finalOffset = clampPanelTranslation(baseRect, dropped.x, dropped.y, documentBounds.width, documentBounds.height);
+    panel.style.transform = dockTransform(finalOffset.x, finalOffset.y);
+    expect(renderedRect()).toMatchObject({ left: 210, top: 600 });
   });
   it('moves a scanner card to the nearest clear viewport slot instead of overlapping another scanner', () => {
     const card = { left: 100, top: 100, width: 100, height: 100 };

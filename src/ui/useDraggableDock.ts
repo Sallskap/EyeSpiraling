@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 
 interface SavedDock { left: number; top: number; }
 interface LegacyDock { x: number; y: number; }
-interface DragState { pointerId: number; startX: number; startY: number; startScrollX: number; startScrollY: number; originX: number; originY: number; baseLeft: number; baseTop: number; }
+interface DragState { pointerId: number; startX: number; startY: number; originX: number; originY: number; baseLeft: number; baseTop: number; }
 export interface DockRect { left: number; top: number; width: number; height: number; }
 export type DockCoordinateSpace = 'document' | 'viewport';
 export interface DockOptions { readonly preventOverlap?: boolean; readonly coordinateSpace?: DockCoordinateSpace; }
@@ -11,8 +11,16 @@ export function dockRectInSpace(rect: DockRect, coordinateSpace: DockCoordinateS
   return coordinateSpace === 'document' ? { ...rect, left: rect.left + scrollX, top: rect.top + scrollY } : rect;
 }
 
-export function dockDragOffset(originX: number, originY: number, deltaX: number, deltaY: number, coordinateSpace: DockCoordinateSpace, scrollDeltaX = 0, scrollDeltaY = 0): { x: number; y: number } {
-  return { x: originX + deltaX + (coordinateSpace === 'document' ? scrollDeltaX : 0), y: originY + deltaY + (coordinateSpace === 'document' ? scrollDeltaY : 0) };
+export function dockPointerPosition(clientX: number, clientY: number, coordinateSpace: DockCoordinateSpace, scrollX: number, scrollY: number): { x: number; y: number } {
+  return coordinateSpace === 'document' ? { x: clientX + scrollX, y: clientY + scrollY } : { x: clientX, y: clientY };
+}
+
+export function dockDragOffset(originX: number, originY: number, startX: number, startY: number, currentX: number, currentY: number): { x: number; y: number } {
+  return { x: originX + currentX - startX, y: originY + currentY - startY };
+}
+
+export function dockTransform(offsetX: number, offsetY: number): string {
+  return offsetX || offsetY ? `translate3d(${offsetX}px, ${offsetY}px, 0)` : 'none';
 }
 
 export function clampDockPosition(left: number, top: number, width: number, height: number, viewportWidth: number, viewportHeight: number): { left: number; top: number } {
@@ -137,7 +145,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
         }
       }
     } catch { /* An invalid or unavailable storage entry leaves the default layout. */ }
-    panel.style.translate = x || y ? `${x}px ${y}px` : 'none';
+    panel.style.transform = dockTransform(x, y);
 
     const clampCurrentPosition = () => {
       if (drag) return;
@@ -145,7 +153,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
       const area = getBounds();
       const clamped = clampPanelTranslation({ left: bounds.left - x, top: bounds.top - y, width: bounds.width, height: bounds.height }, x, y, area.width, area.height);
       x = clamped.x; y = clamped.y;
-      panel.style.translate = x || y ? `${x}px ${y}px` : 'none';
+      panel.style.transform = dockTransform(x, y);
     };
     clampCurrentPosition();
     const rememberPosition = () => {
@@ -167,7 +175,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
       const baseRect = { left: bounds.left - x, top: bounds.top - y, width: bounds.width, height: bounds.height };
       const area = getBounds();
       ({ x, y } = dockTranslationForAnchor(baseRect, lastLeft, lastTop, area.width, area.height));
-      panel.style.translate = x || y ? `${x}px ${y}px` : 'none';
+      panel.style.transform = dockTransform(x, y);
       rememberPosition();
       save();
     };
@@ -182,7 +190,8 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
       if (event.button !== 0 || (event.target instanceof Element && event.target.closest('button:not(.drag-grip), a, input'))) return;
       event.preventDefault();
       const bounds = readPanelRect();
-      drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startScrollX: window.scrollX, startScrollY: window.scrollY, originX: x, originY: y, baseLeft: bounds.left - x, baseTop: bounds.top - y };
+      const pointer = dockPointerPosition(event.clientX, event.clientY, coordinateSpace, window.scrollX, window.scrollY);
+      drag = { pointerId: event.pointerId, startX: pointer.x, startY: pointer.y, originX: x, originY: y, baseLeft: bounds.left - x, baseTop: bounds.top - y };
       panel.classList.add('is-dragging');
       focusPanel();
       panel.style.touchAction = 'none';
@@ -192,7 +201,8 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
       if (!drag || event.pointerId !== drag.pointerId) return;
       const bounds = readPanelRect();
       const baseRect = { left: drag.baseLeft, top: drag.baseTop, width: bounds.width, height: bounds.height };
-      const desired = dockDragOffset(drag.originX, drag.originY, event.clientX - drag.startX, event.clientY - drag.startY, coordinateSpace, window.scrollX - drag.startScrollX, window.scrollY - drag.startScrollY);
+      const pointer = dockPointerPosition(event.clientX, event.clientY, coordinateSpace, window.scrollX, window.scrollY);
+      const desired = dockDragOffset(drag.originX, drag.originY, drag.startX, drag.startY, pointer.x, pointer.y);
       const desiredX = desired.x;
       const desiredY = desired.y;
       const area = getBounds();
@@ -205,7 +215,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
         : clampPanelTranslation(baseRect, desiredX, desiredY, area.width, area.height);
       x = translated.x;
       y = translated.y;
-      panel.style.translate = `${x}px ${y}px`;
+      panel.style.transform = dockTransform(x, y);
       rememberPosition();
     };
     const end = (event: PointerEvent) => {
@@ -221,7 +231,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
       }) : [];
       const resolved = preventOverlap ? separatePanelTranslation(baseRect, snapped.x, snapped.y, area.width, area.height, obstacles) : clampPanelTranslation(baseRect, snapped.x, snapped.y, area.width, area.height);
       x = resolved.x; y = resolved.y;
-      panel.style.translate = `${x}px ${y}px`;
+      panel.style.transform = dockTransform(x, y);
       panel.classList.remove('is-dragging');
       panel.style.touchAction = '';
       save();
@@ -230,7 +240,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
     };
     const resetLayout = () => {
       x = 0; y = 0; drag = null;
-      panel.style.translate = 'none';
+      panel.style.transform = 'none';
       panel.classList.remove('is-dragging');
       panel.style.touchAction = '';
       try { localStorage.removeItem(savedKey); localStorage.removeItem(previousSavedKey); localStorage.removeItem(legacyKey); } catch { /* Storage is optional. */ }
