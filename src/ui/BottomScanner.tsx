@@ -140,7 +140,7 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
 }
 
 function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, hint = '', showTaxonomy, oddOutClues, showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, unitIndex = 1, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
-  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, true);
+  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, { preventOverlap: true, coordinateSpace: 'viewport' });
   const activeTargets = activeScannerTargets(target, additionalTargets);
   const crispEffective = crispTelemetry && !blindspotOverridesScannerProtection(blindspotStacks);
   const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLock) : [];

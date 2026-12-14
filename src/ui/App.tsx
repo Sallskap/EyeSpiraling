@@ -25,6 +25,7 @@ import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vita
 import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
 import { homecomingLaunchBlockReason } from './homecomingLaunch';
+import { escapeMenuAction } from './menuKeyboard';
 import { canOpenMidRoundShop, nyaRcolepticShopThreshold, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
 import './boss.css';
 
@@ -91,7 +92,7 @@ export function App() {
   const patronDock = useDraggableDock('patron');
   const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
   const footerDock = useDraggableDock('footer');
-  const menuDock = useDraggableDock('menu', showMenu);
+  const menuDock = useDraggableDock('menu', showMenu, { coordinateSpace: 'viewport' });
   const syncInventory = () => {
     const manager = shopRef.current;
     if (!manager) return;
@@ -628,7 +629,26 @@ export function App() {
     setMessage('Choose a patron to begin another ritual.');
   };
 
-  const resumeGame = () => { setShowMenu(false); pausedRef.current = false; setPaused(false); };
+  const openMenu = () => { pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); setShowMenu(true); };
+  const resumeGame = () => {
+    setShowMenu(false);
+    const remainPaused = shopOverlayOpen || vaultProtectionOpen || !!runtimeError;
+    pausedRef.current = remainPaused;
+    setPaused(remainPaused);
+  };
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => {
+      const action = escapeMenuAction(event.key, event.target, showMenu);
+      if (action === 'IGNORE' || event.repeat) return;
+      if (showHomecomingSetup) { event.preventDefault(); setShowHomecomingSetup(false); return; }
+      if (showGallery) { event.preventDefault(); setShowGallery(false); return; }
+      if (vaultProtectionOpen) return;
+      event.preventDefault();
+      if (action === 'OPEN_MENU') openMenu(); else resumeGame();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [showMenu, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError]);
   const restartRun = () => {
     const chosen = cult;
     startAgain();
@@ -731,7 +751,7 @@ export function App() {
         <div class="brand-mark">E<span>👁</span></div>
         <div><p class="eyebrow">RITUAL STABILIZATION CONTRACT</p><h1>EyeSpiraling</h1></div>
         <button class="gallery-open" type="button" onClick={() => setShowGallery(true)}>ASSET GALLERY</button>
-        <button class="gallery-open menu-open" type="button" onClick={() => { setPaused(true); pausedRef.current = true; pinballRef.current?.setEnabled(false); setShowMenu(true); }}>MENU</button>
+        <button class="gallery-open menu-open" type="button" onClick={openMenu}>MENU</button>
         <div class="topbar-status"><span class={`status-dot ${round.status === 'ACTIVE' ? 'live' : ''}`} /> {round.status === 'ACTIVE' ? 'RITUAL ACTIVE' : catalog.length ? 'SYSTEM READY' : 'LOADING CATALOG'}</div>
       </header>
       <section class="game-layout">
