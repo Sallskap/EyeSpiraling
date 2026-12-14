@@ -101,7 +101,7 @@ Azathoth is an 180-second encounter with an 8-second base target expiry: the 7-s
 
 ### Pinball
 
-The Pinball model starts with the configured score supplied by App (normally 0; Dagon/Brotherhood encounter starts with 200). Left/right arrow keys or A/D, and the two UI flipper buttons, add 100 points while the ball is active. Every 1,000 points produces one Soul. The drain-ball button or Space costs one Heart and starts a 3-second cooldown. Passive score drain accrues fractional points precisely; if it drains a positive score to zero, one Heart is lost, score resets to 400, and a 3-second cooldown starts. The model exposes an additional drain multiplier hook, but App only sets its base drain rate for Dagon and does not otherwise apply the configured Dagon multipliers.
+The Pinball model starts with the configured score supplied by App (normally 0; Dagon/Brotherhood encounter starts with 200). Left/right arrow keys or A/D, and the two UI flipper buttons, control the squid flippers. The 🤔 ball rises through a dedicated launcher channel outside the right edge of the main playfield, then releases into the field. Its compact bumpers supply the strong rebounds; walls and sloping guides have no extra bounce, while smooth flipper swings transfer velocity according to their instantaneous angular speed. Every 1,000 points produces one Soul. A ball that drains loses one Heart and starts a 3-second cooldown before automatically relaunching. Passive score drain accrues fractional points precisely; if it drains a positive score to zero, one Heart is lost, score resets to 400, and the cooldown starts.
 
 ### Bottom Scanner
 
@@ -109,7 +109,7 @@ The Pinball model starts with the configured score supplied by App (normally 0; 
 
 ### Vital Signs and draggable panels
 
-Vital Signs shows the three Heart icons, current Heart corruption, the squid/octopus Heart marker, Banked Souls, and grouped Boon/Hazard inventory. Clicking a Heart slot clears the marker only. The top bar, field, scanner, Vital Signs, contract, patron, Pinball, footer, and menu use `useDraggableDock`: dragging normally snaps the panel to a screen edge; right-click during the drag preserves a free position. Positions are stored in local storage under `eyespiraling-hud:<panel>`. The pause menu can reset the layout or restart the run/current encounter.
+Vital Signs shows the three Heart icons, current Heart corruption, the squid/octopus Heart marker, Banked Souls, and grouped Boon/Hazard inventory. Clicking a Heart slot clears the marker only. The top bar, field, scanner, Vital Signs, contract, patron, Pinball, footer, and menu use `useDraggableDock`: each panel has an independent drag handle and saved position; release within 10 pixels of any viewport edge snaps flush to it, while other releases retain their position inside the viewport. Scanner cards occupy a dedicated layer above the HUD and are separately movable. Positions are stored in local storage under `eyespiraling-hud:<panel>`. The pause menu can reset the layout or restart the run/current encounter.
 
 The Asset Gallery is a manifest-backed debug view of registered scene and sprite compositions; it does not change gameplay. `AudioEngineStub` is intentionally silent, so event emissions such as SFX are not audible in the current build.
 

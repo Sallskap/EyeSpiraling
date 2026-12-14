@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { GAME_CONFIG } from '../config/GameConfig';
-import { PinballWidget, pinballFlipperSegment } from './PinballWidget';
+import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 
 describe('PinballWidget', () => {
+  it('does not expose a manual drain button or Space-to-drain control', () => {
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    expect(app).not.toMatch(/DRAIN BALL|Space drains|Space.*drain/i);
+  });
   it('scores bumper flips and awards each 1,000-point Soul milestone once', () => {
     const pinball = new PinballWidget();
     for (let hit = 0; hit < 10; hit += 1) expect(pinball.flip()).toBe(true);
@@ -60,18 +65,45 @@ describe('PinballWidget', () => {
   it('shares squid flipper pivots and endpoints with the collision geometry', () => {
     const left = pinballFlipperSegment('left', true);
     const right = pinballFlipperSegment('right', true);
-    expect(left[0]).toBeCloseTo(.49);
+    expect(left[0]).toBeCloseTo(.24);
     expect(left[1]).toBeCloseTo(.8);
-    expect(left[2]).toBeLessThan(left[0]);
+    expect(left[2]).toBeGreaterThan(left[0]);
     expect(left[3]).toBeLessThan(left[1]);
-    expect(right[0]).toBeCloseTo(.51);
-    expect(right[2]).toBeGreaterThan(right[0]);
+    expect(right[0]).toBeCloseTo(.76);
+    expect(right[2]).toBeLessThan(right[0]);
     expect(right[3]).toBeLessThan(right[1]);
+  });
+
+  it('raises the ball inside the separate side launcher before releasing it into play', () => {
+    const pinball = new PinballWidget();
+    expect(pinball.ballMode).toBe('LAUNCHER');
+    expect(pinball.ball.x).toBe(PINBALL_GEOMETRY.launcherX);
+    expect(pinball.ball.x).toBeGreaterThan(PINBALL_GEOMETRY.rightWall);
+    pinball.tick(500);
+    expect(pinball.ballMode).toBe('LAUNCHER');
+    expect(pinball.ball.y).toBeLessThan(PINBALL_GEOMETRY.launcherStartY);
+    pinball.tick(500);
+    expect(pinball.ballMode).toBe('PLAYFIELD');
+    expect(pinball.ball.x).toBeLessThan(PINBALL_GEOMETRY.rightWall);
+  });
+
+  it('uses compact bumpers and gives flipper launch energy only while swinging', () => {
+    expect(PINBALL_BUMPERS.every(bumper => bumper.radius < .035)).toBe(true);
+    expect(pinballFlipperSurfaceVelocity('left', 1, 0)).toEqual({ x: 0, y: 0 });
+    expect(Math.hypot(...Object.values(pinballFlipperSurfaceVelocity('left', .5, -4)))).toBeGreaterThan(0);
+    const pinball = new PinballWidget();
+    pinball.ballMode = 'PLAYFIELD';
+    expect(pinball.leftFlipperProgress).toBe(0);
+    pinball.pressFlipper('left');
+    pinball.tick(30);
+    expect(pinball.leftFlipperProgress).toBeGreaterThan(0);
+    expect(pinball.leftFlipperProgress).toBeLessThan(1);
   });
 
   it('adds spin to the emoji ball when it strikes a bumper', () => {
     const pinball = new PinballWidget();
-    pinball.ball = { x: .34, y: .337, vx: .1, vy: -.2, radius: .021, angle: 0, spin: 0 };
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.ball = { x: PINBALL_BUMPERS[0].x, y: PINBALL_BUMPERS[0].y + .037, vx: .1, vy: -.2, radius: .021, angle: 0, spin: 0 };
     pinball.tick(32);
     expect(pinball.ball.spin).not.toBe(0);
     expect(pinball.ball.angle).not.toBe(0);

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 
-interface SavedDock { x: number; y: number; free: boolean; }
+interface SavedDock { x: number; y: number; }
 interface DragState { pointerId: number; startX: number; startY: number; originX: number; originY: number; baseLeft: number; baseTop: number; }
 export interface DockRect { left: number; top: number; width: number; height: number; }
 
-export function clampPanelTranslation(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, gutter = 12): { x: number; y: number } {
+export function clampPanelTranslation(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, gutter = 0): { x: number; y: number } {
   const minX = gutter - rect.left;
   const minY = gutter - rect.top;
   const maxX = viewportWidth - gutter - rect.left - rect.width;
@@ -15,7 +15,7 @@ export function clampPanelTranslation(rect: DockRect, offsetX: number, offsetY: 
   };
 }
 
-export function separatePanelTranslation(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, obstacles: readonly DockRect[], gutter = 12, gap = 10): { x: number; y: number } {
+export function separatePanelTranslation(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, obstacles: readonly DockRect[], gutter = 0, gap = 10): { x: number; y: number } {
   const clamped = clampPanelTranslation(rect, offsetX, offsetY, viewportWidth, viewportHeight, gutter);
   const overlaps = (x: number, y: number, obstacle: DockRect) => rect.left + x < obstacle.left + obstacle.width + gap
     && rect.left + x + rect.width + gap > obstacle.left
@@ -33,21 +33,23 @@ export function separatePanelTranslation(rect: DockRect, offsetX: number, offset
     .sort((a, b) => (a.x - clamped.x) ** 2 + (a.y - clamped.y) ** 2 - ((b.x - clamped.x) ** 2 + (b.y - clamped.y) ** 2))[0] ?? clamped;
 }
 
-export function snapDockOffsets(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, gutter = 12): { x: number; y: number } {
-  const rightEdge = Math.max(gutter, viewportWidth - rect.width - gutter);
-  const snappedLeft = Math.abs(rect.left - gutter) <= Math.abs(rect.left - rightEdge) ? gutter : rightEdge;
-  const baseTop = rect.top - offsetY;
-  const minY = gutter - baseTop;
-  const maxY = viewportHeight - rect.height - gutter - baseTop;
-  return {
-    x: offsetX + snappedLeft - rect.left,
-    y: Math.max(minY, Math.min(offsetY, maxY)),
-  };
+export function snapDockOffsets(rect: DockRect, offsetX: number, offsetY: number, viewportWidth: number, viewportHeight: number, threshold = 10): { x: number; y: number } {
+  let x = offsetX;
+  let y = offsetY;
+  const leftGap = rect.left;
+  const rightGap = viewportWidth - rect.left - rect.width;
+  const topGap = rect.top;
+  const bottomGap = viewportHeight - rect.top - rect.height;
+  if (leftGap >= 0 && leftGap <= threshold) x -= leftGap;
+  else if (rightGap >= 0 && rightGap <= threshold) x += rightGap;
+  if (topGap >= 0 && topGap <= threshold) y -= topGap;
+  else if (bottomGap >= 0 && bottomGap <= threshold) y += bottomGap;
+  return clampPanelTranslation({ left: rect.left - offsetX, top: rect.top - offsetY, width: rect.width, height: rect.height }, x, y, viewportWidth, viewportHeight, 0);
 }
 
-/** Makes a HUD panel movable; releasing normally docks it to a screen edge. Right-click during a drag keeps its exact position. */
+/** Makes a HUD panel freely movable, snapping only when released within 10px of an edge. */
 let nextFocusZIndex = 50;
-export function useDraggableDock(storageKey: string, active = true, freePlacement = false, preventOverlap = false) {
+export function useDraggableDock(storageKey: string, active = true, preventOverlap = false) {
   const panelRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLElement>(null);
 
@@ -58,7 +60,8 @@ export function useDraggableDock(storageKey: string, active = true, freePlacemen
     let x = 0;
     let y = 0;
     let drag: DragState | null = null;
-    panel.style.zIndex ||= String(nextFocusZIndex++);
+    if (getComputedStyle(panel).position === 'static') panel.style.position = 'relative';
+      if (!panel.style.zIndex) panel.style.zIndex = String(nextFocusZIndex++);
     try {
       const saved = localStorage.getItem(`eyespiraling-hud:${storageKey}`);
       if (saved) {
@@ -79,8 +82,12 @@ export function useDraggableDock(storageKey: string, active = true, freePlacemen
     };
     clampCurrentPosition();
 
-    const save = (free: boolean) => {
-      try { localStorage.setItem(`eyespiraling-hud:${storageKey}`, JSON.stringify({ x, y, free } satisfies SavedDock)); } catch { /* Storage is optional. */ }
+    const focusPanel = () => {
+      if (nextFocusZIndex > 99) nextFocusZIndex = 50;
+      panel.style.zIndex = String(nextFocusZIndex++);
+    };
+    const save = () => {
+      try { localStorage.setItem(`eyespiraling-hud:${storageKey}`, JSON.stringify({ x, y } satisfies SavedDock)); } catch { /* Storage is optional. */ }
     };
     const begin = (event: PointerEvent) => {
       if (event.button !== 0 || (event.target instanceof Element && event.target.closest('button:not(.drag-grip), a, input'))) return;
@@ -88,7 +95,7 @@ export function useDraggableDock(storageKey: string, active = true, freePlacemen
       const bounds = panel.getBoundingClientRect();
       drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: x, originY: y, baseLeft: bounds.left - x, baseTop: bounds.top - y };
       panel.classList.add('is-dragging');
-      panel.style.zIndex = String(nextFocusZIndex++);
+      focusPanel();
       panel.style.touchAction = 'none';
       try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners continue the drag when capture is unavailable. */ }
     };
@@ -111,15 +118,19 @@ export function useDraggableDock(storageKey: string, active = true, freePlacemen
     };
     const end = (event: PointerEvent) => {
       if (!drag || event.pointerId !== drag.pointerId) return;
-      if (!freePlacement) {
-        const bounds = panel.getBoundingClientRect();
-        const snapped = snapDockOffsets(bounds, x, y, window.innerWidth, window.innerHeight);
-        x = snapped.x; y = snapped.y;
-      }
+      const bounds = panel.getBoundingClientRect();
+      const snapped = snapDockOffsets(bounds, x, y, window.innerWidth, window.innerHeight);
+      const baseRect = { left: bounds.left - x, top: bounds.top - y, width: bounds.width, height: bounds.height };
+      const obstacles = preventOverlap ? Array.from(document.querySelectorAll<HTMLElement>('.scanner.dockable-panel')).filter(item => item !== panel).map(item => {
+        const other = item.getBoundingClientRect();
+        return { left: other.left, top: other.top, width: other.width, height: other.height };
+      }) : [];
+      const resolved = preventOverlap ? separatePanelTranslation(baseRect, snapped.x, snapped.y, window.innerWidth, window.innerHeight, obstacles) : snapped;
+      x = resolved.x; y = resolved.y;
       panel.style.translate = `${x}px ${y}px`;
       panel.classList.remove('is-dragging');
       panel.style.touchAction = '';
-      save(freePlacement);
+      save();
       drag = null;
     };
     const resetLayout = () => {
@@ -129,7 +140,7 @@ export function useDraggableDock(storageKey: string, active = true, freePlacemen
       panel.style.touchAction = '';
       try { localStorage.removeItem(`eyespiraling-hud:${storageKey}`); } catch { /* Storage is optional. */ }
     };
-    const resize = () => { clampCurrentPosition(); save(freePlacement); };
+    const resize = () => { clampCurrentPosition(); save(); };
 
     handle.addEventListener('pointerdown', begin);
     window.addEventListener('pointermove', move);

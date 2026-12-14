@@ -2,20 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { clampPanelTranslation, separatePanelTranslation, snapDockOffsets } from './useDraggableDock';
 
 describe('HUD dock positioning', () => {
-  it('snaps to the closest viewport edge and clamps the panel vertically', () => {
-    const result = snapDockOffsets({ left: 280, top: 750, width: 200, height: 120 }, 180, 650, 1_200, 800, 12);
-    expect(result.x).toBe(-88);
-    expect(result.y).toBe(568);
+  it('snaps flush only when released within the edge threshold', () => {
+    const near = snapDockOffsets({ left: 9, top: 100, width: 200, height: 120 }, 0, 30, 1_200, 800, 10);
+    expect(near).toEqual({ x: -9, y: 30 });
+    const farther = snapDockOffsets({ left: 14, top: 100, width: 200, height: 120 }, 0, 30, 1_200, 800, 10);
+    expect(farther).toEqual({ x: 0, y: 30 });
   });
-  it('chooses the right edge when that is nearer', () => {
-    const result = snapDockOffsets({ left: 800, top: 100, width: 200, height: 120 }, 50, 0, 1_200, 800, 12);
-    expect(result.x).toBe(238);
-    expect(result.y).toBe(0);
+  it('snaps to top and bottom edges and safely clamps unrelated axes', () => {
+    expect(snapDockOffsets({ left: 800, top: 8, width: 200, height: 120 }, 50, 0, 1_200, 800)).toEqual({ x: 50, y: -8 });
+    expect(snapDockOffsets({ left: 800, top: 672, width: 200, height: 120 }, 50, 0, 1_200, 800)).toEqual({ x: 50, y: 8 });
+    expect(snapDockOffsets({ left: 1_100, top: 100, width: 200, height: 120 }, 300, 0, 1_200, 800)).toEqual({ x: 200, y: 0 });
   });
   it('keeps a freely dragged panel inside all viewport edges', () => {
     const rect = { left: 240, top: 180, width: 260, height: 200 };
-    expect(clampPanelTranslation(rect, -900, -700, 900, 700)).toEqual({ x: -228, y: -168 });
-    expect(clampPanelTranslation(rect, 900, 700, 900, 700)).toEqual({ x: 388, y: 308 });
+    expect(clampPanelTranslation(rect, -900, -700, 900, 700)).toEqual({ x: -240, y: -180 });
+    expect(clampPanelTranslation(rect, 900, 700, 900, 700)).toEqual({ x: 400, y: 320 });
   });
   it('centers a panel that is larger than the available viewport area', () => {
     expect(clampPanelTranslation({ left: 20, top: 10, width: 1_000, height: 900 }, 0, 0, 800, 600)).toEqual({ x: -120, y: -160 });

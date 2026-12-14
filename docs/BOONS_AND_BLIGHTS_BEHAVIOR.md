@@ -71,8 +71,13 @@ Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mi
 ## Scanner cards and catalog copy
 
 - Each active target has a separate scanner card with its own persisted position keyed by target ID. Cards start in a responsive, non-overlapping grid and can be moved using the dedicated grip with mouse, pen, or touch.
-- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and its translated bounds are clamped to the viewport and shifted to a clear slot if they would overlap another scanner. Saved positions are reclamped after viewport resize. Other card content remains interactive when the grip is not active; focused cards move above sibling cards.
+- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and its bounds are clamped to the viewport. Releasing within 10 pixels of an edge snaps flush to that edge; other releases stay where dropped. Scanner panels retain independent positions, avoid overlapping sibling scanners, and render on a dedicated z-index above other HUD panels. Saved positions are reclamped after viewport resize. Card text and badges remain interactive when the grip is not active.
 - `PlainDescriptions.ts` supplies reviewed player-facing text for every catalog entry. Catalog `description` and `summary` use that text, so shop, inventory, and scanner previews share consistent descriptions. Coverage tests require an override for every Boon and Blight and check high detail entries against their runtime triggers and stack rules.
+
+## HUD and Pinball presentation
+
+- HUD panels use separate drag state and saved offsets. They clamp to the visible viewport, snap flush when released within 10 pixels of an edge, and otherwise remain at the released position. Scanner panels stay on a dedicated layer above other HUD panels.
+- Pinball starts each ball inside the outer-right launcher lane and animates it upward before release into the wider field. The smaller bumpers provide strong rebounds; walls and sloped guides add no bounce. Squid flippers swing smoothly with head-first inward tips and apply collision velocity from their current swing. The manual drain control and its keyboard shortcut are removed.
 
 ## Target expiry baselines
 

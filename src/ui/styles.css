@@ -46,3 +46,5 @@
 .scanner-stack .scanner .drag-grip{pointer-events:auto}
 .scanner:not(.is-dragging){touch-action:auto}
 @media(max-width:720px){.scanner-stack{right:8px;left:8px;bottom:8px;max-width:none;max-height:55vh}.scanner-stack .scanner{flex-basis:min(230px,calc(92vw - 24px));width:min(230px,calc(92vw - 24px));max-height:38vh}}
+.scanner-stack,.scanner.dockable-panel{z-index:200!important}
+.scanner.dockable-panel.is-dragging{z-index:200!important}

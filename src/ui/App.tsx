@@ -46,7 +46,7 @@ const emptyRound: RoundSnapshot = {
 };
 
 function DragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElement>; label: string }) {
-  return <button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label={`Drag ${label}`} title="Drag to dock left or right. Right-click while holding to keep this exact position.">⠿</button>;
+  return <button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label={`Drag ${label}`} title="Drag freely; release near an edge to snap there.">⠿</button>;
 }
 
 export function App() {
@@ -149,10 +149,6 @@ export function App() {
         pinball.pressFlipper('left');
       }
       if (['ArrowRight', 'd', 'D'].includes(event.key)) { event.preventDefault(); pinball.pressFlipper('right'); }
-      if (event.code === 'Space') {
-        event.preventDefault();
-        if (pinball.drainBall()) engineRef.current?.loseExternalHearts(pinball.consumeHeartLosses());
-      }
       setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
     };
     const onKeyUp = (event: KeyboardEvent) => { const pinball = pinballRef.current; if (!pinball) return; if (['ArrowLeft','a','A'].includes(event.key)) pinball.releaseFlipper('left'); if (['ArrowRight','d','D'].includes(event.key)) pinball.releaseFlipper('right'); };
@@ -611,13 +607,6 @@ export function App() {
     if (pressed) pinball.pressFlipper(side); else pinball.releaseFlipper(side);
     setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
   };
-  const drainPinball = () => {
-    const pinball = pinballRef.current;
-    if (pinballInputBlocked()) { pinball?.setEnabled(false); return; }
-    if (!pinball?.drainBall()) return;
-    engineRef.current?.loseExternalHearts(pinball.consumeHeartLosses());
-    setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
-  };
 
   const startAgain = () => {
     engineRef.current = null;
@@ -829,7 +818,7 @@ export function App() {
             {ready && <button class="homecoming-button" type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
             <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
           </section>
-          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><button class="pinball-drain" onClick={drainPinball} disabled={!pinballView.active}>DRAIN BALL · −1 HEART</button><p>{pinballView.active ? 'A / D or arrow keys flip · Space drains.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
+          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or arrow keys flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>

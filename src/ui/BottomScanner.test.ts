@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerPanelGrid, scannerPanelStorageKey } from './BottomScanner';
+import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
 describe('BottomScanner modifier hover preview', () => {
+  it('keeps scanner cards in a dedicated layer above ordinary HUD panels', () => {
+    expect(SCANNER_Z_INDEX).toBeGreaterThan(99);
+  });
   it('uses stable, independent storage identities for each scanner target', () => {
     expect(scannerPanelStorageKey('target-a')).toBe('scanner-target-a');
     expect(scannerPanelStorageKey('target-b')).toBe('scanner-target-b');
