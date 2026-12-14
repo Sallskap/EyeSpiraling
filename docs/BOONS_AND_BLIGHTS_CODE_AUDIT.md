@@ -1,0 +1,36 @@
+# Boons and Blights: Code Audit
+
+This audit maps the 53 requested updates to their runtime consumers. Catalog data lives in `src/modifiers/ModifierCatalogSpecData.ts` and is normalized by `ModifierCatalog.ts`; stack aggregation is in `ModifierRuntime.ts`; offers/inventory are handled by `DraftManager.ts` and `ShopEngine.ts`; round effects are handled by `RoundEngine.ts` and `CultMechanics.ts`; scanner/field/Heart rendering is in `BottomScanner.tsx`, `RitualCanvas.tsx`, and `App.tsx`.
+
+## Behavior audit
+
+The numbered status list in [BOONS_AND_BLIGHTS_BEHAVIOR.md](BOONS_AND_BLIGHTS_BEHAVIOR.md) is the item-by-item audit, with status labels tied to concrete consumers. Key additions in this pass:
+
+A source scan found all 106 catalog IDs referenced in non-test `src/` files. It also checked all 39 lowercase fields in `RUNTIME_DELTAS` and the catalog's declared `statDeltas`; each field has a consumer outside the catalog definition. The unused legacy `VAULT_LOCK.preservedSouls` delta was removed.
+
+- `EARLY_WARNING_RING`: `RoundEngine` publishes per-entity warning pulse state; `RitualCanvas` renders yellow target and blue ambient rings.
+- `THESPIAN_S_GRACE`: successful target excisions roll the refresh chance; `App` calls the DraftManager scanner-Blight reroll hook and refreshes active modifiers.
+- `DEMAND_OF_KAREN_S`: each new shop initializes free picks from owned stacks; normal and Nyarlathotep purchases decrement the counter.
+- `FROM_THE_SHALLOWS`: successful spawn chance primes Girly-Pop hit state so the target has one bubble hit remaining and adds the shallowed bubble layers to its Soul payout.
+- `W4Y`: target copies are distributed across three quadrants and the fourth is left empty; its Spot the Difference mechanic is auto-granted by DraftManager.
+- `W4Y` ambient mirrors: `addAmbientEntity` produces reflected copies across all four quadrants and `removeAmbient` removes the mirror group together.
+- `TEST`: `testActiveRegion` and its clock constrain newly created entities, switch halves/quadrants without relocating existing entities, and are exposed in snapshots.
+- `QUADRANT_LOCK`: `targetHighlightRegions` selects the occupied target half/quadrants; `RitualCanvas` renders the highlights only while the split field is active.
+- `BLINDSPOT`: the UI drops scanner-protecting Boons at three stacks and clue resolution itself ignores Attribute Lock at the same threshold.
+- `LINGERING_CURSE`: target expiry rolls conversion and `DraftManager.convertTemporaryHazardsToPermanent` promotes the requested number.
+- `LEAKING_LIFE`: the snapshot includes cadence progress; Vital Signs animates the ghost ring and apparition sprites; the simulation catches up elapsed spawn intervals and resolves Heart clicks/overflow.
+- `VOLATILE_DECK`: `DraftManager` opens all tier pools and bypasses offer/inventory limits; `ModifierRuntime.count` scales numeric effects, while `baseCount` preserves acquired-stack thresholds for special cases. Shop rerolls, Demand of Karen's picks, and Vault payouts scale as numeric effects.
+- `SCRAMBLED_FREQUENCIES`: `BottomScanner` reshuffles MAIN/SUB/COLOR every 650 ms and applies that order independently to each active-target panel.
+- Vault Lock has a three-stack catalog cap, a round-start selection dialog, and payout branches at round completion, first shop entry, and three-stack boss reset.
+
+## Completion status
+
+All 53 requested behaviors are marked wired in the behavior checklist. The targeted regression tests exercise each newly completed area. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not accidentally change acquired-stack thresholds.
+
+`vercel.json` is present and rewrites non-asset paths to `/index.html` for Vite SPA routing.
+
+## Commands
+
+- `npm run typecheck`
+- `npm test`
+- `npm run build`

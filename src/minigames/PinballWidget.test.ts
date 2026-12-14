@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../config/GameConfig';
-import { PinballWidget } from './PinballWidget';
+import { PinballWidget, pinballFlipperSegment } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 
 describe('PinballWidget', () => {
@@ -55,5 +55,25 @@ describe('PinballWidget', () => {
     expect(canPinballAdvance(false, 0, 'ACTIVE', 'ROUND_ACTIVE')).toBe(false);
     expect(canPinballAdvance(false, 0, 'BAD_END', 'TRUE_BAD_END')).toBe(false);
     expect(canPinballAdvance(false, 2, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
+  });
+
+  it('shares squid flipper pivots and endpoints with the collision geometry', () => {
+    const left = pinballFlipperSegment('left', true);
+    const right = pinballFlipperSegment('right', true);
+    expect(left[0]).toBeCloseTo(.49);
+    expect(left[1]).toBeCloseTo(.8);
+    expect(left[2]).toBeLessThan(left[0]);
+    expect(left[3]).toBeLessThan(left[1]);
+    expect(right[0]).toBeCloseTo(.51);
+    expect(right[2]).toBeGreaterThan(right[0]);
+    expect(right[3]).toBeLessThan(right[1]);
+  });
+
+  it('adds spin to the emoji ball when it strikes a bumper', () => {
+    const pinball = new PinballWidget();
+    pinball.ball = { x: .34, y: .337, vx: .1, vy: -.2, radius: .021, angle: 0, spin: 0 };
+    pinball.tick(32);
+    expect(pinball.ball.spin).not.toBe(0);
+    expect(pinball.ball.angle).not.toBe(0);
   });
 });

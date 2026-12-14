@@ -50,6 +50,42 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.offeredBoons).toHaveLength(3);
     expect(manager.offeredHazards).toHaveLength(3);
   });
+  it('grants Demand of Karen free Boon picks in each generated shop', () => {
+    const manager = new DraftManager('demand-of-karens-free-pick', new SoulWallet(100));
+    for (let stack = 0; stack < 3; stack += 1) expect(manager.buyBoon('DEMAND_OF_KAREN_S', 0)).toBe(true);
+    manager.configureDraft(5);
+    expect(manager.freeBoonOffersRemaining).toBe(3);
+    expect(manager.boonPriceAt(0)).toBe(0);
+    manager.draftBoonSlot(0);
+    expect(manager.freeBoonOffersRemaining).toBe(2);
+  });
+  it('stores the chosen Vault Lock Boon protection set for the boss reset', () => {
+    const manager = new DraftManager('vault-protection', new SoulWallet(100));
+    for (let stack = 0; stack < 3; stack += 1) expect(manager.buyBoon('VAULT_LOCK', 0)).toBe(true);
+    expect(manager.buyBoon('TWIN_RESONANCE', 0)).toBe(true);
+    manager.setProtectedBoons(['TWIN_RESONANCE'], manager.protectedBoonCapacity());
+    expect(manager.protectedBoons()).toEqual(['TWIN_RESONANCE']);
+    manager.refundAndClearInventory([], manager.protectedBoons());
+    expect(manager.inventory().boons.map(item => item.id)).toEqual(['TWIN_RESONANCE']);
+  });
+  it('Volatile Deck opens all shop tiers, removes offer and inventory caps, and preserves its own stack cap', () => {
+    const manager = new DraftManager('volatile-deck-shop-limits', new SoulWallet(10_000));
+    manager.addHazardToInventory('VOLATILE_DECK');
+    manager.configureDraft(1);
+    expect(manager.offeredBoons.some(item => item.tier === 'Ancient')).toBe(true);
+    expect(manager.offerSlots.boons).toBeGreaterThan(3);
+    expect(manager.hazardStackLimit('VOLATILE_DECK')).toBe(Number.POSITIVE_INFINITY);
+    for (let stack = 0; stack < 5; stack += 1) expect(manager.buyBoon('STEADY_HAND', 0)).toBe(true);
+    expect(manager.inventory().boons.filter(item => item.id === 'STEADY_HAND')).toHaveLength(5);
+    for (let stack = 0; stack < 5; stack += 1) manager.addHazardToInventory('SCARCITY_CLAUSE');
+    expect(manager.inventory().hazards.filter(item => item.id === 'SCARCITY_CLAUSE')).toHaveLength(5);
+    manager.addHazardToInventory('VOLATILE_DECK');
+    manager.addHazardToInventory('SOUL_BANKRUPTCY');
+    expect(manager.buyBoon('DEMAND_OF_KAREN_S', 0)).toBe(true);
+    manager.configureDraft(1);
+    expect(manager.freeBoonOffersRemaining).toBe(2);
+    expect(manager.boonRerollCost).toBe(2);
+  });
   it('prunes only the lowest Blight tiers after rounds 3 and 4, independently of unlocks and quotas', () => {
     const manager = new DraftManager('hazard-tier-pruning', new SoulWallet(100));
     manager.configureDraft(3);
@@ -221,6 +257,10 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.find(item => item.id === 'SCARCITY_CLAUSE')).toMatchObject({ tier: 'Rare', stackLimit: 2, statDeltas: { boonOfferSlots: -1 } });
     expect(BLIGHT_CATALOG.find(item => item.id === 'NARROWED_FATE')).toMatchObject({ tier: 'Rare', stackLimit: 2, statDeltas: { blightOfferSlots: -1 } });
   });
+  it('keeps Pop Helper unique at Legendary tier while retaining its explicit price', () => {
+    expect(BOON_CATALOG.find(item => item.id === 'POP_HELPER')).toMatchObject({ tier: 'Legendary', cost: 11, stackLimit: 1, statDeltas: { helperCount: 1 } });
+    expect(BOON_CATALOG.find(item => item.id === 'POP_HELPER')?.name).toContain('Pop Helper');
+  });
   it('wires owned slot modifiers additively into offers without changing forced Blight quotas', () => {
     const wallet = new SoulWallet(100);
     const manager = new DraftManager('slot-wiring', wallet);
@@ -385,6 +425,15 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.addHazardToInventory('TENT_SO_CRUEL');
     expect(manager.inventory().hazards.filter(item => item.id === 'TENT_SO_CRUEL')).toHaveLength(2);
   });
+  it.each([
+    ['DOUBLE_BUBBLE', 'POPIT_GIRL'],
+    ['W4Y', 'ADD_SPOT_DIFFERENCE_EXE'],
+    ['ABYSSAL_SWARM', 'TENT_SO_CRUEL'],
+  ])('automatically activates %s through %s', (source, activation) => {
+    const manager = new DraftManager(`activation-${source}`);
+    manager.addHazardToInventory(source);
+    expect(manager.inventory().hazards.map(item => item.id)).toContain(activation);
+  });
   it('guards empty shop candidate lists before attempting random selection', () => {
     const manager = new DraftManager('empty-shop-offers');
     manager.setForcedHazardPicks(1);
@@ -392,6 +441,16 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(() => manager.draftHazardSlot(0)).toThrow('No Blight offers are available');
     manager.offeredBoons = [];
     expect(() => manager.draftBoonSlot(-1)).toThrow('That Boon slot is empty');
+  });
+  it('multiplies the increasing Boon reroll price by Soul Bankruptcy stacks', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('soul-bankruptcy-reroll', wallet);
+    manager.addHazardToInventory('SOUL_BANKRUPTCY');
+    manager.addHazardToInventory('SOUL_BANKRUPTCY');
+    expect(manager.boonRerollCost).toBe(2);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(wallet.balance).toBe(98);
+    expect(manager.boonRerollCost).toBe(4);
   });
   it('catalogs Tent-So-Cruel and Corner Tendril as distinct Blights with separate descriptions', () => {
     const tent = BLIGHT_CATALOG.find(item => item.id === 'TENT_SO_CRUEL')!;

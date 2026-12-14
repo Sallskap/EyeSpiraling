@@ -14,12 +14,12 @@ export function chainLightningProfile(stacks: number): { readonly chance: number
 // The catalog stores per-stack deltas. Runtime composition always applies these to current values.
 // Runtime values are effect deltas only. Side, tier, stack cap, cost, and roster grouping come from the canonical spec data.
 const RUNTIME_DELTAS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  STEADY_HAND: { graceBufferMs: 80 }, BROOD_VITALITY: { graceBufferMs: 50 }, CALIBRATION_FLASH: { scannerFlashMs: 150 },
+  STEADY_HAND: { graceBufferMs: 80 }, BROOD_VITALITY: { graceBufferMs: 20 }, CALIBRATION_FLASH: { scannerFlashMs: 150 },
   TIMECUNDITY: { duplicateExpirySeconds: 0.2 }, TWIN_RESONANCE: { twinExpirySeconds: 0.5 }, HELPING_BUBBLE: { ringDurationSeconds: 0.5 },
-  THESPIANS_GRACE: { targetExpirySeconds: 0.5 }, SOUL_TITHE: { excisionCadence: -1 }, SOUL_LEDGER: { reserveSouls: 2 },
+  THESPIAN_S_GRACE: { targetExpirySeconds: 0.5 }, SOUL_TITHE: { excisionCadence: -1 }, SOUL_LEDGER: { reserveSouls: 2 },
   POP_HELPER: { helperCount: 1 }, MONOCHROME_LENS: { lookalikePenaltySeconds: -0.05 }, SIGIL_SEVERANCE: { temporaryBlightNegationChance: 0.25 },
   TIDAL_WARD: { invulnerabilitySeconds: 0.75 }, COURT_CRIER: { clueWindowSeconds: 0.75 }, KELVINSECOND: { freezeSeconds: 1 },
-  VAULT_LOCK: { preservedSouls: 10 }, NYA_RN_BALL: { concurrentTethers: 1, bounceVelocityPercent: 15 },
+  NYA_RN_BALL: { concurrentTethers: 1, bounceVelocityPercent: 15 },
   UNBLINKING_EYE: { watchedTargets: 1 }, THE_UNBLINKING_EYE: { watchedTargets: 1 }, VESSEL_WARD: { heartLossPrevention: 1 },
   TRUE_SIGHT_MATRIX: { scannerOpacity: 1 }, BAZAAR_EXPANSION: { boonOfferSlots: 1 }, OMEN_VARIETY: { blightOfferSlots: 1 },
   BRISK_DECAY: { targetShrinkSeconds: -0.4 }, STATIC_FLICKER: { scannerDelaySeconds: 0.2 }, LOKI_S_2_CENTS: { copies: 2 },
@@ -115,10 +115,10 @@ export const RESERVED_MODIFIER_SLOTS = [
   { kind: 'BLIGHT', owner: 'Dagon & Brotherhood', group: 'Other', status: 'reserved' },
 ] as const;
 
-const byId = <T extends IModifierDefinition>(items: readonly T[]) => new Map(items.map(item => [item.id, item]));
+const byId = <T extends IModifierDefinition>(items: readonly T[]) => new Map(items.flatMap(item => [[item.id, item] as const, [canonicalName(item.id), item] as const, [canonicalName(item.name), item] as const]));
 const boons = byId(BOON_CATALOG), blights = byId(BLIGHT_CATALOG);
 export const MODIFIER_REGISTRY: IModifierRegistry = {
-  getBoon: id => boons.get(id), getHazard: id => blights.get(id),
+  getBoon: id => boons.get(id) ?? boons.get(canonicalName(id)), getHazard: id => blights.get(id) ?? blights.get(canonicalName(id)),
 };
 export function modifierDelta(definition: IModifierDefinition, stacks: number, key: string): number {
   return (definition.statDeltas?.[key] ?? 0) * Math.max(0, stacks);

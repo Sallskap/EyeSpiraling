@@ -17,6 +17,7 @@ export interface RitualCanvasProps {
   readonly onFieldResize: (width: number, height: number) => void;
   readonly splitField: boolean;
   readonly quadrantSplit?: boolean;
+  readonly quadrantLock?: boolean;
   readonly monochrome: boolean;
   readonly background: { readonly color: string; readonly light: boolean };
   readonly yarnball?: YarnballSnapshot;
@@ -24,8 +25,21 @@ export interface RitualCanvasProps {
   readonly cursorLocked?: boolean;
   readonly laserX?: number | null;
   readonly unlockDirection?: UnlockDirection | null;
+  readonly omniscientLabels?: boolean;
   readonly onPointerDown?: (x: number, y: number) => void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
+}
+
+export function targetHighlightRegions(entities: readonly FieldEntity[], quadrantSplit: boolean, width: number, height: number): readonly { axis: 'half' | 'quadrant'; index: number }[] {
+  const regions = new Map<string, { axis: 'half' | 'quadrant'; index: number }>();
+  for (const entity of entities) {
+    if (entity.role !== 'TARGET') continue;
+    const region = quadrantSplit
+      ? { axis: 'quadrant' as const, index: (entity.x >= width / 2 ? 1 : 0) + (entity.y >= height / 2 ? 2 : 0) }
+      : { axis: 'half' as const, index: entity.side === 'RIGHT' || entity.side === undefined && entity.x >= width / 2 ? 1 : 0 };
+    regions.set(`${region.axis}-${region.index}`, region);
+  }
+  return [...regions.values()];
 }
 
 const imageCache = new Map<string, HTMLImageElement>();
@@ -49,7 +63,22 @@ function drawMissingSprite(context: CanvasRenderingContext2D, entity: FieldEntit
   context.restore();
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, monochrome, background, showCoralLines, coralLineY = null, cornerTendrilProgress = null, yarnball, prideFlag, cursorLocked = false, laserX = null, unlockDirection = null }: RitualCanvasProps) {
+function drawCoralEmojiLine(context: CanvasRenderingContext2D, width: number, y: number, redraw: () => void): void {
+  const source = assetRegistry.resolve(emojiAssetId('1FAB8'))?.src;
+  if (!source) return;
+  let image = imageCache.get(source);
+  if (!image && !pendingImages.has(source)) {
+    pendingImages.add(source); image = new Image(); imageCache.set(source, image);
+    image.onload = () => { pendingImages.delete(source); redraw(); };
+    image.onerror = () => { pendingImages.delete(source); imageCache.delete(source); };
+    image.src = source;
+  }
+  if (!image?.complete || !image.naturalWidth) return;
+  const size = 24;
+  for (let x = 0; x < width; x += size - 3) context.drawImage(image, x, y - size / 2, size, size);
+}
+
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLineY = null, cornerTendrilProgress = null, yarnball, prideFlag, cursorLocked = false, laserX = null, unlockDirection = null, omniscientLabels = false }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const entitiesRef = useRef(entities);
   const drawRef = useRef<() => void>(() => {});
@@ -57,6 +86,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   const resizeRef = useRef(onFieldResize);
   const splitRef = useRef(splitField);
   const quadrantRef = useRef(quadrantSplit);
+  const quadrantLockRef = useRef(quadrantLock);
   const monochromeRef = useRef(monochrome);
   const backgroundRef = useRef(background);
   const coralLinesRef = useRef(showCoralLines);
@@ -73,6 +103,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   resizeRef.current = onFieldResize;
   splitRef.current = splitField;
   quadrantRef.current = quadrantSplit;
+  quadrantLockRef.current = quadrantLock;
   monochromeRef.current = monochrome;
   backgroundRef.current = background;
   coralLinesRef.current = showCoralLines;
@@ -138,6 +169,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
       if (coralLineYRef.current !== null) {
         context.save(); context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 4;
         context.beginPath(); context.moveTo(0, coralLineYRef.current); context.lineTo(bounds.width, coralLineYRef.current); context.stroke();
+        drawCoralEmojiLine(context, bounds.width, coralLineYRef.current, () => drawRef.current());
         context.restore();
       }
       if (cornerTendrilProgressRef.current !== null) {
@@ -249,6 +281,27 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         context.save();
         context.globalAlpha = entity.opacity ?? 1;
         context.drawImage(image, entity.x - size / 2, entity.y - size / 2, size, size);
+        if (entity.highlightUntilMs) {
+          context.save(); context.globalAlpha = Math.max(.2, Math.min(1, entity.opacity ?? 1));
+          context.strokeStyle = '#fbbf24'; context.shadowColor = '#fbbf24'; context.shadowBlur = 14; context.lineWidth = 3;
+          context.beginPath(); context.arc(entity.x, entity.y, size * .62, 0, Math.PI * 2); context.stroke(); context.restore();
+        }
+        if (entity.warningPulse) {
+          context.save();
+          context.strokeStyle = entity.warningPulse === 'yellow' ? '#facc15' : '#38bdf8';
+          context.lineWidth = Math.max(3, size * .09);
+          context.shadowColor = context.strokeStyle;
+          context.shadowBlur = 16;
+          context.beginPath(); context.arc(entity.x, entity.y, size * .63, 0, Math.PI * 2); context.stroke();
+          context.restore();
+        }
+        if (omniscientLabels) {
+          context.save(); context.globalAlpha = 1; context.fillStyle = '#f8fafc'; context.strokeStyle = '#09090b'; context.lineWidth = 3;
+          context.font = 'bold 9px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'top';
+          const labels = [entity.emoji.primaryCategories[0], entity.emoji.subCategories[0], entity.emoji.colorCategories[0]].filter(Boolean);
+          labels.forEach((label, index) => { const y = entity.y + size / 2 + 3 + index * 11; context.strokeText(label, entity.x, y); context.fillText(label, entity.x, y); });
+          context.restore();
+        }
         if (entity.helpingRing) {
           context.save(); context.strokeStyle = 'rgba(192, 132, 252, .45)'; context.lineWidth = 3;
           context.beginPath(); context.arc(entity.x, entity.y, size * 0.62, 0, Math.PI * 2); context.stroke(); context.restore();
@@ -299,6 +352,23 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
             context.restore();
           }
         }
+      }
+      if (quadrantLockRef.current && splitRef.current) {
+        context.save();
+        context.fillStyle = 'rgba(250, 204, 21, .09)';
+        context.strokeStyle = 'rgba(250, 204, 21, .82)';
+        context.lineWidth = 3;
+        for (const region of targetHighlightRegions(active, quadrantRef.current, bounds.width, bounds.height)) {
+          const left = region.axis === 'quadrant' ? region.index % 2 === 0 : region.index === 0;
+          const top = region.axis === 'quadrant' ? region.index < 2 : true;
+          const rectX = left ? 0 : bounds.width / 2;
+          const rectY = region.axis === 'quadrant' && !top ? bounds.height / 2 : 0;
+          const rectW = bounds.width / 2;
+          const rectH = region.axis === 'quadrant' ? bounds.height / 2 : bounds.height;
+          context.fillRect(rectX, rectY, rectW, rectH);
+          context.strokeRect(rectX + 2, rectY + 2, rectW - 4, rectH - 4);
+        }
+        context.restore();
       }
       if (splitRef.current) {
         const middle = bounds.width / 2;
@@ -381,7 +451,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, monochrome, background.color, background.light, showCoralLines, yarnball, prideFlag, cursorLocked, laserX, unlockDirection]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, yarnball, prideFlag, cursorLocked, laserX, unlockDirection]);
 
   return (
     <canvas

@@ -35,6 +35,9 @@ export interface BottomScannerProps {
   readonly emojiCatalog?: readonly EmojiEntity[];
   readonly blindspotStacks?: number;
   readonly attributeLock?: boolean;
+  readonly crispTelemetry?: boolean;
+  readonly scrambledFrequencies?: boolean;
+  readonly scrambleEpoch?: number;
 }
 
 export function resolveBlindspotClues(target: EmojiEntity | undefined, activeTargets: readonly FieldEntity[], catalog: readonly EmojiEntity[], stacks: number, attributeLock = false) {
@@ -55,31 +58,57 @@ export function resolveBlindspotClues(target: EmojiEntity | undefined, activeTar
     return [{ slot, emoji }];
   });
   const count = Math.min(Math.max(0, Math.floor(stacks) - 1), Math.max(0, entries.length - 1));
-  const order = attributeLock ? ['SUB', 'COLOR', 'MAIN'] : ['MAIN', 'SUB', 'COLOR'];
-  const masked = new Set(order.filter(slot => entries.some(entry => entry.slot === slot) && !(attributeLock && slot === 'MAIN')).slice(0, count));
+  const lockActive = attributeLock && stacks < 3;
+  const order = lockActive ? ['SUB', 'COLOR', 'MAIN'] : ['MAIN', 'SUB', 'COLOR'];
+  const masked = new Set(order.filter(slot => entries.some(entry => entry.slot === slot) && !(lockActive && slot === 'MAIN')).slice(0, count));
   return entries.map(entry => ({ ...entry, masked: masked.has(entry.slot) }));
 }
 
+export function blindspotOverridesScannerProtection(stacks: number): boolean { return stacks >= 3; }
+
 export function modifierPreviewState(modifier: { readonly name: string; readonly description?: string; readonly summary?: string }, iconSrc?: string) {
   return { name: modifier.name, description: modifier.summary ?? modifier.description ?? 'A modifier that changes the ritual rules.', iconSrc };
-}
-
-export function joinTargetClues(targets: readonly FieldEntity[], select: (target: FieldEntity) => readonly string[]): string {
-  return targets.map(target => select(target).join(' · ') || '—').join(' / ');
 }
 
 export function activeScannerTargets(target: FieldEntity | null, additionalTargets: readonly FieldEntity[]): FieldEntity[] {
   return [target, ...additionalTargets].filter((entity): entity is FieldEntity => !!entity);
 }
 
+export function scrambledTagOrder(seed: string): ('MAIN' | 'SUB' | 'COLOR')[] {
+  const tags: ('MAIN' | 'SUB' | 'COLOR')[] = ['MAIN', 'SUB', 'COLOR'];
+  let hash = 2166136261;
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  for (let index = tags.length - 1; index > 0; index -= 1) {
+    hash = (Math.imul(hash, 1664525) + 1013904223) >>> 0;
+    const swap = hash % (index + 1);
+    [tags[index], tags[swap]] = [tags[swap]!, tags[index]!];
+  }
+  return tags;
+}
+
 export function formatTargetWindow(remainingMs: number): string {
   return Number.isFinite(remainingMs) ? `${(Math.max(0, remainingMs) / 1000).toFixed(1)}s` : '—';
 }
 
-export function BottomScanner({ target, additionalTargets = [], remainingMs, status, clue, visible, hint = '', showTaxonomy, oddOutClues, showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false }: BottomScannerProps) {
-  const dock = useDraggableDock('scanner');
+export function BottomScanner(props: BottomScannerProps) {
+  const [scrambleEpoch, setScrambleEpoch] = useState(0);
+  useEffect(() => {
+    if (!props.scrambledFrequencies) { setScrambleEpoch(0); return; }
+    const timer = window.setInterval(() => setScrambleEpoch(epoch => epoch + 1), 650);
+    return () => window.clearInterval(timer);
+  }, [props.scrambledFrequencies]);
+  const targets = activeScannerTargets(props.target, props.additionalTargets ?? []);
+  if (targets.length <= 1) return <ScannerUnit {...props} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} />;
+  return <div class="scanner-stack" aria-label="Intruder scanners">
+    {targets.map((target, index) => <ScannerUnit key={target.id} {...props} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 1} />)}
+  </div>;
+}
+
+function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, hint = '', showTaxonomy, oddOutClues, showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, unitIndex = 1 }: BottomScannerProps & { unitIndex?: number }) {
+  const dock = useDraggableDock(`scanner-${unitIndex}`);
   const activeTargets = activeScannerTargets(target, additionalTargets);
-  const blindspotClues = blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLock) : [];
+  const crispEffective = crispTelemetry && !blindspotOverridesScannerProtection(blindspotStacks);
+  const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLock) : [];
   const blindspotMode = blindspotClues.length > 0;
   const taxonomyMode = showTaxonomy || forceCategoryMode || blindspotMode;
   const targetSources = activeTargets.map(entity => assetRegistry.resolve(emojiAssetId(entity.emoji.hexcode))?.src);
@@ -104,35 +133,29 @@ export function BottomScanner({ target, additionalTargets = [], remainingMs, sta
     return () => { cancelled = true; };
   }, [targetSources.join('|'), clueSource, monochrome]);
   const targetStyle = arenaBackground ? { backgroundColor: arenaBackground.color, color: arenaBackground.light ? '#111' : '#eee' } : undefined;
-  const multiTarget = activeTargets.length > 1;
-  const main = !visible || maskedBadges.includes('MAIN') ? '—' : multiTarget ? joinTargetClues(activeTargets, entity => entity.emoji.primaryCategories) : oddOutClues ? `SHARED · ${oddOutClues.main}` : hint ? `SHARED · ${hint}` : target?.emoji.primaryCategories.join(' · ') ?? '—';
-  const sub = !visible || maskedBadges.includes('SUB') ? '—' : multiTarget ? joinTargetClues(activeTargets, entity => entity.emoji.subCategories) : oddOutClues || hint ? `FIND OUTLIER · ${oddOutClues?.sub ?? ''}` : showAllCategories || clue === 'SUB' || clue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
-  const colorGroups = !visible || maskedBadges.includes('COLOR') ? [] : multiTarget ? activeTargets.map(entity => entity.emoji.colorCategories) : oddOutClues ? [[oddOutClues.color]] : hint ? [] : showAllCategories || clue === 'COLOR' ? [target?.emoji.colorCategories ?? []] : [];
+  const main = !visible || maskedBadges.includes('MAIN') ? '—' : oddOutClues ? `SHARED · ${oddOutClues.main}` : hint ? `SHARED · ${hint}` : target?.emoji.primaryCategories.join(' · ') ?? '—';
+  const sub = !visible || maskedBadges.includes('SUB') ? '—' : oddOutClues || hint ? `FIND OUTLIER · ${oddOutClues?.sub ?? ''}` : showAllCategories || clue === 'SUB' || clue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
+  const colorGroups = !crispEffective && (!visible || maskedBadges.includes('COLOR')) ? [] : oddOutClues ? [[oddOutClues.color]] : hint ? [] : crispEffective || showAllCategories || clue === 'COLOR' ? [target?.emoji.colorCategories ?? []] : [];
+  const scrambledTags = scrambledTagOrder(`${target?.id ?? 'no-target'}:${scrambleEpoch}`);
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
   return (
-    <aside ref={dock.panelRef} class="scanner dockable-panel" aria-label="Intruder scanner">
-      <div ref={dock.handleRef as RefObject<HTMLDivElement>} class="scanner-heading"><span class="drag-grip-symbol">⠿</span>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER</div>
+    <aside ref={dock.panelRef} class="scanner dockable-panel" aria-label={`Intruder scanner ${unitIndex}`}>
+      <div ref={dock.handleRef as RefObject<HTMLDivElement>} class="scanner-heading"><span class="drag-grip-symbol">⠿</span>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly ? null : emojiOnly ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
-        {multiTarget && <div class="scanner-target-images" aria-label="Active target previews">{activeTargets.map((entity, index) => <span class="scanner-target-image-segment" key={entity.id}>{index > 0 && <b class="scanner-target-separator">/</b>}{visible && targetIcons[index] ? <img src={targetIcons[index]} alt={entity.emoji.annotation} onError={() => setTargetIcons(current => current.map((src, imageIndex) => imageIndex === index ? undefined : src))} /> : <span>—</span>}</span>)}</div>}
-        {visible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : !multiTarget && <span>—</span>}
-        {multiTarget && <div class="scanner-multi-clues"><span>MAIN <b>{joinTargetClues(activeTargets, entity => entity.emoji.primaryCategories)}</b></span><span>SUB <b>{joinTargetClues(activeTargets, entity => entity.emoji.subCategories)}</b></span><span>COLOR <b>{joinTargetClues(activeTargets, entity => entity.emoji.colorCategories)}</b></span></div>}
-      </div> : blindspotMode ? <div class="scanner-blindspot-clues" aria-label="Converted category clues">{blindspotClues.map(({ slot, emoji, masked }) => <span class={`chip scanner-blindspot-clue${masked ? ' masked' : ''}`} key={slot}>{slot} <b>{masked || !visible ? '—' : <img src={assetRegistry.resolve(emojiAssetId(emoji.hexcode))?.src} alt={emoji.annotation} />}</b></span>)}</div> : taxonomyMode ? <>
+        {visible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}
+      </div> : blindspotMode ? <div class="scanner-blindspot-clues" aria-label="Converted category clues">{blindspotClues.map(({ slot, emoji, masked }) => <span class={`chip scanner-blindspot-clue${masked ? ' masked' : ''}`} key={slot}>{slot} <b>{masked || !visible ? '—' : <img src={assetRegistry.resolve(emojiAssetId(emoji.hexcode))?.src} alt={emoji.annotation} />}</b></span>)}</div> : taxonomyMode || crispEffective ? scrambledFrequencies ? <div class="scanner-chips scrambled-frequency-chips">{scrambledTags.map(slot => <span class="chip" key={slot}>{slot} <b>{slot === 'MAIN' ? main : slot === 'SUB' ? sub : colorGroups.length ? colorGroups[0]!.join(' · ') : '—'}</b></span>)}</div> : <>
         <div class="scanner-chips">
           <span class="chip">MAIN <b>{main}</b></span>
           <span class="chip">SUB <b>{sub}</b></span>
         </div>
-        {multiTarget && <div class="scanner-target-images" aria-label="Active target previews">{activeTargets.map((entity, index) => <span class="scanner-target-image-segment" key={entity.id}>{index > 0 && <b class="scanner-target-separator">/</b>}{visible && targetIcons[index] ? <img src={targetIcons[index]} alt={entity.emoji.annotation} /> : <span>—</span>}</span>)}</div>}
         <div class="scanner-colors" aria-label="Target colors">
-          {colorGroups.length ? colorGroups.flatMap((group, groupIndex) => [
-            ...(groupIndex > 0 ? [<b class="scanner-target-separator" key={`sep-${groupIndex}`}>/</b>] : []),
-            ...group.map(color => <span class={`color-chip color-${color.toLowerCase().replace(/[^a-z]+/g, '-')}`} key={`${groupIndex}-${color}`}>{color}</span>),
-          ]) : <span class="color-empty">COLOR —</span>}
+          {colorGroups.length ? colorGroups[0].map(color => <span class={`color-chip color-${color.toLowerCase().replace(/[^a-z]+/g, '-')}`} key={color}>{color}</span>) : <span class="color-empty">COLOR —</span>}
         </div>
       </> : <div class="scanner-target-icon" style={targetStyle} aria-label={target ? `Target emoji: ${target.emoji.annotation}` : 'No target'}>
-        {visible && activeTargets.length ? <div class="scanner-target-images" aria-label="Active target previews">{activeTargets.map((entity, index) => <span class="scanner-target-image-segment" key={entity.id}>{index > 0 && <b class="scanner-target-separator">/</b>}{targetIcons[index] ? <img src={targetIcons[index]} alt={entity.emoji.annotation} onError={() => setTargetIcons(current => current.map((src, imageIndex) => imageIndex === index ? undefined : src))} /> : <span>—</span>}</span>)}</div> : <span>—</span>}
+        {visible && target && targetIcons[0] ? <img src={targetIcons[0]} alt={target.emoji.annotation} onError={() => setTargetIcons([undefined])} /> : <span>—</span>}
       </div>}
-      {!scannerDisabled && !blank && direction && !multiTarget && <div class="scanner-direction" aria-label={`Target is on the ${direction.toLowerCase()} side`}>{direction === 'LEFT' ? '← LEFT SIDE' : 'RIGHT SIDE →'}</div>}
+      {!scannerDisabled && !blank && direction && <div class="scanner-direction" aria-label={`Target is on the ${direction.toLowerCase()} side`}>{direction === 'LEFT' ? '← LEFT SIDE' : 'RIGHT SIDE →'}</div>}
       {!scannerDisabled && !blank && !directionalOnly && !emojiOnly && visible && scannerEmoji && <div class="scanner-clue-icon" style={targetStyle} aria-label={`Cluster clue: ${scannerEmoji.annotation}`}><img src={clueIcon} alt={scannerEmoji.annotation} /></div>}
       {!scannerDisabled && <div class="scanner-timer"><span>{timerLabel}</span><strong>{status === 'ACTIVE' ? formatTargetWindow(remainingMs) : '—'}</strong></div>}
       {modifierPreview && <div class="scanner-modifier-description" role="status" aria-live="polite"><strong>{modifierPreview.name}</strong><p>{modifierPreview.description}</p></div>}

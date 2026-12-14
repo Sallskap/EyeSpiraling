@@ -110,11 +110,11 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "id": "POP_HELPER",
     "name": "👆 Pop Helper",
     "scope": "CULT_SPECIFIC",
-    "tier": "Rare",
+    "tier": "Legendary",
     "group": "Other",
     "roster": "Cthulhu",
-    "stackLimit": 3,
-    "description": "- **Other — `(👆 Pop Helper)`** (`Scope: CULT_SPECIFIC` | `Tier: Rare` | `Cost: 11 Souls` | `Max Stack: x3`):\n  - Every `1.0s`, auto-clicks a bubbled target (popping `1` bubble layer) or clicks/destroys a target normally if bubbles are inactive or maxed; pierces tendrils and ignores OddOut clusters.\n  - **What Stacks:** Spawns `1 / 2 / 3` staggered helpers offset by `+0.5s` per stack (`0.0s` at `x1`; `0.0s & +0.5s` at `x2`; `0.0s, +0.5s & +1.0s` at `x3`).\n  - **What Does Not Stack:** Cluster avoidance and tendril piercing.",
+    "stackLimit": 1,
+    "description": "- **Other — `(👆 Pop Helper)`** (`Scope: CULT_SPECIFIC` | `Tier: Legendary` | `Cost: 11 Souls` | `Max Stack: x1`):\n  - Every `1.0s`, auto-clicks a bubbled target first, then the current target; it pierces tendrils and ignores OddOut clusters.\n  - **What Stacks:** This Boon is unique and cannot stack.\n  - **What Does Not Stack:** Its single-helper cadence and target priority.",
     "cost": 11
   },
   {
@@ -422,7 +422,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "tier": "Legendary",
     "group": "Other",
     "roster": "Nyarlathotep",
-    "stackLimit": 1,
+    "stackLimit": 3,
     "description": "- **Other — `Vault Lock`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Cost: 22 Souls` | `Max Stack: x1`):\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.\n  - Preserves up to `10` Banked Souls and `1` chosen Boon through Nyarlathotep's start-of-fight reset.\n  - **What Stacks:** Strict `x1` cap; does not stack.",
     "cost": 22
   },
@@ -1112,7 +1112,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Nyarlathotep",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`):\n  - Accelerates Homecoming Phase 2 inventory randomization cadence from `10s` to `8s / 6s / 5s`.\n  - **What Stacks:** Cadence acceleration (`8s -> 6s -> 5s`).\n  - **What Does Not Stack:** Phase 2 activation trigger.",
+    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`): Removes shop tier/offer and modifier inventory stack caps. Each stack multiplies numeric Boon and Blight effects; one-shot and trigger thresholds remain single trigger rules.",
     "temporary": false
   },
   {
@@ -1266,7 +1266,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "tier": "Legendary",
     "group": "Other",
     "roster": "SCANNER",
-    "stackLimit": 3,
+    "stackLimit": 1,
     "kind": "BLIGHT",
     "description": "- **`🌀 Scrambled Frequencies`** (`Legendary` | `Max Stack: x3`): Randomizes `[MAIN]`, `[SUB]`, and `[COLOR]` badge positions every `2.0s / 1.5s / 1.0s`.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
     "temporary": false

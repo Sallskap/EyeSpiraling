@@ -19,7 +19,9 @@ export interface CultMechanic extends IRoundEffect {
   scannerClue(): ScannerClue;
   onTargetSpawn(elapsedMs: number): void;
   failure(revealNextClue?: boolean): { corruption: number; losesHeart: boolean };
-  targetHit(targetId: string, extraRequiredHits?: number): { cleared: boolean; souls: number; bubble: boolean; bubbleOpacity: number };
+  targetHit(targetId: string, extraRequiredHits?: number, extraPops?: number): { cleared: boolean; souls: number; bubble: boolean; bubbleOpacity: number };
+  primeTargetForShallows?(targetId: string, extraRequiredHits?: number): void;
+  primeTargetForShallows?(targetId: string, extraRequiredHits?: number): void;
   targetCleared(targetId: string, soulsAwarded: number): number;
   targetExpired(targetId: string): number;
   scannerVisible(elapsedMs: number): boolean;
@@ -51,6 +53,11 @@ export class CultMechanicRuntime implements CultMechanic {
   }
   get corruption(): number { return this.corruptionThirds / 3; }
   resetCorruption(): void { this.corruptionThirds = 0; }
+  healCorruptionThird(): boolean {
+    if (this.cult !== 'NYARLATHOTEP' || this.corruptionThirds <= 0) return false;
+    this.corruptionThirds -= 1;
+    return true;
+  }
   failure(revealNextClue = true): { corruption: number; losesHeart: boolean } {
     if (this.cult !== 'NYARLATHOTEP') return { corruption: 0, losesHeart: false };
     if (revealNextClue) this.clueStep = Math.min(2, this.clueStep + 1);
@@ -59,12 +66,15 @@ export class CultMechanicRuntime implements CultMechanic {
     if (losesHeart) { this.corruptionThirds = 0; this.clueStep = 0; }
     return { corruption: losesHeart ? 0 : this.corruptionThirds / 3, losesHeart };
   }
-  targetHit(targetId: string, extraRequiredHits = 0): { cleared: boolean; souls: number; bubble: boolean; bubbleOpacity: number } {
+  targetHit(targetId: string, extraRequiredHits = 0, extraPops = 0): { cleared: boolean; souls: number; bubble: boolean; bubbleOpacity: number } {
     if (this.cult !== 'CTHULHU') return { cleared: true, souls: 0, bubble: false, bubbleOpacity: 0 };
-    const hits = (this.targetHits.get(targetId) ?? 0) + 1;
+    const hits = (this.targetHits.get(targetId) ?? 0) + 1 + Math.max(0, extraPops);
     this.targetHits.set(targetId, hits);
     const required = GAME_CONFIG.girlyPop.hitsToClearPerTarget + Math.max(0, extraRequiredHits);
-    return { cleared: hits >= required, souls: GAME_CONFIG.girlyPop.soulsPerHit, bubble: hits === 1, bubbleOpacity: extraRequiredHits > 0 ? hits >= required ? 1 : Math.min(0.9, hits * 0.1) : hits === 1 ? 1 : 0 };
+    return { cleared: hits >= required, souls: GAME_CONFIG.girlyPop.soulsPerHit * (1 + Math.max(0, extraPops)), bubble: hits === 1, bubbleOpacity: extraRequiredHits > 0 ? hits >= required ? 1 : Math.min(0.9, hits * 0.1) : hits === 1 ? 1 : 0 };
+  }
+  primeTargetForShallows(targetId: string, extraRequiredHits = 0): void {
+    if (this.cult === 'CTHULHU') this.targetHits.set(targetId, Math.max(0, GAME_CONFIG.girlyPop.hitsToClearPerTarget + Math.max(0, extraRequiredHits) - 1));
   }
   targetCleared(targetId: string, soulsAwarded: number): number {
     return this.recordSoulAward(targetId, soulsAwarded);

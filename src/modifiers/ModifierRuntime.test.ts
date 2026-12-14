@@ -11,6 +11,20 @@ describe('modifier runtime', () => {
     expect(runtime.add(200, 'graceBufferMs', 0)).toBe(210);
     expect(runtime.add(0.75, 'clueWindowSeconds', 0.5)).toBe(0.75);
   });
+  it('keeps Thespian’s Grace expiry extension under the canonical ID', () => {
+    const grace = MODIFIER_REGISTRY.getBoon("Thespian's Grace")!;
+    expect(grace.id).toBe('THESPIAN_S_GRACE');
+    expect(new ModifierRuntime([{ modifier: grace, stacks: 2 }]).value('targetExpirySeconds')).toBe(1);
+  });
+  it('multiplies numeric effects with Volatile Deck without changing acquired stack counts', () => {
+    const steady = MODIFIER_REGISTRY.getBoon('STEADY_HAND')!;
+    const volatile = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
+    const runtime = new ModifierRuntime([{ modifier: steady }, { modifier: volatile, stacks: 2 }]);
+    expect(runtime.count('STEADY_HAND')).toBe(2);
+    expect(runtime.baseCount('STEADY_HAND')).toBe(1);
+    expect(runtime.count('VOLATILE_DECK')).toBe(2);
+    expect(runtime.value('graceBufferMs')).toBe(160);
+  });
   it('temporarily disables a Boon and restores it when the suppression duration ends', () => {
     const boon = MODIFIER_REGISTRY.getBoon('TWIN_RESONANCE')!;
     const runtime = new ModifierRuntime([{ modifier: boon, stacks: 2 }]);

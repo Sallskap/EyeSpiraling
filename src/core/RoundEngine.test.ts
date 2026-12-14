@@ -69,6 +69,108 @@ describe('RoundEngine', () => {
     expect(engine.restoreHeart()).toBe(false);
     expect(engine.snapshot().hearts).toBe(2);
   });
+  it('awards Transfusion Pact Souls on Heart loss and settles round end Boon payouts', () => {
+    const transfusion = MODIFIER_REGISTRY.getBoon('TRANSFUSION_PACT')!;
+    const blackPharaoh = MODIFIER_REGISTRY.getBoon('BLACK_PHARAOH_FAVOR')!;
+    const dividend = MODIFIER_REGISTRY.getBoon('COSMIC_DIVIDEND')!;
+    const engine = new RoundEngine(catalog, 'round-end-payouts', {
+      initialSouls: 100,
+      modifiers: [{ modifier: transfusion }, { modifier: blackPharaoh }, { modifier: dividend }],
+    });
+    engine.startRound(800, 600, 'LILITH');
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().souls).toBe(102);
+    engine.tick(GAME_CONFIG.standardRound.durationMs);
+    expect(engine.snapshot().status).toBe('COMPLETE');
+    // Black Pharaoh pays 10; the dividend is 10% of the 102 Souls held at settlement.
+    expect(engine.snapshot().souls).toBe(122);
+  });
+  it('pulses every field emoji at round start and then limits warning pulses by stack', () => {
+    const ring = MODIFIER_REGISTRY.getBoon('EARLY_WARNING_RING')!;
+    const engine = new RoundEngine(catalog, 'early-warning-ring', { modifiers: [{ modifier: ring, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    const initial = engine.snapshot();
+    expect(initial.targets.every(target => target.warningPulse === 'yellow')).toBe(true);
+    expect(initial.ambient.every(entity => entity.warningPulse === 'blue')).toBe(true);
+    engine.tick(1_100);
+    expect(engine.snapshot().targets.filter(target => target.warningPulse).length).toBeLessThanOrEqual(2);
+  });
+  it('shallows a Girly-Pop target to one hit remaining and pays the full bubble Soul value', () => {
+    const shallows = MODIFIER_REGISTRY.getBoon('FROM_THE_SHALLOWS')!;
+    const deterministicRng: ISeededRng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
+    const engine = new RoundEngine(catalog, 'from-the-shallows', { rng: deterministicRng, modifiers: [{ modifier: shallows }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const before = engine.snapshot();
+    expect(before.target?.bubble).toBe(true);
+    engine.clickAt(before.target!.x, before.target!.y);
+    expect(engine.snapshot().souls).toBe(3);
+  });
+  it('places W4Y targets in three distinct quadrants', () => {
+    const fourWay = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const engine = new RoundEngine(catalog, 'w4y-quadrants', { modifiers: [{ modifier: fourWay }] });
+    engine.startRound(800, 800, 'TECH');
+    const quadrants = engine.snapshot().targets.map(target => `${target.x < 400 ? 'L' : 'R'}${target.y < 400 ? 'T' : 'B'}`);
+    expect(engine.snapshot().targets).toHaveLength(3);
+    expect(new Set(quadrants).size).toBe(3);
+  });
+  it('switches TEST spawn regions without moving entities already on the field', () => {
+    const testBoon = MODIFIER_REGISTRY.getBoon('TEST')!;
+    const deterministicRng: ISeededRng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
+    const engine = new RoundEngine(catalog, 'test-region-switch', { rng: deterministicRng, modifiers: [{ modifier: testBoon }] });
+    engine.startRound(800, 600, 'LILITH');
+    const before = engine.snapshot();
+    expect(before.testActiveRegion).toEqual({ axis: 'vertical', index: 0 });
+    expect(before.targets.every(target => target.x < 400)).toBe(true);
+    engine.tick(1_000);
+    expect(engine.snapshot().testActiveRegion).toEqual({ axis: 'vertical', index: 1 });
+    expect(engine.snapshot().ambient.filter(entity => before.ambient.some(old => old.id === entity.id)).map(entity => [entity.x, entity.y]))
+      .toEqual(before.ambient.map(entity => [entity.x, entity.y]));
+    const newAmbient = engine.snapshot().ambient.filter(entity => !before.ambient.some(old => old.id === entity.id));
+    expect(newAmbient.length).toBeGreaterThan(0);
+    expect(newAmbient.every(entity => entity.x >= 400)).toBe(true);
+  });
+  it('uses a top/bottom TEST split with W4Y and selects one quadrant at three stacks', () => {
+    const testBoon = MODIFIER_REGISTRY.getBoon('TEST')!;
+    const fourWay = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const deterministicRng: ISeededRng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
+    const halves = new RoundEngine(catalog, 'test-top-bottom', { rng: deterministicRng, modifiers: [{ modifier: testBoon }, { modifier: fourWay }] });
+    halves.startRound(800, 800, 'TECH');
+    expect(halves.snapshot().testActiveRegion).toEqual({ axis: 'horizontal', index: 0 });
+    const quadrants = new RoundEngine(catalog, 'test-quadrant', { rng: deterministicRng, modifiers: [{ modifier: testBoon, stacks: 3 }, { modifier: fourWay }] });
+    quadrants.startRound(800, 800, 'TECH');
+    expect(quadrants.snapshot().testActiveRegion).toEqual({ axis: 'quadrant', index: 0 });
+  });
+  it('mirrors W4Y ambient emojis into all four quadrants', () => {
+    const fourWay = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const deterministicRng: ISeededRng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
+    const engine = new RoundEngine(catalog, 'w4y-mirror-ambient', { rng: deterministicRng, modifiers: [{ modifier: fourWay }] });
+    engine.startRound(800, 800, 'TECH');
+    const quadrants = new Set(engine.snapshot().ambient.filter(entity => entity.role === 'AMBIENT').map(entity => `${entity.x >= 400 ? 1 : 0}:${entity.y >= 400 ? 1 : 0}`));
+    expect(quadrants).toEqual(new Set(['0:0', '1:0', '0:1', '1:1']));
+  });
+  it('Vault Lock pays its first stack at round settlement and Leaking Life can resolve its marked Heart', () => {
+    const vault = MODIFIER_REGISTRY.getBoon('VAULT_LOCK')!;
+    const leaking = MODIFIER_REGISTRY.getHazard('LEAKING_LIFE')!;
+    const engine = new RoundEngine(catalog, 'vault-and-leaking-life', { initialSouls: 10, modifiers: [{ modifier: vault }, { modifier: leaking, stacks: 3 }] });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.snapshot().leakingLife?.maximum).toBe(5);
+    const markedHeart = engine.snapshot().leakingLife!.heartIndex;
+    engine.clickHeart(markedHeart);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+    expect(engine.snapshot().leakingLife?.count).toBe(0);
+    engine.tick(GAME_CONFIG.standardRound.durationMs);
+    expect(engine.snapshot().souls).toBeGreaterThanOrEqual(35);
+  });
+  it('spawns Leaking Life apparitions at the stack-scaled cadence', () => {
+    const leaking = MODIFIER_REGISTRY.getHazard('LEAKING_LIFE')!;
+    const engine = new RoundEngine(catalog, 'leaking-life-cadence', { modifiers: [{ modifier: leaking, stacks: 2 }] });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.snapshot().leakingLife).toMatchObject({ cadenceMs: 3_000, count: 0 });
+    engine.tick(2_999);
+    expect(engine.snapshot().leakingLife?.count).toBe(0);
+    engine.tick(1);
+    expect(engine.snapshot().leakingLife?.count).toBe(1);
+  });
   it('ignores non-positive and non-finite frame deltas without poisoning timers', () => {
     const engine = new RoundEngine(catalog, 'invalid-frame-delta');
     engine.startRound(800, 600, 'LILITH');
@@ -97,6 +199,97 @@ describe('RoundEngine', () => {
     engine.setModifiers([]);
     expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs - 100);
     expect(engine.snapshot().targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs - 100);
+  });
+  it('drifts field emojis with Bubble Drift and reduces that speed with R’lyeh Benediction', () => {
+    const drift = MODIFIER_REGISTRY.getHazard('BUBBLE_DRIFT')!;
+    const slow = MODIFIER_REGISTRY.getBoon('R_LYEH_BENEDICTION')!;
+    const deterministicRng: ISeededRng = {
+      next: () => .75, int: (minimum, maximum) => Math.floor((minimum + maximum) / 2), pick: items => items[0]!, shuffle: items => [...items],
+      fork: () => deterministicRng,
+    };
+    const moving = new RoundEngine(catalog, 'bubble-drift-moving', { rng: deterministicRng, modifiers: [{ modifier: drift, stacks: 2 }] });
+    const slower = new RoundEngine(catalog, 'bubble-drift-slowed', { rng: deterministicRng, modifiers: [{ modifier: drift, stacks: 2 }, { modifier: slow, stacks: 2 }] });
+    moving.startRound(800, 600, 'CTHULHU');
+    slower.startRound(800, 600, 'CTHULHU');
+    const movingBefore = moving.snapshot().target!;
+    const slowerBefore = slower.snapshot().target!;
+    moving.tick(500);
+    slower.tick(500);
+    const movingAfter = moving.snapshot().target!;
+    const slowerAfter = slower.snapshot().target!;
+    const movingDistance = Math.hypot(movingAfter.x - movingBefore.x, movingAfter.y - movingBefore.y);
+    const slowerDistance = Math.hypot(slowerAfter.x - slowerBefore.x, slowerAfter.y - slowerBefore.y);
+    expect(movingDistance).toBeGreaterThan(0);
+    expect(slowerDistance).toBeLessThan(movingDistance);
+  });
+  it('reduces ambient population by three per Quantum Reticle stack and adds Wild Proliferation targets on its roll', () => {
+    const reticle = MODIFIER_REGISTRY.getBoon('QUANTUM_RETICLE')!;
+    const wild = MODIFIER_REGISTRY.getHazard('WILD_PROLIFERATION')!;
+    const deterministicRng: ISeededRng = {
+      next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items],
+      fork: () => deterministicRng,
+    };
+    const quiet = new RoundEngine(catalog, 'quantum-reticle-count', { modifiers: [{ modifier: reticle, stacks: 2 }] });
+    quiet.startRound(800, 600, 'CTHULHU');
+    expect(quiet.snapshot().ambient.length).toBeLessThanOrEqual(Math.max(0, GAME_CONFIG.spawn.initialAmbientCount - 6) + 1);
+    quiet.tick(30_000);
+    expect(quiet.snapshot().ambient.length).toBeLessThanOrEqual(Math.max(0, GAME_CONFIG.spawn.ambientCount - 6));
+    const proliferating = new RoundEngine(catalog, 'wild-proliferation-count', { rng: deterministicRng, modifiers: [{ modifier: wild, stacks: 2 }] });
+    proliferating.startRound(800, 600, 'CTHULHU');
+    expect(proliferating.snapshot().targets).toHaveLength(3);
+  });
+  it('teleports clicked emojis through Mirror Jitter without registering the click', () => {
+    const jitter = MODIFIER_REGISTRY.getHazard('MIRROR_JITTER')!;
+    const deterministicRng: ISeededRng = {
+      next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items],
+      fork: () => deterministicRng,
+    };
+    const engine = new RoundEngine(catalog, 'mirror-jitter-click', { rng: deterministicRng, modifiers: [{ modifier: jitter, stacks: 1 }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const before = engine.snapshot().target!;
+    engine.clickAt(before.x, before.y);
+    const after = engine.snapshot().target!;
+    expect(after.id).toBe(before.id);
+    expect(after.x !== before.x || after.y !== before.y).toBe(true);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max);
+  });
+  it('pops Soap Needle bubble layers with a single click at one stack', () => {
+    const soap = MODIFIER_REGISTRY.getBoon('SOAP_NEEDLE')!;
+    const engine = new RoundEngine(catalog, 'soap-needle-pop-power', { modifiers: [{ modifier: soap }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+  it('lets Echo Pop click an additional target and Twin Resonance x3 click two at once', () => {
+    const echo = MODIFIER_REGISTRY.getBoon('ECHO_POP')!;
+    const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const echoEngine = new RoundEngine(catalog, 'echo-pop-extra-click', {
+      modifiers: [{ modifier: echo }, { modifier: intruders }],
+    });
+    echoEngine.startRound(800, 600, 'CTHULHU');
+    const primary = echoEngine.snapshot().target!;
+    echoEngine.clickAt(primary.x, primary.y);
+    expect(echoEngine.snapshot().targets).toHaveLength(2);
+    expect(echoEngine.snapshot().targets.every(target => target.bubble)).toBe(true);
+
+    const twin = MODIFIER_REGISTRY.getBoon('TWIN_RESONANCE')!;
+    const twinExcisions: string[] = [];
+    const twinEngine = new RoundEngine(catalog, 'twin-resonance-double-click', {
+      modifiers: [{ modifier: twin, stacks: 3 }], onTargetExcised: id => twinExcisions.push(id),
+    });
+    twinEngine.startRound(800, 600, 'LILITH');
+    const pairTarget = twinEngine.snapshot().target!;
+    twinEngine.clickAt(pairTarget.x, pairTarget.y);
+    expect(twinExcisions).toHaveLength(2);
+  });
+  it('highlights the requested number of OddOut cluster emojis on spawn', () => {
+    const intuition = MODIFIER_REGISTRY.getBoon('OUTLIER_INTUITION')!;
+    const engine = new RoundEngine(oddOutCatalog, 'outlier-intuition-highlight', { modifiers: [{ modifier: intuition, stacks: 2 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    const highlighted = engine.snapshot().ambient.filter(entity => !!entity.highlightUntilMs);
+    expect(highlighted).toHaveLength(2);
+    highlighted.forEach(entity => expect(entity.highlightUntilMs).toEqual(expect.any(Number)));
   });
   it('randomizes all Corner Tendril emoji positions and strikes faster with stacks', () => {
     const tendril = MODIFIER_REGISTRY.getHazard('CORNER_TENDRIL')!;

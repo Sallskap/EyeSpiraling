@@ -48,12 +48,24 @@ export class ModifierRuntime {
   private invertPositiveBoonDeltas = false;
   private readonly disabledForMs = new Map<string, number>();
   constructor(entries: readonly ModifierLoadoutEntry[] = []) {
+    const volatileStacks = entries.filter(entry => entry.modifier.id === 'VOLATILE_DECK').reduce((sum, entry) => sum + (entry.stacks ?? 1), 0);
     for (const { modifier, stacks = 1 } of entries) {
       this.definitions.set(modifier.id, modifier);
-      this.counts.set(modifier.id, Math.min(modifier.stackLimit, (this.counts.get(modifier.id) ?? 0) + stacks));
+      const total = (this.counts.get(modifier.id) ?? 0) + stacks;
+      this.counts.set(modifier.id, modifier.id === 'VOLATILE_DECK' ? Math.min(modifier.stackLimit, total)
+        : volatileStacks > 0 ? total : Math.min(modifier.stackLimit, total));
     }
   }
-  count(id: string): number { return (this.disabledForMs.get(id) ?? 0) > 0 ? 0 : this.counts.get(id) ?? 0; }
+  count(id: string): number {
+    if ((this.disabledForMs.get(id) ?? 0) > 0) return 0;
+    const count = this.counts.get(id) ?? 0;
+    return id === 'VOLATILE_DECK' || count === 0 ? count : count * Math.max(1, this.counts.get('VOLATILE_DECK') ?? 0);
+  }
+  /** Actual acquired stacks, excluding Volatile Deck's numeric effect multiplier. */
+  baseCount(id: string): number {
+    if ((this.disabledForMs.get(id) ?? 0) > 0) return 0;
+    return this.counts.get(id) ?? 0;
+  }
   active(id: string): boolean { return this.count(id) > 0; }
   tick(deltaMs: number): void {
     for (const [id, remaining] of this.disabledForMs) {

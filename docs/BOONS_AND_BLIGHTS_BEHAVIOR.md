@@ -1,0 +1,69 @@
+# Boons and Blights: Behavior Status (53 requested updates)
+
+This checklist reflects the current implementation and tests in `src/`. **Wired** means the requested behavior has a runtime, UI, or shop consumer, with its requested cross-system interactions implemented.
+
+## Boons
+
+1. `UN_RE_CUNDITY` — Wired: one-shot removal/refund refreshes both shop pools and opens all tiers.
+2. `BROOD_VITALITY` — Wired: +20 ms per stack per active intruder.
+3. `CRISP_TELEMETRY` — Wired: color clues bypass scanner blanking and masking paths.
+4. `TWIN_RESONANCE` — Wired: expiry deltas and two-target click at three stacks.
+5. `SOAP_NEEDLE` — Wired: extra bubble hit power and corruption healing roll.
+6. `ECHO_POP` — Wired: extra target clicks prioritize bubbled targets.
+7. `RECAPTCHA` — Wired: 10×10 placement grid interpolation.
+8. `DIVISION` — Wired: OddOut cluster count division and growth roll.
+9. `THESPIAN_S_GRACE` — Wired: target excision roll refreshes scanner Blights.
+10. `WHISPERING_DECOY` — Wired: ambient spawn opacity roll.
+11. `GROUP_MENTALITY` — Wired: target positions compress toward the active target.
+12. `EARLY_WARNING_RING` — Wired: all entities pulse at round start, then stack-count pulses repeat on its stack-scaled interval.
+13. `HARPOON` — Wired: projectile excision grants Souls.
+14. `FROM_THE_SHALLOWS` — Wired: at most `stack` targets are shallowed per target spawn, each successful `25% * stack` roll leaves one bubble hit and awards Souls for all bubble layers on excision.
+15. `R_LYEH_BENEDICTION` — Wired: ambient drift velocity is reduced by 5% per stack.
+16. `TEST` — Wired: new spawns are constrained to the active half (top/bottom with W4Y) or randomly selected quadrant at three stacks; the region switches every stack-scaled interval without moving existing entities.
+17. `MONOCHROME_LENS` — Wired: penalty reduction and max-stack in-color lookalike behavior.
+18. `QUADRANT_LOCK` — Wired: canvas highlights every half or quadrant currently containing target emojis while Spot the Difference is active.
+19. `HOME_WARD` — Wired: end-round payout or stack-limited healing based on health threshold.
+20. `OUTLIER_INTUITION` — Wired: OddOut cluster members receive timed spawn highlights.
+21. `DEMAND_OF_KAREN_S` — Wired: one free Boon purchase per stack in each generated shop.
+22. `LUCID_ANCHOR` — Wired: stack-scaled misclick corruption and correct-click healing.
+23. `BLACK_PHARAOH_FAVOR` — Wired: 10 Souls per stack on round completion.
+24. `HUMAN_MACHINE_LEARNING` — Wired: click-heart prevention roll with cooldown.
+25. `TRANSFUSION_PACT` — Wired: Souls granted for each lost Heart.
+26. `OMNISCIENT_LENS` — Wired: taxonomy labels rendered over field emojis.
+27. `VAULT_LOCK` — Wired: three-stack cap, round-start pause/selection UI, 25-Soul first-stack round payout, 50-Soul first Nya-rcoleptic shop payout at stack 2, and 100-Soul Nyarlathotep reset payout at stack 3.
+28. `COSMIC_DIVIDEND` — Wired: current-Souls percentage payout at round completion.
+29. `QUANTUM_RETICLE` — Wired: initial and replenished ambient caps reduced by three per stack.
+
+## Blights
+
+30. `WILD_PROLIFERATION` — Wired: chance-based extra active targets.
+31. `DOUBLE_BUBBLE` — Wired: acquisition activates Popit-Girl and its bubble hit/timer deltas apply.
+32. `BUBBLE_DRIFT` — Wired: seeded drift scope grows exponentially by stack.
+33. `W4Y` — Wired: mechanic auto-activation and three-segment target placement remain; each non-target ambient emoji mirrors into the other quadrants, with mirrors removed as a group. TEST limits mirrors to its active region.
+34. `MIRROR_JITTER` — Wired: click roll teleports the emoji instead of registering the click.
+35. `CHROMATIC_BLINDNESS` — Wired: color clue exclusions are handled in scanner rendering.
+36. `CORRALLING` — Wired: coral emoji hazard line and click radius penalty.
+37. `THICKENED_MEMBRANE` — Wired: bubble click can grant Soul without reducing required hits.
+38. `BLINDSPOT` — Wired: at three stacks, clue masking overrides Attribute Lock, Crisp Telemetry, and scanner-immunity Boons that would otherwise protect clues.
+39. `CORNER_TENDRIL` — Wired: periodic repositioning also refreshes targets, scanner data, and arrows at max stacks.
+40. `EXPANDED_FLOCK` — Wired: cluster size and odd-target count deltas.
+41. `FLEETING_OMEN` — Wired: clue window delta and expiry cap.
+42. `SUB_TAG_SCRAMBLE` — Wired: subcategory clue exclusions are handled in scanner rendering.
+43. `LINGERING_CURSE` — Wired: expiry roll calls the temporary-to-permanent inventory conversion hook.
+44. `ABYSSAL_SWARM` — Wired: Tent-So-Cruel activation and overlay/invulnerability scaling.
+45. `FEVERED_WHISPERS` — Wired: three-stack double-damage branch across boards.
+46. `LEAKING_LIFE` — Wired: stack-scaled cadence and apparition cap, animated ghosts and progress ring around a random Heart, safe completion at the cap, and Heart damage on early/wrong clicks or overflow.
+47. `BLIND_HORIZON` — Wired: target-spawn scanner concealment scales by 500 ms per stack, with Crisp Telemetry exception.
+48. `VOLATILE_DECK` — Wired: all tiers are available, offer and inventory stack caps are removed, and numeric modifier effects scale by Volatile stacks. Trigger thresholds and special stack gates use acquired stack counts so multiplication does not fabricate threshold stacks.
+49. `SOUL_BANKRUPTCY` — Wired: base reroll cost is multiplied by stack count.
+50. `SCRAMBLED_FREQUENCIES` — Wired: forces category mode, shows all three clue tags, and reshuffles their positions every 650 ms in every scanner unit.
+
+## Additional updates
+
+51. Separate scanner cards per active target — Wired: `BottomScanner` renders one card per active target.
+52. `POP_HELPER` Legendary, stack limit 1 — Wired in catalog and helper runtime.
+53. This numbered behavior checklist and the matching code audit are maintained with the implementation.
+
+## Verified checks
+
+Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mirrors, Quadrant Lock regions, Blindspot max-stack masking, dynamic scanner order, Volatile Deck scaling/shop limits, and Leaking Life cadence and Heart handling, alongside the existing modifier tests.

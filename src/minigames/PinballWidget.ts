@@ -13,7 +13,7 @@ export class PinballWidget implements IMinigameDrain {
   private soulRemainder = 0;
   private cooldownMs = 0;
   private heartLosses = 0;
-  ball = { x: 0.86, y: 0.82, vx: 0, vy: 0, radius: 0.018 };
+  ball = { x: 0.86, y: 0.82, vx: 0, vy: 0, radius: 0.021, angle: 0, spin: 0 };
   leftFlipper = false;
   rightFlipper = false;
   private bumperCooldowns = [0, 0, 0, 0];
@@ -43,7 +43,7 @@ export class PinballWidget implements IMinigameDrain {
     }
   }
 
-  private launch(): void { this.ball = { x: 0.86, y: 0.82, vx: -0.25, vy: -0.72, radius: 0.018 }; }
+  private launch(): void { this.ball = { x: 0.86, y: 0.82, vx: -0.25, vy: -0.72, radius: 0.021, angle: 0, spin: 0 }; }
   private stepPhysics(seconds: number): void {
     const substeps = Math.max(1, Math.ceil(seconds / 0.003));
     const dt = seconds / substeps;
@@ -51,6 +51,8 @@ export class PinballWidget implements IMinigameDrain {
     for (let i = 0; i < substeps; i += 1) {
       this.ball.vy += 1.05 * dt;
       this.ball.x += this.ball.vx * dt; this.ball.y += this.ball.vy * dt;
+      this.ball.angle += (Math.hypot(this.ball.vx, this.ball.vy) / Math.max(.01, this.ball.radius)) * dt + this.ball.spin * dt;
+      this.ball.spin *= Math.pow(.995, dt * 60);
       // Angled upper rails and side walls.
       if (this.ball.y < .08 && (this.ball.x < .18 || this.ball.x > .82)) { this.ball.vy = Math.abs(this.ball.vy) * .78; this.ball.y = .08; }
       if (this.ball.x < .09) { this.ball.x = .09; this.ball.vx = Math.abs(this.ball.vx) * .82; }
@@ -59,22 +61,25 @@ export class PinballWidget implements IMinigameDrain {
       if (this.ball.y > .59 && this.ball.y < .72 && (this.ball.x < .25 || this.ball.x > .75)) { this.ball.vy = -Math.abs(this.ball.vy) * .92; this.ball.vx += this.ball.x < .5 ? .22 : -.22; }
       bumpers.forEach((b, index) => {
         this.bumperCooldowns[index] = Math.max(0, this.bumperCooldowns[index] - dt);
-        const dx = this.ball.x - b.x; const dy = this.ball.y - b.y; const distance = Math.hypot(dx, dy); const min = b.r + this.ball.radius;
+        // The table is rendered at 2:3; measure collisions in screen space so
+        // the circular artwork and collision radius stay aligned.
+        const dx = (this.ball.x - b.x) * 1.5; const dy = this.ball.y - b.y; const distance = Math.hypot(dx, dy); const min = b.r + this.ball.radius;
         if (distance < min && distance > 0) {
-          const nx = dx / distance; const ny = dy / distance; const dot = this.ball.vx * nx + this.ball.vy * ny;
-          if (dot < 0) { this.ball.vx -= 1.8 * dot * nx; this.ball.vy -= 1.8 * dot * ny; }
-          this.ball.x = b.x + nx * min; this.ball.y = b.y + ny * min;
+          const nx = dx / distance; const ny = dy / distance; const dot = this.ball.vx * 1.5 * nx + this.ball.vy * ny;
+          if (dot < 0) { this.ball.vx = (this.ball.vx * 1.5 - 1.8 * dot * nx) / 1.5; this.ball.vy -= 1.8 * dot * ny; this.ball.spin += (nx * this.ball.vy - ny * this.ball.vx * 1.5) * 2.4; }
+          this.ball.x = b.x + nx * min / 1.5; this.ball.y = b.y + ny * min;
           if (this.bumperCooldowns[index] === 0) { this.addScore(GAME_CONFIG.pinball.bumperPoints); this.bumperCooldowns[index] = .18; }
         }
       });
       // Flippers are paddles swept upward while held; the central gap remains a drain.
       for (const side of ['left', 'right'] as const) {
         if (!(side === 'left' ? this.leftFlipper : this.rightFlipper)) continue;
-        const cx = side === 'left' ? .37 : .63; const cy = .79;
-        if (Math.hypot(this.ball.x - cx, this.ball.y - cy) < .19 && this.ball.y > .69) {
+        const points = flipperSegment(side, true);
+        if (pointSegmentDistance(this.ball.x * 1.5, this.ball.y, points[0] * 1.5, points[1], points[2] * 1.5, points[3]) < .036 && this.ball.y > .65) {
           this.ball.vy = -Math.max(.72, Math.abs(this.ball.vy) * .85);
-          this.ball.vx += (this.ball.x < .5 ? -.25 : .25);
-          this.ball.y = .68;
+          this.ball.vx += side === 'left' ? .2 : -.2;
+          this.ball.spin += side === 'left' ? 6 : -6;
+          this.ball.y = Math.min(this.ball.y, .68);
         }
       }
       if (this.ball.y > 1.04) { this.drainBall(); return; }
@@ -116,6 +121,22 @@ export class PinballWidget implements IMinigameDrain {
   relaunch(): void { if (this.enabled && this.cooldownMs === 0) this.isActive = true; }
   consumeHeartLosses(): number { const amount = this.heartLosses; this.heartLosses = 0; return amount; }
   get cooldownRemainingMs(): number { return this.cooldownMs; }
+}
+
+export function pinballFlipperSegment(side: 'left' | 'right', raised: boolean): [number, number, number, number] {
+  const pivotX = side === 'left' ? .49 : .51;
+  const pivotY = .80;
+  const angle = side === 'left'
+    ? (raised ? -2.72 : -3.04)
+    : (raised ? -.42 : -.10);
+  const length = .205;
+  return [pivotX, pivotY, pivotX + Math.cos(angle) * length, pivotY + Math.sin(angle) * length];
+}
+const flipperSegment = pinballFlipperSegment;
+function pointSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 export type PinballWidgetModel = IMinigameDrain;
