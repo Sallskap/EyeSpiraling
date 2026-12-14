@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { assetRegistry, emojiAssetId, registerEmojiAssets } from '../assets/AssetRegistry';
-import { GAME_CONFIG } from '../config/GameConfig';
+import { GAME_CONFIG, targetExpiryMs } from '../config/GameConfig';
 import { GameStateMachine } from '../core/GameStateMachine';
 import type { GameState } from '../core/GameStateMachine';
 import { SoulWallet } from '../core/SoulWallet';
@@ -309,9 +309,9 @@ export function App() {
       syncInventory();
     }
     const engine = new RoundEngine(catalog, nextSeed, {
-      ...(isAzathoth ? { roundDurationMs: GAME_CONFIG.azathoth.durationMs, shrinkDurationMs: GAME_CONFIG.azathoth.intruderShrinkMs }
+      ...(isAzathoth ? { roundDurationMs: GAME_CONFIG.azathoth.durationMs, shrinkDurationMs: targetExpiryMs('AZATHOTH') }
         : isGauntlet ? { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, shrinkDurationMs: GAME_CONFIG.gauntlet.intruderShrinkMs }
-          : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: GAME_CONFIG.bossRound.intruderShrinkMs } : {}),
+          : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: targetExpiryMs('BOSS') } : {}),
       ...(initialRemainingMs !== undefined ? { initialRemainingMs } : {}),
       initialSouls: souls, soulWallet: soulWalletRef.current, roundNumber,
       modifiers: currentModifierEntries(),

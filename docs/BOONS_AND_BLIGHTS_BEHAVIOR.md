@@ -67,3 +67,16 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 ## Verified checks
 
 Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mirrors, Quadrant Lock regions, Blindspot max-stack masking, dynamic scanner order, Volatile Deck scaling/shop limits, and Leaking Life cadence and Heart handling, alongside the existing modifier tests.
+
+## Scanner cards and catalog copy
+
+- Each active target has a separate scanner card with its own persisted position keyed by target ID. Cards start in a responsive, non-overlapping grid and can be moved using the dedicated grip with mouse, pen, or touch.
+- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and its translated bounds are clamped to the viewport and shifted to a clear slot if they would overlap another scanner. Saved positions are reclamped after viewport resize. Other card content remains interactive when the grip is not active; focused cards move above sibling cards.
+- `PlainDescriptions.ts` supplies reviewed player-facing text for every catalog entry. Catalog `description` and `summary` use that text, so shop, inventory, and scanner previews share consistent descriptions. Coverage tests require an override for every Boon and Blight and check high detail entries against their runtime triggers and stack rules.
+
+## Target expiry baselines
+
+- Standard rounds use a 10-second (`10,000 ms`) base target expiry.
+- Campaign bosses use a 7-second (`7,000 ms`) base target expiry.
+- Azathoth uses the boss baseline plus a configured one-second bonus, for an 8-second (`8,000 ms`) base expiry.
+- These are base windows: active Boon, Blight, and mechanic deltas still apply, followed by the normal minimum and any `Fleeting Omen` ceiling. Homecoming's six-round gauntlet continues to use its separate 5-second base window.

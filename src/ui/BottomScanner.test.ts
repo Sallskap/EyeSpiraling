@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder } from './BottomScanner';
+import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerPanelGrid, scannerPanelStorageKey } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
 describe('BottomScanner modifier hover preview', () => {
+  it('uses stable, independent storage identities for each scanner target', () => {
+    expect(scannerPanelStorageKey('target-a')).toBe('scanner-target-a');
+    expect(scannerPanelStorageKey('target-b')).toBe('scanner-target-b');
+    expect(scannerPanelStorageKey(null)).toBe('scanner-primary');
+  });
+  it('allocates responsive, non-overlapping grid slots for all active target cards', () => {
+    const desktop = scannerPanelGrid(5, 1_400);
+    expect(desktop.columns).toBe(3);
+    expect(desktop.slots).toEqual([
+      { column: 1, row: 1 }, { column: 2, row: 1 }, { column: 3, row: 1 },
+      { column: 1, row: 2 }, { column: 2, row: 2 },
+    ]);
+    expect(new Set(desktop.slots.map(slot => `${slot.column}:${slot.row}`)).size).toBe(5);
+    const mobile = scannerPanelGrid(3, 390);
+    expect(mobile.columns).toBe(1);
+    expect(mobile.slots.map(slot => slot.row)).toEqual([1, 2, 3]);
+  });
   it.each([1, 2, 3])('converts image hints to distinct safe category clues and masks the expected slots at x%d', (stacks) => {
     const emoji = (hexcode: string, main: string, sub: string, color: string) => ({ hexcode, character: 'x', annotation: hexcode, assetPath: '', primaryCategories: [main], subCategories: [sub], colorCategories: [color], openmojiGroup: '', openmojiSubgroup: '', tags: [] }) as unknown as EmojiEntity;
     const target = emoji('target', 'Humanity', 'Face / Emotion', 'Red');

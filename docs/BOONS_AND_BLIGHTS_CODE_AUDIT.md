@@ -22,12 +22,19 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - `VOLATILE_DECK`: `DraftManager` opens all tier pools and bypasses offer/inventory limits; `ModifierRuntime.count` scales numeric effects, while `baseCount` preserves acquired-stack thresholds for special cases. Shop rerolls, Demand of Karen's picks, and Vault payouts scale as numeric effects.
 - `SCRAMBLED_FREQUENCIES`: `BottomScanner` reshuffles MAIN/SUB/COLOR every 650 ms and applies that order independently to each active-target panel.
 - Vault Lock has a three-stack catalog cap, a round-start selection dialog, and payout branches at round completion, first shop entry, and three-stack boss reset.
+- Target expiry baselines are configured as 10 seconds for standard rounds and 7 seconds for campaign bosses. Azathoth adds a configured 1-second bonus to the boss baseline before RoundEngine applies modifiers and caps; the separate Homecoming gauntlet window remains 5 seconds.
 
 ## Completion status
 
 All 53 requested behaviors are marked wired in the behavior checklist. The targeted regression tests exercise each newly completed area. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not accidentally change acquired-stack thresholds.
 
 `vercel.json` is present and rewrites non-asset paths to `/index.html` for Vite SPA routing.
+
+## Scanner interaction and catalog copy follow-up
+
+- `BottomScanner` renders cards keyed by active target ID. `useDraggableDock` persists each card independently, clamps its position to the viewport while moving, shifts a dragged card to avoid sibling scanner rectangles, reclamps after resize, and raises it when its dedicated drag grip is used. Touch-action suppression is limited to the active drag; card text and badges retain normal pointer behavior.
+- `scannerPanelGrid` assigns a unique responsive grid cell to each scanner at the current viewport width. The scanner stack does not intercept pointer events in the empty gaps between cards.
+- `PLAIN_DESCRIPTIONS` now has a reviewed entry for every catalog item, including modifiers that previously fell back to mechanically formatted spec prose. Catalog descriptions and summaries are built from these entries; Vitest verifies complete coverage, no raw identifier formatting, and selected detailed mechanics copy.
 
 ## Commands
 

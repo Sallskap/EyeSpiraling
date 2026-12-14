@@ -74,7 +74,7 @@ Some configuration fields are not wired into current behavior. In particular, `n
 
 ## Patron boss encounters
 
-Every campaign boss encounter uses a 100-second round and 5-second target shrink windows. Boss phase 1 begins with 100 seconds remaining; Phase 2 starts at 50 seconds remaining. BossEngine's general `overdrive` flag also begins at 50 seconds remaining. Phase progression is timer-based, not based on intruder count. The round timer determines encounter success/failure; all encounters end in Bad End when Hearts reach zero. BossEngine phase and overdrive events are emitted, but the UI does not subscribe to those events as a general phase banner or animation system. The visual effects below are the runtime/UI changes actually wired.
+Every campaign boss encounter uses a 100-second round and 7-second base target expiry. Boss phase 1 begins with 100 seconds remaining; Phase 2 starts at 50 seconds remaining. BossEngine's general `overdrive` flag also begins at 50 seconds remaining. Phase progression is timer-based, not based on intruder count. The round timer determines encounter success/failure; all encounters end in Bad End when Hearts reach zero. BossEngine phase and overdrive events are emitted, but the UI does not subscribe to those events as a general phase banner or animation system. The visual effects below are the runtime/UI changes actually wired.
 
 | Boss | Runtime and Phase 2 behavior | Visible/current UI effect |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Each Homecoming round normally lasts 100 seconds with a 5-second target shrink w
 
 Cult mechanics stack by prefix, but boss encounter behavior is tied to the round's chosen cult. For example, the Cthulhu overlay callback is supplied only on a Cthulhu boss/Homecoming round; the Cthulhu target-hit mechanic remains in later Homecoming prefixes, but its boss tentacle encounter callback is not supplied there. Similarly, Hastur boss scanner mode is enabled only when Hastur is the chosen encounter, while its OddOut cult mechanic continues through later prefixes.
 
-Azathoth is an 180-second encounter with 6-second target windows and all six cult mechanics active. BossEngine phases transition at 120 seconds remaining (Phase 2) and 60 seconds remaining (Phase 3). Its overdrive flag is limited to Phase 3 and the final 50 seconds. When the timer completes with at least one Heart, the Gauntlet manager enters `TRUE_GOOD_END`. A zero-Heart failure or unsuccessful Azathoth completion enters `TRUE_BAD_END`. A Heart loss during an earlier Homecoming round ends the Gauntlet with its Bad End path. Ending screens offer return to patron selection; `startAgain` resets campaign, shop, boss, Gauntlet, and Pinball model references.
+Azathoth is an 180-second encounter with an 8-second base target expiry: the 7-second boss base plus a configured 1-second Azathoth bonus. All six cult mechanics are active, and modifier deltas and expiry caps are applied after that bonus. BossEngine phases transition at 120 seconds remaining (Phase 2) and 60 seconds remaining (Phase 3). Its overdrive flag is limited to Phase 3 and the final 50 seconds. When the timer completes with at least one Heart, the Gauntlet manager enters `TRUE_GOOD_END`. A zero-Heart failure or unsuccessful Azathoth completion enters `TRUE_BAD_END`. A Heart loss during an earlier Homecoming round ends the Gauntlet with its Bad End path. Ending screens offer return to patron selection; `startAgain` resets campaign, shop, boss, Gauntlet, and Pinball model references.
 
 ## Peripheral minigames and HUD
 

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_CONFIG } from './GameConfig';
+import { GAME_CONFIG, targetExpiryMs } from './GameConfig';
 
 describe('GameConfig', () => {
   it('centralizes the spec and answered open-question values', () => {
     expect(GAME_CONFIG.hearts.max).toBe(3);
-    expect(GAME_CONFIG.standardRound).toEqual({ count: 5, durationMs: 48_000, intruderShrinkMs: 7_000 });
-    expect(GAME_CONFIG.bossRound).toEqual({ durationMs: 100_000, intruderShrinkMs: 5_000, phase2RemainingMs: 50_000 });
+    expect(GAME_CONFIG.standardRound).toEqual({ count: 5, durationMs: 48_000, intruderShrinkMs: 10_000 });
+    expect(GAME_CONFIG.bossRound).toEqual({ durationMs: 100_000, intruderShrinkMs: 7_000, phase2RemainingMs: 50_000 });
+    expect(GAME_CONFIG.azathoth.intruderExpiryBonusMs).toBe(1_000);
+    expect(targetExpiryMs('STANDARD')).toBe(10_000);
+    expect(targetExpiryMs('BOSS')).toBe(7_000);
+    expect(targetExpiryMs('AZATHOTH')).toBe(8_000);
     expect(GAME_CONFIG.hazardCurve.totalActiveAfterRound).toEqual([0, 1, 3, 6, 10]);
     expect(GAME_CONFIG.hazardCurve.draftsPerVisit).toEqual([0, 1, 2, 3, 4]);
     expect(GAME_CONFIG.input.graceBufferMs).toBe(200);

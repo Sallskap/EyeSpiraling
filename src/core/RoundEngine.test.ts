@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GAME_CONFIG, type GameConfig } from '../config/GameConfig';
+import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { RoundEngine } from './RoundEngine';
 import { BossEngine } from '../mechanics/BossEngine';
@@ -30,6 +30,22 @@ const distinctIntruderCatalog: EmojiEntity[] = catalog.map((emoji, index) => ({
 }));
 
 describe('RoundEngine', () => {
+  it('uses 10-second normal, 7-second boss, and 8-second Azathoth base expiry before modifier effects', () => {
+    const ordinary = new RoundEngine(catalog, 'normal-target-window');
+    ordinary.startRound(800, 600, 'LILITH');
+    expect(ordinary.snapshot().targetRemainingMs).toBe(10_000);
+
+    const boss = new RoundEngine(catalog, 'boss-target-window', { shrinkDurationMs: targetExpiryMs('BOSS') });
+    boss.startRound(800, 600, 'LILITH');
+    expect(boss.snapshot().targetRemainingMs).toBe(7_000);
+
+    const grace = MODIFIER_REGISTRY.getBoon('THESPIAN_S_GRACE')!;
+    const azathoth = new RoundEngine(catalog, 'azathoth-target-window', {
+      shrinkDurationMs: targetExpiryMs('AZATHOTH'), modifiers: [{ modifier: grace }],
+    });
+    azathoth.startRound(800, 600, 'LILITH');
+    expect(azathoth.snapshot().targetRemainingMs).toBe(8_500);
+  });
   it.each([1, 2, 3])('links and excises the active target chain at x%d', (stacks) => {
     const chainLightning = MODIFIER_REGISTRY.getBoon('CHAIN_LIGHTNING')!;
     const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
@@ -512,7 +528,7 @@ describe('RoundEngine', () => {
     const boon = MODIFIER_REGISTRY.getBoon('SPOTOUT')!;
     const engine = new RoundEngine(catalog, 'spotout-valid-target-arrows', { modifiers: [{ modifier: boon, stacks: 3 }] });
     engine.startRound(800, 600, 'HASTUR');
-    engine.tick(3_500);
+    engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs / 2);
     let snapshot = engine.snapshot();
     let arrows = snapshot.ambient.filter(entity => entity.modifierMarker === 'SPOTOUT_ARROW');
     expect(arrows).toHaveLength(snapshot.targets.length);

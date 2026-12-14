@@ -2,8 +2,8 @@
 export const GAME_CONFIG = {
   presentation: { title: 'EyeSpiraling', canvasBackground: '#09090b' },
   hearts: { max: 3 },
-  standardRound: { count: 5, durationMs: 48_000, intruderShrinkMs: 7_000 },
-  bossRound: { durationMs: 100_000, intruderShrinkMs: 5_000, phase2RemainingMs: 50_000 },
+  standardRound: { count: 5, durationMs: 48_000, intruderShrinkMs: 10_000 },
+  bossRound: { durationMs: 100_000, intruderShrinkMs: 7_000, phase2RemainingMs: 50_000 },
   hazardCurve: { totalActiveAfterRound: [0, 1, 3, 6, 10], draftsPerVisit: [0, 1, 2, 3, 4] },
   campaign: { heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: true, finalStageUnlocked: true },
   input: { graceBufferMs: 200 },
@@ -45,11 +45,19 @@ export const GAME_CONFIG = {
     hazardPicksPerShop: [0, 1, 2, 3, 4, 5, 0],
     shopAccessDuringAzathoth: true,
   },
-  azathoth: { durationMs: 180_000, intruderShrinkMs: 6_000, phaseBoundariesRemainingMs: [120_000, 60_000], phase3UsesBossOverdrives: true, trueBadEndingAtZeroHearts: true },
+  azathoth: { durationMs: 180_000, intruderExpiryBonusMs: 1_000, phaseBoundariesRemainingMs: [120_000, 60_000], phase3UsesBossOverdrives: true, trueBadEndingAtZeroHearts: true },
   impostor: { clueOrder: ['MAIN', 'SUB', 'COLOR'], skipAlreadyShownClues: true, sharesClusterTraits: true },
   audio: { implementation: 'stub' },
   modifiers: { shrinkExpiryMitigationUsesRegistryHook: true },
   endingCompositions: { useOpenMojiLayers: true, allowPositionedTextAsciiAndSvg: true },
 } as const;
+
+export type TargetExpiryEncounter = 'STANDARD' | 'BOSS' | 'AZATHOTH';
+/** Base target window before any active Boon, Blight, or mechanic adjustments. */
+export function targetExpiryMs(encounter: TargetExpiryEncounter): number {
+  if (encounter === 'BOSS') return GAME_CONFIG.bossRound.intruderShrinkMs;
+  if (encounter === 'AZATHOTH') return GAME_CONFIG.bossRound.intruderShrinkMs + GAME_CONFIG.azathoth.intruderExpiryBonusMs;
+  return GAME_CONFIG.standardRound.intruderShrinkMs;
+}
 
 export type GameConfig = typeof GAME_CONFIG;
