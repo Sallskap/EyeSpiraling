@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
+import { activeScannerTargets, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerCardBounds, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -11,6 +11,7 @@ describe('BottomScanner modifier hover preview', () => {
     expect(scannerPanelStorageKey('target-a')).toBe('scanner-target-a');
     expect(scannerPanelStorageKey('target-b')).toBe('scanner-target-b');
     expect(scannerPanelStorageKey(null)).toBe('scanner-primary');
+    expect(scannerPanelStorageKey('primary')).toBe('scanner-primary');
   });
   it('allocates responsive, non-overlapping grid slots for all active target cards', () => {
     const desktop = scannerPanelGrid(5, 1_400);
@@ -23,6 +24,14 @@ describe('BottomScanner modifier hover preview', () => {
     const mobile = scannerPanelGrid(3, 390);
     expect(mobile.columns).toBe(1);
     expect(mobile.slots.map(slot => slot.row)).toEqual([1, 2, 3]);
+  });
+  it('keeps each scanner card compact and bounded on desktop and narrow screens', () => {
+    expect(scannerCardBounds(1_400, 900)).toEqual({ width: 260, maxHeight: 405 });
+    expect(scannerCardBounds(390, 600)).toEqual({ width: 260, maxHeight: 270 });
+    expect(scannerCardBounds(320, 400)).toEqual({ width: 260, maxHeight: 180 });
+    expect(scannerCardBounds(300, 180)).toEqual({ width: 260, maxHeight: 81 });
+    expect(scannerCardBounds(390, 600, 4, 1).maxHeight).toBeLessThan(scannerCardBounds(390, 600, 1, 1).maxHeight);
+    expect(scannerCardBounds(1_400, 900, 4, 3).maxHeight).toBeLessThanOrEqual(420);
   });
   it.each([1, 2, 3])('converts image hints to distinct safe category clues and masks the expected slots at x%d', (stacks) => {
     const emoji = (hexcode: string, main: string, sub: string, color: string) => ({ hexcode, character: 'x', annotation: hexcode, assetPath: '', primaryCategories: [main], subCategories: [sub], colorCategories: [color], openmojiGroup: '', openmojiSubgroup: '', tags: [] }) as unknown as EmojiEntity;

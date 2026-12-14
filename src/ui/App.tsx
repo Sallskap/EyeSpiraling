@@ -21,7 +21,7 @@ import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
 import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
-import { modifierInventoryPreviewItems } from './vitalSigns';
+import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
 import { homecomingLaunchBlockReason } from './homecomingLaunch';
@@ -91,7 +91,7 @@ export function App() {
   const patronDock = useDraggableDock('patron');
   const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
   const footerDock = useDraggableDock('footer');
-  const menuDock = useDraggableDock('menu');
+  const menuDock = useDraggableDock('menu', showMenu);
   const syncInventory = () => {
     const manager = shopRef.current;
     if (!manager) return;
@@ -779,11 +779,11 @@ export function App() {
               })}
             </div>
             <div class="souls"><span>SOULS BANKED</span><strong><img src={soulSrc} alt="" /> <b>{String(round.souls).padStart(2, '0')}</b></strong></div>
-            <div class="inventory">
+            <div class="inventory" aria-label="Active Boons and Blights">
               <span class="inventory-kind">BOONS</span>
               <div class="inventory-modifiers">{boonPreviewItems.length ? boonPreviewItems.map(item => <button key={`${item.kind}:${item.id}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
-              <span class="inventory-kind">HAZARDS</span>
-              <div class="inventory-modifiers">{hazardPreviewItems.length ? hazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+              <span class="inventory-kind">{VITAL_SIGNS_BLIGHTS_LABEL}</span>
+              <div class="inventory-modifiers" aria-label="Active Blights">{hazardPreviewItems.length ? hazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
             </div>
           </section>
           <section ref={contractDock.panelRef} class="objective panel-card dockable-panel">

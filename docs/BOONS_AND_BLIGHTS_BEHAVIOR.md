@@ -70,8 +70,10 @@ Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mi
 
 ## Scanner cards and catalog copy
 
-- Each active target has a separate scanner card with its own persisted position keyed by target ID. Cards start in a responsive, non-overlapping grid and can be moved using the dedicated grip with mouse, pen, or touch.
+- Each active target has a separate scanner card with its own persisted position. The primary card keeps a stable slot through target/phase changes; additional cards are keyed by target ID. Cards start in a responsive grid and can be moved using the dedicated grip with mouse, pen, or touch.
 - During a drag, pointer movement is captured, touch gestures are disabled for the panel, and its bounds are clamped to the viewport. Releasing within 10 pixels of an edge snaps flush to that edge; other releases stay where dropped. Scanner panels retain independent positions, avoid overlapping sibling scanners, and render on a dedicated z-index above other HUD panels. Saved positions are reclamped after viewport resize. Card text and badges remain interactive when the grip is not active.
+- Vital Signs labels the active modifier inventory as Boons and Blights. Scanner cards remain at a 260px maximum width with bounded, internally scrollable height; longer category clues wrap inside each card.
+- Dock positions persist as viewport coordinates. Phase-driven layout reflow preserves each panel's screen anchor, and saved positions restore within the visible viewport bounds.
 - `PlainDescriptions.ts` supplies reviewed player-facing text for every catalog entry. Catalog `description` and `summary` use that text, so shop, inventory, and scanner previews share consistent descriptions. Coverage tests require an override for every Boon and Blight and check high detail entries against their runtime triggers and stack rules.
 
 ## HUD and Pinball presentation

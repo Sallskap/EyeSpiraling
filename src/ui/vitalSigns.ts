@@ -1,6 +1,8 @@
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 
+export const VITAL_SIGNS_BLIGHTS_LABEL = 'BLIGHTS';
+
 export interface ModifierDisplayItem {
   readonly id: string;
   readonly temporary?: boolean;

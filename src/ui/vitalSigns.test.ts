@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { modifierPreviewState } from './BottomScanner';
-import { modifierInventoryPreviewItems } from './vitalSigns';
+import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 
 describe('Vital Signs modifier hover previews', () => {
+  it('uses Blights as the visible Vital Signs inventory label', () => {
+    expect(VITAL_SIGNS_BLIGHTS_LABEL).toBe('BLIGHTS');
+  });
   it('groups active Boons and Blights into previewable entries with temporary markers preserved', () => {
     const entries = modifierInventoryPreviewItems(
       ['TIMECUNDITY', 'TIMECUNDITY'],
