@@ -16,17 +16,21 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - `W4Y` ambient mirrors: `addAmbientEntity` produces reflected copies across all four quadrants and `removeAmbient` removes the mirror group together.
 - `TEST`: `testActiveRegion` and its clock constrain newly created entities, switch halves/quadrants without relocating existing entities, and are exposed in snapshots.
 - `QUADRANT_LOCK`: `targetHighlightRegions` selects the occupied target half/quadrants; `RitualCanvas` renders the highlights only while the split field is active.
-- `BLINDSPOT`: the UI drops scanner-protecting Boons at three stacks and clue resolution itself ignores Attribute Lock at the same threshold.
+- `BLINDSPOT`: `App` forces `BottomScanner` into category rendering whenever the Blight is active; max-stack protection override remains in the scanner clue/masking path.
+- `CORRALLING`: `RoundEngine` chooses horizontal/vertical lines, adds diagonal choices at three stacks, and publishes a half-second preview state. `RitualCanvas` renders previews at 30% opacity; hit detection and damage begin only after the warning window.
+- Sudden hazard telegraphs: tentacle overlays, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms also publish faint 500 ms previews. Entity click handling, Heart damage, and cursor corruption are gated until activation.
+- Homecoming Lilith Blight draws: `BossEngine` samples the current eligible Blight pool supplied by `DraftManager`, excluding capped or otherwise ineligible inventory entries.
+- Nyarlathotep Phase 1: the shared `GameConfig` forced-pick threshold is 15 and drives the shop's remaining-pick enforcement and UI text.
 - `LINGERING_CURSE`: target expiry rolls conversion and `DraftManager.convertTemporaryHazardsToPermanent` promotes the requested number.
 - `LEAKING_LIFE`: the snapshot includes cadence progress; Vital Signs animates the ghost ring and apparition sprites; the simulation catches up elapsed spawn intervals and resolves Heart clicks/overflow.
-- `VOLATILE_DECK`: `DraftManager` opens all tier pools and bypasses offer/inventory limits; `ModifierRuntime.count` scales numeric effects, while `baseCount` preserves acquired-stack thresholds for special cases. Shop rerolls, Demand of Karen's picks, and Vault payouts scale as numeric effects.
+- `VOLATILE_DECK`: `DraftManager` opens all tier pools, preserves standard offer-slot counts, and bypasses modifier inventory stack caps; `ModifierRuntime.count` scales numeric effects, while `baseCount` preserves acquired-stack thresholds for special cases. Shop rerolls, Demand of Karen's picks, and Vault payouts scale as numeric effects.
 - `SCRAMBLED_FREQUENCIES`: `BottomScanner` reshuffles MAIN/SUB/COLOR every 650 ms and applies that order independently to each active-target panel.
 - Vault Lock has a three-stack catalog cap, a round-start selection dialog, and payout branches at round completion, first shop entry, and three-stack boss reset.
 - Target expiry baselines are configured as 10 seconds for standard rounds and 7 seconds for campaign bosses. Azathoth adds a configured 1-second bonus to the boss baseline before RoundEngine applies modifiers and caps; the separate Homecoming gauntlet window remains 5 seconds.
 
 ## Completion status
 
-All 53 requested behaviors are marked wired in the behavior checklist. The targeted regression tests exercise each newly completed area. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not accidentally change acquired-stack thresholds.
+All 53 requested modifier behaviors are marked wired in the behavior checklist. The Homecoming encounter updates and hazard telegraph mechanics have focused regressions. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not change offer counts or acquired-stack thresholds.
 
 `vercel.json` is present and rewrites non-asset paths to `/index.html` for Vite SPA routing.
 

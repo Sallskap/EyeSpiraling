@@ -17,7 +17,9 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BOON_CATALOG.find(item => item.id === 'VAULT_LOCK')?.description).toMatch(/round start.*protect.*Boon.*25 Souls.*50 Souls.*100 Souls/i);
     expect(BOON_CATALOG.find(item => item.id === 'EARLY_WARNING_RING')?.description).toMatch(/every emoji once.*yellow.*blue.*half-second/i);
     expect(BLIGHT_CATALOG.find(item => item.id === 'LEAKING_LIFE')?.description).toMatch(/one-second minimum.*eight minus.*overflow/i);
-    expect(BLIGHT_CATALOG.find(item => item.id === 'VOLATILE_DECK')?.description).toMatch(/tier, offer, and inventory stack limits.*numeric.*special triggers/i);
+    expect(BLIGHT_CATALOG.find(item => item.id === 'VOLATILE_DECK')?.description).toMatch(/unlocks every shop tier.*shop offer counts stay unchanged.*numeric.*special triggers/i);
+    expect(BLIGHT_CATALOG.find(item => item.id === 'BLINDSPOT')?.description).toMatch(/switches the scanner to category mode/i);
+    expect(BLIGHT_CATALOG.find(item => item.id === 'CORAL_CORRALLING')?.description).toMatch(/horizontally or vertically.*three copies.*diagonally/i);
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
     const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX`.split(' ');
@@ -81,12 +83,12 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.refundAndClearInventory([], manager.protectedBoons());
     expect(manager.inventory().boons.map(item => item.id)).toEqual(['TWIN_RESONANCE']);
   });
-  it('Volatile Deck opens all shop tiers, removes offer and inventory caps, and preserves its own stack cap', () => {
+  it('Volatile Deck opens all shop tiers, preserves offer count, and removes inventory stack caps', () => {
     const manager = new DraftManager('volatile-deck-shop-limits', new SoulWallet(10_000));
     manager.addHazardToInventory('VOLATILE_DECK');
     manager.configureDraft(1);
-    expect(manager.offeredBoons.some(item => item.tier === 'Ancient')).toBe(true);
-    expect(manager.offerSlots.boons).toBeGreaterThan(3);
+    expect(manager.offerSlots.boons).toBe(3);
+    expect(manager.offeredBoons).toHaveLength(3);
     expect(manager.hazardStackLimit('VOLATILE_DECK')).toBe(Number.POSITIVE_INFINITY);
     for (let stack = 0; stack < 5; stack += 1) expect(manager.buyBoon('STEADY_HAND', 0)).toBe(true);
     expect(manager.inventory().boons.filter(item => item.id === 'STEADY_HAND')).toHaveLength(5);

@@ -760,7 +760,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Cthulhu",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `🪸 Corralling`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Max Stack: x3`):\n  - Spawns a coral line across the chamber every `2.5s / 1.25s / 0.625s` (despawns after `1.0s`); clicking it triggers the Squid/Octopus Heart corruption effect.\n  - **What Stacks:** Halves spawn interval per stack (`2.50s -> 1.25s -> 0.625s`).\n  - **What Does Not Stack:** `1.0s` coral despawn lifetime and corruption effect.",
+    "description": "- **Other — `🪸 Corralling`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Max Stack: x3`):\n  - Warns with a faint coral line for `0.5s`, then activates a horizontal or vertical crossing line; at `x3` it may cross diagonally too. Active lines last `1.0s` and clicking one triggers the Squid/Octopus Heart corruption effect.\n  - **What Stacks:** Halves spawn interval per stack (`2.50s -> 1.25s -> 0.625s`), and unlocks diagonal lines at `x3`.\n  - **What Does Not Stack:** `0.5s` warning window and `1.0s` active lifetime.",
     "temporary": false
   },
   {
@@ -932,7 +932,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Hastur",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Main — `(🙈 Blindspot)`** (`Scope: SCANNER` | `Tier: Rare` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.6s / +1.2s / +1.8s`):\n  - In category hint mode, masks up to one random scanner category per stack while keeping at least one readable clue. In image hint mode, replaces the target image with distinct non-target, non-active `[MAIN]`, `[SUB]`, and `[COLOR]` clue emojis sharing the matching traits (prefer a single-color emoji for `[COLOR]`). At `x1 / x2 / x3`, show `3 / 2 / 1` readable clues. Attribute Lock protects `[MAIN]`; Complete Eclipse can still black out all clues. Adds `+0.6s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Masked converted clue badges (`0 / 1 / 2`), target expiry timer (`+0.6s` per stack), and flat round timer (`+0.6s` per stack).\n  - **What Does Not Stack:** Trait-emoji conversion rule.",
+    "description": "- **Main — `(🙈 Blindspot)`** (`Scope: SCANNER` | `Tier: Rare` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.6s / +1.2s / +1.8s`):\n  - Switches the scanner into category mode, showing the target's category clues instead of its exact sprite. It masks up to one random category clue per stack while keeping at least one readable clue; at `x3`, it may bypass Attribute Lock, Crisp Telemetry, and scanner protection. Adds `+0.6s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Masked category clues (`0 / 1 / 2`), target expiry timer (`+0.6s` per stack), and flat round timer (`+0.6s` per stack).\n  - **What Does Not Stack:** Category-mode switch.",
     "temporary": true,
     "expiryDeltaSeconds": 0.6,
     "roundTimerDeltaSeconds": 0.6
@@ -1112,7 +1112,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Nyarlathotep",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`): Removes shop tier/offer and modifier inventory stack caps. Each stack multiplies numeric Boon and Blight effects; one-shot and trigger thresholds remain single trigger rules.",
+    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`): Unlocks every shop tier and removes modifier inventory stack caps, without changing the number of offers in a shop. Each stack multiplies numeric Boon and Blight effects; one-shot and trigger thresholds remain single trigger rules.",
     "temporary": false
   },
   {

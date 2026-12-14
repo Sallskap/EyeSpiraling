@@ -8,7 +8,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager';
 import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
 import { DraftManager } from '../modifiers/DraftManager';
-import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import { BLIGHT_CATALOG, MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { modifierBasePrice } from '../modifiers/ShopEngine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { GauntletManager } from '../mechanics/GauntletManager';
@@ -16,7 +16,7 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { useDraggableDock } from './useDraggableDock';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewState } from './BottomScanner';
+import { BottomScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, modifierPreviewState } from './BottomScanner';
 import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
@@ -43,7 +43,7 @@ const isHomecomingPhase = (phase: GameState) => ['GAUNTLET_ROUND', 'GAUNTLET_TRA
 const emptyRound: RoundSnapshot = {
   status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max,
   souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, targetRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
-  scannerClue: 'COLOR', scannerVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, unlockDirection: null, coralLineY: null, cornerTendrilProgress: null, heartTentacled: false,
+  scannerClue: 'COLOR', scannerVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, laserTelegraphing: false, unlockDirection: null, coralLineY: null, coralLine: null, cornerTendrilProgress: null, cornerTendrilTelegraph: false, heartTentacled: false,
 };
 
 function DragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElement>; label: string }) {
@@ -270,7 +270,7 @@ export function App() {
     const nextSeed = crypto.randomUUID();
     runSetupRef.current = { cult: chosen, round: roundNumber, souls, isBoss, isGauntlet, isAzathoth, startLast50Seconds };
     setSeed(nextSeed);
-    const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, undefined, undefined, ['BRISK_DECAY'], isGauntlet || isAzathoth) : null;
+    const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, undefined, undefined, BLIGHT_CATALOG.map(item => item.id), isGauntlet || isAzathoth, () => shopRef.current?.eligibleBlightIds() ?? BLIGHT_CATALOG.map(item => item.id)) : null;
     const initialRemainingMs = startLast50Seconds ? GAME_CONFIG.bossRound.phase2RemainingMs : undefined;
     if (bossEngine) { bossEngine.start(isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
@@ -673,10 +673,11 @@ export function App() {
   const blindspotOverridesScannerBoons = blindspotOverridesScannerProtection(blindspotStacks);
   const scannerImmune = inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons;
   const crispTelemetry = inventory.boons.includes('CRISP_TELEMETRY') && !blindspotOverridesScannerBoons;
+  const scannerCategoryMode = round.scannerUsesTaxonomy || blindspotForcesCategoryMode(blindspotStacks);
   const maskedBadges: ('MAIN' | 'SUB' | 'COLOR')[] = scannerImmune ? [] : [
     ...(inventory.hazards.includes('CHROMATIC_BLINDNESS') && !crispTelemetry ? ['COLOR' as const] : []),
     ...(inventory.hazards.includes('SUB_TAG_SCRAMBLE') ? ['SUB' as const] : []),
-    ...(round.scannerUsesTaxonomy ? (['MAIN', 'SUB', 'COLOR'] as const).filter(slot => !(inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons && slot === 'MAIN')).slice(0, Math.min(Math.max(0, blindspotStacks - 1), 2)) : []),
+    ...(scannerCategoryMode ? (['MAIN', 'SUB', 'COLOR'] as const).filter(slot => !(inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons && slot === 'MAIN')).slice(0, Math.min(Math.max(0, blindspotStacks - 1), 2)) : []),
   ];
   const entities = [...round.ambient, ...round.additionalTargets, ...(round.target ? [round.target] : [])];
   const inventoryModifierItems = modifierInventoryPreviewItems(inventory.boons, inventory.hazards, temporaryHazardIds);
@@ -715,7 +716,7 @@ export function App() {
     && setup.cult === 'HASTUR' && bossRef.current?.snapshot().phase === 2;
   const homecomingCthulhuActive = !!setup?.isGauntlet && setup.cult === 'CTHULHU';
   const cthulhuPhaseTwo = shouldShowCoralLines(cthulhuEncounter?.boss, cthulhuEncounter?.phase, homecomingCthulhuActive);
-  const showCoralLines = cthulhuPhaseTwo || round.coralLineY !== null;
+  const showCoralLines = cthulhuPhaseTwo || round.coralLine !== null;
   const spotDifferenceActive = setup?.isBoss
     ? setup.cult === 'TECH'
     : setup?.isGauntlet
@@ -758,7 +759,7 @@ export function App() {
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
           <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`}>
-            <RitualCanvas entities={entities} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLineY={round.coralLineY} cornerTendrilProgress={round.cornerTendrilProgress} cursorLocked={round.cursorLocked} laserX={round.laserX} unlockDirection={round.unlockDirection} omniscientLabels={inventory.boons.includes('OMNISCIENT_LENS')} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+            <RitualCanvas entities={entities} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} omniscientLabels={inventory.boons.includes('OMNISCIENT_LENS')} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />
@@ -842,7 +843,7 @@ export function App() {
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
-      <BottomScanner target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} hint={round.scannerHint} showTaxonomy={round.scannerUsesTaxonomy} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={inventory.hazards.includes('DIRECTIONAL_INDICATION') || inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={blindspotStacks} attributeLock={inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} modifierPreview={modifierPreview} />
+      <BottomScanner target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={blindspotForcesCategoryMode(blindspotStacks) || inventory.hazards.includes('DIRECTIONAL_INDICATION') || inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={blindspotStacks} attributeLock={inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} modifierPreview={modifierPreview} />
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">VAULT LOCK · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {
         const modifier = MODIFIER_REGISTRY.getBoon(id);

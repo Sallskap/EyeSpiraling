@@ -317,6 +317,9 @@ describe('RoundEngine', () => {
     engine.tick(4_999);
     expect(engine.snapshot().cornerTendrilProgress).toBeNull();
     engine.tick(1);
+    expect(engine.snapshot().cornerTendrilTelegraph).toBe(true);
+    expect(engine.snapshot().target).toMatchObject({ x: initial.target!.x, y: initial.target!.y });
+    engine.tick(500);
     const swept = engine.snapshot();
     expect(swept.cornerTendrilProgress).toBe(0);
     const target = swept.target!;
@@ -331,6 +334,8 @@ describe('RoundEngine', () => {
     const tent = MODIFIER_REGISTRY.getHazard('TENT_SO_CRUEL')!;
     const base = new RoundEngine(catalog, 'tent-so-cruel-base', { modifiers: [{ modifier: tent, stacks: 2 }] });
     base.startRound(800, 600, 'HASTUR');
+    expect(base.snapshot().targets.concat(base.snapshot().ambient).filter(entity => entity.tentacleTelegraphing)).toHaveLength(5);
+    base.tick(500);
     expect(base.snapshot().targets.concat(base.snapshot().ambient).filter(entity => entity.tentacled)).toHaveLength(5);
     const noFecundityP2 = new RoundEngine(catalog, 'tent-so-cruel-no-fecundity-p2', {
       modifiers: [{ modifier: tent, stacks: 2 }], bossPhase: () => 2,
@@ -343,6 +348,7 @@ describe('RoundEngine', () => {
       modifiers: [{ modifier: tent, stacks: 2 }], cultStack: ['LILITH'], bossPhase: () => 2,
     });
     fecundity.startRound(800, 600, 'CTHULHU');
+    fecundity.tick(500);
     expect(fecundity.snapshot().targets.concat(fecundity.snapshot().ambient).filter(entity => entity.tentacled)).toHaveLength(7);
     fecundity.tick(16);
     expect(fecundity.snapshot().coralLineY).not.toBeNull();
@@ -387,6 +393,13 @@ describe('RoundEngine', () => {
     let imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
     expect(imposters).toHaveLength(2);
     expect(imposters.every(entity => entity.emoji.hexcode === state.target?.emoji.hexcode)).toBe(true);
+    imposters.forEach(entity => {
+      expect(entity.telegraphing).toBe(true);
+      expect(entity.opacity).toBeCloseTo(.3);
+    });
+    engine.tick(500);
+    state = engine.snapshot();
+    imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
     imposters.forEach(entity => expect(entity.opacity).toBeCloseTo(0.65));
     const distinctFrom = (entity: typeof imposters[number], others: readonly typeof imposters[number][]) => others.every(other => other.id === entity.id
       || Math.abs(entity.x - other.x) >= (entity.size + other.size) / 2
@@ -547,9 +560,13 @@ describe('RoundEngine', () => {
       const state = engine.snapshot();
       const arrows = state.ambient.filter(entity => entity.modifierMarker === 'POINTOUT_ARROW');
       expect(arrows).toHaveLength(stacks);
+      expect(arrows.every(arrow => arrow.telegraphing && arrow.opacity === .3)).toBe(true);
       expect(arrows.every(arrow => arrow.arrowRemainingMs === lifetime)).toBe(true);
       expect(arrows.every(arrow => !state.targets.some(target => target.id === arrow.arrowTargetId))).toBe(true);
       if (stacks === 1) {
+        engine.clickAt(arrows[0]!.x, arrows[0]!.y);
+        expect(engine.snapshot().lastOutcome).not.toBe('PointOut arrow cleared safely');
+        engine.tick(500);
         engine.clickAt(arrows[0]!.x, arrows[0]!.y);
         expect(engine.snapshot().hearts).toBe(state.hearts);
         expect(engine.snapshot().corruption).toBe(0);
@@ -585,9 +602,13 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().laserX).toBeNull();
     engine.tick(1);
     expect(engine.snapshot().laserX).toBe(0);
+    expect(engine.snapshot().laserTelegraphing).toBe(true);
     engine.pointerMove(0, 300, 'touch');
     engine.pointerMove(0, 300, 'pen');
     expect(engine.snapshot().corruption).toBe(0);
+    engine.pointerMove(0, 300, 'mouse');
+    expect(engine.snapshot().corruption).toBe(0);
+    engine.tick(500);
     engine.pointerMove(0, 300, 'mouse');
     expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
   });
@@ -595,10 +616,11 @@ describe('RoundEngine', () => {
     const laser = MODIFIER_REGISTRY.getHazard('THE_MACHINE_IS_A_DEADLY_LASER')!;
     const stationaryMouse = new RoundEngine(catalog, 'machine-laser-stationary-mouse', { modifiers: [{ modifier: laser }] });
     stationaryMouse.startRound(800, 600, 'TECH');
-    stationaryMouse.pointerMove(400, 300, 'mouse');
+    stationaryMouse.pointerMove(10, 300, 'mouse');
     stationaryMouse.tick(2_000);
     expect(stationaryMouse.snapshot().laserX).toBe(0);
-    for (let tick = 0; tick < 20; tick += 1) stationaryMouse.tick(20);
+    expect(stationaryMouse.snapshot().corruption).toBe(0);
+    for (let tick = 0; tick < 40; tick += 1) stationaryMouse.tick(20);
     expect(stationaryMouse.snapshot().corruption).toBeCloseTo(1 / 3);
 
     const noMouse = new RoundEngine(catalog, 'machine-laser-empty-field', { modifiers: [{ modifier: laser }] });
@@ -639,19 +661,38 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().roundRemainingMs).toBe(beforeRound + 2_000);
     expect(engine.snapshot().targetRemainingMs).toBe(beforeTarget + 2_000);
   });
-  it('spawns stacked Corralling coral lines on cadence and removes them after one second', () => {
+  it('warns with faint non-damaging Corralling lines before activation, then removes them after one second', () => {
     const coral = MODIFIER_REGISTRY.getHazard('CORAL_CORRALLING')!;
-    const engine = new RoundEngine(catalog, 'coral-corralling-cadence', { modifiers: [{ modifier: coral, stacks: 2 }] });
+    const engine = new RoundEngine(catalog, 'coral-corralling-cadence', { modifiers: [{ modifier: coral, stacks: 1 }] });
     engine.startRound(800, 600, 'TECH');
     expect(engine.snapshot().coralLineY).toBeNull();
-    engine.tick(1_240);
+    engine.tick(2_490);
     expect(engine.snapshot().coralLineY).toBeNull();
     engine.tick(10);
-    const lineY = engine.snapshot().coralLineY;
-    expect(lineY).not.toBeNull();
-    expect(engine.isOnCoralLine(400, lineY!)).toBe(true);
+    const warningLine = engine.snapshot().coralLine!;
+    expect(warningLine.telegraphing).toBe(true);
+    expect(warningLine.opacity).toBe(.3);
+    const middle = { x: (warningLine.x1 + warningLine.x2) / 2, y: (warningLine.y1 + warningLine.y2) / 2 };
+    expect(engine.isOnCoralLine(middle.x, middle.y)).toBe(false);
+    engine.tick(500);
+    expect(engine.snapshot().coralLine?.active).toBe(true);
+    expect(engine.isOnCoralLine(middle.x, middle.y)).toBe(true);
     engine.tick(1_000);
-    expect(engine.snapshot().coralLineY).toBeNull();
+    expect(engine.snapshot().coralLine).toBeNull();
+  });
+  it('allows horizontal and vertical Corralling lines, and unlocks diagonal lines at maximum stack', () => {
+    const coral = MODIFIER_REGISTRY.getHazard('CORAL_CORRALLING')!;
+    const seen = (stacks: number, prefix: string) => new Set(Array.from({ length: 40 }, (_, index) => {
+      const engine = new RoundEngine(catalog, `${prefix}-${index}`, { modifiers: [{ modifier: coral, stacks }] });
+      engine.startRound(800, 600, 'TECH');
+      engine.tick(2_500);
+      return engine.snapshot().coralLine?.orientation;
+    }));
+    const belowMax = seen(2, 'coral-orientation-two');
+    expect(belowMax.has('HORIZONTAL')).toBe(true);
+    expect(belowMax.has('VERTICAL')).toBe(true);
+    expect(belowMax.has('DIAGONAL')).toBe(false);
+    expect(seen(3, 'coral-orientation-three').has('DIAGONAL')).toBe(true);
   });
   it('uses tracked click accuracy for Machine Learning autoclicks and corruption', () => {
     const machine = MODIFIER_REGISTRY.getHazard('MACHINE_LEARNING')!;
@@ -1382,13 +1423,18 @@ describe('RoundEngine', () => {
     const engine = new RoundEngine(catalog, 'cthulhu-tentacle-seed', { bossPhase: () => phase, cthulhuTentaclesActive: () => phase >= 1 });
     engine.startRound(8_000, 6_000, 'CTHULHU');
     const phaseOne = engine.snapshot();
-    expect([phaseOne.target, ...phaseOne.additionalTargets, ...phaseOne.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
+    expect([phaseOne.target, ...phaseOne.additionalTargets, ...phaseOne.ambient].filter((entity) => entity?.tentacleTelegraphing).length).toBeGreaterThanOrEqual(5);
+    engine.tick(500);
+    const activatedPhaseOne = engine.snapshot();
+    expect([activatedPhaseOne.target, ...activatedPhaseOne.additionalTargets, ...activatedPhaseOne.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
     phase = 2;
     engine.tick(16);
     const first = engine.snapshot();
     expect([first.target, ...first.additionalTargets, ...first.ambient].filter((entity) => entity?.tentacled).length).toBeGreaterThanOrEqual(5);
     const firstExpiry = first.target!.tentacledUntilMs!;
     engine.tick(GAME_CONFIG.cthulhu.overlayLifetimeMs);
+    expect(engine.snapshot().targets.concat(engine.snapshot().ambient).some(entity => entity.tentacleTelegraphing)).toBe(true);
+    engine.tick(500);
     const refreshed = engine.snapshot();
     expect(refreshed.target?.tentacled).toBe(false);
     expect(refreshed.target?.tentacleImmuneUntilMs).toBeGreaterThanOrEqual(firstExpiry + GAME_CONFIG.cthulhu.overlayCooldownMs);
@@ -1407,6 +1453,7 @@ describe('RoundEngine', () => {
       bossPhase: () => 1, cthulhuTentaclesActive: () => true,
     });
     engine.startRound(8_000, 6_000, 'CTHULHU');
+    engine.tick(500);
     const before = engine.snapshot();
     const overlays = before.ambient.filter((entity) => entity.tentacled);
     expect(overlays.length).toBeGreaterThanOrEqual(2);
@@ -1425,6 +1472,7 @@ describe('RoundEngine', () => {
       bossPhase: () => 2, cthulhuTentaclesActive: () => true,
     });
     engine.startRound(8_000, 6_000, 'CTHULHU');
+    engine.tick(500);
     const firstOverlay = engine.snapshot().ambient.find((entity) => entity.tentacled)!;
     engine.clickAt(firstOverlay.x, firstOverlay.y);
     const occupied = engine.snapshot();
@@ -1540,18 +1588,27 @@ describe('RoundEngine', () => {
   it('blocks tentacle overlays from returning to an emoji for two seconds after removal', () => {
     const engine = new RoundEngine(catalog, 'cthulhu-overlay-immunity', { bossPhase: () => 1, cthulhuTentaclesActive: () => true });
     engine.startRound(8_000, 6_000, 'CTHULHU');
+    const preview = engine.snapshot().target!;
+    expect(preview.tentacled).toBe(false);
+    expect(preview.tentacleTelegraphing).toBe(true);
+    const hearts = engine.snapshot().hearts;
+    engine.clickAt(preview.x, preview.y);
+    expect(engine.snapshot().hearts).toBe(hearts);
+    engine.tick(500);
     const original = engine.snapshot().target!;
     expect(original.tentacled).toBe(true);
     engine.clickAt(original.x, original.y);
     let target = engine.snapshot().target!;
     expect(target.id).toBe(original.id);
     expect(target.tentacled).toBe(false);
-    expect(target.tentacleImmuneUntilMs).toBe(GAME_CONFIG.cthulhu.overlayCooldownMs);
+    expect(target.tentacleImmuneUntilMs).toBe(500 + GAME_CONFIG.cthulhu.overlayCooldownMs);
     engine.tick(GAME_CONFIG.cthulhu.overlayCooldownMs - 1);
     target = engine.snapshot().target!;
     expect(target.tentacled).toBe(false);
     engine.tick(GAME_CONFIG.cthulhu.overlayLifetimeMs);
     engine.tick(1);
+    expect(engine.snapshot().target?.tentacleTelegraphing).toBe(true);
+    engine.tick(500);
     expect(engine.snapshot().target?.tentacled).toBe(true);
   });
 

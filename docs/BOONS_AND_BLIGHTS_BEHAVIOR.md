@@ -42,9 +42,9 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 33. `W4Y` — Wired: mechanic auto-activation and three-segment target placement remain; each non-target ambient emoji mirrors into the other quadrants, with mirrors removed as a group. TEST limits mirrors to its active region.
 34. `MIRROR_JITTER` — Wired: click roll teleports the emoji instead of registering the click.
 35. `CHROMATIC_BLINDNESS` — Wired: color clue exclusions are handled in scanner rendering.
-36. `CORRALLING` — Wired: coral emoji hazard line and click radius penalty.
+36. `CORRALLING` — Wired: half-second faint preview precedes an active horizontal/vertical coral line; at three stacks diagonal lines are also eligible. Active lines last one second and the existing click-radius penalty remains.
 37. `THICKENED_MEMBRANE` — Wired: bubble click can grant Soul without reducing required hits.
-38. `BLINDSPOT` — Wired: at three stacks, clue masking overrides Attribute Lock, Crisp Telemetry, and scanner-immunity Boons that would otherwise protect clues.
+38. `BLINDSPOT` — Wired: switches the scanner to category mode and masks random category clues; at three stacks, masking overrides Attribute Lock, Crisp Telemetry, and scanner-immunity Boons that would otherwise protect clues.
 39. `CORNER_TENDRIL` — Wired: periodic repositioning also refreshes targets, scanner data, and arrows at max stacks.
 40. `EXPANDED_FLOCK` — Wired: cluster size and odd-target count deltas.
 41. `FLEETING_OMEN` — Wired: clue window delta and expiry cap.
@@ -54,7 +54,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 45. `FEVERED_WHISPERS` — Wired: three-stack double-damage branch across boards.
 46. `LEAKING_LIFE` — Wired: stack-scaled cadence and apparition cap, animated ghosts and progress ring around a random Heart, safe completion at the cap, and Heart damage on early/wrong clicks or overflow.
 47. `BLIND_HORIZON` — Wired: target-spawn scanner concealment scales by 500 ms per stack, with Crisp Telemetry exception.
-48. `VOLATILE_DECK` — Wired: all tiers are available, offer and inventory stack caps are removed, and numeric modifier effects scale by Volatile stacks. Trigger thresholds and special stack gates use acquired stack counts so multiplication does not fabricate threshold stacks.
+48. `VOLATILE_DECK` — Wired: all tiers are available, inventory stack caps are removed, normal offer counts are preserved, and numeric modifier effects scale by Volatile stacks. Trigger thresholds and special stack gates use acquired stack counts so multiplication does not fabricate threshold stacks.
 49. `SOUL_BANKRUPTCY` — Wired: base reroll cost is multiplied by stack count.
 50. `SCRAMBLED_FREQUENCIES` — Wired: forces category mode, shows all three clue tags, and reshuffles their positions every 650 ms in every scanner unit.
 
@@ -63,6 +63,12 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 51. Separate scanner cards per active target — Wired: `BottomScanner` renders one card per active target.
 52. `POP_HELPER` Legendary, stack limit 1 — Wired in catalog and helper runtime.
 53. This numbered behavior checklist and the matching code audit are maintained with the implementation.
+
+## Homecoming encounter and hazard timing updates
+
+- Homecoming Lilith draws its temporary Blights from the currently eligible catalog pool, respecting each Blight's stack limit and eligibility rules instead of selecting the first catalog entry repeatedly.
+- Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
+- Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
 
 ## Verified checks
 

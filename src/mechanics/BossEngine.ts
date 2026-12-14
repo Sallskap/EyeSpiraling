@@ -22,17 +22,31 @@ export class BossEngine implements IRoundEffect {
   private readonly rng: ISeededRng;
   private readonly events: EventBus;
   private readonly knownHazards: readonly string[];
-  private readonly randomHazard: () => string;
+  private readonly registry?: IModifierRegistry;
+  private readonly eligibleHazards?: () => readonly string[];
   private readonly homecoming: boolean;
 
-  constructor(seed: string | number = 'boss', events = new EventBus(), registry?: IModifierRegistry, knownHazards: readonly string[] = [], homecoming = false) {
+  constructor(seed: string | number = 'boss', events = new EventBus(), registry?: IModifierRegistry, knownHazards: readonly string[] = [], homecoming = false, eligibleHazards?: () => readonly string[]) {
     this.rng = new SeededRng(seed); this.events = events;
     this.homecoming = homecoming;
     this.knownHazards = knownHazards;
-    this.randomHazard = () => {
-      const pool = registry ? knownHazards.filter((id) => !!registry.getHazard(id)) : knownHazards;
-      return pool.length ? this.rng.pick(pool) : this.rng.pick(BLIGHT_CATALOG).id;
-    };
+    this.eligibleHazards = eligibleHazards;
+    this.registry = registry;
+  }
+  private drawHazard(excluded: readonly string[] = []): string | null {
+    const source = this.eligibleHazards?.() ?? (this.knownHazards.length ? this.knownHazards : BLIGHT_CATALOG.map(item => item.id));
+    const excludedIds = new Set(excluded);
+    const pool = source.filter(id => !excludedIds.has(id) && (!this.registry || !!this.registry.getHazard(id)));
+    return pool.length ? this.rng.pick(pool) : null;
+  }
+  private drawHazards(count: number): string[] {
+    const selected: string[] = [];
+    while (selected.length < count) {
+      const next = this.drawHazard(selected) ?? (!this.eligibleHazards && selected.length ? this.drawHazard() : null);
+      if (!next) break;
+      selected.push(next);
+    }
+    return selected;
   }
   start(boss: BossId, initialRemainingMs?: number): void {
     const durationMs = boss === 'AZATHOTH' ? GAME_CONFIG.azathoth.durationMs : GAME_CONFIG.bossRound.durationMs;
@@ -47,9 +61,9 @@ export class BossEngine implements IRoundEffect {
   onIntruderSpawned(): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
     const lilithPhaseOne = this.encounter.boss === 'LILITH' && this.encounter.phase === 1;
     const phaseTwoHazards = (this.encounter.boss === 'LILITH' || this.homecoming) && this.encounter.phase === 2
-      ? [this.randomHazard(), this.randomHazard()] : [];
+      ? this.drawHazards(2) : [];
     return {
-      temporaryHazards: lilithPhaseOne ? this.knownHazards.slice(0, 1) : [],
+      temporaryHazards: lilithPhaseOne ? this.drawHazards(1) : [],
       permanentHazards: phaseTwoHazards,
     };
   }

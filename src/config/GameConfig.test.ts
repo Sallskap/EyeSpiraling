@@ -28,7 +28,7 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.eyeEsp.expiryDoesNotRevealLaterClueForExpiredTarget).toBe(true);
     expect(GAME_CONFIG.godMachine).toEqual({ blurStrength: 0.25, puzzleRows: 3, puzzleColumns: 3 });
     expect(GAME_CONFIG.cthulhu).toEqual({ tentaclesAnchorToHealthHeart: true, tentaclesCanAppearOnAmbientAndTarget: true, tentacledTargetInterval: 2, tentacledAmbientChance: 0.65, overlayLifetimeMs: 1_000, overlayCooldownMs: 2_000, minimumActiveOverlays: 5 });
-    expect(GAME_CONFIG.nyarlathotep.forcedHazardPicks).toBe(10);
+    expect(GAME_CONFIG.nyarlathotep.forcedHazardPicks).toBe(15);
     expect(GAME_CONFIG.nyarlathotep.shopLongRogueliteStyleVisit).toBe(true);
     expect(GAME_CONFIG.impostor).toEqual({ clueOrder: ['MAIN', 'SUB', 'COLOR'], skipAlreadyShownClues: true, sharesClusterTraits: true });
     expect(GAME_CONFIG.audio.implementation).toBe('stub');

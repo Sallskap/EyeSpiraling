@@ -300,6 +300,11 @@ export class DraftManager implements IShopDraftStub {
   }
   get hazardsRemainingToTake(): number { return this.forcedHazardPicksRemaining; }
   get temporaryHazardCount(): number { return this.temporaryHazardInventory.length; }
+  eligibleBlightIds(): readonly string[] {
+    const active = [...this.hazardInventory, ...this.temporaryHazardInventory.map(entry => entry.modifier)];
+    return BLIGHT_CATALOG.filter(item => isModifierEligible(item, this.modifierEligibilityContext())
+      && active.filter(existing => existing.id === item.id).length < this.hazardStackLimit(item.id)).map(item => item.id);
+  }
   boonStackLimit(id: string): number { return this.registry.getBoon(id)?.stackLimit ?? 0; }
   hazardStackLimit(id: string): number {
     const limit = this.registry.getHazard(id)?.stackLimit ?? 0;
@@ -358,10 +363,7 @@ export class DraftManager implements IShopDraftStub {
   private recomputeOfferSlots(): void {
     const boonStacks = (id: string) => this.boonInventory.filter(item => item.id === id).length;
     const blightStacks = (id: string) => this.hazardInventory.filter(item => item.id === id).length;
-    const volatile = blightStacks('VOLATILE_DECK') > 0;
-    this.slots = volatile
-      ? { boons: this.boonPool().length, blights: this.blightPool().length }
-      : shopOfferSlots(boonStacks('BAZAAR_EXPANSION'), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
+    this.slots = shopOfferSlots(boonStacks('BAZAAR_EXPANSION'), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
     if (this.nyaRcolepticShopOpen) this.slots = { ...this.slots, blights: 0 };
   }
   private boonPool(): IBoonModifier[] { return BOON_CATALOG.filter(x => this.allowedTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext())

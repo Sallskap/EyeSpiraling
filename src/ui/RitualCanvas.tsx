@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
-import type { FieldEntity, UnlockDirection } from '../core/RoundEngine';
+import type { CoralLineSnapshot, FieldEntity, UnlockDirection } from '../core/RoundEngine';
 import type { YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
 
@@ -12,8 +12,9 @@ export interface RitualCanvasProps {
   readonly onPointerLeave?: (pointerType?: string) => void;
   readonly onCoralClick?: () => void;
   readonly showCoralLines: boolean;
-  readonly coralLineY?: number | null;
+  readonly coralLine?: CoralLineSnapshot | null;
   readonly cornerTendrilProgress?: number | null;
+  readonly cornerTendrilTelegraph?: boolean;
   readonly onFieldResize: (width: number, height: number) => void;
   readonly splitField: boolean;
   readonly quadrantSplit?: boolean;
@@ -24,6 +25,7 @@ export interface RitualCanvasProps {
   readonly prideFlag?: { readonly x: number; readonly y: number; readonly size: number; readonly angle: number };
   readonly cursorLocked?: boolean;
   readonly laserX?: number | null;
+  readonly laserTelegraphing?: boolean;
   readonly unlockDirection?: UnlockDirection | null;
   readonly omniscientLabels?: boolean;
   readonly onPointerDown?: (x: number, y: number) => void;
@@ -46,6 +48,12 @@ const imageCache = new Map<string, HTMLImageElement>();
 const pendingImages = new Set<string>();
 const failedImages = new Set<string>();
 
+function distanceToLineSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax; const dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
 function drawMissingSprite(context: CanvasRenderingContext2D, entity: FieldEntity): void {
   const size = entity.size * entity.visualScale;
   context.save();
@@ -63,7 +71,7 @@ function drawMissingSprite(context: CanvasRenderingContext2D, entity: FieldEntit
   context.restore();
 }
 
-function drawCoralEmojiLine(context: CanvasRenderingContext2D, width: number, y: number, redraw: () => void): void {
+function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralLineSnapshot, 'x1' | 'y1' | 'x2' | 'y2'>, redraw: () => void): void {
   const source = assetRegistry.resolve(emojiAssetId('1FAB8'))?.src;
   if (!source) return;
   let image = imageCache.get(source);
@@ -75,10 +83,15 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, width: number, y:
   }
   if (!image?.complete || !image.naturalWidth) return;
   const size = 24;
-  for (let x = 0; x < width; x += size - 3) context.drawImage(image, x, y - size / 2, size, size);
+  const distance = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+  const count = Math.max(1, Math.ceil(distance / (size - 3)));
+  for (let index = 0; index <= count; index += 1) {
+    const progress = index / count;
+    context.drawImage(image, line.x1 + (line.x2 - line.x1) * progress - size / 2, line.y1 + (line.y2 - line.y1) * progress - size / 2, size, size);
+  }
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLineY = null, cornerTendrilProgress = null, yarnball, prideFlag, cursorLocked = false, laserX = null, unlockDirection = null, omniscientLabels = false }: RitualCanvasProps) {
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, omniscientLabels = false }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const entitiesRef = useRef(entities);
   const drawRef = useRef<() => void>(() => {});
@@ -90,12 +103,14 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   const monochromeRef = useRef(monochrome);
   const backgroundRef = useRef(background);
   const coralLinesRef = useRef(showCoralLines);
-  const coralLineYRef = useRef(coralLineY);
+  const coralLineRef = useRef(coralLine);
   const cornerTendrilProgressRef = useRef(cornerTendrilProgress);
+  const cornerTendrilTelegraphRef = useRef(cornerTendrilTelegraph);
   const yarnballRef = useRef(yarnball);
   const prideFlagRef = useRef(prideFlag);
   const cursorLockedRef = useRef(cursorLocked);
   const laserXRef = useRef(laserX);
+  const laserTelegraphRef = useRef(laserTelegraphing);
   const unlockDirectionRef = useRef(unlockDirection);
   const consumedSliderClickRef = useRef(false);
   entitiesRef.current = entities;
@@ -107,11 +122,13 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   monochromeRef.current = monochrome;
   backgroundRef.current = background;
   coralLinesRef.current = showCoralLines;
-  coralLineYRef.current = coralLineY;
+  coralLineRef.current = coralLine;
   cornerTendrilProgressRef.current = cornerTendrilProgress;
+  cornerTendrilTelegraphRef.current = cornerTendrilTelegraph;
   yarnballRef.current = yarnball;
   prideFlagRef.current = prideFlag;
   laserXRef.current = laserX;
+  laserTelegraphRef.current = laserTelegraphing;
   unlockDirectionRef.current = unlockDirection;
 
   useEffect(() => {
@@ -166,21 +183,22 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         return;
       }
       const tentacled = active.filter((entity) => entity.tentacled);
-      if (coralLineYRef.current !== null) {
-        context.save(); context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 4;
-        context.beginPath(); context.moveTo(0, coralLineYRef.current); context.lineTo(bounds.width, coralLineYRef.current); context.stroke();
-        drawCoralEmojiLine(context, bounds.width, coralLineYRef.current, () => drawRef.current());
+      const coralHazard = coralLineRef.current;
+      if (coralHazard) {
+        context.save(); context.globalAlpha = coralHazard.opacity; context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 4;
+        context.beginPath(); context.moveTo(coralHazard.x1, coralHazard.y1); context.lineTo(coralHazard.x2, coralHazard.y2); context.stroke();
+        drawCoralEmojiLine(context, coralHazard, () => drawRef.current());
         context.restore();
       }
       if (cornerTendrilProgressRef.current !== null) {
         const progress = cornerTendrilProgressRef.current;
         const sweepX = bounds.width * progress;
-        context.save(); context.strokeStyle = 'rgba(192, 132, 252, .7)'; context.shadowColor = '#c084fc'; context.shadowBlur = 12; context.lineWidth = 5;
+        context.save(); if (cornerTendrilTelegraphRef.current) context.globalAlpha = .3; context.strokeStyle = 'rgba(192, 132, 252, .7)'; context.shadowColor = '#c084fc'; context.shadowBlur = 12; context.lineWidth = 5;
         context.beginPath(); context.moveTo(sweepX - 70, 0); context.bezierCurveTo(sweepX + 35, bounds.height * .28, sweepX - 35, bounds.height * .7, sweepX + 70, bounds.height); context.stroke();
         context.restore();
       }
       if (laserXRef.current !== null) {
-        context.save(); context.strokeStyle = 'rgba(248, 40, 58, .9)'; context.shadowColor = '#ff263b'; context.shadowBlur = 14; context.lineWidth = 4;
+        context.save(); if (laserTelegraphRef.current) context.globalAlpha = .3; context.strokeStyle = 'rgba(248, 40, 58, .9)'; context.shadowColor = '#ff263b'; context.shadowBlur = 14; context.lineWidth = 4;
         context.beginPath(); context.moveTo(laserXRef.current, 0); context.lineTo(laserXRef.current, bounds.height); context.stroke(); context.restore();
       }
       if (coralLinesRef.current && tentacled.length > 1) {
@@ -329,10 +347,12 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
           context.lineWidth = 2;
           context.beginPath(); context.arc(entity.x, entity.y, size * 0.72, 0, Math.PI * 2); context.fill(); context.stroke();
         }
-        if (entity.tentacled) {
+        if (entity.tentacled || entity.tentacleTelegraphing) {
           const markerSize = Math.max(18, size * 0.56);
+          if (entity.tentacleTelegraphing) context.globalAlpha = .3;
           if (squid.complete && squid.naturalWidth) context.drawImage(squid, entity.x - markerSize / 2, entity.y - markerSize, markerSize, markerSize);
           if (octopus.complete && octopus.naturalWidth) context.drawImage(octopus, entity.x - markerSize / 2, entity.y, markerSize, markerSize);
+          context.globalAlpha = entity.opacity ?? 1;
         }
         context.restore();
       }
@@ -451,7 +471,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, yarnball, prideFlag, cursorLocked, laserX, unlockDirection]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection]);
 
   return (
     <canvas
@@ -479,7 +499,8 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         const bounds = canvas.getBoundingClientRect();
         const x = event.clientX - bounds.left;
         const y = event.clientY - bounds.top;
-        const activeCoralLine = coralLineYRef.current !== null && Math.abs(y - coralLineYRef.current) <= 12;
+        const line = coralLineRef.current;
+        const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= 12;
         const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current);
         if (hitCoral) onCoralClick?.(); else clickRef.current(x, y);
       }}

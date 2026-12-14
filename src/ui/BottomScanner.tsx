@@ -76,6 +76,7 @@ export function resolveBlindspotClues(target: EmojiEntity | undefined, activeTar
 }
 
 export function blindspotOverridesScannerProtection(stacks: number): boolean { return stacks >= 3; }
+export function blindspotForcesCategoryMode(stacks: number): boolean { return stacks > 0; }
 
 export function modifierPreviewState(modifier: { readonly name: string; readonly description?: string; readonly summary?: string }, iconSrc?: string) {
   return { name: modifier.name, description: modifier.summary ?? modifier.description ?? 'A modifier that changes the ritual rules.', iconSrc };

@@ -14,6 +14,11 @@ export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
 export type CultId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'BROTHERHOOD' | 'NYARLATHOTEP';
 export type SplitSide = 'LEFT' | 'RIGHT';
 export type UnlockDirection = SplitSide | 'UP' | 'DOWN';
+export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
+export interface CoralLineSnapshot {
+  readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number;
+  readonly orientation: CoralLineOrientation; readonly telegraphing: boolean; readonly active: boolean; readonly opacity: number;
+}
 
 export interface FieldEntity {
   readonly id: string;
@@ -35,6 +40,8 @@ export interface FieldEntity {
   readonly tentacled?: boolean;
   readonly tentacledUntilMs?: number;
   readonly tentacleImmuneUntilMs?: number;
+  readonly telegraphing?: boolean;
+  readonly tentacleTelegraphing?: boolean;
   readonly ambientCopyOfEntityId?: string;
   readonly frozen?: boolean;
   readonly helpingRing?: boolean;
@@ -68,10 +75,13 @@ export interface RoundSnapshot {
   readonly quadrantSplit: boolean;
   readonly cursorLocked: boolean;
   readonly laserX: number | null;
+  readonly laserTelegraphing: boolean;
   readonly unlockDirection: UnlockDirection | null;
   readonly heartTentacled: boolean;
   readonly coralLineY: number | null;
+  readonly coralLine: CoralLineSnapshot | null;
   readonly cornerTendrilProgress: number | null;
+  readonly cornerTendrilTelegraph: boolean;
   readonly scannerEmoji: EmojiEntity | null;
   readonly yarnball?: YarnballSnapshot;
   readonly prideFlag?: { readonly x: number; readonly y: number; readonly size: number; readonly angle: number };
@@ -124,6 +134,8 @@ interface MutableFieldEntity {
   arrowTargetY?: number;
   arrowRemainingMs?: number;
   arrowTotalMs?: number;
+  telegraphUntilMs?: number;
+  tentacleTelegraphing?: boolean;
   opacity?: number;
   side?: SplitSide;
   tentacled?: boolean;
@@ -187,8 +199,8 @@ export class RoundEngine {
   private nextPrideFlagAtMs: number | null = null;
   private nextCursorPinAtMs: number | null = null;
   private cursorPinLockUntilMs = 0;
-  private machineLaserStartAtMs = 0;
   private machineLaserExpiresAtMs = 0;
+  private machineLaserWarningUntilMs = 0;
   private nextMachineLaserAtMs = 0;
   private machineLaserContactAtMs = 0;
   private mousePosition: { x: number; y: number } | null = null;
@@ -243,10 +255,11 @@ export class RoundEngine {
   private scannerEmoji: EmojiEntity | null = null;
   private scannerEmojiRemainingMs = 0;
   private hasturScannerPhase: number | undefined;
-  private coralLineY: number | null = null;
-  private coralLineExpiresAtMs = 0;
+  private coralLine: { x1: number; y1: number; x2: number; y2: number; orientation: CoralLineOrientation; warningUntilMs: number; activeUntilMs: number } | null = null;
   private nextCoralLineAtMs = 0;
   private nextCornerTendrilAtMs = 0;
+  private cornerTendrilWarningUntilMs = 0;
+  private cornerTendrilPendingPositions = new Map<string, { x: number; y: number }>();
   private cornerTendrilExpiresAtMs = 0;
   private humanMachineLearningCooldownUntilMs = 0;
   private homeWardBelowHalf = false;
@@ -353,10 +366,13 @@ export class RoundEngine {
     const makeSnapshot = (entity: MutableFieldEntity | null): FieldEntity | null => entity ? ({
       id: entity.id, emoji: entity.emoji, role: entity.role,
       x: entity.x, y: entity.y, size: entity.size, visualScale: entity.visualScale,
-      bubble: entity.bubble, bubbleOpacity: entity.bubbleOpacity, modifierMarker: entity.modifierMarker, opacity: entity.opacity, side: entity.side, tentacled: entity.tentacled,
+      bubble: entity.bubble, bubbleOpacity: entity.bubbleOpacity, modifierMarker: entity.modifierMarker, side: entity.side, tentacled: entity.tentacled,
       arrowTargetId: entity.arrowTargetId, arrowTargetX: entity.arrowTargetX, arrowTargetY: entity.arrowTargetY, arrowRemainingMs: entity.arrowRemainingMs,
       tentacledUntilMs: entity.tentacledUntilMs,
       tentacleImmuneUntilMs: entity.tentacleImmuneUntilMs,
+      telegraphing: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
+      tentacleTelegraphing: !!entity.tentacleTelegraphing && (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
+      opacity: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs ? Math.min(entity.opacity ?? 1, .3) : entity.opacity,
       ambientCopyOfEntityId: entity.ambientCopyOfEntityId,
       frozen: entity.frozen,
       helpingRing: (this.helpingRingUntilMs.get(entity.id) ?? 0) > this.simulationTimeMs,
@@ -392,11 +408,20 @@ export class RoundEngine {
       quadrantSplit: this.modifierRuntime.value('quadrantSplit') > 0,
       cursorLocked: this.simulationTimeMs < this.cursorPinLockUntilMs,
       laserX: this.machineLaserX(),
+      laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
       unlockDirection: this.unlockDirection,
       heartTentacled: this.status === 'ACTIVE' && this.heartTentacled,
-      coralLineY: this.coralLineY !== null && this.simulationTimeMs < this.coralLineExpiresAtMs ? this.coralLineY : null,
-      cornerTendrilProgress: this.simulationTimeMs < this.cornerTendrilExpiresAtMs
-        ? clamp(1 - (this.cornerTendrilExpiresAtMs - this.simulationTimeMs) / 600, 0, 1) : null,
+      coralLineY: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs && this.coralLine.orientation === 'HORIZONTAL' ? this.coralLine.y1 : null,
+      coralLine: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs ? {
+        x1: this.coralLine.x1, y1: this.coralLine.y1, x2: this.coralLine.x2, y2: this.coralLine.y2,
+        orientation: this.coralLine.orientation,
+        telegraphing: this.simulationTimeMs < this.coralLine.warningUntilMs,
+        active: this.simulationTimeMs >= this.coralLine.warningUntilMs,
+        opacity: this.simulationTimeMs < this.coralLine.warningUntilMs ? .3 : 1,
+      } : null,
+      cornerTendrilProgress: this.cornerTendrilPendingPositions.size > 0 && this.simulationTimeMs < this.cornerTendrilWarningUntilMs ? 0
+        : this.simulationTimeMs < this.cornerTendrilExpiresAtMs ? clamp(1 - (this.cornerTendrilExpiresAtMs - this.simulationTimeMs) / 600, 0, 1) : null,
+      cornerTendrilTelegraph: this.cornerTendrilPendingPositions.size > 0 && this.simulationTimeMs < this.cornerTendrilWarningUntilMs,
       scannerEmoji: this.hasturBossEncounter && !this.hasturEncounterBlank() && this.scannerEmojiRemainingMs > 0 ? this.scannerEmoji : null,
       yarnball: this.modifierRuntime.active('NYA_RN_BALL') || this.modifierRuntime.active('NYA_RNBALL') ? this.yarnballRuntime.snapshot() : undefined,
       prideFlag: this.prideFlagProjectile ? {
@@ -439,10 +464,12 @@ export class RoundEngine {
     this.missedClickCount = 0;
     this.kelvinFreezeRemainingMs = 0;
     this.kelvinCooldownUntilMs = 0;
-    this.coralLineY = null;
+    this.coralLine = null;
     const coralStacks = this.modifierRuntime.count('CORAL_CORRALLING');
     this.nextCoralLineAtMs = coralStacks ? this.simulationTimeMs + Math.max(250, 2_500 / Math.pow(2, coralStacks - 1)) : 0;
     this.nextCornerTendrilAtMs = this.modifierRuntime.active('CORNER_TENDRIL') ? this.simulationTimeMs + 5_000 : 0;
+    this.cornerTendrilWarningUntilMs = 0;
+    this.cornerTendrilPendingPositions.clear();
     this.cornerTendrilExpiresAtMs = 0;
     this.status = 'ACTIVE';
     this.initializeTestRegion();
@@ -541,6 +568,12 @@ export class RoundEngine {
     if (yarnballHit && this.currentTarget) this.exciseTarget(this.currentTarget.id, 0);
     if (this.tentaclesActive()) {
       for (const entity of this.allFieldEntities()) {
+        if (entity.tentacleTelegraphing && (entity.telegraphUntilMs ?? 0) <= this.simulationTimeMs) {
+          entity.tentacleTelegraphing = false;
+          entity.tentacled = true;
+          entity.tentacledUntilMs = this.simulationTimeMs + this.config.cthulhu.overlayLifetimeMs;
+          this.registerHitbox(entity);
+        }
         if (entity.tentacled && (entity.tentacledUntilMs ?? 0) <= this.simulationTimeMs) {
           entity.tentacled = false;
           entity.tentacleImmuneUntilMs = this.simulationTimeMs + this.tentacleCooldownMs();
@@ -619,6 +652,7 @@ export class RoundEngine {
     if (!automatic && this.modifierRuntime.active('RA_NYA_OMIZER_RUN')) this.onPlayerClick?.();
     if (!automatic) {
       const pointOutArrow = this.ambientEntities.find(entity => entity.modifierMarker === 'POINTOUT_ARROW'
+        && (entity.telegraphUntilMs ?? 0) <= this.simulationTimeMs
         && distanceToSegment(x, y, entity.x, entity.y, entity.arrowTargetX ?? entity.x, entity.arrowTargetY ?? entity.y) <= 14);
       if (pointOutArrow) {
         this.removeAmbient(pointOutArrow);
@@ -628,6 +662,9 @@ export class RoundEngine {
       }
     }
     const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
+    const hitEntity = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId)
+      : hit.kind === 'AMBIENT' ? this.ambientEntities.find(entity => entity.id === hit.entityId) : undefined;
+    if (hitEntity && ((hitEntity.telegraphUntilMs ?? 0) > this.simulationTimeMs || hitEntity.tentacleTelegraphing)) { this.notify(); return; }
     const targetsAtClick = this.resolvingEchoClicks ? [] : this.activeTargetEntities().slice();
     if (hit.kind === 'AMBIENT') {
       const arrow = this.ambientEntities.find(entity => entity.id === hit.entityId
@@ -883,8 +920,10 @@ export class RoundEngine {
     }
   }
 
-  isOnCoralLine(_x: number, y: number): boolean {
-    return this.coralLineY !== null && this.simulationTimeMs < this.coralLineExpiresAtMs && Math.abs(y - this.coralLineY) <= 12;
+  isOnCoralLine(x: number, y: number): boolean {
+    const line = this.coralLine;
+    return !!line && this.simulationTimeMs >= line.warningUntilMs && this.simulationTimeMs < line.activeUntilMs
+      && distanceToSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= 12;
   }
 
   spendSouls(amount: number): boolean {
@@ -939,7 +978,12 @@ export class RoundEngine {
     const target = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
     if (this.cthulhuTentaclesActive?.()) {
       target.tentacled = this.cthulhuTargetSpawns % Math.max(1, this.config.cthulhu.tentacledTargetInterval - 1) === 0;
-      if (target.tentacled) target.tentacledUntilMs = this.simulationTimeMs + this.config.cthulhu.overlayLifetimeMs;
+      if (target.tentacled) {
+        target.tentacled = false;
+        target.tentacleTelegraphing = true;
+        target.telegraphUntilMs = this.simulationTimeMs + 500;
+        target.tentacledUntilMs = target.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs;
+      }
       this.cthulhuTargetSpawns += 1;
     }
     this.onIntruderSpawned?.(target.id);
@@ -954,7 +998,7 @@ export class RoundEngine {
     this.registerHitbox(target);
     if (this.activeCultIds.includes('LILITH')) {
       this.fecundityCopy = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
-      if (target.tentacled) { this.fecundityCopy.tentacled = true; this.fecundityCopy.tentacledUntilMs = target.tentacledUntilMs; }
+      if (target.tentacleTelegraphing) { this.fecundityCopy.tentacleTelegraphing = true; this.fecundityCopy.telegraphUntilMs = target.telegraphUntilMs; this.fecundityCopy.tentacledUntilMs = target.tentacledUntilMs; }
       this.onIntruderSpawned?.(this.fecundityCopy.id);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(this.fecundityCopy.id, foolBoonStacks);
       this.registerHitbox(this.fecundityCopy);
@@ -972,7 +1016,7 @@ export class RoundEngine {
       const emoji = this.drawDistinctEmoji(usedEmojis);
       usedEmojis.push(emoji);
       const entity = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
-      if (target.tentacled) { entity.tentacled = true; entity.tentacledUntilMs = target.tentacledUntilMs; }
+      if (target.tentacleTelegraphing) { entity.tentacleTelegraphing = true; entity.telegraphUntilMs = target.telegraphUntilMs; entity.tentacledUntilMs = target.tentacledUntilMs; }
       this.intrudingTargets.push(entity);
       this.shallowTargets([entity]);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(entity.id, foolBoonStacks);
@@ -984,7 +1028,7 @@ export class RoundEngine {
     const lokiCopies = Math.max(0, Math.floor(this.modifierRuntime.value('copies')));
     for (let index = 0; index < lokiCopies; index += 1) {
       const copy = this.createFieldEntity(target.emoji, 'TARGET', targetSize, targetSide);
-      if (target.tentacled) { copy.tentacled = true; copy.tentacledUntilMs = target.tentacledUntilMs; }
+      if (target.tentacleTelegraphing) { copy.tentacleTelegraphing = true; copy.telegraphUntilMs = target.telegraphUntilMs; copy.tentacledUntilMs = target.tentacledUntilMs; }
       this.intrudingTargets.push(copy);
       this.shallowTargets([copy]);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(copy.id, foolBoonStacks);
@@ -1075,6 +1119,7 @@ export class RoundEngine {
       phantom.normalizedX = phantom.x / this.fieldWidth;
       phantom.normalizedY = phantom.y / this.fieldHeight;
       phantom.ambientLifetimeMs = 1_500;
+      phantom.telegraphUntilMs = this.simulationTimeMs + 500;
       this.ambientEntities.push(phantom);
       this.registerHitbox(phantom);
     }
@@ -1090,6 +1135,7 @@ export class RoundEngine {
         copy.size = target.size;
         copy.opacity = Math.min(0.9, 0.35 + stacks * 0.15);
         copy.modifierMarker = 'IMPOSTER_IMPASTA';
+        copy.telegraphUntilMs = this.simulationTimeMs + 500;
         copy.ambientLifetimeMs = this.timers.getChannel('target-shrink')?.remainingMs ?? this.shrinkDurationMs;
         this.hitboxes.unregister(copy.id);
         this.registerHitbox(copy);
@@ -1158,6 +1204,7 @@ export class RoundEngine {
       arrow.arrowTargetX = target.x;
       arrow.arrowTargetY = target.y;
       arrow.modifierMarker = 'POINTOUT_ARROW';
+      arrow.telegraphUntilMs = this.simulationTimeMs + 500;
       arrow.arrowRemainingMs = lifetime;
       arrow.arrowTotalMs = lifetime;
       arrow.ambientLifetimeMs = Number.MAX_SAFE_INTEGER;
@@ -1261,12 +1308,13 @@ export class RoundEngine {
   private ensureTentacledOverlays(): void {
     if (!this.tentaclesActive()) return;
     const entities = this.allFieldEntities();
-    let missing = Math.min(this.minimumActiveTentacleOverlays(), entities.length) - entities.filter((entity) => entity.tentacled).length;
+    let missing = Math.min(this.minimumActiveTentacleOverlays(), entities.length) - entities.filter((entity) => entity.tentacled || entity.tentacleTelegraphing).length;
     for (const entity of entities) {
       if (missing <= 0) break;
-      if (!entity.tentacled && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs) {
-        entity.tentacled = true;
-        entity.tentacledUntilMs = this.simulationTimeMs + this.config.cthulhu.overlayLifetimeMs;
+      if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs) {
+        entity.tentacleTelegraphing = true;
+        entity.telegraphUntilMs = this.simulationTimeMs + 500;
+        entity.tentacledUntilMs = entity.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs;
         missing -= 1;
       }
     }
@@ -1349,8 +1397,8 @@ export class RoundEngine {
 
   private machineLaserX(): number | null {
     if (!this.modifierRuntime.active('THE_MACHINE_IS_A_DEADLY_LASER') || this.simulationTimeMs >= this.machineLaserExpiresAtMs) return null;
-    const duration = Math.max(1, this.machineLaserExpiresAtMs - this.machineLaserStartAtMs);
-    return Math.max(0, Math.min(this.fieldWidth, (this.simulationTimeMs - this.machineLaserStartAtMs) / duration * this.fieldWidth));
+    const duration = Math.max(1, this.machineLaserExpiresAtMs - this.machineLaserWarningUntilMs);
+    return Math.max(0, Math.min(this.fieldWidth, (this.simulationTimeMs - this.machineLaserWarningUntilMs) / duration * this.fieldWidth));
   }
 
   private tickMachineLaser(): void {
@@ -1358,8 +1406,8 @@ export class RoundEngine {
     if (!stacks) { this.machineLaserExpiresAtMs = 0; this.lastMachineLaserX = null; return; }
     if (this.simulationTimeMs < this.nextMachineLaserAtMs) return;
     const persistenceMs = 800 + (stacks - 1) * 300;
-    this.machineLaserStartAtMs = this.simulationTimeMs;
-    this.machineLaserExpiresAtMs = this.simulationTimeMs + persistenceMs;
+    this.machineLaserWarningUntilMs = this.simulationTimeMs + 500;
+    this.machineLaserExpiresAtMs = this.machineLaserWarningUntilMs + persistenceMs;
     this.nextMachineLaserAtMs = this.simulationTimeMs + this.machineLaserIntervalMs();
     this.machineLaserContactAtMs = Math.max(this.machineLaserContactAtMs, this.simulationTimeMs);
     this.lastMachineLaserX = this.machineLaserX();
@@ -1367,7 +1415,7 @@ export class RoundEngine {
 
   private checkMachineLaserMouseContact(): void {
     const laserX = this.machineLaserX();
-    if (laserX === null) { this.lastMachineLaserX = null; return; }
+    if (laserX === null || this.simulationTimeMs < this.machineLaserWarningUntilMs) { this.lastMachineLaserX = null; return; }
     const previousX = this.lastMachineLaserX;
     this.lastMachineLaserX = laserX;
     const mouse = this.mousePosition;
@@ -1446,19 +1494,46 @@ export class RoundEngine {
 
   private updateCoralLine(): void {
     const stacks = this.modifierRuntime.count('CORAL_CORRALLING') || (this.tentacleCoralRopesActive() ? 1 : 0);
-    if (!stacks) { this.coralLineY = null; return; }
-    if (this.coralLineY !== null && this.simulationTimeMs >= this.coralLineExpiresAtMs) this.coralLineY = null;
+    if (!stacks) { this.coralLine = null; return; }
+    if (this.coralLine && this.simulationTimeMs >= this.coralLine.activeUntilMs) this.coralLine = null;
     if (this.simulationTimeMs < this.nextCoralLineAtMs) return;
-    this.coralLineY = this.layoutRng.int(12, Math.max(13, this.fieldHeight - 11));
-    this.coralLineExpiresAtMs = this.simulationTimeMs + 1_000;
+    const orientations: CoralLineOrientation[] = stacks >= 3 ? ['HORIZONTAL', 'VERTICAL', 'DIAGONAL'] : ['HORIZONTAL', 'VERTICAL'];
+    const orientation = orientations[this.layoutRng.int(0, orientations.length)]!;
+    if (orientation === 'HORIZONTAL') {
+      const y = this.layoutRng.int(12, Math.max(13, this.fieldHeight - 11));
+      this.coralLine = { x1: 0, y1: y, x2: this.fieldWidth, y2: y, orientation, warningUntilMs: this.simulationTimeMs + 500, activeUntilMs: this.simulationTimeMs + 1_500 };
+    } else if (orientation === 'VERTICAL') {
+      const x = this.layoutRng.int(12, Math.max(13, this.fieldWidth - 11));
+      this.coralLine = { x1: x, y1: 0, x2: x, y2: this.fieldHeight, orientation, warningUntilMs: this.simulationTimeMs + 500, activeUntilMs: this.simulationTimeMs + 1_500 };
+    } else if (this.layoutRng.int(0, 2)) {
+      this.coralLine = { x1: 0, y1: 0, x2: this.fieldWidth, y2: this.fieldHeight, orientation, warningUntilMs: this.simulationTimeMs + 500, activeUntilMs: this.simulationTimeMs + 1_500 };
+    } else {
+      this.coralLine = { x1: this.fieldWidth, y1: 0, x2: 0, y2: this.fieldHeight, orientation, warningUntilMs: this.simulationTimeMs + 500, activeUntilMs: this.simulationTimeMs + 1_500 };
+    }
     this.nextCoralLineAtMs = this.simulationTimeMs + Math.max(250, 2_500 / Math.pow(2, stacks - 1));
   }
 
   private tickCornerTendril(): void {
     const stacks = this.modifierRuntime.count('CORNER_TENDRIL');
-    if (!stacks) { this.nextCornerTendrilAtMs = 0; this.cornerTendrilExpiresAtMs = 0; return; }
+    if (!stacks) { this.nextCornerTendrilAtMs = 0; this.cornerTendrilExpiresAtMs = 0; this.cornerTendrilPendingPositions.clear(); return; }
+    if (this.cornerTendrilPendingPositions.size && this.simulationTimeMs >= this.cornerTendrilWarningUntilMs) {
+      for (const entity of this.allFieldEntities()) {
+        const position = this.cornerTendrilPendingPositions.get(entity.id);
+        if (!position) continue;
+        entity.x = position.x; entity.y = position.y;
+        entity.normalizedX = entity.x / this.fieldWidth; entity.normalizedY = entity.y / this.fieldHeight;
+        this.registerHitbox(entity);
+      }
+      this.cornerTendrilPendingPositions.clear();
+      for (const arrow of this.ambientEntities) {
+        const target = this.ambientEntities.find(entity => entity.id === arrow.arrowTargetId) ?? this.activeTargetEntities().find(entity => entity.id === arrow.arrowTargetId);
+        if (target) { arrow.arrowTargetX = target.x; arrow.arrowTargetY = target.y; }
+      }
+      this.cornerTendrilExpiresAtMs = this.simulationTimeMs + 600;
+    }
     if (this.nextCornerTendrilAtMs <= 0) this.nextCornerTendrilAtMs = this.simulationTimeMs + 5_000;
-    if (this.simulationTimeMs < this.nextCornerTendrilAtMs) return;
+    if (this.simulationTimeMs < this.nextCornerTendrilAtMs || this.cornerTendrilPendingPositions.size) return;
+    this.cornerTendrilPendingPositions.clear();
     for (const entity of this.allFieldEntities()) {
       if (entity.modifierMarker === 'SPOTOUT_ARROW' || entity.modifierMarker === 'POINTOUT_ARROW') continue;
       const size = entity.size * entity.visualScale;
@@ -1467,17 +1542,13 @@ export class RoundEngine {
       const right = entity.side === 'LEFT' ? this.fieldWidth / 2 : this.fieldWidth;
       const minX = Math.ceil(left + Math.min(size / 2, (right - left) / 2));
       const maxX = Math.floor(right - Math.min(size / 2, (right - left) / 2));
-      entity.x = this.layoutRng.int(minX, Math.max(minX + 1, maxX + 1));
-      entity.y = this.layoutRng.int(Math.ceil(padY), Math.max(Math.ceil(padY) + 1, Math.floor(this.fieldHeight - padY) + 1));
-      entity.normalizedX = entity.x / this.fieldWidth;
-      entity.normalizedY = entity.y / this.fieldHeight;
-      this.registerHitbox(entity);
+      this.cornerTendrilPendingPositions.set(entity.id, {
+        x: this.layoutRng.int(minX, Math.max(minX + 1, maxX + 1)),
+        y: this.layoutRng.int(Math.ceil(padY), Math.max(Math.ceil(padY) + 1, Math.floor(this.fieldHeight - padY) + 1)),
+      });
     }
-    for (const arrow of this.ambientEntities) {
-      const target = this.ambientEntities.find(entity => entity.id === arrow.arrowTargetId) ?? this.activeTargetEntities().find(entity => entity.id === arrow.arrowTargetId);
-      if (target) { arrow.arrowTargetX = target.x; arrow.arrowTargetY = target.y; }
-    }
-    this.cornerTendrilExpiresAtMs = this.simulationTimeMs + 600;
+    this.cornerTendrilWarningUntilMs = this.simulationTimeMs + 500;
+    this.cornerTendrilExpiresAtMs = this.cornerTendrilWarningUntilMs + 600;
     this.nextCornerTendrilAtMs = this.simulationTimeMs + Math.max(750, 5_000 / stacks);
   }
 
