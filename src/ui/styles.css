@@ -76,7 +76,7 @@
 .hud-collision-toggle strong,.hud-collision-toggle small{display:block}
 .hud-collision-toggle small{margin-top:4px;color:#8c8793;font-size:8px;letter-spacing:0}
 @media(max-width:760px){.game-layout,.game-layout:has(.pinball-card){grid-template-columns:minmax(0,1fr)!important}.side-panel{width:100%}.scanner{width:min(260px,calc(100vw - 24px))}}
-.scanner.dockable-panel.scanner-modifier-inspection{z-index:10002!important}
+.scanner.dockable-panel.scanner-modifier-inspection{z-index:10001!important}
 .field-frame{height:480px;min-height:0}
 .pinball-table{max-height:700px}
 @media(max-width:760px){.field-frame{height:360px}.pinball-table{max-height:420px}}

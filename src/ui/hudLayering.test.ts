@@ -35,9 +35,13 @@ describe('HUD drag and menu layers', () => {
     expect(backdrop).toMatch(/pointer-events\s*:\s*auto/);
   });
 
-  it('raises only the hovered primary modifier preview above the menu backdrop', () => {
-    expect(zIndex('.scanner.dockable-panel.scanner-modifier-inspection')).toBeGreaterThan(zIndex('.menu-backdrop'));
+  it('places Scanner 1 on Vital Signs layer during inspection and below the menu otherwise', () => {
+    expect(zIndex('.scanner.dockable-panel')).toBeLessThan(zIndex('.menu-backdrop'));
+    expect(zIndex('.scanner.dockable-panel.scanner-modifier-inspection')).toBe(zIndex('.vitals.menu-vitals-visible'));
     expect(scannerSource).toContain("scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''");
+    expect(scannerSource).toContain('<ScannerUnit style={cardStyle}');
+    expect(scannerSource).toContain('<div class="scanner-stack"');
+    expect(scannerSource.indexOf('<ScannerUnit style={cardStyle}')).toBeLessThan(scannerSource.indexOf('<div class="scanner-stack"'));
   });
 
   it('raises Vital Signs above the blurred menu backdrop without applying blur to the panel', () => {

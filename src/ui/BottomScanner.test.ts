@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerOneVisible, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX, visibleScannerTargets } from './BottomScanner';
+import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerOneVisible, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
 describe('BottomScanner modifier hover preview', () => {
-  it('shows Scanner 1 only while the open-menu Vital Signs modifier is hovered or focused', () => {
-    const targets = ['primary', 'additional'].map(id => ({ id } as unknown as FieldEntity));
+  it('keeps Scanner 1 mounted and only enables its inspection preview for an open-menu hover or focus', () => {
     expect(scannerOneVisible(false, true)).toBe(false);
     expect(scannerOneVisible(true, false)).toBe(false);
-    expect(visibleScannerTargets(targets, scannerOneVisible(false, true)).map(target => target.id)).toEqual(['additional']);
-    expect(visibleScannerTargets(targets, scannerOneVisible(true, true)).map(target => target.id)).toEqual(['primary', 'additional']);
+    expect(scannerOneVisible(true, true)).toBe(true);
+    expect(scannerIsModifierInspection(1, null)).toBe(false);
+    expect(scannerIsModifierInspection(1, modifierPreviewState({ name: 'Test Boon' }))).toBe(true);
   });
-  it('keeps Scanner 2+ visible and independently ordered while Scanner 1 is hidden', () => {
-    const targets = ['primary', 'scanner-2', 'scanner-3'].map(id => ({ id } as unknown as FieldEntity));
-    expect(visibleScannerTargets(targets, false).map(target => target.id)).toEqual(['scanner-2', 'scanner-3']);
-    expect(visibleScannerTargets(targets, true).map(target => target.id)).toEqual(['primary', 'scanner-2', 'scanner-3']);
+  it('keeps Scanner 1 and Scanner 2+ as independently keyed targets in render order', () => {
+    const targets = activeScannerTargets({ id: 'scanner-1' } as unknown as FieldEntity, ['scanner-2', 'scanner-3'].map(id => ({ id } as unknown as FieldEntity)));
+    expect(targets.map(target => target.id)).toEqual(['scanner-1', 'scanner-2', 'scanner-3']);
+    expect(scannerPanelStorageKey('scanner-2')).not.toBe(scannerPanelStorageKey('scanner-3'));
   });
   it('forces category-mode scanner rendering whenever Blindspot is active', () => {
     expect([0, 1, 2, 3].map(blindspotForcesCategoryMode)).toEqual([false, true, true, true]);

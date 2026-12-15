@@ -34,7 +34,6 @@ export interface BottomScannerProps {
   readonly arenaBackground?: { readonly color: string; readonly light: boolean };
   readonly monochrome?: boolean;
   readonly modifierPreview?: { readonly name: string; readonly description: string; readonly iconSrc?: string } | null;
-  readonly primaryVisible?: boolean;
   readonly emojiCatalog?: readonly EmojiEntity[];
   readonly blindspotStacks?: number;
   readonly attributeLock?: boolean;
@@ -44,7 +43,7 @@ export interface BottomScannerProps {
 }
 
 export const SCANNER_Z_INDEX = 200;
-export const SCANNER_INSPECTION_Z_INDEX = 10_002;
+export const SCANNER_INSPECTION_Z_INDEX = 10_001;
 export const CATEGORY_MODE_BLIGHT_IDS = [
   'ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE',
   'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE',
@@ -92,9 +91,6 @@ export function blindspotOverridesScannerProtection(stacks: number): boolean { r
 export function blindspotForcesCategoryMode(stacks: number): boolean { return stacks > 0; }
 
 export function scannerOneVisible(menuOpen: boolean, vitalSignsModifierHovered: boolean): boolean { return menuOpen && vitalSignsModifierHovered; }
-export function visibleScannerTargets(targets: readonly FieldEntity[], primaryVisible: boolean): FieldEntity[] {
-  return targets.filter((_, index) => primaryVisible || index > 0);
-}
 export function scannerIsModifierInspection(unitIndex: number, modifierPreview: BottomScannerProps['modifierPreview']): boolean {
   return unitIndex === 1 && modifierPreview !== null && modifierPreview !== undefined;
 }
@@ -141,9 +137,7 @@ export function BottomScanner(props: BottomScannerProps) {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const targets = activeScannerTargets(props.target, props.additionalTargets ?? []);
-  const primaryVisible = props.primaryVisible ?? true;
   if (targets.length <= 1) {
-    if (!primaryVisible) return null;
     const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height);
     const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
     return <ScannerUnit {...props} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey={targets[0]?.id ?? 'primary'} singlePanel />;
@@ -151,11 +145,13 @@ export function BottomScanner(props: BottomScannerProps) {
   const layout = scannerPanelGrid(targets.length, viewportSize.width);
   const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height, targets.length, layout.columns);
   const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
-  const visibleTargets = visibleScannerTargets(targets, primaryVisible);
-  if (!visibleTargets.length) return null;
-  return <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, inset: '0', width: 'auto', height: 'auto' }} aria-label="Intruder scanners">
-    {visibleTargets.map(target => { const index = targets.indexOf(target); return <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 1} defaultColumns={layout.columns} panelKey={target.id} />; })}
-  </div>;
+  const [primaryTarget, ...additionalTargets] = targets;
+  return <>
+    <ScannerUnit style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={primaryTarget!} additionalTargets={[]} direction={props.direction ? primaryTarget!.side ?? props.direction : undefined} unitIndex={1} defaultColumns={layout.columns} panelKey={primaryTarget!.id} singlePanel />
+    <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, inset: '0', width: 'auto', height: 'auto' }} aria-label="Additional intruder scanners">
+      {additionalTargets.map((target, index) => <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} modifierPreview={null} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 2} defaultColumns={layout.columns} panelKey={target.id} />)}
+    </div>
+  </>;
 }
 
 export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10): { readonly columns: number; readonly width: number; readonly slots: readonly { readonly column: number; readonly row: number }[] } {

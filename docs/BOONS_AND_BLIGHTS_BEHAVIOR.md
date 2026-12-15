@@ -82,7 +82,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 
 ## Menu and scanner follow-ups
 
-- When the pause menu is open, Vital Signs stays visible and unblurred above the blurred backdrop. Its modifier buttons accept hover and keyboard focus to show the Scanner 1 inspection preview.
+- When the pause menu is open, Vital Signs stays visible and unblurred above the blurred backdrop. Its modifier buttons accept hover and keyboard focus to raise Scanner 1 to the same layer while showing the inspection preview; when hover/focus ends, Scanner 1 returns under the menu backdrop. Scanner 1 remains rendered alongside the independently positioned Scanner 2+ cards.
 - Attribute Lock, Blindspot, Chromatic Blindness, Sub-Tag Scramble, Blind Horizon, Scrambled Frequencies, Complete Eclipse, Directional Indication, and Static Flicker all put the scanner in category mode while active. Their catalog descriptions state that category-mode behavior.
 - Page HUD panels use their own absolute document-space `left`/`top` anchors. A hidden layout placeholder preserves the original flow slot; dragging updates the panel's anchor directly, independently of other panels, with edge snapping, viewport-safe clamping, and persisted coordinates.
 
@@ -115,7 +115,7 @@ Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without 
 
 - End-of-round draft setup now rebuilds offer arrays to the computed slot count and caps expansion at six slots per category. Frozen entries are restored only into valid slots, so stale or oversized state cannot expose phantom slots on the first shop open.
 - `BLIGHT_BARGAIN` is a stackable Boon: each accepted Blight acquisition grants one free Boon reroll per owned copy. Those free rerolls are used before paid rerolls; without the Boon Blight picks grant no rerolls.
-- Scanner 1 is reserved for menu inspection. It appears only while the menu is open and the pointer/focus is over a Boon or Blight in Vital Signs, where it displays that modifier's description. Additional target scanners remain available during rounds.
+- Scanner 1 remains rendered alongside Scanner 2+ and sits under the pause-menu backdrop by default. Hovering or focusing a Vital Signs Boon/Blight raises Scanner 1 to Vital Signs's layer and displays that modifier's description; ending the inspection returns it under the backdrop. Scanner 2+ retain their normal layer and independent target positions.
 
 ## Independent target spawn cadences
 
