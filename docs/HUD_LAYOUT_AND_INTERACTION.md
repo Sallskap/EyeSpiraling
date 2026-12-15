@@ -15,6 +15,7 @@
 - The menu's **HUD COLLISION** checkbox is persisted in local storage and defaults to enabled. When enabled, a moved page HUD pushes overlapping page HUDs to the nearest free side; scanners and other viewport panels push within their own viewport group. Page and viewport groups never push one another. When disabled, panels in the same group may overlap freely.
 - Collision resolution runs only after a panel is moved, so turning it on does not unexpectedly rearrange an existing layout. Pushed panels are independently anchored and saved, so removing and restoring one does not lose its location.
 - The menu and full-screen dialogs use a blocking blurred backdrop above the ordinary scanner and page-HUD layers. Vital Signs is raised to layer 10001 above the backdrop, clear and interactive during the pause. Hovering or keyboard-focusing a Boon or Blight gives Scanner 1 that same layer; when the inspection ends it returns to layer 200 below the menu. Scanner 1 is rendered outside the Scanner 2+ stack so no parent stacking context can trap its inspection layer.
+- Boon and Blight descriptions share one hover/focus preview path across Vital Signs and shop offers. The preview is available with the menu open or closed; menu state only determines whether Vital Signs itself is raised above the backdrop.
 
 ## Regression coverage
 

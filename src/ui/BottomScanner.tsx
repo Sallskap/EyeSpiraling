@@ -90,7 +90,6 @@ export function resolveBlindspotClues(target: EmojiEntity | undefined, activeTar
 export function blindspotOverridesScannerProtection(stacks: number): boolean { return stacks >= 3; }
 export function blindspotForcesCategoryMode(stacks: number): boolean { return stacks > 0; }
 
-export function scannerOneVisible(menuOpen: boolean, vitalSignsModifierHovered: boolean): boolean { return menuOpen && vitalSignsModifierHovered; }
 export function scannerIsModifierInspection(unitIndex: number, modifierPreview: BottomScannerProps['modifierPreview']): boolean {
   return unitIndex === 1 && modifierPreview !== null && modifierPreview !== undefined;
 }

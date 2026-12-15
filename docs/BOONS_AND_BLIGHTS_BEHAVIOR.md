@@ -82,7 +82,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 
 ## Menu and scanner follow-ups
 
-- When the pause menu is open, Vital Signs stays visible and unblurred above the blurred backdrop. Its modifier buttons accept hover and keyboard focus to raise Scanner 1 to the same layer while showing the inspection preview; when hover/focus ends, Scanner 1 returns under the menu backdrop. Scanner 1 remains rendered alongside the independently positioned Scanner 2+ cards.
+- Boon and Blight hover/focus descriptions are available through Scanner 1 from Vital Signs and shop offers whether the pause menu is open or closed. With the menu open, Vital Signs remains visible above the backdrop and an active description raises Scanner 1 to its layer; when the preview ends, Scanner 1 returns beneath the menu. Scanner 1 remains rendered alongside the independently positioned Scanner 2+ cards.
 - Attribute Lock, Blindspot, Chromatic Blindness, Sub-Tag Scramble, Blind Horizon, Scrambled Frequencies, Complete Eclipse, Directional Indication, and Static Flicker all put the scanner in category mode while active. Their catalog descriptions state that category-mode behavior.
 - Page HUD panels use their own absolute document-space `left`/`top` anchors. A hidden layout placeholder preserves the original flow slot; dragging updates the panel's anchor directly, independently of other panels, with edge snapping, viewport-safe clamping, and persisted coordinates.
 
