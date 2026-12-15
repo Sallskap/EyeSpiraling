@@ -144,6 +144,15 @@ describe('RoundEngine', () => {
     const quadrants = engine.snapshot().targets.map(target => `${target.x < 400 ? 'L' : 'R'}${target.y < 400 ? 'T' : 'B'}`);
     expect(engine.snapshot().targets).toHaveLength(3);
     expect(new Set(quadrants).size).toBe(3);
+    expect(engine.snapshot().quadrantSplit).toBe(true);
+    const targets = engine.snapshot().targets;
+    const source = targets[0]!;
+    for (const mirror of targets.slice(1)) {
+      const flipX = (mirror.x >= 400) !== (source.x >= 400);
+      const flipY = (mirror.y >= 400) !== (source.y >= 400);
+      expect(mirror.x).toBeCloseTo(flipX ? 800 - source.x : source.x);
+      expect(mirror.y).toBeCloseTo(flipY ? 800 - source.y : source.y);
+    }
   });
   it('switches TEST spawn regions without moving entities already on the field', () => {
     const testBoon = MODIFIER_REGISTRY.getBoon('TEST')!;
@@ -179,6 +188,13 @@ describe('RoundEngine', () => {
     engine.startRound(800, 800, 'TECH');
     const quadrants = new Set(engine.snapshot().ambient.filter(entity => entity.role === 'AMBIENT').map(entity => `${entity.x >= 400 ? 1 : 0}:${entity.y >= 400 ? 1 : 0}`));
     expect(quadrants).toEqual(new Set(['0:0', '1:0', '0:1', '1:1']));
+    const ambient = engine.snapshot().ambient.filter(entity => entity.role === 'AMBIENT');
+    for (const entity of ambient) {
+      for (const [x, y] of [[entity.x, entity.y], [800 - entity.x, entity.y], [entity.x, 800 - entity.y], [800 - entity.x, 800 - entity.y]]) {
+        expect(ambient.some(copy => copy.emoji.hexcode === entity.emoji.hexcode && copy.size === entity.size
+          && Math.abs(copy.x - x) < 1 && Math.abs(copy.y - y) < 1)).toBe(true);
+      }
+    }
   });
   it('Vault Lock pays its first stack at round settlement and Leaking Life can resolve its marked Heart', () => {
     const vault = MODIFIER_REGISTRY.getBoon('VAULT_LOCK')!;
@@ -391,14 +407,14 @@ describe('RoundEngine', () => {
     engine.clickAt(spentTarget.x, spentTarget.y);
     expect(engine.snapshot().hearts).toBe(3);
   });
-  it('rolls Mirror Mirage and Imposter Im🍝 emoji independently per spawned copy at 35%', () => {
+  it('rolls Mirror Mirage and Imposter Im🍝 emoji independently per spawned copy at 50%', () => {
     const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
     const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
     const engine = new RoundEngine(catalog, 'independent-copy-emoji-rolls', {
       modifiers: [{ modifier: mirror, stacks: 2 }, { modifier: impasta, stacks: 2 }],
       rng: controlledRng({
-        'mirror-mirage-copy-emoji': [.34, .35],
-        'imposter-impasta-copy-emoji': [.34, .35],
+        'mirror-mirage-copy-emoji': [.49, .5],
+        'imposter-impasta-copy-emoji': [.49, .5],
       }),
     });
     engine.startRound(800, 600, 'LILITH');

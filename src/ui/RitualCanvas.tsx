@@ -408,7 +408,12 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         context.setLineDash([7, 6]);
         context.strokeStyle = light ? '#69237e' : 'rgba(232, 121, 249, .92)';
         context.lineWidth = 2;
-        context.beginPath(); context.moveTo(middle, 0); context.lineTo(middle, bounds.height); context.stroke();
+        context.beginPath(); context.moveTo(middle, 0); context.lineTo(middle, bounds.height);
+        if (quadrantRef.current) {
+          const horizontal = bounds.height / 2;
+          context.moveTo(0, horizontal); context.lineTo(bounds.width, horizontal);
+        }
+        context.stroke();
         context.restore();
       }
       if (cursorLockedRef.current) {

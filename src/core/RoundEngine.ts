@@ -1130,7 +1130,7 @@ export class RoundEngine {
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
     const count = Math.floor(this.modifierRuntime.value('phantomCount'));
     for (let index = 0; index < count && this.hasAmbientSpace(); index += 1) {
-      const emoji = this.mirrorMirageRng.next() < .35 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const emoji = this.mirrorMirageRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
       const phantom = this.createFieldEntity(emoji, 'DECOY', target.size, target.side);
       phantom.x = clamp(target.x + (index % 2 ? -1 : 1) * target.size * (index + 1), target.size, this.fieldWidth - target.size);
       phantom.y = clamp(target.y + (index % 2 ? 1 : -1) * target.size, target.size, this.fieldHeight - target.size);
@@ -1146,7 +1146,7 @@ export class RoundEngine {
   private spawnImposterCopies(target: MutableFieldEntity): void {
     const stacks = this.modifierRuntime.count('IMPOSTER_IMPASTA');
     for (let index = 0; index < stacks && this.hasAmbientSpace(); index += 1) {
-      const emoji = this.imposterImpastaRng.next() < .35 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const emoji = this.imposterImpastaRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
       const imposter = this.addAmbientEntity(emoji);
       if (!imposter) continue;
       const group = [imposter, ...this.ambientEntities.filter(entity => entity.id === imposter.mirrorId)];
@@ -1249,7 +1249,7 @@ export class RoundEngine {
   }
 
   private hasAmbientSpace(): boolean {
-    const slots = this.activeCultIds.includes('TECH') ? 2 : 1;
+    const slots = this.modifierRuntime.active('W4Y') ? 4 : this.activeCultIds.includes('TECH') ? 2 : 1;
     const regularAmbientCount = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     const cap = Math.max(0, this.config.spawn.ambientCount - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
     return regularAmbientCount + slots <= cap;
@@ -1965,7 +1965,7 @@ export class RoundEngine {
       }
       return;
     }
-    const mainQuadrant = this.layoutRng.int(0, 4);
+    const mainQuadrant = (main.x >= this.fieldWidth / 2 ? 1 : 0) + (main.y >= this.fieldHeight / 2 ? 2 : 0);
     const quadrants = [0, 1, 2, 3];
     const otherQuadrants = quadrants.filter(value => value !== mainQuadrant);
     const excluded = otherQuadrants.splice(this.layoutRng.int(0, otherQuadrants.length), 1)[0]!;
@@ -1981,11 +1981,11 @@ export class RoundEngine {
     }
     existing.slice(0, 3).forEach((entity, index) => {
       const quadrant = placements[index] ?? otherQuadrants[index % otherQuadrants.length]!;
-      const left = quadrant % 2 === 0 ? 0 : this.fieldWidth / 2;
-      const top = quadrant < 2 ? 0 : this.fieldHeight / 2;
-      const pad = entity.size / 2;
-      entity.x = this.layoutRng.int(Math.ceil(left + pad), Math.max(Math.ceil(left + pad) + 1, Math.floor(left + this.fieldWidth / 2 - pad)));
-      entity.y = this.layoutRng.int(Math.ceil(top + pad), Math.max(Math.ceil(top + pad) + 1, Math.floor(top + this.fieldHeight / 2 - pad)));
+      const flipX = (quadrant % 2) !== (mainQuadrant % 2);
+      const flipY = (quadrant >= 2) !== (mainQuadrant >= 2);
+      entity.x = flipX ? this.fieldWidth - main.x : main.x;
+      entity.y = flipY ? this.fieldHeight - main.y : main.y;
+      entity.side = quadrant % 2 === 0 ? 'LEFT' : 'RIGHT';
       entity.normalizedX = entity.x / this.fieldWidth;
       entity.normalizedY = entity.y / this.fieldHeight;
       this.registerHitbox(entity);

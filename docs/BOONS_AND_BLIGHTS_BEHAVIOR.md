@@ -39,7 +39,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 30. `WILD_PROLIFERATION` — Wired: chance-based extra active targets.
 31. `DOUBLE_BUBBLE` — Wired: acquisition activates Popit-Girl and its bubble hit/timer deltas apply.
 32. `BUBBLE_DRIFT` — Wired: seeded drift scope grows exponentially by stack.
-33. `W4Y` — Wired: mechanic auto-activation and three-segment target placement remain; each non-target ambient emoji mirrors into the other quadrants, with mirrors removed as a group. TEST limits mirrors to its active region.
+33. `W4Y` — Wired: Spot the Difference auto-activates, three target segments occupy three of the four quadrants, and their positions reflect the source target across both center axes; non-target ambient emojis mirror into all quadrants and their hitboxes resolve/remove as one group. TEST limits mirrors to its active region. Both center axes render matching split guides.
 34. `MIRROR_JITTER` — Wired: click roll teleports the emoji instead of registering the click.
 35. `CHROMATIC_BLINDNESS` — Wired: color clue exclusions are handled in scanner rendering.
 36. `CORRALLING` — Wired: half-second faint preview precedes an active horizontal/vertical coral line; at three stacks diagonal lines are also eligible. Active lines last one second and the existing click-radius penalty remains.
@@ -69,7 +69,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 - Lilith boss and Homecoming Lilith encounters draw temporary Blights from the currently eligible catalog pool, respecting each Blight's stack limit and eligibility rules instead of selecting the first catalog entry repeatedly.
 - Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
 - Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
-- Each Mirror Mirage phantom and Imposter Im🍝 copy independently has a `35%` chance to use an emoji distinct from its active target. The other `65%` keeps the existing matching emoji; distinct picks avoid the target's category traits when the catalog allows it.
+- Each Mirror Mirage phantom and Imposter Im🍝 copy independently has a `50%` chance to use an emoji distinct from its active target. The other `50%` keeps the existing matching emoji; distinct picks avoid the target's category traits when the catalog allows it.
 
 ## Nyarlcoleptic shop cadence and target copies
 

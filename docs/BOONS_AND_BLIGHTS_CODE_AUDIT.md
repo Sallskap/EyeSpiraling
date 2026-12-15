@@ -12,7 +12,7 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - `THESPIAN_S_GRACE`: successful target excisions roll the refresh chance; `App` calls the DraftManager scanner-Blight reroll hook and refreshes active modifiers.
 - `DEMAND_OF_KAREN_S`: each new shop initializes free picks from owned stacks; normal and Nyarlathotep purchases decrement the counter.
 - `FROM_THE_SHALLOWS`: successful spawn chance primes Girly-Pop hit state so the target has one bubble hit remaining and adds the shallowed bubble layers to its Soul payout.
-- `W4Y`: target copies are distributed across three quadrants and the fourth is left empty; its Spot the Difference mechanic is auto-granted by DraftManager.
+- `W4Y`: Spot the Difference is auto-granted; three target segments occupy three quadrants and reflect the source target's local coordinates across both axes. `RitualCanvas` draws matching horizontal/vertical guides; the fourth quadrant remains the target-free segment.
 - `W4Y` ambient mirrors: `addAmbientEntity` produces reflected copies across all four quadrants and `removeAmbient` removes the mirror group together.
 - `TEST`: `testActiveRegion` and its clock constrain newly created entities, switch halves/quadrants without relocating existing entities, and are exposed in snapshots.
 - `QUADRANT_LOCK`: `targetHighlightRegions` selects the occupied target half/quadrants; `RitualCanvas` renders the highlights only while the split field is active.
@@ -21,7 +21,7 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - Lilith boss and Homecoming: `App` supplies `DraftManager.eligibleBlightIds()` to `BossEngine`; both Lilith encounter types sample that live eligible pool, with stack-cap filtering.
 - `CORRALLING`: `RoundEngine` chooses horizontal/vertical lines, adds diagonal choices at three stacks, and publishes a half-second preview state. `RitualCanvas` renders previews at 30% opacity; hit detection and damage begin only after the warning window.
 - Sudden hazard telegraphs: tentacle overlays, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms also publish faint 500 ms previews. Entity click handling, Heart damage, and cursor corruption are gated until activation.
-- Mirror Mirage and Imposter Im🍝 roll separately for each spawned copy: a `35%` result selects an emoji distinct from the active target (avoiding its categories when available), while the other `65%` preserves the matching emoji.
+- Mirror Mirage and Imposter Im🍝 roll separately for each spawned copy: a `50%` result selects an emoji distinct from the active target (avoiding its categories when available), while the other `50%` preserves the matching emoji.
 - Homecoming Lilith Blight draws: `BossEngine` samples the current eligible Blight pool supplied by `DraftManager`, excluding capped or otherwise ineligible inventory entries.
 - Nyarlathotep Phase 1: the shared `GameConfig` forced-pick threshold is 15 and drives the shop's remaining-pick enforcement and UI text.
 - `LINGERING_CURSE`: target expiry rolls conversion and `DraftManager.convertTemporaryHazardsToPermanent` promotes the requested number.
