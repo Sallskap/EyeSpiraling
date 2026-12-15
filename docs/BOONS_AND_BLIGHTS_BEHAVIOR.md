@@ -114,6 +114,8 @@ Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without 
 ## Shop and scanner corrections
 
 - End-of-round draft setup now rebuilds offer arrays to the computed slot count and caps expansion at six slots per category. Frozen entries are restored only into valid slots, so stale or oversized state cannot expose phantom slots on the first shop open.
+- Offer counts are whole numbers capped at six, and draft picks cannot address an out-of-range offer slot. Clearing inventory clears purchased-slot markers, frozen pools, forced picks, and reroll credits before generating the next clean set, so empty slots do not persist until a reroll and overflow indices cannot create extra picks.
+- Nya-rcoleptic mid-round shop offers, purchased slots, freezes, reroll price, and free picks are separate from the regular round-end shop. It exposes Boons and stack-scaled Heart recovery only, with zero Blight slots/picks. Its rerolls cannot consume regular `BLIGHT_BARGAIN` credits, and opening or closing it leaves regular offers and forced Blight quota intact. The ordinary round-end shop stays the standard Boon/Blight draft even when the Nya-rcoleptic Boon is owned.
 - `BLIGHT_BARGAIN` is a stackable Boon: each accepted Blight acquisition grants one free Boon reroll per owned copy. Those free rerolls are used before paid rerolls; without the Boon Blight picks grant no rerolls.
 - Scanner 1 remains rendered alongside Scanner 2+ and sits under the pause-menu backdrop by default. Hovering or focusing a Vital Signs Boon/Blight raises Scanner 1 to Vital Signs's layer and displays that modifier's description; ending the inspection returns it under the backdrop. Scanner 2+ retain their normal layer and independent target positions.
 

@@ -20,9 +20,10 @@ export function nyarlathotepHeartRecoveryOffers(stacks: number): HeartRecoveryOf
   return Array.from({ length: count }, (_, slot) => ({ slot, cost: NYARLATHOTEP_HEART_RECOVERY.soulCost, heartsRestored: NYARLATHOTEP_HEART_RECOVERY.heartsRestored }));
 }
 export function shopOfferSlots(boonExpansionStacks = 0, blightVarietyStacks = 0, boonScarcityStacks = 0, blightNarrowingStacks = 0): ShopOfferSlots {
+  const stacks = (count: number) => Number.isFinite(count) ? Math.floor(count) : 0;
   return {
-    boons: Math.min(6, Math.max(1, 3 + Math.max(0, boonExpansionStacks) - Math.max(0, boonScarcityStacks))),
-    blights: Math.min(6, Math.max(1, 3 + Math.max(0, blightVarietyStacks) - Math.max(0, blightNarrowingStacks))),
+    boons: Math.min(6, Math.max(1, 3 + Math.max(0, stacks(boonExpansionStacks)) - Math.max(0, stacks(boonScarcityStacks)))),
+    blights: Math.min(6, Math.max(1, 3 + Math.max(0, stacks(blightVarietyStacks)) - Math.max(0, stacks(blightNarrowingStacks)))),
   };
 }
 /** Creates Nyarlathotep offers whose final prices fit the active Soul bracket. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { stateFreezesTimers } from '../core/GameStateMachine';
-import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, usesPricedBoonBundleShop } from './shopPause';
 
 describe('shop pause presentation and simulation', () => {
   it('offers mid-round shop access for Nyarlathotep, boss encounters, and explicit modifier triggers only', () => {
@@ -21,6 +21,12 @@ describe('shop pause presentation and simulation', () => {
     expect(shopPausesGameplay('ROUND_ACTIVE', false)).toBe(false);
     expect(shopCanvasClass(false)).toBe('');
     expect(canPinballAdvance(false, 3, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
+  });
+  it('selects priced bundles only for the open Nya-rcoleptic shop or active Nyarlathotep boss draft', () => {
+    expect(usesPricedBoonBundleShop(false, false, true)).toBe(false);
+    expect(usesPricedBoonBundleShop(true, false, true)).toBe(true);
+    expect(usesPricedBoonBundleShop(false, true, true)).toBe(true);
+    expect(usesPricedBoonBundleShop(false, true, false)).toBe(false);
   });
   it('schedules Nya-rcoleptic shop at the spec progress fraction for its stack count', () => {
     expect(nyaRcolepticShopThreshold(0)).toBeNull();

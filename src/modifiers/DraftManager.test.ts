@@ -64,6 +64,8 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(shopOfferSlots(3, 2, 1, 0)).toEqual({ boons: 5, blights: 5 });
     expect(shopOfferSlots(0, 0, 2, 2)).toEqual({ boons: 1, blights: 1 });
     expect(shopOfferSlots(99, 99)).toEqual({ boons: 6, blights: 6 });
+    expect(shopOfferSlots(1.9, 0, 0.9, -2)).toEqual({ boons: 4, blights: 3 });
+    expect(shopOfferSlots(Number.NaN, Number.POSITIVE_INFINITY)).toEqual({ boons: 3, blights: 3 });
     const manager = new DraftManager('three-slots', new SoulWallet(100));
     expect(manager.offerSlots).toEqual({ boons: 3, blights: 3 });
     expect(manager.offeredBoons).toHaveLength(3);
@@ -181,20 +183,82 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.rerollBoons()).toBe(false);
     expect(manager.boonRerollCost).toBe(1);
   });
-  it('opens Nya-rcoleptic Shop with fresh Boons, no Blight offers, and no mandatory Blight picks', () => {
+  it('opens Nya-rcoleptic Shop without mutating the regular shop offers, quota, or slot counts', () => {
     const manager = new DraftManager('nya-rcoleptic-fresh-shop', new SoulWallet(100));
     manager.configureDraft(5);
     manager.setForcedHazardPicks(3);
-    const staleBoons = manager.offeredBoons;
+    const regularBoons = manager.offeredBoons;
+    const regularBlights = manager.offeredHazards;
+    const regularSlots = manager.offerSlots;
     manager.openNyaRcolepticShop();
-    expect(manager.offeredBoons).not.toBe(staleBoons);
-    expect(manager.offeredBoons.length).toBeGreaterThan(0);
-    expect(manager.offeredHazards).toEqual([]);
+    expect(manager.offeredBoons).toBe(regularBoons);
+    expect(manager.offeredHazards).toBe(regularBlights);
     expect(manager.offerSlots.blights).toBe(0);
     expect(manager.hazardsRemainingToTake).toBe(0);
     expect(manager.isNyaRcolepticShopOpen).toBe(true);
+    expect(manager.openNyaRcolepticShop()).toBe(false);
+    expect(() => manager.draftBoonSlot(0)).toThrow('Regular Boon slots are unavailable in the Nya-rcoleptic Shop');
+    expect(() => manager.draftHazardSlot(0)).toThrow('No forced Blight picks remain in this shop');
     manager.closeNyaRcolepticShop();
-    expect(manager.offerSlots.blights).toBeGreaterThan(0);
+    expect(manager.offerSlots).toEqual(regularSlots);
+    expect(manager.hazardsRemainingToTake).toBe(3);
+    expect(manager.offeredBoons).toBe(regularBoons);
+    expect(manager.offeredHazards).toBe(regularBlights);
+  });
+  it('keeps regular and Nya-rcoleptic frozen Boon pools independent', () => {
+    const manager = new DraftManager('nya-freeze-isolation', new SoulWallet(100));
+    manager.configureDraft(5);
+    expect(manager.toggleBoonSlotFreeze(1)).toBe(true);
+    manager.openNyaRcolepticShop();
+    const nyaIndex = Array.from({ length: manager.offerSlots.boons }, (_, index) => index).find(index => manager.nyarlathotepOfferAt(index));
+    expect(nyaIndex).toBeDefined();
+    expect(manager.toggleBoonSlotFreeze(nyaIndex!, true)).toBe(true);
+    expect(manager.isBoonSlotFrozen(1)).toBe(true);
+    expect(manager.toggleBoonSlotFreeze(1)).toBe(false);
+    expect(manager.isBoonSlotFrozen(1)).toBe(true);
+    manager.closeNyaRcolepticShop();
+    expect(manager.isBoonSlotFrozen(1)).toBe(true);
+    expect(manager.isBoonSlotFrozen(nyaIndex!, true)).toBe(false);
+  });
+  it('keeps paid reroll pricing and Blight-granted free rerolls isolated between shops', () => {
+    const wallet = new SoulWallet(100);
+    const manager = new DraftManager('nya-reroll-isolation', wallet);
+    manager.configureDraft(5);
+    expect(manager.buyBoon('BLIGHT_BARGAIN')).toBe(true);
+    manager.setForcedHazardPicks(1);
+    expect(manager.buyHazard('BRISK_DECAY')).toBe(true);
+    expect(manager.boonRerollCost).toBe(0);
+    const regularBoons = manager.offeredBoons;
+    const regularHazards = manager.offeredHazards;
+    manager.openNyaRcolepticShop();
+    expect(manager.boonRerollCost).toBe(1);
+    const balance = wallet.balance;
+    expect(manager.rerollBoons()).toBe(true);
+    expect(wallet.balance).toBe(balance - 1);
+    expect(manager.boonRerollCost).toBe(2);
+    expect(manager.offeredBoons).toBe(regularBoons);
+    expect(manager.offeredHazards).toBe(regularHazards);
+    expect(manager.buyHazard('BRISK_DECAY')).toBe(false);
+    manager.closeNyaRcolepticShop();
+    expect(manager.boonRerollCost).toBe(0);
+    const afterNya = wallet.balance;
+    expect(manager.rerollBoons()).toBe(true);
+    expect(wallet.balance).toBe(afterNya);
+  });
+  it('clears stale purchased and frozen slot markers so the next shop opens complete without a recovery reroll', () => {
+    const manager = new DraftManager('clean-shop-after-clear', new SoulWallet(100));
+    manager.configureDraft(5);
+    expect(manager.buyBoon(manager.boonOfferAt(0)!.id, undefined, 0)).toBe(true);
+    expect(manager.boonOfferAt(0)).toBeNull();
+    expect(manager.toggleBoonSlotFreeze(1)).toBe(true);
+    manager.setForcedHazardPicks(2);
+    manager.clearInventory();
+    manager.configureDraft(5);
+    expect(manager.offerSlots).toEqual({ boons: 3, blights: 3 });
+    expect(Array.from({ length: 3 }, (_, index) => manager.boonOfferAt(index)).every(Boolean)).toBe(true);
+    expect(manager.offeredHazards).toHaveLength(3);
+    expect(manager.isBoonSlotFrozen(1)).toBe(false);
+    expect(manager.hazardsRemainingToTake).toBe(0);
   });
   it('prices Heart Recovery at 10 Souls and allows one purchase per slot per shop opening', () => {
     const wallet = new SoulWallet(100);
@@ -482,6 +546,19 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(() => manager.draftHazardSlot(0)).toThrow('No Blight offers are available');
     manager.offeredBoons = [];
     expect(() => manager.draftBoonSlot(-1)).toThrow('That Boon slot is empty');
+  });
+  it('rejects out-of-range draft indices instead of drawing overflow offers', () => {
+    const manager = new DraftManager('no-draft-overflow');
+    manager.setForcedHazardPicks(2);
+    expect(manager.offeredBoons.length).toBeGreaterThan(0);
+    expect(manager.offeredHazards.length).toBeGreaterThan(0);
+    expect(() => manager.draftBoonSlot(manager.offerSlots.boons)).toThrow('That Boon slot is empty');
+    expect(() => manager.draftBoonSlot(-1)).toThrow('That Boon slot is empty');
+    expect(() => manager.draftHazardSlot(manager.offerSlots.blights)).toThrow('That Blight slot is empty');
+    expect(() => manager.draftHazardSlot(-1)).toThrow('That Blight slot is empty');
+    expect(manager.inventory().boons).toHaveLength(0);
+    expect(manager.inventory().hazards).toHaveLength(0);
+    expect(manager.hazardsRemainingToTake).toBe(2);
   });
   it('multiplies the increasing Boon reroll price by Soul Bankruptcy stacks', () => {
     const wallet = new SoulWallet(100);

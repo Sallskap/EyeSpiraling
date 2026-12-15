@@ -4,6 +4,10 @@ export function shopPausesGameplay(phase: GameState, overlayOpen: boolean): bool
   return overlayOpen || phase === 'SHOP';
 }
 
+export function usesPricedBoonBundleShop(nyaRcolepticShopOpen: boolean, nyarlathotepBossDraft: boolean, shopOverlayOpen: boolean): boolean {
+  return nyaRcolepticShopOpen || nyarlathotepBossDraft && shopOverlayOpen;
+}
+
 export function canOpenMidRoundShop(phase: GameState, options: { readonly cult: string; readonly bossActive: boolean; readonly modifierTrigger: boolean }): boolean {
   const activeRound = phase === 'ROUND_ACTIVE' || phase === 'BOSS_ACTIVE' || phase === 'GAUNTLET_ROUND';
   return activeRound && (options.cult === 'NYARLATHOTEP' || options.bossActive || options.modifierTrigger);

@@ -26,7 +26,7 @@ import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
 import { homecomingLaunchBlockReason } from './homecomingLaunch';
 import { escapeMenuAction } from './menuKeyboard';
-import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, roundProgress, shopCanvasClass, shopPausesGameplay, type NyaRcolepticSchedule } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, roundProgress, shopCanvasClass, shopPausesGameplay, usesPricedBoonBundleShop, type NyaRcolepticSchedule } from './shopPause';
 import './boss.css';
 
 const CULTS: readonly { id: CultId; name: string; description: string }[] = [
@@ -685,8 +685,8 @@ export function App() {
   const ready = round.status === 'READY';
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
-  const nyarlathotepShopActive = !!shopRef.current?.isNyaRcolepticShopOpen || inventory.boons.includes('NYA_RCOLEPTIC_SHOP') && (inShop || gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND');
   const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
+  const nyarlathotepShopActive = usesPricedBoonBundleShop(!!shopRef.current?.isNyaRcolepticShopOpen, nyarlathotepBossDraft, shopOverlayOpen);
   const canOpenShopMidRound = canOpenMidRoundShop(gamePhase, {
     cult,
     bossActive: !!bossRef.current && ['BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(gamePhase),
