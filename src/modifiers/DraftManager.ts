@@ -3,7 +3,7 @@ import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
-import { modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
+import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
 
 export class DraftManager implements IShopDraftStub {
@@ -40,6 +40,8 @@ export class DraftManager implements IShopDraftStub {
   private readonly emptyBoonSlots = new Set<number>();
   private readonly emptyPricedBoonSlots = new Set<number>();
   private readonly frozenBoonSlots = new Map<number, IBoonModifier>();
+  private readonly regularBoonPrices = new Map<number, number>();
+  private readonly frozenBoonPrices = new Map<number, number>();
   private readonly frozenPricedBoonSlots = new Map<number, PricedBoonOffer>();
   get offerSlots(): ShopOfferSlots { return this.nyaRcolepticShopOpen ? this.nyaSlots : this.slots; }
   get isNyaRcolepticShopOpen(): boolean { return this.nyaRcolepticShopOpen; }
@@ -63,7 +65,7 @@ export class DraftManager implements IShopDraftStub {
   get freeBoonOffersRemaining(): number { return this.nyaRcolepticShopOpen ? this.nyaFreeBoonPicksRemaining : this.freeBoonPicksRemaining; }
   boonPriceAt(index: number): number {
     const item = this.boonOfferAt(index);
-    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? modifierBasePrice(item) : 0;
+    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? modifierBasePrice(item) : 0;
   }
   protectedBoons(): readonly string[] { return [...this.protectedBoonIds]; }
   setProtectedBoons(ids: readonly string[], maxCount: number): void {
@@ -102,10 +104,11 @@ export class DraftManager implements IShopDraftStub {
       return true;
     }
     if (this.nyaRcolepticShopOpen) return false;
-    if (this.frozenBoonSlots.has(index)) { this.frozenBoonSlots.delete(index); return false; }
+    if (this.frozenBoonSlots.has(index)) { this.frozenBoonSlots.delete(index); this.frozenBoonPrices.delete(index); return false; }
     const offer = this.boonOfferAt(index);
     if (!offer) return false;
     this.frozenBoonSlots.set(index, offer);
+    this.frozenBoonPrices.set(index, this.regularBoonPrices.get(index) ?? modifierBasePrice(offer));
     return true;
   }
   constructor(seed: string | number, readonly soulWallet: ISoulWallet = new SoulWallet(GAME_CONFIG.shop.initialSouls), registry: IModifierRegistry = MODIFIER_REGISTRY) {
@@ -187,13 +190,13 @@ export class DraftManager implements IShopDraftStub {
     if (!Number.isInteger(index) || index < 0 || index >= this.slots.boons) throw new Error('That Boon slot is empty');
     const selected = this.boonOfferAt(index);
     if (!selected) throw new Error('That Boon slot is empty');
-    const cost = this.freeBoonPicksRemaining > 0 ? 0 : modifierBasePrice(selected);
+    const cost = this.boonPriceAt(index);
     if (this.soulWallet.balance < cost) throw new Error('Not enough Banked Souls');
-    this.soulWallet.spend(cost); this.recordBoon(selected, cost); if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1; this.emptyBoonSlots.add(index); this.frozenBoonSlots.delete(index); this.syncOfferSlots(); return selected;
+    this.soulWallet.spend(cost); this.recordBoon(selected, cost); if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1; this.emptyBoonSlots.add(index); this.frozenBoonSlots.delete(index); this.frozenBoonPrices.delete(index); this.syncOfferSlots(); return selected;
   }
   buyBoon(id: string, price?: number, slotIndex?: number): boolean {
     if (this.nyaRcolepticShopOpen) return false;
-    const item = this.registry.getBoon(id); const cost = price ?? (this.freeBoonPicksRemaining > 0 ? 0 : item ? modifierBasePrice(item) : 0);
+    const item = this.registry.getBoon(id); const cost = price ?? (slotIndex !== undefined ? this.boonPriceAt(slotIndex) : this.freeBoonPicksRemaining > 0 ? 0 : item ? modifierBasePrice(item) : 0);
     const volatile = this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK');
     if (!item || this.soulWallet.balance < cost || !volatile && (this.boonCounts.get(item.id) ?? 0) >= item.stackLimit) return false;
     const purchasedSlot = slotIndex !== undefined
@@ -202,7 +205,7 @@ export class DraftManager implements IShopDraftStub {
     if (slotIndex !== undefined && purchasedSlot < 0) return false;
     this.soulWallet.spend(cost); this.recordBoon(item, cost);
     if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1;
-    if (purchasedSlot >= 0) { this.emptyBoonSlots.add(purchasedSlot); this.frozenBoonSlots.delete(purchasedSlot); }
+    if (purchasedSlot >= 0) { this.emptyBoonSlots.add(purchasedSlot); this.frozenBoonSlots.delete(purchasedSlot); this.frozenBoonPrices.delete(purchasedSlot); }
     this.syncOfferSlots(); return true;
   }
   private buyBoonBundle(id: string, stacks: number, price: number): boolean {
@@ -335,7 +338,7 @@ export class DraftManager implements IShopDraftStub {
     this.forcedHazardPicksRemaining = 0; this.freeBoonRerolls = 0; this.freeBoonPicksRemaining = 0;
     this.boonRerollPrice = 1;
     this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
-    this.frozenBoonSlots.clear(); this.frozenPricedBoonSlots.clear();
+    this.frozenBoonSlots.clear(); this.frozenBoonPrices.clear(); this.regularBoonPrices.clear(); this.frozenPricedBoonSlots.clear();
     this.nyaRcolepticShopOpen = false; this.purchasedHeartRecoverySlots.clear(); this.resetNyaShopState();
     this.refreshAllOffers();
   }
@@ -380,7 +383,15 @@ export class DraftManager implements IShopDraftStub {
   private refreshBoonOffers(): void {
     const boons = this.boonPool();
     this.offeredBoons = this.drawSlots(boons, this.slots.boons);
-    for (const [index, offer] of this.frozenBoonSlots) if (index < this.slots.boons) this.offeredBoons[index] = offer;
+    this.regularBoonPrices.clear();
+    for (let index = 0; index < this.offeredBoons.length; index += 1) {
+      const offer = this.offeredBoons[index]!;
+      this.regularBoonPrices.set(index, this.discountedBoonPrice(modifierBasePrice(offer)));
+    }
+    for (const [index, offer] of this.frozenBoonSlots) if (index < this.slots.boons) {
+      this.offeredBoons[index] = offer;
+      this.regularBoonPrices.set(index, this.frozenBoonPrices.get(index) ?? modifierBasePrice(offer));
+    }
     this.refreshPricedBoonOffers();
   }
   private refreshNyaBoonOffers(): void {
@@ -388,7 +399,7 @@ export class DraftManager implements IShopDraftStub {
     this.nyaPricedBoonOffers = this.drawSlots(
       this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
       this.nyaSlots.boons,
-    );
+    ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
     for (const [index, offer] of this.frozenNyaPricedBoonSlots) if (index < this.nyaSlots.boons) this.nyaPricedBoonOffers[index] = offer;
   }
   private refreshPricedBoonOffers(): void {
@@ -396,11 +407,15 @@ export class DraftManager implements IShopDraftStub {
     this.pricedBoonOffers = this.drawSlots(
       this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
       this.slots.boons,
-    );
+    ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
     for (const [index, offer] of this.frozenPricedBoonSlots) if (index < this.slots.boons) this.pricedBoonOffers[index] = offer;
   }
   private refreshBlightOffers(): void {
     this.offeredHazards = this.drawSlots(this.blightPool(), this.slots.blights);
+  }
+  private discountedBoonPrice(price: number): number {
+    const stacks = this.boonCounts.get('BLIGHT_BARGAIN') ?? 0;
+    return blightBargainDiscount(price, stacks, stacks > 0 ? this.rng.next() : 1);
   }
   private refreshOffersForEligibilityChange(): void {
     this.refreshBoonOffers();
@@ -423,7 +438,14 @@ export class DraftManager implements IShopDraftStub {
       for (const index of this.frozenPricedBoonSlots.keys()) if (index >= this.slots.boons) this.frozenPricedBoonSlots.delete(index);
       for (const index of this.emptyBoonSlots) if (index >= this.slots.boons) this.emptyBoonSlots.delete(index);
       for (const index of this.emptyPricedBoonSlots) if (index >= this.slots.boons) this.emptyPricedBoonSlots.delete(index);
-      for (const [index, offer] of this.frozenBoonSlots) this.offeredBoons[index] = offer;
+      for (let index = 0; index < this.offeredBoons.length; index += 1) {
+        const offer = this.offeredBoons[index]!;
+        if (!this.regularBoonPrices.has(index)) this.regularBoonPrices.set(index, this.discountedBoonPrice(modifierBasePrice(offer)));
+      }
+      for (const [index, offer] of this.frozenBoonSlots) {
+        this.offeredBoons[index] = offer;
+        this.regularBoonPrices.set(index, this.frozenBoonPrices.get(index) ?? modifierBasePrice(offer));
+      }
       for (const [index, offer] of this.frozenPricedBoonSlots) this.pricedBoonOffers[index] = offer;
       if (this.pricedBoonOffers.length === 0) this.refreshBoonOffers();
     }
@@ -443,6 +465,8 @@ export class DraftManager implements IShopDraftStub {
     for (const index of this.frozenPricedBoonSlots.keys()) if (index >= this.slots.boons) this.frozenPricedBoonSlots.delete(index);
     for (const index of this.emptyBoonSlots) if (index >= this.slots.boons) this.emptyBoonSlots.delete(index);
     for (const index of this.emptyPricedBoonSlots) if (index >= this.slots.boons) this.emptyPricedBoonSlots.delete(index);
+    for (const index of this.regularBoonPrices.keys()) if (index >= this.slots.boons) this.regularBoonPrices.delete(index);
+    for (const index of this.frozenBoonPrices.keys()) if (index >= this.slots.boons) this.frozenBoonPrices.delete(index);
   }
   private resetNyaShopState(): void {
     this.nyaSlots = { boons: this.computeOfferSlots().boons, blights: 0 };

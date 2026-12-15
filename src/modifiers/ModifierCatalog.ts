@@ -10,6 +10,24 @@ export function chainLightningProfile(stacks: number): { readonly chance: number
   const count = Math.min(3, Math.max(0, Math.floor(stacks)));
   return { chance: count ? 0.2 + 0.15 * (count - 1) : 0, minimumTargets: count ? count >= 3 ? 3 : 2 : 0, maximumTargets: count ? 3 + 2 * (count - 1) : 0 };
 }
+export function chainLightningCandidates<T>(candidates: readonly T[], profile: ReturnType<typeof chainLightningProfile>, roll: () => number): T[] {
+  if (candidates.length < profile.minimumTargets || profile.maximumTargets < 2) return [];
+  const maximum = Math.min(profile.maximumTargets, candidates.length);
+  const linked = [candidates[0]!];
+  while (linked.length < maximum) {
+    if (roll() >= profile.chance) break;
+    linked.push(candidates[linked.length]!);
+  }
+  return linked.length > 1 ? linked : [];
+}
+export function volatileTargetSpawnCount(baseTargetCount: number, stacks: number): number {
+  const safeBase = Number.isFinite(baseTargetCount) ? Math.max(0, Math.floor(baseTargetCount)) : 0;
+  const safeStacks = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
+  return Math.min(8, safeBase + safeStacks);
+}
+export function volatileSpawnMultiplier(stacks: number): number {
+  return Number.isFinite(stacks) ? Math.max(1, Math.min(20, Math.floor(stacks))) : 1;
+}
 
 // The catalog stores per-stack deltas. Runtime composition always applies these to current values.
 // Runtime values are effect deltas only. Side, tier, stack cap, cost, and roster grouping come from the canonical spec data.

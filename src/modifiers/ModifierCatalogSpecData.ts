@@ -9,7 +9,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 3,
-    "description": "- **Other — `🎲 Blight Bargain`** (`Uncommon` | `Cost: 7 Souls` | `Max Stack: x3`): Each Blight you acquire grants `1` free Boon shop reroll per active copy (`1 / 2 / 3` rerolls per Blight). Free rerolls are consumed before paid rerolls.",
+    "description": "- **Other — `🎲 Blight Bargain`** (`Uncommon` | `Cost: 7 Souls` | `Max Stack: x3`): Each Blight you acquire grants `1` free Boon shop reroll per active copy (`1 / 2 / 3` rerolls per Blight). Each shop Boon has a `5% / 10% / 15%` chance for a `5% / 10% / 15%` discount. Free rerolls are consumed before paid rerolls.",
     "cost": 7
   },
   {
@@ -321,7 +321,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "Hastur",
     "stackLimit": 3,
-    "description": "- **Other — `[⚡ Chain Lightning]`** (`Scope: GOD_SPECIFIC` | `Tier: Mythic` | `Cost: 17 Souls` | `Max Stack: x3`):\n  - `20% / 35% / 50%` chance to spawn a stretched `⚡` lightning emoji between `2–3` present targets (`+2` max targets per stack up to `7`; at `x3`, increases minimum linked targets by stack count) and click/excise them in unison.\n  - **What Stacks:** Trigger chance (`+15%` per stack: `20% / 35% / 50%`), max connected targets (`+2` per stack: `3 / 5 / 7`), and `x3` minimum chain floor.\n  - **What Does Not Stack:** Single lightning wave per roll.",
+    "description": "- **Other — `[⚡ Chain Lightning]`** (`Scope: GOD_SPECIFIC` | `Tier: Mythic` | `Cost: 17 Souls` | `Max Stack: x3`):\n  - Each connection independently rolls a `20% / 35% / 50%` continuation chance, up to `3 / 5 / 7` active targets. Linked targets are clicked/excised in unison.\n  - **What Stacks:** Per-connection chance (`20% / 35% / 50%`) and maximum targets (`3 / 5 / 7`).\n  - **What Does Not Stack:** Target-validity checks and the maximum jump limit.",
     "cost": 17
   },
   {
@@ -903,7 +903,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "The God-Machine",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `(🤖 Machine Learning)`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`):\n  - Tracks missed target clicks (expires, squid/coral, ambients, empty space, qualifying blights—resetting per round and accounting for autoclicker boons) and every `9.0s / 7.5s / 6.0s` (`1 / 1 / 2` rolls) uses that error rate to either click the target once or hit an ambient for `1` full Heart corruption.\n  - **What Stacks:** Evaluation frequency (`-1.5s` per stack) and secondary evaluation roll at `x3`.\n  - **What Does Not Stack:** Error-tracking formula and `1` Heart corruption penalty.",
+    "description": "- **Other — `(🤖 Machine Learning)`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`):\n  - Tracks misses from target escapes, squid/coral hits, ambients, chamber-edge empty clicks, and qualifying Blights. Learning starts fresh each round; interior empty-space and absorbed clicks do not affect accuracy. Every `9.0s / 7.5s / 6.0s` (`1 / 1 / 2` rolls), it uses that round's error rate to click the target or hit an ambient for `1` full Heart corruption.\n  - **What Stacks:** Evaluation frequency (`-1.5s` per stack) and secondary evaluation roll at `x3`.\n  - **What Does Not Stack:** Error-tracking formula and `1` Heart corruption penalty.",
     "temporary": true
   },
   {
@@ -1123,7 +1123,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Nyarlathotep",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`): Unlocks every shop tier and removes modifier inventory stack caps, without changing the number of offers in a shop. Each stack multiplies numeric Boon and Blight effects; one-shot and trigger thresholds remain single trigger rules.",
+    "description": "- **Other — `Volatile Deck`** (`Scope: GOD_SPECIFIC` | `Tier: Legendary` | `Max Stack: x3`): Unlocks every shop tier and removes modifier inventory stack caps, without changing the number of offers in a shop. Each stack adds one target per target wave, multiplies ambient and decoy emoji spawns, and gives every target its own expiry/replacement timer. Other numeric Boon and Blight effects scale by Volatile stacks; one-shot triggers use actual copy counts.",
     "temporary": false
   },
   {

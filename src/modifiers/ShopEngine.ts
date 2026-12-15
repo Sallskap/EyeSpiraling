@@ -11,6 +11,13 @@ export function bundlePrice(unitPrice: number, count: number): number {
 export function modifierBasePrice(item: IBoonModifier): number {
   return item.cost ?? ({ Common: 4, Uncommon: 7, Rare: 11, Mythic: 16, Legendary: 21, Ancient: 28 } as const)[item.tier];
 }
+export function blightBargainDiscount(price: number, stacks: number, roll: number): number {
+  const safePrice = Number.isFinite(price) ? Math.max(0, price) : 0;
+  const count = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
+  const rate = Math.min(1, count * 5 / 100);
+  if (count === 0 || !Number.isFinite(roll) || roll < 0 || roll >= rate) return Math.floor(safePrice);
+  return Math.max(0, Math.floor(safePrice * (1 - rate)));
+}
 
 export interface PricedBoonOffer { readonly boon: IBoonModifier; readonly stacks: number; readonly price: number; }
 export interface ShopOfferSlots { readonly boons: number; readonly blights: number; }

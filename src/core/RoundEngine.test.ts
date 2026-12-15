@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { RoundEngine } from './RoundEngine';
+import { isChamberEdgeClick, machineLearningClickKind, RoundEngine } from './RoundEngine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
-import { chainLightningProfile } from '../modifiers/ModifierCatalog';
+import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import type { ISeededRng } from './Rng';
 import { SoulWallet } from './SoulWallet';
 
@@ -46,6 +46,79 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
+  it('counts learning clicks only on targets, ambient emojis, or chamber edges', () => {
+    expect(machineLearningClickKind('TARGET', false)).toBe('CLICK');
+    expect(machineLearningClickKind('AMBIENT', false)).toBe('MISS');
+    expect(machineLearningClickKind('MISS', true)).toBe('MISS');
+    expect(machineLearningClickKind('MISS', false)).toBeNull();
+    expect(machineLearningClickKind('ABSORBED', true)).toBeNull();
+    expect(isChamberEdgeClick(0, 300, 800, 600)).toBe(true);
+    expect(isChamberEdgeClick(-100, -100, 800, 600)).toBe(false);
+    expect(isChamberEdgeClick(Number.NaN, 0, 800, 600)).toBe(false);
+  });
+  it('rerolls Chain Lightning continuation chance for every connection', () => {
+    const rolls = [0.1, 0.9, 0.1];
+    let attempts = 0;
+    const profile = chainLightningProfile(2);
+    const chain = chainLightningCandidates(['a', 'b', 'c', 'd'], profile, () => rolls[attempts++]!);
+    expect(chain).toEqual(['a', 'b']);
+    expect(attempts).toBe(2);
+  });
+  it('scales Volatile Deck target counts additively and ambient counts multiplicatively with safe bounds', () => {
+    expect([0, 1, 2, 3].map(stacks => volatileTargetSpawnCount(1, stacks))).toEqual([1, 2, 3, 4]);
+    expect(volatileTargetSpawnCount(2, 2)).toBe(4);
+    expect([0, 1, 2, 3].map(volatileSpawnMultiplier)).toEqual([1, 1, 2, 3]);
+    expect(volatileTargetSpawnCount(1, Number.NaN)).toBe(1);
+    expect(volatileSpawnMultiplier(-4)).toBe(1);
+  });
+  it('gives Volatile Deck target emojis independent expiry and replacement timers', () => {
+    const volatile = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
+    const engine = new RoundEngine(catalog, 'volatile-target-independent-timers', { shrinkDurationMs: 1_000, modifiers: [{ modifier: volatile }] });
+    engine.startRound(800, 600, 'TECH');
+    const initial = engine.snapshot().targets;
+    expect(initial).toHaveLength(2);
+    engine.tick(300);
+    engine.clickAt(initial[0]!.x, initial[0]!.y);
+    const afterClick = engine.snapshot().targets;
+    expect(afterClick).toHaveLength(2);
+    expect(afterClick.some(target => target.id === initial[1]!.id)).toBe(true);
+    engine.tick(701);
+    const afterIndependentExpiry = engine.snapshot().targets;
+    expect(afterIndependentExpiry).toHaveLength(2);
+    expect(afterIndependentExpiry.some(target => target.id === initial[1]!.id)).toBe(false);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
+  });
+  it('multiplies ambient and decoy spawns by Volatile Deck stacks within the chamber cap', () => {
+    const config = { ...GAME_CONFIG, spawn: { ...GAME_CONFIG.spawn, initialAmbientCount: 4, ambientCount: 50, untiedAmbientPerTargetChance: 0, ambientSpawnMinMs: 100_000, ambientSpawnMaxMs: 100_000 } } as unknown as GameConfig;
+    const volatile = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
+    const mirage = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const ambientOnly = new RoundEngine(catalog, 'volatile-ambient-count', { config, modifiers: [{ modifier: volatile, stacks: 2 }] });
+    ambientOnly.startRound(800, 600, 'TECH');
+    expect(ambientOnly.snapshot().ambient).toHaveLength(16);
+    expect(ambientOnly.snapshot().targets).toHaveLength(3);
+    expect(ambientOnly.snapshot().targets.every(target => target.x >= 0 && target.x <= 800 && target.y >= 0 && target.y <= 600)).toBe(true);
+    const withDecoys = new RoundEngine(catalog, 'volatile-decoy-count', { config, modifiers: [{ modifier: volatile, stacks: 2 }, { modifier: mirage }] });
+    withDecoys.startRound(800, 600, 'TECH');
+    expect(withDecoys.snapshot().ambient.filter(entity => entity.role === 'DECOY')).toHaveLength(2);
+    const cappedConfig = { ...config, spawn: { ...config.spawn, ambientCount: 5 } } as unknown as GameConfig;
+    const capped = new RoundEngine(catalog, 'volatile-chamber-cap', { config: cappedConfig, modifiers: [{ modifier: volatile, stacks: 2 }] });
+    capped.startRound(800, 600, 'TECH');
+    expect(capped.snapshot().ambient.length).toBeLessThanOrEqual(5);
+  });
+  it('keeps Volatile Deck timers safe for invalid ticks and clears them at round end', () => {
+    const volatile = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
+    const engine = new RoundEngine(catalog, 'volatile-timer-guards', { roundDurationMs: 500, shrinkDurationMs: 1_000, modifiers: [{ modifier: volatile }] });
+    engine.startRound(800, 600, 'TECH');
+    const before = engine.snapshot().targets.map(target => target.id);
+    engine.tick(Number.NaN);
+    engine.tick(-1);
+    expect(engine.snapshot().targets.map(target => target.id)).toEqual(before);
+    engine.tick(500);
+    expect(engine.snapshot().status).toBe('COMPLETE');
+    expect(engine.snapshot().targets).toHaveLength(0);
+    engine.tick(2_000);
+    expect(engine.snapshot().targets).toHaveLength(0);
+  });
   it('uses 10-second normal, 7-second boss, and 8-second Azathoth base expiry before modifier effects', () => {
     const ordinary = new RoundEngine(catalog, 'normal-target-window');
     ordinary.startRound(800, 600, 'LILITH');
@@ -745,6 +818,13 @@ describe('RoundEngine', () => {
     engine.startRound(800, 600, 'NYARLATHOTEP');
     engine.clickAt(-100, -100);
     engine.clickAt(-100, -100, true);
+    const state = engine.snapshot();
+    const emptyPoint = Array.from({ length: 60 }, (_, index) => ({ x: 20 + index % 10 * 75, y: 20 + Math.floor(index / 10) * 90 }))
+      .find(point => [...state.targets, ...state.ambient].every(entity => Math.abs(entity.x - point.x) > entity.size && Math.abs(entity.y - point.y) > entity.size));
+    if (emptyPoint) engine.clickAt(emptyPoint.x, emptyPoint.y);
+    expect(randomizations).toBe(0);
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
     expect(randomizations).toBe(2);
   });
   it('blocks clicks behind Please Unlock Ritual until a correct slider drag returns time to both timers', () => {
@@ -815,10 +895,20 @@ describe('RoundEngine', () => {
       roundDurationMs: 60_000, shrinkDurationMs: 20_000, modifiers: [{ modifier: machine }],
     });
     error.startRound(800, 600, 'TECH');
-    error.clickAt(-100, -100);
+    error.clickAt(0, 0);
     const hearts = error.snapshot().hearts;
     error.tick(9_000);
     expect(error.snapshot().hearts).toBe(hearts - 1);
+  });
+  it('starts Machine Learning with a fresh stack-scaled evaluation interval each round', () => {
+    const machine = MODIFIER_REGISTRY.getHazard('MACHINE_LEARNING')!;
+    const engine = new RoundEngine(catalog, 'machine-learning-round-interval', { modifiers: [{ modifier: machine, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    const firstTarget = engine.snapshot().target!.id;
+    engine.tick(7_499);
+    expect(engine.snapshot().target?.id).toBe(firstTarget);
+    engine.tick(1);
+    expect(engine.snapshot().target?.id).not.toBe(firstTarget);
   });
   it('shows the Helping Bubble ring after its hover threshold and clears it on target excision', () => {
     const helping = MODIFIER_REGISTRY.getBoon('HELPING_BUBBLE')!;
@@ -930,8 +1020,21 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().scannerVisible).toBe(true);
     engine.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 150);
     expect(engine.snapshot().scannerVisible).toBe(true);
-    engine.tick(101);
+    engine.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 150 + 951);
     expect(engine.snapshot().scannerVisible).toBe(false);
+  });
+  it('doubles the active scanner flash window in category mode while image mode keeps the base window', () => {
+    const staticFlicker = MODIFIER_REGISTRY.getHazard('STATIC_FLICKER')!;
+    const category = new RoundEngine(catalog, 'category-flash-double', { modifiers: [{ modifier: staticFlicker }] });
+    const image = new RoundEngine(catalog, 'image-flash-base');
+    category.startRound(800, 600, 'TECH');
+    image.startRound(800, 600, 'TECH');
+    category.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 1);
+    image.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 1);
+    expect(category.snapshot().scannerVisible).toBe(true);
+    expect(image.snapshot().scannerVisible).toBe(false);
+    category.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 201);
+    expect(category.snapshot().scannerVisible).toBe(false);
   });
   it('can initialize a Homecoming round with only 50 seconds remaining', () => {
     const engine = new RoundEngine(catalog, 'homecoming-last-fifty', { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, initialRemainingMs: GAME_CONFIG.bossRound.phase2RemainingMs, roundNumber: 4 });

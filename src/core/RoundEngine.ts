@@ -7,7 +7,7 @@ import { TimerManager } from './TimerManager';
 import { CultMechanicRuntime } from '../mechanics/CultMechanics';
 import { buildOddOutCluster, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
-import { chainLightningProfile } from '../modifiers/ModifierCatalog';
+import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
 
 export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
@@ -15,6 +15,17 @@ export type CultId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'BROTHERHOOD' | 
 export type SplitSide = 'LEFT' | 'RIGHT';
 export type UnlockDirection = SplitSide | 'UP' | 'DOWN';
 export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
+export type LearningClickKind = 'CLICK' | 'MISS' | null;
+export function isChamberEdgeClick(x: number, y: number, width: number, height: number, tolerance = 6): boolean {
+  if (![x, y, width, height, tolerance].every(Number.isFinite) || width <= 0 || height <= 0 || tolerance < 0) return false;
+  if (x < 0 || y < 0 || x > width || y > height) return false;
+  return x <= tolerance || y <= tolerance || x >= width - tolerance || y >= height - tolerance;
+}
+export function machineLearningClickKind(hitKind: 'TARGET' | 'AMBIENT' | 'ABSORBED' | 'MISS', edgeHit: boolean): LearningClickKind {
+  if (hitKind === 'TARGET') return 'CLICK';
+  if (hitKind === 'AMBIENT' || hitKind === 'MISS' && edgeHit) return 'MISS';
+  return null;
+}
 export interface CoralLineSnapshot {
   readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number;
   readonly orientation: CoralLineOrientation; readonly telegraphing: boolean; readonly active: boolean; readonly opacity: number;
@@ -263,6 +274,7 @@ export class RoundEngine {
   private hoveredTargetId: string | null = null;
   private hoveredSinceMs = 0;
   private readonly targetPasses = new Map<string, number>();
+  private readonly volatileTargetTimerIds = new Map<string, string>();
   private readonly helpingRingUntilMs = new Map<string, number>();
   private readonly shallowSoulBonus = new Map<string, number>();
   private readonly eyeMarkerTargets = new Map<string, string>();
@@ -429,6 +441,7 @@ export class RoundEngine {
           this.roundDurationMs - remaining,
           Math.max(0, this.modifierRuntime.value('scannerFlashMs')),
           Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000),
+          this.scannerCategoryFlashMode(),
         ) ?? true),
       scannerOddOutVisible: !this.hasturEncounterBlank() && (!this.hasturBossEncounter || this.scannerEmojiRemainingMs > 0),
       scannerOpacity: Math.max(0, Math.min(1, this.modifierRuntime.value('scannerOpacity'))),
@@ -491,7 +504,7 @@ export class RoundEngine {
     this.soulLedgerProgress = 0;
     this.soulLedgerReserve = 0;
     this.nextPopHelperAtMs = this.simulationTimeMs + 1_000;
-    this.nextMachineLearningAtMs = this.simulationTimeMs + 9_000;
+    this.nextMachineLearningAtMs = this.simulationTimeMs + this.machineLearningIntervalMs();
     this.humanClickCount = 0;
     this.missedClickCount = 0;
     this.kelvinFreezeRemainingMs = 0;
@@ -528,7 +541,8 @@ export class RoundEngine {
     this.spawnTarget();
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
-    const initialAmbientCount = Math.max(0, this.config.spawn.initialAmbientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const volatileMultiplier = volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK'));
+    const initialAmbientCount = Math.max(0, this.config.spawn.initialAmbientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE')) * volatileMultiplier;
     for (let i = 0; i < initialAmbientCount; i += 1) this.spawnAmbient();
     this.assignDoubleAgentTargets();
     this.spawnPointOutArrows();
@@ -662,7 +676,7 @@ export class RoundEngine {
     }
     this.ambientSpawnRemainingMs -= deltaMs;
     while (this.ambientSpawnRemainingMs <= 0 && this.hasAmbientSpace()) {
-      this.spawnAmbient();
+      for (let spawn = 0; spawn < volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK')) && this.hasAmbientSpace(); spawn += 1) this.spawnAmbient();
       this.ambientSpawnRemainingMs += this.nextAmbientSpawnDelay();
     }
     this.ensureTentaclePopulation();
@@ -677,11 +691,14 @@ export class RoundEngine {
       for (const arrow of this.ambientEntities) if (arrow.modifierMarker === 'SPOTOUT_ARROW') arrow.opacity = opacity;
     }
     if (remaining !== undefined && remaining <= 1_000) this.spawnUnblinkingEyes();
-    if (this.currentTarget && remaining !== undefined) {
-      const scale = this.growthScale(1 - remaining / (targetTimer?.totalDurationMs ?? this.shrinkDurationMs));
-      this.currentTarget.visualScale = scale;
-      this.registerHitbox(this.currentTarget);
-      for (const entity of this.activeTargetEntities().slice(1)) { entity.visualScale = scale; this.registerHitbox(entity); }
+    if (remaining !== undefined) {
+      for (const entity of this.activeTargetEntities()) {
+        const entityTimer = this.volatileTargetTimerIds.get(entity.id);
+        const channel = entityTimer ? this.timers.getChannel(entityTimer) : targetTimer;
+        const entityRemaining = channel?.remainingMs ?? remaining;
+        entity.visualScale = this.growthScale(1 - entityRemaining / Math.max(1, channel?.totalDurationMs ?? this.shrinkDurationMs));
+        this.registerHitbox(entity);
+      }
     }
     this.ensureTentacledOverlays();
     this.notify();
@@ -689,7 +706,6 @@ export class RoundEngine {
 
   clickAt(x: number, y: number, automatic = false): void {
     if (this.status !== 'ACTIVE' || this.unlockDirection || !automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) return;
-    if (!automatic && this.modifierRuntime.active('RA_NYA_OMIZER_RUN')) this.onPlayerClick?.();
     if (!automatic) {
       const pointOutArrow = this.ambientEntities.find(entity => entity.modifierMarker === 'POINTOUT_ARROW'
         && (entity.telegraphUntilMs ?? 0) <= this.simulationTimeMs
@@ -705,6 +721,9 @@ export class RoundEngine {
     const hitEntity = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId)
       : hit.kind === 'AMBIENT' ? this.ambientEntities.find(entity => entity.id === hit.entityId) : undefined;
     if (hitEntity && ((hitEntity.telegraphUntilMs ?? 0) > this.simulationTimeMs || hitEntity.tentacleTelegraphing)) { this.notify(); return; }
+    const edgeHit = isChamberEdgeClick(x, y, this.fieldWidth, this.fieldHeight);
+    const learningClick = machineLearningClickKind(hit.kind, edgeHit);
+    if (!automatic && learningClick && this.modifierRuntime.active('RA_NYA_OMIZER_RUN')) this.onPlayerClick?.();
     const targetsAtClick = this.resolvingEchoClicks ? [] : this.activeTargetEntities().slice();
     if (hit.kind === 'AMBIENT') {
       const arrow = this.ambientEntities.find(entity => entity.id === hit.entityId
@@ -716,10 +735,9 @@ export class RoundEngine {
         return;
       }
     }
-    if (!automatic) {
+    if (!automatic && learningClick) {
       this.humanClickCount += 1;
-      if (hit.kind === 'MISS' || hit.kind === 'AMBIENT') this.missedClickCount += 1;
-      else if (hit.kind === 'TARGET' && this.activeTargetEntities().find(entity => entity.id === hit.entityId)?.tentacled) this.missedClickCount += 1;
+      if (learningClick === 'MISS' || hit.kind === 'TARGET' && this.activeTargetEntities().find(entity => entity.id === hit.entityId)?.tentacled) this.missedClickCount += 1;
     }
     if (hit.kind === 'TARGET') {
       const target = this.activeTargetEntities().find(entity => entity.id === hit.entityId);
@@ -754,7 +772,7 @@ export class RoundEngine {
       const suppressSoul = result.cleared && this.isSoulSuppressedOnNextExcise();
       if (result.souls > 0 && !suppressSoul) {
         this.soulWallet.add(result.souls);
-        const awardGroupId = this.activeCultIds.includes('LILITH') ? this.fecundityGroupId : hit.entityId;
+        const awardGroupId = this.activeCultIds.includes('LILITH') && this.modifierRuntime.baseCount('VOLATILE_DECK') === 0 ? this.fecundityGroupId : hit.entityId;
         this.events.emit('SOUL_AWARDED', { amount: result.souls, awardGroupId });
         if (this.activeCultIds.includes('LILITH')) this.mechanics.find((mechanic) => mechanic.cult === 'LILITH')?.recordSoulAward(awardGroupId, result.souls);
       }
@@ -952,8 +970,6 @@ export class RoundEngine {
   }
   triggerCoralTentacle(): void {
     if (this.status === 'ACTIVE' && (this.modifierRuntime.active('CORAL_CORRALLING') || this.cult === 'CTHULHU' && this.bossPhase?.() === 2 || this.tentacleCoralRopesActive())) {
-      this.humanClickCount += 1;
-      this.missedClickCount += 1;
       this.applyHeartTentacle();
       this.lastOutcome = 'Coral tentacles caught a Heart';
       this.notify();
@@ -1090,6 +1106,17 @@ export class RoundEngine {
         this.events.emit('TARGET_SPAWNED', { entityId: extra.id, slotId: this.fecundityGroupId, hexcode: extra.emoji.hexcode });
       }
     }
+    const volatileStacks = this.modifierRuntime.baseCount('VOLATILE_DECK');
+    const targetTotal = volatileTargetSpawnCount(this.activeTargetEntities().length, volatileStacks);
+    while (this.activeTargetEntities().length < targetTotal) {
+      const extraEmoji = this.drawDistinctEmoji(usedEmojis);
+      usedEmojis.push(extraEmoji);
+      const extraTarget = this.createFieldEntity(extraEmoji, 'TARGET', targetSize, targetSide);
+      this.intrudingTargets.push(extraTarget);
+      this.registerHitbox(extraTarget);
+      this.onIntruderSpawned?.(extraTarget.id);
+      this.events.emit('TARGET_SPAWNED', { entityId: extraTarget.id, slotId: this.fecundityGroupId, hexcode: extraEmoji.hexcode });
+    }
     this.clearArrowMarkers('SPOTOUT_ARROW');
     this.spawnSpotOutArrows();
     this.clearArrowMarkers('POINTOUT_ARROW');
@@ -1103,16 +1130,26 @@ export class RoundEngine {
     const targetDurationMs = fleetingStacks
       ? Math.min(targetDurationUncappedMs, this.baseShrinkDurationMs / (fleetingStacks + 1))
       : targetDurationUncappedMs;
-    this.timers.registerChannel({
-      id: 'target-shrink', kind: 'SHRINK', remainingMs: targetDurationMs,
-      totalDurationMs: targetDurationMs, isFrozen: false,
-      onExpire: () => this.expireTarget(this.fecundityGroupId),
-    });
+    if (volatileStacks > 0) {
+      for (const [index, entity] of this.activeTargetEntities().entries()) {
+        const channelId = index === 0 ? 'target-shrink' : this.volatileTargetTimerId(entity.id);
+        this.volatileTargetTimerIds.set(entity.id, channelId);
+        this.timers.registerChannel({ id: channelId, kind: 'SHRINK', remainingMs: targetDurationMs, totalDurationMs: targetDurationMs, isFrozen: false, onExpire: () => this.expireVolatileTarget(entity.id) });
+      }
+    } else {
+      this.timers.registerChannel({
+        id: 'target-shrink', kind: 'SHRINK', remainingMs: targetDurationMs,
+        totalDurationMs: targetDurationMs, isFrozen: false,
+        onExpire: () => this.expireTarget(this.fecundityGroupId),
+      });
+    }
     this.events.emit('TARGET_SPAWNED', { entityId: target.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
     this.spawnMirrorPhantoms(target);
     this.spawnImposterCopies(target);
     // This chance is game-wide; its ambient spirit has no target/pair ownership.
-    if (this.hasAmbientSpace() && this.untiedAmbientRng.next() < this.config.spawn.untiedAmbientPerTargetChance) this.spawnAmbient();
+    if (this.untiedAmbientRng.next() < this.config.spawn.untiedAmbientPerTargetChance) {
+      for (let index = 0; index < volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK')) && this.hasAmbientSpace(); index += 1) this.spawnAmbient();
+    }
     this.ensureTentaclePopulation();
     this.ensureTentacledOverlays();
     this.tryChainLightning();
@@ -1123,9 +1160,9 @@ export class RoundEngine {
     if (!stacks) return;
     const profile = chainLightningProfile(stacks);
     const targets = this.activeTargetEntities();
-    if (targets.length < profile.minimumTargets || this.rng.next() >= profile.chance) return;
     const shuffled = this.layoutRng.shuffle(targets);
-    const linked = shuffled.slice(0, Math.min(profile.maximumTargets, shuffled.length));
+    const linked = chainLightningCandidates(shuffled, profile, () => this.rng.next());
+    if (!linked.length) return;
     const group = `chain-lightning-${this.fecundityGroupId}`;
     linked.forEach(target => { target.chainLightningGroup = group; });
   }
@@ -1177,6 +1214,7 @@ export class RoundEngine {
       const target = this.createFieldEntity(emoji, 'TARGET', this.currentTarget.size, this.currentTarget.side);
       this.intrudingTargets.push(target);
       this.registerHitbox(target);
+      if (this.modifierRuntime.baseCount('VOLATILE_DECK') > 0) this.registerVolatileTargetTimer(target);
       this.onIntruderSpawned?.(target.id);
       const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
@@ -1202,6 +1240,7 @@ export class RoundEngine {
       const target = this.createFieldEntity(emoji, 'TARGET', this.currentTarget.size, this.currentTarget.side);
       this.intrudingTargets.push(target);
       this.registerHitbox(target);
+      if (this.modifierRuntime.baseCount('VOLATILE_DECK') > 0) this.registerVolatileTargetTimer(target);
       this.onIntruderSpawned?.(target.id);
       const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
@@ -1215,8 +1254,80 @@ export class RoundEngine {
   private addScheduledTargetExpiryBonus(): void {
     if (!this.activeCultIds.includes('LILITH')) return;
     const bonusMs = Math.max(0, this.modifierRuntime.value('duplicateExpirySeconds') * 1_000);
-    const timer = this.timers.getChannel('target-shrink');
-    if (timer && bonusMs) { timer.remainingMs += bonusMs; timer.totalDurationMs += bonusMs; }
+    if (!bonusMs) return;
+    const channels = this.volatileTargetTimerIds.size ? [...this.volatileTargetTimerIds.values()] : ['target-shrink'];
+    for (const id of channels) {
+      const timer = this.timers.getChannel(id);
+      if (timer) { timer.remainingMs += bonusMs; timer.totalDurationMs += bonusMs; }
+    }
+  }
+
+  private volatileTargetTimerId(entityId: string): string { return `volatile-target:${entityId}`; }
+
+  private registerVolatileTargetTimer(entity: MutableFieldEntity, remainingMs = this.shrinkDurationMs): void {
+    const channelId = entity === this.currentTarget ? 'target-shrink' : this.volatileTargetTimerId(entity.id);
+    const duration = Number.isFinite(remainingMs) ? Math.max(1, remainingMs) : Math.max(1, this.shrinkDurationMs);
+    this.volatileTargetTimerIds.set(entity.id, channelId);
+    this.timers.registerChannel({ id: channelId, kind: 'SHRINK', remainingMs: duration, totalDurationMs: duration, isFrozen: false, onExpire: () => this.expireVolatileTarget(entity.id) });
+  }
+
+  private spawnVolatileReplacementTarget(): void {
+    if (this.status !== 'ACTIVE') return;
+    const emoji = this.drawEmoji();
+    const side = this.activeCultIds.includes('TECH') ? this.randomSplitSide() : undefined;
+    const target = this.createFieldEntity(emoji, 'TARGET', this.variedSize(this.config.spawn.targetSizePx, this.config.spawn.targetSizeVariancePx), side);
+    if (!this.currentTarget) this.currentTarget = target;
+    else this.intrudingTargets.push(target);
+    this.registerHitbox(target);
+    this.onIntruderSpawned?.(target.id);
+    const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
+    if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
+    if (this.pendingRumpelBoonGrants) {
+      this.onTemporaryBoonGranted?.(target.id, this.pendingRumpelBoonGrants);
+      this.pendingRumpelBoonGrants = 0;
+    }
+    const elapsed = this.roundDurationMs - (this.timers.getChannel('round')?.remainingMs ?? this.roundDurationMs);
+    for (const mechanic of this.mechanics) mechanic.onTargetSpawn(elapsed);
+    this.events.emit('TARGET_SPAWNED', { entityId: target.id, slotId: target.id, hexcode: emoji.hexcode });
+    this.registerVolatileTargetTimer(target);
+    this.assignScannerMechanics();
+  }
+
+  private expireVolatileTarget(entityId: string): void {
+    if (this.status !== 'ACTIVE') return;
+    const target = this.activeTargetEntities().find(entity => entity.id === entityId);
+    if (!target) return;
+    const channelId = this.volatileTargetTimerIds.get(entityId);
+    if (channelId) this.timers.unregisterChannel(channelId);
+    this.volatileTargetTimerIds.delete(entityId);
+    this.humanClickCount += 1;
+    this.missedClickCount += 1;
+    const foolBlightStacks = this.modifierRuntime.count('FOOL_S_BLIGHT');
+    if (foolBlightStacks) this.onPermanentBlightGenerated?.(foolBlightStacks);
+    this.events.emit('TARGET_EXPIRED', { entityId });
+    const revoked = this.mechanics.reduce((sum, mechanic) => sum + mechanic.targetExpired(entityId), 0);
+    if (revoked > 0) {
+      this.soulWallet.spend(revoked);
+      this.events.emit('SOUL_REVOKED', { amount: revoked, awardGroupId: entityId });
+    }
+    this.pendingRumpelBoonGrants = this.modifierRuntime.count('RUMPEL_S_BARGAIN');
+    const lingeringStacks = this.modifierRuntime.count('LINGERING_CURSE');
+    if (lingeringStacks && this.rng.next() < .25 * lingeringStacks) this.onTemporaryBlightsConverted?.(1);
+    this.onIntruderResolved?.(entityId);
+    this.hitboxes.unregister(entityId);
+    this.targetPasses.delete(entityId);
+    this.helpingRingUntilMs.delete(entityId);
+    if (this.currentTarget?.id === entityId) this.currentTarget = null;
+    if (this.fecundityCopy?.id === entityId) this.fecundityCopy = null;
+    this.intrudingTargets = this.intrudingTargets.filter(entity => entity.id !== entityId);
+    this.loseHeart('EXPIRED');
+    if (this.status !== 'ACTIVE') return;
+    if (!this.currentTarget) {
+      this.currentTarget = this.fecundityCopy ?? this.intrudingTargets.shift() ?? null;
+      if (this.currentTarget === this.fecundityCopy) this.fecundityCopy = null;
+    }
+    this.spawnVolatileReplacementTarget();
+    this.notify();
   }
 
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
@@ -1625,7 +1736,7 @@ export class RoundEngine {
   private tickMachineLearning(): void {
     const stacks = this.modifierRuntime.count('MACHINE_LEARNING');
     if (!stacks || this.modifierRuntime.value('autoclickersDisabled') > 0 || this.simulationTimeMs < this.nextMachineLearningAtMs) return;
-    const intervalMs = Math.max(1_000, 9_000 - (stacks - 1) * 1_500);
+    const intervalMs = this.machineLearningIntervalMs(stacks);
     this.nextMachineLearningAtMs = this.simulationTimeMs + intervalMs;
     const errorRate = this.humanClickCount ? this.missedClickCount / this.humanClickCount : 0;
     let choosesError = false;
@@ -1639,6 +1750,10 @@ export class RoundEngine {
     }
     const target = this.currentTarget;
     if (target) this.clickAt(target.x, target.y, true);
+  }
+
+  private machineLearningIntervalMs(stacks = this.modifierRuntime.count('MACHINE_LEARNING')): number {
+    return Math.max(1_000, 9_000 - Math.max(0, stacks - 1) * 1_500);
   }
 
   private tickLazingChaos(): void {
@@ -1995,7 +2110,10 @@ export class RoundEngine {
     if ((!girlyPopActive || forceSoul) && !suppressSoul) {
       this.soulWallet.add(soulsAlreadyAwarded);
       this.events.emit('SOUL_AWARDED', { amount: soulsAlreadyAwarded, awardGroupId: this.fecundityGroupId });
-      if (this.activeCultIds.includes('LILITH')) this.mechanics.find((mechanic) => mechanic.cult === 'LILITH')?.recordSoulAward(this.fecundityGroupId, soulsAlreadyAwarded);
+      if (this.activeCultIds.includes('LILITH')) {
+        const awardGroupId = this.modifierRuntime.baseCount('VOLATILE_DECK') > 0 ? entityId : this.fecundityGroupId;
+        this.mechanics.find((mechanic) => mechanic.cult === 'LILITH')?.recordSoulAward(awardGroupId, soulsAlreadyAwarded);
+      }
     }
     const titheCadence = Math.max(1, 6 + this.modifierRuntime.value('excisionCadence'));
     if (this.modifierRuntime.active('SOUL_TITHE') && this.successfulExcisions % titheCadence === 0) {
@@ -2014,6 +2132,18 @@ export class RoundEngine {
     if (isPrimary) this.currentTarget = null;
     if (isCopy) this.fecundityCopy = null;
     if (isIntruding) this.intrudingTargets = this.intrudingTargets.filter(entity => entity.id !== entityId);
+    const volatileTimerId = this.volatileTargetTimerIds.get(entityId);
+    if (volatileTimerId) {
+      this.timers.unregisterChannel(volatileTimerId);
+      this.volatileTargetTimerIds.delete(entityId);
+      if (!this.currentTarget) {
+        this.currentTarget = this.fecundityCopy ?? this.intrudingTargets.shift() ?? null;
+        if (this.currentTarget === this.fecundityCopy) this.fecundityCopy = null;
+      }
+      this.spawnVolatileReplacementTarget();
+      this.notify();
+      return;
+    }
     if (this.activeTargetEntities().length) {
       // A surviving target inherits the active scanner slot and the shared timer.
       if (!this.currentTarget) {
@@ -2066,8 +2196,6 @@ export class RoundEngine {
   }
 
   private triggerTentacle(entity: MutableFieldEntity): void {
-    this.humanClickCount += 1;
-    this.missedClickCount += 1;
     entity.tentacled = false;
     entity.tentacleImmuneUntilMs = this.simulationTimeMs + this.tentacleCooldownMs();
     this.applyHeartTentacle();
@@ -2198,6 +2326,13 @@ export class RoundEngine {
     return this.layoutRng.int(this.config.spawn.ambientSpawnMinMs, this.config.spawn.ambientSpawnMaxMs + 1);
   }
 
+  private scannerCategoryFlashMode(): boolean {
+    return this.activeCultIds.includes('HASTUR') || this.activeCultIds.includes('NYARLATHOTEP')
+      || ['ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE', 'BLIND_HORIZON',
+      'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'DIRECTIONAL_INDICATION', 'STATIC_FLICKER']
+        .some(id => this.modifierRuntime.active(id));
+  }
+
   private loseHeart(reason: 'MISCLICK' | 'EXPIRED'): void {
     const machineLearningStacks = this.modifierRuntime.count('HUMAN_MACHINE_LEARNING');
     if (reason === 'MISCLICK' && machineLearningStacks && this.simulationTimeMs >= this.humanMachineLearningCooldownUntilMs && this.rng.next() < .5) {
@@ -2300,6 +2435,8 @@ export class RoundEngine {
     this.doubleAgentSpawnRemainingMs = 0;
     this.timers.unregisterChannel('round');
     this.timers.unregisterChannel('target-shrink');
+    for (const channelId of this.volatileTargetTimerIds.values()) this.timers.unregisterChannel(channelId);
+    this.volatileTargetTimerIds.clear();
   }
 
   private drawEmoji(): EmojiEntity {

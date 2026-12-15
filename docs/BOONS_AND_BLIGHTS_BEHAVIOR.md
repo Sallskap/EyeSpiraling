@@ -54,7 +54,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 45. `FEVERED_WHISPERS` — Wired: three-stack double-damage branch across boards.
 46. `LEAKING_LIFE` — Wired: stack-scaled cadence and apparition cap, animated ghosts and progress ring around a random Heart, safe completion at the cap, and Heart damage on early/wrong clicks or overflow.
 47. `BLIND_HORIZON` — Wired: target-spawn scanner concealment scales by 500 ms per stack, with Crisp Telemetry exception.
-48. `VOLATILE_DECK` — Wired: all tiers are available, inventory stack caps are removed, normal offer counts are preserved, and numeric modifier effects scale by Volatile stacks. Trigger thresholds and special stack gates use acquired stack counts so multiplication does not fabricate threshold stacks.
+48. `VOLATILE_DECK` — Wired: all tiers are available, inventory stack caps are removed, normal offer counts are preserved, target spawns add one target per stack, ambient and decoy spawns multiply by stack, and every target has an independent expiry/replacement timer. Other numeric modifier effects scale by Volatile stacks; trigger thresholds use acquired stack counts.
 49. `SOUL_BANKRUPTCY` — Wired: base reroll cost is multiplied by stack count.
 50. `SCRAMBLED_FREQUENCIES` — Wired: forces category mode, shows all three clue tags, and reshuffles their positions every 650 ms in every scanner unit.
 
@@ -63,6 +63,10 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 51. Separate scanner cards per active target — Wired: `BottomScanner` renders one card per active target.
 52. `POP_HELPER` Legendary, stack limit 1 — Wired in catalog and helper runtime.
 53. This numbered behavior checklist and the matching code audit are maintained with the implementation.
+
+- Chain Lightning applies its stack-scaled continuation probability independently at every connection; the chain ends on the first failed hop and never exceeds its existing target limit.
+- Blight Bargain grants the existing free rerolls and gives each generated paid Boon offer a `5% × stack` discount chance, reducing a successful offer's price by `5% × stack`. Base catalog prices are unchanged, and regular and Nya-rcoleptic offer rolls stay separate.
+- Machine Learning begins each round with fresh accuracy counters and its stack-scaled first evaluation interval. Only target hits, ambient hits, chamber-edge misses, and target escapes count toward learning; interior empty clicks and absorbed clicks do not.
 
 ## Homecoming encounter and hazard timing updates
 
@@ -84,6 +88,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 
 - Boon and Blight hover/focus descriptions are available through Scanner 1 from Vital Signs and shop offers whether the pause menu is open or closed. With the menu open, Vital Signs remains visible above the backdrop and an active description raises Scanner 1 to its layer; when the preview ends, Scanner 1 returns beneath the menu. Scanner 1 remains rendered alongside the independently positioned Scanner 2+ cards.
 - Attribute Lock, Blindspot, Chromatic Blindness, Sub-Tag Scramble, Blind Horizon, Scrambled Frequencies, Complete Eclipse, Directional Indication, and Static Flicker all put the scanner in category mode while active. Their catalog descriptions state that category-mode behavior.
+- During TECH's active scanner flash window, forced category mode uses twice the adjusted image-mode duration; flash bonuses apply before the category multiplier, and Static Flicker continues to delay updates.
 - Page HUD panels use their own absolute document-space `left`/`top` anchors. A hidden layout placeholder preserves the original flow slot; dragging updates the panel's anchor directly, independently of other panels, with edge snapping, viewport-safe clamping, and persisted coordinates.
 
 ## Verified checks

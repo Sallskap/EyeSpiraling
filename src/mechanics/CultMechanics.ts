@@ -5,6 +5,10 @@ import type { IRoundEffect } from './IRoundEffect';
 
 export type CultMechanicId = 'fecundity' | 'girlyPop' | 'spotDifference' | 'oddOut' | 'pinball' | 'eyeEsp';
 export type ScannerClue = 'MAIN' | 'SUB' | 'COLOR';
+export function scannerFlashWindowMs(imageFlashMs: number, categoryMode: boolean): number {
+  const safeImageMs = Number.isFinite(imageFlashMs) ? Math.max(0, imageFlashMs) : 0;
+  return categoryMode ? safeImageMs * 2 : safeImageMs;
+}
 export function shouldShowSpotDifferenceDirection(spotDifferenceActive: boolean, encounterPhase: number | undefined): boolean {
   return spotDifferenceActive && encounterPhase === 2;
 }
@@ -92,11 +96,13 @@ export class CultMechanicRuntime implements CultMechanic {
     this.awardLedger.delete(group);
     return amount;
   }
-  scannerVisible(elapsedMs: number, flashBonusMs = 0, updateDelayMs = 0): boolean {
+  scannerVisible(elapsedMs: number, flashBonusMs = 0, updateDelayMs = 0, categoryMode = false): boolean {
     if (this.cult !== 'TECH') return true;
     if (!this.scannerShownAt) this.scannerShownAt = elapsedMs || Number.EPSILON;
     const sinceSpawn = Math.max(0, elapsedMs - this.scannerShownAt);
-    return sinceSpawn >= updateDelayMs && sinceSpawn < updateDelayMs + GAME_CONFIG.spotDifference.scannerFlashMs + flashBonusMs;
+    const imageFlashMs = Math.max(0, GAME_CONFIG.spotDifference.scannerFlashMs + (Number.isFinite(flashBonusMs) ? flashBonusMs : 0));
+    return sinceSpawn >= Math.max(0, Number.isFinite(updateDelayMs) ? updateDelayMs : 0)
+      && sinceSpawn < Math.max(0, Number.isFinite(updateDelayMs) ? updateDelayMs : 0) + scannerFlashWindowMs(imageFlashMs, categoryMode);
   }
 }
 

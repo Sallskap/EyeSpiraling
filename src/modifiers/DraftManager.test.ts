@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DraftManager, bundlePrice, nyarlathotepBracketFloor } from './DraftManager';
 import { BOON_CATALOG, BLIGHT_CATALOG, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
-import { nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
+import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
 import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
@@ -43,7 +43,7 @@ describe('modifier catalog and draft lifecycle', () => {
     }
   });
   it('registers Chain Lightning only as a Hastur Mythic Boon with the canonical scales and clean copy', () => {
-    expect(BOON_CATALOG.find(item => item.id === 'CHAIN_LIGHTNING')).toMatchObject({ kind: 'BOON', name: '⚡ Chain Lightning', roster: 'Hastur', scope: 'GOD_SPECIFIC', tier: 'Mythic', cost: 17, stackLimit: 3, description: '20% / 35% / 50% chance to link up to 3 / 5 / 7 active targets with lightning, excising all linked targets in unison.' });
+    expect(BOON_CATALOG.find(item => item.id === 'CHAIN_LIGHTNING')).toMatchObject({ kind: 'BOON', name: '⚡ Chain Lightning', roster: 'Hastur', scope: 'GOD_SPECIFIC', tier: 'Mythic', cost: 17, stackLimit: 3, description: expect.stringMatching(/each connection independently.*20%.*35%.*50%.*up to 3.*5.*7/i) });
     expect(BLIGHT_CATALOG.some(item => item.name.includes('Chain Lightning'))).toBe(false);
     for (const [stacks, chance, minimumTargets, maximumTargets] of [[1, .2, 2, 3], [2, .35, 2, 5], [3, .5, 3, 7]] as const) {
       expect(chainLightningProfile(stacks)).toEqual({ chance, minimumTargets, maximumTargets });
@@ -86,6 +86,46 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.boonRerollCost).toBe(0);
     expect(manager.rerollBoons()).toBe(true);
     expect(manager.boonRerollCost).toBeGreaterThan(0);
+  });
+  it('rolls Blight Bargain discounts at 5% chance and 5% price reduction per stack', () => {
+    expect(blightBargainDiscount(100, 1, 0.049)).toBe(95);
+    expect(blightBargainDiscount(100, 1, 0.05)).toBe(100);
+    expect(blightBargainDiscount(100, 3, 0.149)).toBe(85);
+    expect(blightBargainDiscount(100, 3, 0.15)).toBe(100);
+    expect(blightBargainDiscount(100, 0, 0)).toBe(100);
+    expect(blightBargainDiscount(Number.NaN, 3, 0)).toBe(0);
+    expect(blightBargainDiscount(100, 3, Number.NaN)).toBe(100);
+  });
+  it('keeps Blight Bargain prices scoped to the generated regular and Nya shop offers', () => {
+    let regular: { manager: DraftManager; index: number; id: string; price: number } | undefined;
+    let nya: { manager: DraftManager; index: number; offer: NonNullable<ReturnType<DraftManager['nyarlathotepOfferAt']>> } | undefined;
+    for (let seed = 0; seed < 60 && !regular; seed += 1) {
+      const manager = new DraftManager(`blight-bargain-shop-regular-${seed}`, new SoulWallet(100));
+      for (let stack = 0; stack < 3; stack += 1) manager.buyBoon('BLIGHT_BARGAIN', 0);
+      manager.configureDraft(5);
+      for (let index = 0; index < manager.offerSlots.boons; index += 1) {
+        const offer = manager.boonOfferAt(index);
+        if (offer && manager.boonPriceAt(index) < modifierBasePrice(offer)) { regular = { manager, index, id: offer.id, price: manager.boonPriceAt(index) }; break; }
+      }
+    }
+    for (let seed = 0; seed < 60 && !nya; seed += 1) {
+      const manager = new DraftManager(`blight-bargain-shop-nya-${seed}`, new SoulWallet(100));
+      for (let stack = 0; stack < 3; stack += 1) manager.buyBoon('BLIGHT_BARGAIN', 0);
+      manager.configureDraft(5);
+      manager.openNyaRcolepticShop();
+      for (let index = 0; index < manager.offerSlots.boons; index += 1) {
+        const offer = manager.nyarlathotepOfferAt(index);
+        if (offer && offer.price < bundlePrice(modifierBasePrice(offer.boon), offer.stacks)) { nya = { manager, index, offer }; break; }
+      }
+    }
+    expect(regular).toBeDefined();
+    expect(nya).toBeDefined();
+    const regularBalance = regular!.manager.soulWallet.balance;
+    expect(regular!.manager.buyBoon(regular!.id, undefined, regular!.index)).toBe(true);
+    expect(regular!.manager.soulWallet.balance).toBe(regularBalance - regular!.price);
+    const nyaBalance = nya!.manager.soulWallet.balance;
+    expect(nya!.manager.buyNyarlathotepOffer(nya!.offer, nya!.index)).toBe(true);
+    expect(nya!.manager.soulWallet.balance).toBe(nyaBalance - nya!.offer.price);
   });
   it('grants Demand of Karen free Boon picks in each generated shop', () => {
     const manager = new DraftManager('demand-of-karens-free-pick', new SoulWallet(100));
