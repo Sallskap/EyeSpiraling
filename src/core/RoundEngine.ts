@@ -563,7 +563,7 @@ export class RoundEngine {
   tick(deltaMs: number): void {
     if (this.status !== 'ACTIVE' || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
     // A target expiry can spawn a new Odd Out cluster during this tick.
-    const existingAmbientCount = this.ambientEntities.length;
+    const existingAmbientIds = this.ambientEntities.map(entity => entity.id);
     const phase = this.hasturBossEncounter ? this.bossPhase?.() : undefined;
     if (phase !== undefined && phase !== this.hasturScannerPhase) {
       this.hasturScannerPhase = phase;
@@ -623,8 +623,8 @@ export class RoundEngine {
     }
     for (const target of this.activeTargetEntities()) this.moveDriftingEntity(target, deltaMs);
     const expiredAmbientIds: string[] = [];
-    for (let i = 0; i < existingAmbientCount; i += 1) {
-      const entity = this.ambientEntities[i];
+    for (const existingAmbientId of existingAmbientIds) {
+      const entity = this.ambientEntities.find(candidate => candidate.id === existingAmbientId);
       if (!entity) continue;
       if (entity.modifierMarker === 'SPOTOUT_ARROW' || entity.modifierMarker === 'POINTOUT_ARROW') {
         const arrowTarget = entity.arrowTargetId
@@ -1221,37 +1221,101 @@ export class RoundEngine {
 
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
     const count = Math.floor(this.modifierRuntime.value('phantomCount'));
-    for (let index = 0; index < count && this.hasAmbientSpace(); index += 1) {
+    for (let index = 0; index < count; index += 1) {
       const emoji = this.mirrorMirageRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
-      const phantom = this.createFieldEntity(emoji, 'DECOY', target.size, target.side);
-      phantom.x = clamp(target.x + (index % 2 ? -1 : 1) * target.size * (index + 1), target.size, this.fieldWidth - target.size);
-      phantom.y = clamp(target.y + (index % 2 ? 1 : -1) * target.size, target.size, this.fieldHeight - target.size);
-      phantom.normalizedX = phantom.x / this.fieldWidth;
-      phantom.normalizedY = phantom.y / this.fieldHeight;
-      phantom.ambientLifetimeMs = 1_500;
-      phantom.telegraphUntilMs = this.simulationTimeMs + 500;
-      this.ambientEntities.push(phantom);
-      this.registerHitbox(phantom);
+      const placements = this.modifierRuntime.active('W4Y') ? this.nonTargetQuadrants(target) : this.isSpotDifferenceSplit() ? [this.oppositeSide(target) + 4] : [undefined];
+      const selected = this.modifierRuntime.active('W4Y') ? placements : [placements[index % placements.length]];
+      for (const region of selected) {
+        const phantom = this.createFieldEntity(emoji, 'DECOY', target.size, region === undefined ? target.side : region >= 4 ? region === 4 ? 'LEFT' : 'RIGHT' : region < 2 ? 'LEFT' : 'RIGHT');
+        phantom.ambientLifetimeMs = 1_500;
+        phantom.telegraphUntilMs = this.simulationTimeMs + 500;
+        this.placeModifierCopy(phantom, target, region);
+        if (!this.addModifierAmbient(phantom)) break;
+      }
     }
   }
 
   private spawnImposterCopies(target: MutableFieldEntity): void {
     const stacks = this.modifierRuntime.count('IMPOSTER_IMPASTA');
-    for (let index = 0; index < stacks && this.hasAmbientSpace(); index += 1) {
+    this.clearPreviousImposterCopies();
+    const placements = this.modifierRuntime.active('W4Y') ? this.nonTargetQuadrants(target) : this.isSpotDifferenceSplit() ? [this.oppositeSide(target) + 4] : [undefined];
+    for (let index = 0; index < stacks; index += 1) {
       const emoji = this.imposterImpastaRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
-      const imposter = this.addAmbientEntity(emoji);
+      const region = placements[index % placements.length];
+      const imposter = this.createFieldEntity(emoji, 'AMBIENT', target.size, region === undefined ? target.side : region >= 4 ? region === 4 ? 'LEFT' : 'RIGHT' : region < 2 ? 'LEFT' : 'RIGHT');
       if (!imposter) continue;
-      const group = [imposter, ...this.ambientEntities.filter(entity => entity.id === imposter.mirrorId)];
-      for (const copy of group) {
-        copy.size = target.size;
-        copy.opacity = Math.min(0.9, 0.35 + stacks * 0.15);
-        copy.modifierMarker = 'IMPOSTER_IMPASTA';
-        copy.telegraphUntilMs = this.simulationTimeMs + 500;
-        copy.ambientLifetimeMs = this.timers.getChannel('target-shrink')?.remainingMs ?? this.shrinkDurationMs;
-        this.hitboxes.unregister(copy.id);
-        this.registerHitbox(copy);
-      }
+      imposter.opacity = Math.min(0.9, 0.35 + stacks * 0.15);
+      imposter.modifierMarker = 'IMPOSTER_IMPASTA';
+      imposter.telegraphUntilMs = this.simulationTimeMs + 500;
+      imposter.ambientLifetimeMs = this.timers.getChannel('target-shrink')?.remainingMs ?? this.shrinkDurationMs;
+      this.placeModifierCopy(imposter, target, region);
+      this.addModifierAmbient(imposter);
     }
+  }
+
+  private isSpotDifferenceSplit(): boolean {
+    return this.activeCultIds.includes('TECH') || this.modifierRuntime.active('W4Y');
+  }
+
+  private oppositeSide(target: MutableFieldEntity): 0 | 1 {
+    const targetIsRight = target.side ? target.side === 'RIGHT' : target.x >= this.fieldWidth / 2;
+    return targetIsRight ? 0 : 1;
+  }
+
+  private nonTargetQuadrants(target: MutableFieldEntity): number[] {
+    const targetQuadrant = (target.x >= this.fieldWidth / 2 ? 1 : 0) + (target.y >= this.fieldHeight / 2 ? 2 : 0);
+    return [0, 1, 2, 3].filter(quadrant => quadrant !== targetQuadrant);
+  }
+
+  private placeModifierCopy(entity: MutableFieldEntity, target: MutableFieldEntity, region?: number): void {
+    const padX = Math.min(entity.size / 2, this.fieldWidth / 2);
+    const padY = Math.min(entity.size / 2, this.fieldHeight / 2);
+    if (region !== undefined && region < 4) {
+      const minX = (region % 2 ? this.fieldWidth / 2 : 0) + padX;
+      const maxX = (region % 2 ? this.fieldWidth : this.fieldWidth / 2) - padX;
+      const minY = (region >= 2 ? this.fieldHeight / 2 : 0) + padY;
+      const maxY = (region >= 2 ? this.fieldHeight : this.fieldHeight / 2) - padY;
+      entity.x = this.layoutRng.int(Math.ceil(minX), Math.max(Math.ceil(minX) + 1, Math.floor(maxX) + 1));
+      entity.y = this.layoutRng.int(Math.ceil(minY), Math.max(Math.ceil(minY) + 1, Math.floor(maxY) + 1));
+      entity.side = region % 2 ? 'RIGHT' : 'LEFT';
+    } else if (region !== undefined || this.isSpotDifferenceSplit()) {
+      const opposite = region !== undefined ? region === 4 ? 'LEFT' : 'RIGHT' : this.oppositeSide(target) === 0 ? 'LEFT' : 'RIGHT';
+      const minX = opposite === 'RIGHT' ? this.fieldWidth / 2 + padX : padX;
+      const maxX = opposite === 'RIGHT' ? this.fieldWidth - padX : this.fieldWidth / 2 - padX;
+      entity.x = this.layoutRng.int(Math.ceil(minX), Math.max(Math.ceil(minX) + 1, Math.floor(maxX) + 1));
+      entity.y = this.layoutRng.int(Math.ceil(padY), Math.max(Math.ceil(padY) + 1, Math.floor(this.fieldHeight - padY) + 1));
+      entity.side = opposite;
+    } else {
+      entity.x = clamp(target.x + (Number(entity.id.split('-').at(-1)) % 2 ? -1 : 1) * target.size * 1.5, padX, this.fieldWidth - padX);
+      entity.y = clamp(target.y + (entity.id.length % 2 ? 1 : -1) * target.size * 1.5, padY, this.fieldHeight - padY);
+    }
+    entity.normalizedX = entity.x / this.fieldWidth;
+    entity.normalizedY = entity.y / this.fieldHeight;
+  }
+
+  private addModifierAmbient(entity: MutableFieldEntity): boolean {
+    if (!this.makeAmbientRoom(1)) return false;
+    this.ambientEntities.push(entity);
+    this.registerHitbox(entity);
+    return true;
+  }
+
+  private makeAmbientRoom(required: number): boolean {
+    const cap = Math.max(0, this.config.spawn.ambientCount - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    let count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
+    if (required > cap) return false;
+    while (count + required > cap) {
+      const expendable = this.ambientEntities.find(entity => entity.role === 'AMBIENT' && !entity.modifierMarker);
+      if (!expendable) return false;
+      const before = this.ambientEntities.length;
+      this.removeAmbient(expendable);
+      count -= before - this.ambientEntities.length;
+    }
+    return true;
+  }
+
+  private clearPreviousImposterCopies(): void {
+    for (const entity of [...this.ambientEntities]) if (entity.modifierMarker === 'IMPOSTER_IMPASTA') this.removeAmbient(entity);
   }
 
   private spawnUnblinkingEyes(): void {

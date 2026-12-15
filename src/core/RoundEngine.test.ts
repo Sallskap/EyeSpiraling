@@ -427,6 +427,62 @@ describe('RoundEngine', () => {
       expect(copies[1]!.emoji.hexcode).toBe(state.target!.emoji.hexcode);
     }
   });
+  it('respawns Imposter Im🍝 and Mirror Mirage on later Spot the Difference targets', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const engine = new RoundEngine(catalog, 'spot-difference-copy-persistence', {
+      modifiers: [{ modifier: mirror }, { modifier: impasta }], cultStack: ['TECH'],
+    });
+    engine.startRound(1_200, 800, 'TECH');
+    const first = engine.snapshot();
+    expect(first.ambient.some(entity => entity.role === 'DECOY')).toBe(true);
+    expect(first.ambient.some(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA')).toBe(true);
+    engine.tick(first.targetRemainingMs);
+    const second = engine.snapshot();
+    expect(second.target?.id).not.toBe(first.target?.id);
+    expect(second.ambient.some(entity => entity.role === 'DECOY')).toBe(true);
+    expect(second.ambient.some(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA')).toBe(true);
+  });
+  it('places Imposter Im🍝 opposite the target and Mirror Mirage on both Spot the Difference halves', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const engine = new RoundEngine(catalog, 'spot-difference-half-copy-placement', {
+      modifiers: [{ modifier: mirror, stacks: 2 }, { modifier: impasta, stacks: 2 }], cultStack: ['TECH'],
+    });
+    engine.startRound(1_200, 800, 'TECH');
+    const state = engine.snapshot();
+    const targetSide = state.target!.side;
+    const imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    const phantoms = state.ambient.filter(entity => entity.role === 'DECOY');
+    expect(imposters).toHaveLength(2);
+    expect(imposters.every(entity => entity.side !== targetSide)).toBe(true);
+    expect(phantoms).toHaveLength(2);
+    expect(new Set(phantoms.map(entity => entity.side)).size).toBe(1);
+    expect(phantoms[0]?.side).not.toBe(targetSide);
+  });
+  it('places Imposters outside the target quadrant and Mirror Mirage in every other W4Y quadrant', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const w4y = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const engine = new RoundEngine(catalog, 'spot-difference-w4y-copy-placement', {
+      modifiers: [{ modifier: mirror }, { modifier: impasta, stacks: 2 }, { modifier: w4y }], cultStack: ['TECH'],
+    });
+    engine.startRound(1_200, 800, 'TECH');
+    const state = engine.snapshot();
+    const quadrant = (entity: { x: number; y: number }) => (entity.x >= 600 ? 1 : 0) + (entity.y >= 400 ? 2 : 0);
+    const targetQuadrant = quadrant(state.target!);
+    const imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    const phantoms = state.ambient.filter(entity => entity.role === 'DECOY');
+    expect(imposters).toHaveLength(2);
+    expect(imposters.every(entity => quadrant(entity) !== targetQuadrant)).toBe(true);
+    expect(new Set(phantoms.map(quadrant))).toEqual(new Set([0, 1, 2, 3].filter(value => value !== targetQuadrant)));
+    for (const entity of [...imposters, ...phantoms]) {
+      expect(entity.x - entity.size / 2).toBeGreaterThanOrEqual(0);
+      expect(entity.x + entity.size / 2).toBeLessThanOrEqual(1_200);
+      expect(entity.y - entity.size / 2).toBeGreaterThanOrEqual(0);
+      expect(entity.y + entity.size / 2).toBeLessThanOrEqual(800);
+    }
+  });
   it('spawns Unblinking Eye markers near expiry and applies its corruption tradeoff', () => {
     const eye = MODIFIER_REGISTRY.getBoon('UNBLINKING_EYE')!;
     const engine = new RoundEngine(catalog, 'unblinking-eye-hook', { modifiers: [{ modifier: eye, stacks: 1 }] });

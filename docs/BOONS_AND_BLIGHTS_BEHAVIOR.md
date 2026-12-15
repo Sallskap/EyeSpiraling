@@ -70,6 +70,8 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 - Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
 - Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
 - Each Mirror Mirage phantom and Imposter Im🍝 copy independently has a `50%` chance to use an emoji distinct from its active target. The other `50%` keeps the existing matching emoji; distinct picks avoid the target's category traits when the catalog allows it.
+- Both copy effects are rebuilt for every Spot the Difference target. The ambient tick captures entity IDs before processing a frame, so copies added by a target-expiry callback cannot be mistaken for old array entries and expired immediately when ambient cleanup changes array indices. Imposters clear with the replaced target group; Mirror Mirage phantoms keep their `1.5s` lifetime.
+- During two-way Spot the Difference, Imposter Im🍝 spawns in the half opposite its target; Mirror Mirage spawns on the opposite half. With `w4y`, Imposters use a non-target quadrant and each Mirror Mirage stack places phantoms in all three quadrants other than the target's. Placement stays inside the chamber and creates hitboxes for every copy.
 
 ## Nyarlcoleptic shop cadence and target copies
 
