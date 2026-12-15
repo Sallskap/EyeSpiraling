@@ -108,3 +108,9 @@ Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without 
 - Campaign bosses use a 7-second (`7,000 ms`) base target expiry.
 - Azathoth uses the boss baseline plus a configured one-second bonus, for an 8-second (`8,000 ms`) base expiry.
 - These are base windows: active Boon, Blight, and mechanic deltas still apply, followed by the normal minimum and any `Fleeting Omen` ceiling. Homecoming's six-round gauntlet continues to use its separate 5-second base window.
+
+## Shop and scanner corrections
+
+- End-of-round draft setup now rebuilds offer arrays to the computed slot count and caps expansion at six slots per category. Frozen entries are restored only into valid slots, so stale or oversized state cannot expose phantom slots on the first shop open.
+- `BLIGHT_BARGAIN` is a stackable Boon: each accepted Blight acquisition grants one free Boon reroll per owned copy. Those free rerolls are used before paid rerolls; without the Boon Blight picks grant no rerolls.
+- Scanner 1 is reserved for menu inspection. It appears only while the menu is open and the pointer/focus is over a Boon or Blight in Vital Signs, where it displays that modifier's description. Additional target scanners remain available during rounds.

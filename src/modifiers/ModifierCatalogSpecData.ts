@@ -2,6 +2,17 @@ import type { IModifierDefinition } from './ModifierHooks';
 
 export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
   {
+    "id": "BLIGHT_BARGAIN",
+    "name": "🎲 Blight Bargain",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "description": "- **Other — `🎲 Blight Bargain`** (`Uncommon` | `Cost: 7 Souls` | `Max Stack: x3`): Each Blight you acquire grants `1` free Boon shop reroll per active copy (`1 / 2 / 3` rerolls per Blight). Free rerolls are consumed before paid rerolls.",
+    "cost": 7
+  },
+  {
     "id": "TIMECUNDITY",
     "name": "⏳ Timecundity",
     "scope": "CULT_SPECIFIC",

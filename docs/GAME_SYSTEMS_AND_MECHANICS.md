@@ -137,3 +137,5 @@ Project commands in `package.json` are `npm run dev`, `npm run typecheck`, `npm 
 - Shop/inventory contracts: `src/modifiers/ModifierHooks.ts`, `src/modifiers/DraftManager.ts`
 - Canvas, scanner, HUD, Pinball, and visual helpers: `src/ui/RitualCanvas.tsx`, `src/ui/BottomScanner.tsx`, `src/ui/vitalSigns.ts`, `src/minigames/PinballWidget.ts`
 - Tests: colocated `*.test.ts` files under `src/`
+
+End-of-round shops rebuild their Boon and Blight offers from the active slot count on configuration; slot expansion is capped at six per category and frozen offers restore only to valid indices. This prevents phantom open slots or multi-reroll recovery. The `BLIGHT_BARGAIN` Boon grants one free shop reroll for each accepted Blight per owned stack; baseline Blight picks do not grant rerolls. Scanner 1 is a menu inspection panel shown only while hovering or focusing a Boon/Blight in Vital Signs. Other target scanners remain available during gameplay.

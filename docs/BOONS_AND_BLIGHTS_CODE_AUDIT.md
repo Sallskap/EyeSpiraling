@@ -60,3 +60,9 @@ All 53 requested modifier behaviors are marked wired in the behavior checklist. 
 - `npm run typecheck`
 - `npm test`
 - `npm run build`
+
+## Follow-up audit corrections
+
+- `ShopEngine.shopOfferSlots` clamps category slot totals to six; DraftManager regenerates offers for end-of-round configuration, with frozen entries constrained to valid slot indices. This removes the all-slots-open/phantom-slot recovery path caused by unbounded or stale offer counts.
+- `BLIGHT_BARGAIN` lives in the canonical Boon catalog. `DraftManager.recordHazard` grants its free-reroll credits only after a Blight was successfully added to permanent inventory, scaled by owned Boon copies. `rerollBoons` spends those credits before Souls.
+- `App` tracks Vital Signs hover previews separately from shop previews. `BottomScanner` shows Scanner 1 only for that preview while the menu is open and filters the primary target panel while leaving additional target scanner panels available.

@@ -26,6 +26,7 @@ export class DraftManager implements IShopDraftStub {
   private nyaRcolepticShopOpen = false;
   private readonly purchasedHeartRecoverySlots = new Set<number>();
   private boonRerollPrice = 1;
+  private freeBoonRerolls = 0;
   private freeBoonPicksRemaining = 0;
   private nyaShopEntered = false;
   private readonly protectedBoonIds = new Set<string>();
@@ -46,6 +47,7 @@ export class DraftManager implements IShopDraftStub {
   }
   get hazardTiersAvailable(): readonly ModifierTier[] { return this.allowedHazardTiers; }
   get boonRerollCost(): number {
+    if (this.freeBoonRerolls > 0) return 0;
     const bankruptcyStacks = this.hazardInventory.filter(item => item.id === 'SOUL_BANKRUPTCY').length;
     const volatileMultiplier = Math.max(1, this.hazardInventory.filter(item => item.id === 'VOLATILE_DECK').length);
     return this.boonRerollPrice * Math.max(1, bankruptcyStacks * volatileMultiplier);
@@ -180,6 +182,12 @@ export class DraftManager implements IShopDraftStub {
     return true;
   }
   rerollBoons(): boolean {
+    if (this.freeBoonRerolls > 0) {
+      this.freeBoonRerolls -= 1;
+      this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
+      this.refreshBoonOffers();
+      return true;
+    }
     const price = this.boonRerollCost;
     if (!this.soulWallet.spend(price)) return false;
     this.boonRerollPrice += 1;
@@ -422,6 +430,7 @@ export class DraftManager implements IShopDraftStub {
     const count = this.hazardInventory.filter(x => x.id === item.id).length;
     if (this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') || count < this.hazardStackLimit(item.id)) {
       this.hazardInventory.push(item);
+      this.freeBoonRerolls += this.boonInventory.filter(boon => boon.id === 'BLIGHT_BARGAIN').length;
       if (item.id === 'VOLATILE_DECK') {
         this.allowedTiers = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
         this.allowedHazardTiers = this.allowedTiers;

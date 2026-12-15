@@ -25,7 +25,7 @@ describe('modifier catalog and draft lifecycle', () => {
     for (const id of CATEGORY_MODE_BLIGHT_IDS) expect(PLAIN_DESCRIPTIONS[id], `${id} must explain category mode`).toMatch(/switches the scanner to category mode/i);
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
-    const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX`.split(' ');
+    const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN`.split(' ');
     const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
     expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
     expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
@@ -63,10 +63,27 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(shopOfferSlots()).toEqual({ boons: 3, blights: 3 });
     expect(shopOfferSlots(3, 2, 1, 0)).toEqual({ boons: 5, blights: 5 });
     expect(shopOfferSlots(0, 0, 2, 2)).toEqual({ boons: 1, blights: 1 });
+    expect(shopOfferSlots(99, 99)).toEqual({ boons: 6, blights: 6 });
     const manager = new DraftManager('three-slots', new SoulWallet(100));
     expect(manager.offerSlots).toEqual({ boons: 3, blights: 3 });
     expect(manager.offeredBoons).toHaveLength(3);
     expect(manager.offeredHazards).toHaveLength(3);
+  });
+  it('grants a free reroll per Blight only while Blight Bargain is owned', () => {
+    const withoutBoon = new DraftManager('no-blight-bargain', new SoulWallet(100));
+    withoutBoon.addHazardToInventory('SOUL_BANKRUPTCY');
+    expect(withoutBoon.boonRerollCost).toBeGreaterThan(0);
+    const manager = new DraftManager('blight-bargain', new SoulWallet(100));
+    expect(manager.buyBoon('BLIGHT_BARGAIN', 0)).toBe(true);
+    expect(manager.buyBoon('BLIGHT_BARGAIN', 0)).toBe(true);
+    const before = manager.soulWallet.balance;
+    manager.addHazardToInventory('SOUL_BANKRUPTCY');
+    expect(manager.boonRerollCost).toBe(0);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(manager.soulWallet.balance).toBe(before);
+    expect(manager.boonRerollCost).toBe(0);
+    expect(manager.rerollBoons()).toBe(true);
+    expect(manager.boonRerollCost).toBeGreaterThan(0);
   });
   it('grants Demand of Karen free Boon picks in each generated shop', () => {
     const manager = new DraftManager('demand-of-karens-free-pick', new SoulWallet(100));
@@ -315,7 +332,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.every(item => item.kind === 'BLIGHT' && item.cost === undefined)).toBe(true);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
-    expect(BOON_CATALOG).toHaveLength(53);
+    expect(BOON_CATALOG).toHaveLength(54);
     expect(BLIGHT_CATALOG).toHaveLength(53);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');

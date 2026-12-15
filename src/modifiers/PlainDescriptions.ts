@@ -34,6 +34,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   LUCID_ANCHOR: 'At one or two copies, a misclick deals only two thirds or one third of a Heart. Three copies restore full misclick damage but heal one third of a Heart for each correct target click.',
   BLACK_PHARAOH_FAVOR: 'Earns 10 Souls per copy when you finish a round.',
   BAZAAR_EXPANSION: 'Adds one Boon offer to each shop per copy.',
+  BLIGHT_BARGAIN: 'Each Blight you acquire grants one free Boon shop reroll per copy. Free rerolls are used before paid rerolls.',
   OMEN_VARIETY: 'Adds one Blight offer to each shop per copy without changing the required number of Blights you must take.',
   VAULT_LOCK: 'At round start, pauses the game so you can protect up to one Boon per copy for that round. The first copy earns 25 Souls at round end; two copies earn 50 Souls on first entering Nyarlathotep’s shop; three copies earn 100 Souls during a Nyarlathotep boss reset.',
   THE_UNBLINKING_EYE: 'An eye points to a target near its time limit. Clicking the eye clears the target but hurts you; clicking the target restores some Heart health.',

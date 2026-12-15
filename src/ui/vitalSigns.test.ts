@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { modifierPreviewState } from './BottomScanner';
+import { modifierPreviewState, scannerOneVisible } from './BottomScanner';
 import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 
 describe('Vital Signs modifier hover previews', () => {
+  it('shows Scanner 1 only for a Vital Signs modifier hover while the menu is open', () => {
+    expect(scannerOneVisible(false, true)).toBe(false);
+    expect(scannerOneVisible(true, false)).toBe(false);
+    expect(scannerOneVisible(true, true)).toBe(true);
+  });
   it('uses Blights as the visible Vital Signs inventory label', () => {
     expect(VITAL_SIGNS_BLIGHTS_LABEL).toBe('BLIGHTS');
   });
