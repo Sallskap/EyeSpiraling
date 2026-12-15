@@ -21,6 +21,7 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - Lilith boss and Homecoming: `App` supplies `DraftManager.eligibleBlightIds()` to `BossEngine`; both Lilith encounter types sample that live eligible pool, with stack-cap filtering.
 - `CORRALLING`: `RoundEngine` chooses horizontal/vertical lines, adds diagonal choices at three stacks, and publishes a half-second preview state. `RitualCanvas` renders previews at 30% opacity; hit detection and damage begin only after the warning window.
 - Sudden hazard telegraphs: tentacle overlays, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms also publish faint 500 ms previews. Entity click handling, Heart damage, and cursor corruption are gated until activation.
+- Mirror Mirage and Imposter Im🍝 roll separately for each spawned copy: a `35%` result selects an emoji distinct from the active target (avoiding its categories when available), while the other `65%` preserves the matching emoji.
 - Homecoming Lilith Blight draws: `BossEngine` samples the current eligible Blight pool supplied by `DraftManager`, excluding capped or otherwise ineligible inventory entries.
 - Nyarlathotep Phase 1: the shared `GameConfig` forced-pick threshold is 15 and drives the shop's remaining-pick enforcement and UI text.
 - `LINGERING_CURSE`: target expiry rolls conversion and `DraftManager.convertTemporaryHazardsToPermanent` promotes the requested number.

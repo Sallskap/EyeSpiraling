@@ -173,6 +173,8 @@ export class RoundEngine {
   private readonly ambientLayoutRng: ISeededRng;
   private readonly fecundityAmbientRng: ISeededRng;
   private readonly untiedAmbientRng: ISeededRng;
+  private readonly mirrorMirageRng: ISeededRng;
+  private readonly imposterImpastaRng: ISeededRng;
   private readonly timers = new TimerManager();
   private readonly hitboxes = new HitboxManager();
   private readonly events: EventBus;
@@ -291,6 +293,8 @@ export class RoundEngine {
     this.ambientLifetimeRng = this.rng.fork('ambient-lifetime');
     this.fecundityAmbientRng = this.rng.fork('fecundity-ambient-copy');
     this.untiedAmbientRng = this.rng.fork('untied-ambient-spawn');
+    this.mirrorMirageRng = this.rng.fork('mirror-mirage-copy-emoji');
+    this.imposterImpastaRng = this.rng.fork('imposter-impasta-copy-emoji');
     this.events = options.eventBus ?? new EventBus();
     this.onEnding = options.onEnding;
     this.onTargetExcised = options.onTargetExcised;
@@ -1126,7 +1130,8 @@ export class RoundEngine {
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
     const count = Math.floor(this.modifierRuntime.value('phantomCount'));
     for (let index = 0; index < count && this.hasAmbientSpace(); index += 1) {
-      const phantom = this.createFieldEntity(target.emoji, 'DECOY', target.size, target.side);
+      const emoji = this.mirrorMirageRng.next() < .35 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const phantom = this.createFieldEntity(emoji, 'DECOY', target.size, target.side);
       phantom.x = clamp(target.x + (index % 2 ? -1 : 1) * target.size * (index + 1), target.size, this.fieldWidth - target.size);
       phantom.y = clamp(target.y + (index % 2 ? 1 : -1) * target.size, target.size, this.fieldHeight - target.size);
       phantom.normalizedX = phantom.x / this.fieldWidth;
@@ -1141,7 +1146,8 @@ export class RoundEngine {
   private spawnImposterCopies(target: MutableFieldEntity): void {
     const stacks = this.modifierRuntime.count('IMPOSTER_IMPASTA');
     for (let index = 0; index < stacks && this.hasAmbientSpace(); index += 1) {
-      const imposter = this.addAmbientEntity(target.emoji);
+      const emoji = this.imposterImpastaRng.next() < .35 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const imposter = this.addAmbientEntity(emoji);
       if (!imposter) continue;
       const group = [imposter, ...this.ambientEntities.filter(entity => entity.id === imposter.mirrorId)];
       for (const copy of group) {

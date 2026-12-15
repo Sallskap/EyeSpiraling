@@ -69,6 +69,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 - Lilith boss and Homecoming Lilith encounters draw temporary Blights from the currently eligible catalog pool, respecting each Blight's stack limit and eligibility rules instead of selecting the first catalog entry repeatedly.
 - Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
 - Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
+- Each Mirror Mirage phantom and Imposter Im🍝 copy independently has a `35%` chance to use an emoji distinct from its active target. The other `65%` keeps the existing matching emoji; distinct picks avoid the target's category traits when the catalog allows it.
 
 ## Nyarlcoleptic shop cadence and target copies
 

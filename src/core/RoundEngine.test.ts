@@ -29,6 +29,22 @@ const distinctIntruderCatalog: EmojiEntity[] = catalog.map((emoji, index) => ({
   colorCategories: [['Yellow'], ['Green'], ['Red'], ['Blue'], ['Purple']][index % 5] as EmojiEntity['colorCategories'],
 }));
 
+function controlledRng(streams: Readonly<Record<string, readonly number[]>>): ISeededRng {
+  const root: ISeededRng = {
+    next: () => .99,
+    int: minimum => Math.ceil(minimum),
+    pick: items => items[0]!,
+    shuffle: items => [...items],
+    fork: label => {
+      const values = streams[label];
+      if (!values) return root;
+      let index = 0;
+      return { next: () => values[index++] ?? .99, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => root };
+    },
+  };
+  return root;
+}
+
 describe('RoundEngine', () => {
   it('uses 10-second normal, 7-second boss, and 8-second Azathoth base expiry before modifier effects', () => {
     const ordinary = new RoundEngine(catalog, 'normal-target-window');
@@ -375,6 +391,26 @@ describe('RoundEngine', () => {
     engine.clickAt(spentTarget.x, spentTarget.y);
     expect(engine.snapshot().hearts).toBe(3);
   });
+  it('rolls Mirror Mirage and Imposter Im🍝 emoji independently per spawned copy at 35%', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const engine = new RoundEngine(catalog, 'independent-copy-emoji-rolls', {
+      modifiers: [{ modifier: mirror, stacks: 2 }, { modifier: impasta, stacks: 2 }],
+      rng: controlledRng({
+        'mirror-mirage-copy-emoji': [.34, .35],
+        'imposter-impasta-copy-emoji': [.34, .35],
+      }),
+    });
+    engine.startRound(800, 600, 'LILITH');
+    const state = engine.snapshot();
+    const phantoms = state.ambient.filter(entity => entity.role === 'DECOY');
+    const imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    for (const copies of [phantoms, imposters]) {
+      expect(copies).toHaveLength(2);
+      expect(copies[0]!.emoji.hexcode).not.toBe(state.target!.emoji.hexcode);
+      expect(copies[1]!.emoji.hexcode).toBe(state.target!.emoji.hexcode);
+    }
+  });
   it('spawns Unblinking Eye markers near expiry and applies its corruption tradeoff', () => {
     const eye = MODIFIER_REGISTRY.getBoon('UNBLINKING_EYE')!;
     const engine = new RoundEngine(catalog, 'unblinking-eye-hook', { modifiers: [{ modifier: eye, stacks: 1 }] });
@@ -392,7 +428,6 @@ describe('RoundEngine', () => {
     let state = engine.snapshot();
     let imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
     expect(imposters).toHaveLength(2);
-    expect(imposters.every(entity => entity.emoji.hexcode === state.target?.emoji.hexcode)).toBe(true);
     imposters.forEach(entity => {
       expect(entity.telegraphing).toBe(true);
       expect(entity.opacity).toBeCloseTo(.3);

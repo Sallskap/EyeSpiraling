@@ -706,7 +706,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Lilith",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `(🪞 Mirror Mirage)`** (`Scope: CULT_SPECIFIC` | `Tier: Uncommon` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.4s / +0.8s / +1.2s`):\n  - Spawns `1 / 2 / 3` translucent mirror-image phantoms near a duplicate or target that fade after `1.5s`, cannot be excised, and count as clicking empty space when clicked, adding `+0.4s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Phantom count (`+1` per stack), target expiry timer (`+0.4s` per stack), and flat round timer (`+0.4s` per stack).\n  - **What Does Not Stack:** Non-excisable empty-space click penalty behavior.",
+    "description": "- **Other — `(🪞 Mirror Mirage)`** (`Scope: CULT_SPECIFIC` | `Tier: Uncommon` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.4s / +0.8s / +1.2s`):\n  - Spawns `1 / 2 / 3` translucent mirror-image phantoms near a duplicate or target that fade after `1.5s`, cannot be excised, and count as clicking empty space when clicked. Each phantom independently has a `35%` chance to use an emoji distinct from its target; otherwise it copies the target emoji. Adds `+0.4s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Phantom count (`+1` per stack), target expiry timer (`+0.4s` per stack), and flat round timer (`+0.4s` per stack).\n  - **What Does Not Stack:** Non-excisable empty-space click penalty behavior.",
     "temporary": true,
     "expiryDeltaSeconds": 0.4,
     "roundTimerDeltaSeconds": 0.4
@@ -972,7 +972,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "Hastur",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **Other — `🍝 Imposter Im🍝`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.4s / +0.8s / +1.2s`):\n  - Spawns `1 / 2 / 3` `50%`-transparent copies of a random target acting like ambients except clicking one inflicts `2/3` Heart corruption (spilling remainder to the next Heart when a Heart breaks), adding `+0.4s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Imposter count (`+1` per stack), target expiry timer (`+0.4s` per stack), and flat round timer (`+0.4s` per stack).\n  - **What Does Not Stack:** `2/3` corruption + cross-Heart spillover rule.",
+    "description": "- **Other — `🍝 Imposter Im🍝`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Max Stack: x3` | `Expiry & Flat Round-Timer Bonus: +0.4s / +0.8s / +1.2s`):\n  - Spawns `1 / 2 / 3` `50%`-transparent copies of a random target. Each copy independently has a `35%` chance to use an emoji distinct from its target; otherwise it copies the target emoji. Imposters act like ambients except clicking one inflicts `2/3` Heart corruption (spilling remainder to the next Heart when a Heart breaks), adding `+0.4s` per stack to target expiry and flat round timers.\n  - **What Stacks:** Imposter count (`+1` per stack), target expiry timer (`+0.4s` per stack), and flat round timer (`+0.4s` per stack).\n  - **What Does Not Stack:** `2/3` corruption + cross-Heart spillover rule.",
     "temporary": false,
     "expiryDeltaSeconds": 0.4,
     "roundTimerDeltaSeconds": 0.4
