@@ -44,6 +44,7 @@ export interface BottomScannerProps {
 }
 
 export const SCANNER_Z_INDEX = 200;
+export const SCANNER_INSPECTION_Z_INDEX = 10_002;
 export const CATEGORY_MODE_BLIGHT_IDS = [
   'ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE',
   'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE',
@@ -91,6 +92,9 @@ export function blindspotOverridesScannerProtection(stacks: number): boolean { r
 export function blindspotForcesCategoryMode(stacks: number): boolean { return stacks > 0; }
 
 export function scannerOneVisible(menuOpen: boolean, vitalSignsModifierHovered: boolean): boolean { return menuOpen && vitalSignsModifierHovered; }
+export function scannerIsModifierInspection(unitIndex: number, modifierPreview: BottomScannerProps['modifierPreview']): boolean {
+  return unitIndex === 1 && modifierPreview !== null && modifierPreview !== undefined;
+}
 
 export function modifierPreviewState(modifier: { readonly name: string; readonly description?: string; readonly summary?: string }, iconSrc?: string) {
   return { name: modifier.name, description: modifier.summary ?? modifier.description ?? 'A modifier that changes the ritual rules.', iconSrc };
@@ -203,7 +207,7 @@ function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
   return (
-    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}) }} aria-label={`Intruder scanner ${unitIndex}`}>
+    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}) }} aria-label={`Intruder scanner ${unitIndex}`}>
       <div class="scanner-heading"><button ref={dock.handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag scanner panel" title="Drag scanner panel">⠿</button>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly ? null : emojiOnly ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
         {scannerVisible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}

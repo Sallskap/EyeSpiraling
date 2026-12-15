@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
+import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -13,6 +13,13 @@ describe('BottomScanner modifier hover preview', () => {
   });
   it('keeps scanner cards in a dedicated layer above ordinary HUD panels', () => {
     expect(SCANNER_Z_INDEX).toBeGreaterThan(99);
+  });
+  it('promotes only Scanner 1 when a Vital Signs modifier preview is active', () => {
+    const preview = modifierPreviewState({ name: 'Test Boon', description: 'Preview text.' });
+    expect(scannerIsModifierInspection(1, preview)).toBe(true);
+    expect(scannerIsModifierInspection(1, null)).toBe(false);
+    expect(scannerIsModifierInspection(2, preview)).toBe(false);
+    expect(SCANNER_INSPECTION_Z_INDEX).toBeGreaterThan(10_000);
   });
   it('uses stable, independent storage identities for each scanner target', () => {
     expect(scannerPanelStorageKey('target-a')).toBe('scanner-target-a');
