@@ -27,7 +27,7 @@ export interface RitualCanvasProps {
   readonly laserX?: number | null;
   readonly laserTelegraphing?: boolean;
   readonly unlockDirection?: UnlockDirection | null;
-  readonly omniscientLabels?: boolean;
+  readonly omniscientStacks?: number;
   readonly onPointerDown?: (x: number, y: number) => void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
 }
@@ -42,6 +42,11 @@ export function targetHighlightRegions(entities: readonly FieldEntity[], quadran
     regions.set(`${region.axis}-${region.index}`, region);
   }
   return [...regions.values()];
+}
+
+export function omniscientLabelValues(emoji: { readonly primaryCategories: readonly string[]; readonly subCategories: readonly string[]; readonly colorCategories: readonly string[] }, stacks: number): string[] {
+  const tiers = [emoji.primaryCategories[0], emoji.subCategories[0], emoji.colorCategories[0]];
+  return tiers.slice(0, Math.min(3, Math.max(0, Math.floor(stacks)))).filter(Boolean) as string[];
 }
 
 const imageCache = new Map<string, HTMLImageElement>();
@@ -91,7 +96,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, omniscientLabels = false }: RitualCanvasProps) {
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const entitiesRef = useRef(entities);
   const drawRef = useRef<() => void>(() => {});
@@ -313,10 +318,10 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
           context.beginPath(); context.arc(entity.x, entity.y, size * .63, 0, Math.PI * 2); context.stroke();
           context.restore();
         }
-        if (omniscientLabels) {
+        if (omniscientStacks > 0) {
           context.save(); context.globalAlpha = 1; context.fillStyle = '#f8fafc'; context.strokeStyle = '#09090b'; context.lineWidth = 3;
           context.font = 'bold 9px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'top';
-          const labels = [entity.emoji.primaryCategories[0], entity.emoji.subCategories[0], entity.emoji.colorCategories[0]].filter(Boolean);
+          const labels = omniscientLabelValues(entity.emoji, omniscientStacks);
           labels.forEach((label, index) => { const y = entity.y + size / 2 + 3 + index * 11; context.strokeText(label, entity.x, y); context.fillText(label, entity.x, y); });
           context.restore();
         }

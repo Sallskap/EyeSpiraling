@@ -47,7 +47,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   CRISP_TELEMETRY: 'Keeps one color clue visible per copy, even when the scanner is hidden or a Blight masks color clues.',
   EARLY_WARNING_RING: 'At round start, pulses every emoji once. After that, each copy pulses a random emoji at a time, yellow for targets and blue for others; the pulse changes every three seconds minus your copies, with a half-second minimum.',
   ATTRIBUTE_LOCK: 'Switches the scanner to category mode and protects the main category clue from ordinary masking. A fully stacked Blindspot can override it.',
-  OMNISCIENT_LENS: 'Labels every field emoji with its first category, subcategory, and color.',
+  OMNISCIENT_LENS: 'Reveals field labels in order: one copy shows the main category, two show the main and subcategory, and three or more also reveal color.',
   QUANTUM_RETICLE: 'Reduces the number of background emojis by three per copy, down to none.',
   TRUE_SIGHT_MATRIX: 'Protects scanner clues from effects that hide them, except a fully stacked Blindspot.',
   INTRUDING_INTRUDERS: 'Adds more distinct targets that share a timer. The scanner shows clues for each one.',

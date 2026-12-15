@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { stateFreezesTimers } from '../core/GameStateMachine';
-import { canOpenMidRoundShop, nyaRcolepticShopThreshold, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
 
 describe('shop pause presentation and simulation', () => {
   it('offers mid-round shop access for Nyarlathotep, boss encounters, and explicit modifier triggers only', () => {
@@ -27,6 +27,28 @@ describe('shop pause presentation and simulation', () => {
     expect(nyaRcolepticShopThreshold(1)).toBe(0.5);
     expect(nyaRcolepticShopThreshold(2)).toBe(1 / 3);
     expect(nyaRcolepticShopThreshold(3)).toBe(0.25);
+    expect(nyaRcolepticMilestones(1)).toEqual([0.5]);
+    expect(nyaRcolepticMilestones(2)).toEqual([1 / 3, 2 / 3]);
+    expect(nyaRcolepticMilestones(3)).toEqual([0.25, 0.5, 0.75]);
+    expect(nyaRcolepticMilestones(5)).toEqual([1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6]);
+  });
+  it('queues each crossed threshold once across discrete steps and skips the end-of-round shop', () => {
+    let schedule = initialNyaRcolepticSchedule;
+    let result = advanceNyaRcolepticSchedule(3, schedule, 0.6, true);
+    expect(result.trigger).toBe(0.25);
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(3, schedule, 0.6, true);
+    expect(result.trigger).toBe(0.5);
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(3, schedule, 0.6, true);
+    expect(result.trigger).toBeNull();
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(3, schedule, 0.8, true);
+    expect(result.trigger).toBe(0.75);
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(3, schedule, 1, false);
+    expect(result.trigger).toBeNull();
+    expect(roundProgress(24_000, 48_000)).toBe(0.5);
   });
   it('keeps run progress finite and aligned to round boundaries', () => {
     expect(runProgress(1, 5, 48_000, 48_000)).toBe(0);

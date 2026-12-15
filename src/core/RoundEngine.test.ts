@@ -1195,13 +1195,13 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().additionalTargets).toHaveLength(1);
   });
 
-  it("adds Loki's same-emoji target copies per stack and advances after their excision", () => {
+  it("adds distinct Loki target emojis in EyeSpy and advances after their excision", () => {
     const loki = MODIFIER_REGISTRY.getHazard('LOKI_S_2_CENTS')!;
     const engine = new RoundEngine(catalog, 'loki-copies', { modifiers: [{ modifier: loki, stacks: 2 }] });
     engine.startRound(800, 600, 'NYARLATHOTEP');
     const initial = engine.snapshot();
     expect(initial.targets).toHaveLength(6); // primary, the activated Fecundity copy, plus two per Loki stack
-    expect(initial.targets.every(target => target.emoji.hexcode === initial.target?.emoji.hexcode)).toBe(true);
+    expect(new Set(initial.targets.map(target => target.emoji.hexcode)).size).toBe(initial.targets.length);
     for (const target of initial.targets) engine.clickAt(target.x, target.y);
     const next = engine.snapshot();
     expect(next.status).toBe('ACTIVE');
@@ -1210,6 +1210,25 @@ describe('RoundEngine', () => {
     const beforeTick = next.roundRemainingMs;
     engine.tick(100);
     expect(engine.snapshot().roundRemainingMs).toBe(beforeTick - 100);
+  });
+
+  it.each(['HASTUR', 'TECH', 'NYARLATHOTEP'] as const)('keeps Fecundity/Loki target copies distinct and mode-valid in %s', cult => {
+    const loki = MODIFIER_REGISTRY.getHazard('LOKI_S_2_CENTS')!;
+    const engine = new RoundEngine(cult === 'HASTUR' ? oddOutCatalog : catalog, `distinct-mode-copies-${cult}`, {
+      modifiers: [{ modifier: loki, stacks: 1 }], cultStack: ['LILITH', cult],
+    });
+    engine.startRound(1_200, 800, cult);
+    const state = engine.snapshot();
+    expect(state.targets.length).toBeGreaterThan(1);
+    expect(new Set(state.targets.map(target => target.emoji.hexcode)).size).toBe(state.targets.length);
+    if (cult === 'HASTUR') {
+      const clues = state.scannerOddOutClues!;
+      expect(state.targets.every(target => !target.emoji.primaryCategories.includes(clues.main)
+        && !target.emoji.subCategories.includes(clues.sub)
+        && !target.emoji.colorCategories.includes(clues.color))).toBe(true);
+    }
+    if (cult === 'TECH') expect(state.targets.every(target => target.side === state.target?.side)).toBe(true);
+    if (cult === 'NYARLATHOTEP') expect(state.scannerUsesTaxonomy).toBe(true);
   });
 
   it('spawns distinct Intruding Intruders with one shared timer and additive round-time bonuses', () => {

@@ -26,7 +26,7 @@ import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
 import { homecomingLaunchBlockReason } from './homecomingLaunch';
 import { escapeMenuAction } from './menuKeyboard';
-import { canOpenMidRoundShop, nyaRcolepticShopThreshold, runProgress, shopCanvasClass, shopPausesGameplay } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, roundProgress, shopCanvasClass, shopPausesGameplay, type NyaRcolepticSchedule } from './shopPause';
 import './boss.css';
 
 const CULTS: readonly { id: CultId; name: string; description: string }[] = [
@@ -42,7 +42,7 @@ const isHomecomingPhase = (phase: GameState) => ['GAUNTLET_ROUND', 'GAUNTLET_TRA
 
 const emptyRound: RoundSnapshot = {
   status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max,
-  souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, targetRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
+  souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, roundDurationMs: GAME_CONFIG.standardRound.durationMs, targetRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
   scannerClue: 'COLOR', scannerVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, laserTelegraphing: false, unlockDirection: null, coralLineY: null, coralLine: null, cornerTendrilProgress: null, cornerTendrilTelegraph: false, heartTentacled: false,
 };
 
@@ -108,7 +108,7 @@ export function App() {
   const pausedRef = useRef(false);
   const bossPhaseRef = useRef(0);
   const nyarlaRandomizeMsRef = useRef(0);
-  const nyaRcolepticTriggeredRef = useRef(false);
+  const nyaRcolepticScheduleRef = useRef<NyaRcolepticSchedule>(initialNyaRcolepticSchedule);
   const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; startLast50Seconds: boolean } | null>(null);
   pausedRef.current = paused;
   const pinballInputBlocked = () => {
@@ -171,32 +171,28 @@ export function App() {
           while (carry >= fixedStep && !pausedRef.current) {
             engineRef.current.tick(fixedStep);
             const shopManager = shopRef.current;
-            const runSetup = runSetupRef.current;
-            if (!nyaRcolepticTriggeredRef.current && shopManager && runSetup) {
+            if (shopManager) {
               const stacks = shopManager.inventory().boons.filter(item => item.id === 'NYA_RCOLEPTIC_SHOP').length;
-              const threshold = nyaRcolepticShopThreshold(stacks);
-              if (threshold !== null) {
-                const totalRounds = runSetup.isGauntlet || runSetup.isAzathoth ? GAME_CONFIG.gauntlet.roundCount : GAME_CONFIG.standardRound.count;
-                const snapshot = engineRef.current.snapshot();
-                const baseRoundDuration = runSetup.isGauntlet || runSetup.isAzathoth ? GAME_CONFIG.gauntlet.durationMs : GAME_CONFIG.standardRound.durationMs;
-                const activeRoundDuration = Math.max(1, baseRoundDuration + currentModifierEntries().reduce((delta, entry) => delta + (entry.modifier.roundTimerDeltaSeconds ?? 0) * 1_000 + (entry.modifier.statDeltas?.roundTimerSeconds ?? 0) * 1_000, 0));
-                const progress = runProgress(runSetup.round, totalRounds, snapshot.roundRemainingMs, activeRoundDuration);
-                if (progress >= threshold) {
-                  nyaRcolepticTriggeredRef.current = true;
-                  const firstVisit = shopManager.openNyaRcolepticShop();
-                  if (firstVisit && currentModifierEntries().filter(entry => entry.modifier.id === 'VAULT_LOCK').length >= 2) {
-                    const volatileMultiplier = Math.max(1, currentModifierEntries().filter(entry => entry.modifier.id === 'VOLATILE_DECK').length);
-                    soulWalletRef.current.add(50 * volatileMultiplier);
-                    setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
-                  }
-                  setShopOverlayOpen(true);
-                  pausedRef.current = true;
-                  setPaused(true);
-                  pinballRef.current?.setEnabled(false);
-                  setMessage('Nya-rcoleptic Shop opened. The ritual is paused while you browse.');
-                  carry = 0;
-                  break;
+              const snapshot = engineRef.current.snapshot();
+              const progress = roundProgress(snapshot.roundRemainingMs, snapshot.roundDurationMs);
+              const activePhase = ['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state);
+              const scheduleResult = advanceNyaRcolepticSchedule(stacks, nyaRcolepticScheduleRef.current, progress,
+                snapshot.status === 'ACTIVE' && progress < 1 && activePhase && !shopManager.isNyaRcolepticShopOpen);
+              nyaRcolepticScheduleRef.current = scheduleResult.schedule;
+              if (scheduleResult.trigger !== null) {
+                const firstVisit = shopManager.openNyaRcolepticShop();
+                if (firstVisit && currentModifierEntries().filter(entry => entry.modifier.id === 'VAULT_LOCK').length >= 2) {
+                  const volatileMultiplier = Math.max(1, currentModifierEntries().filter(entry => entry.modifier.id === 'VOLATILE_DECK').length);
+                  soulWalletRef.current.add(50 * volatileMultiplier);
+                  setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
                 }
+                setShopOverlayOpen(true);
+                pausedRef.current = true;
+                setPaused(true);
+                pinballRef.current?.setEnabled(false);
+                setMessage('Nya-rcoleptic Shop opened. The ritual is paused while you browse.');
+                carry = 0;
+                break;
               }
             }
             bossRef.current?.tick(fixedStep);
@@ -443,6 +439,7 @@ export function App() {
     });
     engineRef.current = engine;
     engine.subscribe(setRound);
+    nyaRcolepticScheduleRef.current = initialNyaRcolepticSchedule;
     engine.startRound(fieldSizeRef.current.width, fieldSizeRef.current.height, chosen);
     const vaultStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'VAULT_LOCK').length;
     if (vaultStacks > 0) {
@@ -457,7 +454,6 @@ export function App() {
   const startRound = (chosen: CultId) => {
     if (!catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
     const manager = new CampaignManager();
-    nyaRcolepticTriggeredRef.current = false;
     campaignRef.current = manager;
     const started = manager.start(chosen, GAME_CONFIG.shop.initialSouls);
     soulWalletRef.current.set(started.souls);
@@ -566,7 +562,6 @@ export function App() {
       return;
     }
     const manager = new GauntletManager();
-    nyaRcolepticTriggeredRef.current = false;
     gauntletRef.current = manager;
     const selectedRound = Math.max(1, Math.min(GAME_CONFIG.gauntlet.roundCount, homecomingStartRound));
     manager.startAt(selectedRound, homecomingLastFiftySeconds);
@@ -760,7 +755,7 @@ export function App() {
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
           <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`}>
-            <RitualCanvas entities={entities} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} omniscientLabels={inventory.boons.includes('OMNISCIENT_LENS')} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+            <RitualCanvas entities={entities} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />

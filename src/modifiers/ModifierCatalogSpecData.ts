@@ -577,7 +577,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "SCANNER",
     "stackLimit": 3,
-    "description": "- **`🔍 Omniscient Lens`** (`Mythic` | `Cost: 16 Souls` | `Max Stack: x3`): Displays an exact arrow vector pointing toward active targets for `0.75s / 1.00s / 1.25s` post-spawn.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🔍 Omniscient Lens`** (`Mythic` | `Cost: 16 Souls` | `Max Stack: x3`): Labels field emojis progressively: `x1` reveals the main category, `x2` reveals main and subcategory, and `x3` reveals main, subcategory, and color. Higher stacks do not skip a tier.\n  - **What Stacks:** One additional label tier per copy, in main → subcategory → color order.\n  - **What Does Not Stack:** No tier beyond color is revealed.",
     "cost": 16
   },
   {

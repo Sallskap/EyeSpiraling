@@ -16,6 +16,7 @@ describe('modifier catalog and draft lifecycle', () => {
       expect(item.description).not.toMatch(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b(?:Scope|Tier|Max Stack|What Stacks):/);
     }
     expect(BOON_CATALOG.find(item => item.id === 'VAULT_LOCK')?.description).toMatch(/round start.*protect.*Boon.*25 Souls.*50 Souls.*100 Souls/i);
+    expect(BOON_CATALOG.find(item => item.id === 'OMNISCIENT_LENS')?.description).toMatch(/one copy.*main category.*two.*subcategory.*three.*color/i);
     expect(BOON_CATALOG.find(item => item.id === 'EARLY_WARNING_RING')?.description).toMatch(/every emoji once.*yellow.*blue.*half-second/i);
     expect(BLIGHT_CATALOG.find(item => item.id === 'LEAKING_LIFE')?.description).toMatch(/one-second minimum.*eight minus.*overflow/i);
     expect(BLIGHT_CATALOG.find(item => item.id === 'VOLATILE_DECK')?.description).toMatch(/unlocks every shop tier.*shop offer counts stay unchanged.*numeric.*special triggers/i);

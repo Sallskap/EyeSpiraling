@@ -27,12 +27,15 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - `LEAKING_LIFE`: the snapshot includes cadence progress; Vital Signs animates the ghost ring and apparition sprites; the simulation catches up elapsed spawn intervals and resolves Heart clicks/overflow.
 - `VOLATILE_DECK`: `DraftManager` opens all tier pools, preserves standard offer-slot counts, and bypasses modifier inventory stack caps; `ModifierRuntime.count` scales numeric effects, while `baseCount` preserves acquired-stack thresholds for special cases. Shop rerolls, Demand of Karen's picks, and Vault payouts scale as numeric effects.
 - `SCRAMBLED_FREQUENCIES`: `BottomScanner` reshuffles MAIN/SUB/COLOR every 650 ms and applies that order independently to each active-target panel.
+- Nyarlcoleptic cadence: `RoundEngine.snapshot()` exposes the round duration; `App` converts remaining time to current-round progress and `shopPause.ts` queues crossed `i / (stacks + 1)` milestones once. The scheduler is gated to active rounds strictly before completion, leaving the normal end-of-round shop intact and avoiding an overlapping final shop. DraftManager's existing Nyarl shop path continues to create the regular offers and purchase effects.
+- Loki/Fecundity target copies: `RoundEngine.spawnTarget()` selects distinct emoji variants for copies in OddOut, Spot the Difference, and EyeSpy contexts while retaining the normal linked-copy lifecycle. OddOut candidates are chosen outside the cluster's shared clues, and Spot the Difference copies retain their original target side. Ordinary Fecundity behavior remains same-emoji.
+- `OMNISCIENT_LENS`: `App` passes the owned stack count to `RitualCanvas`; the canvas slices taxonomy tiers in main/sub/color order before omitting unavailable fields, so stack 1 cannot reveal sub/color, stack 2 cannot reveal color, and stack 3+ can reveal all available tiers.
 - Vault Lock has a three-stack catalog cap, a round-start selection dialog, and payout branches at round completion, first shop entry, and three-stack boss reset.
 - Target expiry baselines are configured as 10 seconds for standard rounds and 7 seconds for campaign bosses. Azathoth adds a configured 1-second bonus to the boss baseline before RoundEngine applies modifiers and caps; the separate Homecoming gauntlet window remains 5 seconds.
 
 ## Completion status
 
-All 53 requested modifier behaviors are marked wired in the behavior checklist. The Homecoming encounter updates and hazard telegraph mechanics have focused regressions. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not change offer counts or acquired-stack thresholds.
+All 53 requested modifier behaviors are marked wired in the behavior checklist. The Homecoming encounter updates and hazard telegraph mechanics have focused regressions. The Nyarlcoleptic cadence, mode-specific Loki/Fecundity target copies, and progressive Omniscient Lens reveal are covered by focused regression tests. The source scan verifies IDs and stat fields have consumers; special-case tests verify that Volatile Deck does not change offer counts or acquired-stack thresholds.
 
 `vercel.json` is present and rewrites non-asset paths to `/index.html` for Vite SPA routing.
 

@@ -57,6 +57,7 @@ export interface RoundSnapshot {
   readonly hearts: number;
   readonly souls: number;
   readonly roundRemainingMs: number;
+  readonly roundDurationMs: number;
   readonly targetRemainingMs: number;
   readonly target: FieldEntity | null;
   readonly additionalTargets: readonly FieldEntity[];
@@ -382,7 +383,7 @@ export class RoundEngine {
     }) : null;
     return {
       status: this.status, cult: this.cult, roundNumber: this.roundNumber,
-      hearts: this.hearts, souls: this.souls, roundRemainingMs: remaining, targetRemainingMs: targetRemaining,
+      hearts: this.hearts, souls: this.souls, roundRemainingMs: remaining, roundDurationMs: this.roundDurationMs, targetRemainingMs: targetRemaining,
       target: makeSnapshot(this.currentTarget),
       additionalTargets: this.activeTargetEntities().slice(1).map(entity => makeSnapshot(entity) as FieldEntity),
       scannerAdditionalTargets: this.ambientEntities
@@ -996,14 +997,18 @@ export class RoundEngine {
     this.currentTarget = target;
     this.shallowTargets([target]);
     this.registerHitbox(target);
+    const usedEmojis: EmojiEntity[] = [target.emoji];
     if (this.activeCultIds.includes('LILITH')) {
-      this.fecundityCopy = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
+      const distinctCopyModes = this.distinctCultCopyMode();
+      const copyEmoji = distinctCopyModes ? this.drawModeCopyEmoji(usedEmojis) : emoji;
+      usedEmojis.push(copyEmoji);
+      this.fecundityCopy = this.createFieldEntity(copyEmoji, 'TARGET', targetSize, targetSide);
       if (target.tentacleTelegraphing) { this.fecundityCopy.tentacleTelegraphing = true; this.fecundityCopy.telegraphUntilMs = target.telegraphUntilMs; this.fecundityCopy.tentacledUntilMs = target.tentacledUntilMs; }
       this.onIntruderSpawned?.(this.fecundityCopy.id);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(this.fecundityCopy.id, foolBoonStacks);
       this.registerHitbox(this.fecundityCopy);
       this.fecundityGroupId = `fecundity-${target.id}`;
-      this.events.emit('TARGET_SPAWNED', { entityId: this.fecundityCopy.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
+      this.events.emit('TARGET_SPAWNED', { entityId: this.fecundityCopy.id, slotId: this.fecundityGroupId, hexcode: copyEmoji.hexcode });
     } else {
       this.fecundityCopy = null;
       this.fecundityGroupId = target.id;
@@ -1011,7 +1016,6 @@ export class RoundEngine {
     this.intrudingTargets = [];
     const distinctIntruders = this.modifierRuntime.count('INTRUDING_INTRUDERS') + Math.max(0, Math.floor(this.modifierRuntime.value('oddOutClusters')))
       + (this.activeCultIds.includes('HASTUR') ? this.modifierRuntime.count('EXPANDED_FLOCK') : 0);
-    const usedEmojis = [target.emoji, ...(this.fecundityCopy ? [this.fecundityCopy.emoji] : [])];
     for (let index = 0; index < distinctIntruders; index += 1) {
       const emoji = this.drawDistinctEmoji(usedEmojis);
       usedEmojis.push(emoji);
@@ -1023,17 +1027,19 @@ export class RoundEngine {
       this.registerHitbox(entity);
       this.events.emit('TARGET_SPAWNED', { entityId: entity.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
     }
-    // Loki's 2 Cents adds same-emoji copies. Keep them as ordinary target
-    // entities so they share the slot timer, hit testing, and excision lifecycle.
+    // Loki copies retain the ordinary shared slot lifecycle. In the three
+    // taxonomy/split modes, each copy gets its own mode-valid emoji.
     const lokiCopies = Math.max(0, Math.floor(this.modifierRuntime.value('copies')));
     for (let index = 0; index < lokiCopies; index += 1) {
-      const copy = this.createFieldEntity(target.emoji, 'TARGET', targetSize, targetSide);
+      const copyEmoji = this.distinctCultCopyMode() ? this.drawModeCopyEmoji(usedEmojis) : target.emoji;
+      usedEmojis.push(copyEmoji);
+      const copy = this.createFieldEntity(copyEmoji, 'TARGET', targetSize, targetSide);
       if (target.tentacleTelegraphing) { copy.tentacleTelegraphing = true; copy.telegraphUntilMs = target.telegraphUntilMs; copy.tentacledUntilMs = target.tentacledUntilMs; }
       this.intrudingTargets.push(copy);
       this.shallowTargets([copy]);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(copy.id, foolBoonStacks);
       this.registerHitbox(copy);
-      this.events.emit('TARGET_SPAWNED', { entityId: copy.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
+      this.events.emit('TARGET_SPAWNED', { entityId: copy.id, slotId: this.fecundityGroupId, hexcode: copyEmoji.hexcode });
     }
     if (this.modifierRuntime.active('W4Y')) this.arrangeFourWayTargets(target);
     const wildProliferation = this.modifierRuntime.count('WILD_PROLIFERATION');
@@ -2117,6 +2123,23 @@ export class RoundEngine {
   private drawEmoji(): EmojiEntity {
     if (this.deck.length === 0) this.deck = this.deckRng.shuffle(this.catalog);
     return this.deck.pop() as EmojiEntity;
+  }
+
+  private distinctCultCopyMode(): boolean {
+    return this.activeCultIds.some(cult => cult === 'HASTUR' || cult === 'TECH' || cult === 'NYARLATHOTEP');
+  }
+
+  private drawModeCopyEmoji(excluded: readonly EmojiEntity[]): EmojiEntity {
+    if (this.activeCultIds.includes('HASTUR') && this.oddOutSharedCategories) {
+      const { main, sub, color } = this.oddOutSharedCategories;
+      const outlierCopies = this.layoutRng.shuffle(this.catalog.filter(candidate =>
+        !excluded.some(existing => existing.hexcode === candidate.hexcode)
+        && !candidate.primaryCategories.includes(main)
+        && !candidate.subCategories.includes(sub)
+        && !candidate.colorCategories.includes(color)));
+      if (outlierCopies.length) return outlierCopies[0]!;
+    }
+    return this.drawDistinctEmoji(excluded);
   }
 
   private drawDistinctEmoji(excluded: readonly EmojiEntity[]): EmojiEntity {

@@ -29,7 +29,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 23. `BLACK_PHARAOH_FAVOR` — Wired: 10 Souls per stack on round completion.
 24. `HUMAN_MACHINE_LEARNING` — Wired: click-heart prevention roll with cooldown.
 25. `TRANSFUSION_PACT` — Wired: Souls granted for each lost Heart.
-26. `OMNISCIENT_LENS` — Wired: taxonomy labels rendered over field emojis.
+26. `OMNISCIENT_LENS` — Wired: field labels unlock progressively by stack: main category at 1, main plus subcategory at 2, and main, subcategory, and color at 3 or more. Missing taxonomy levels do not cause a later level to appear early.
 27. `VAULT_LOCK` — Wired: three-stack cap, round-start pause/selection UI, 25-Soul first-stack round payout, 50-Soul first Nya-rcoleptic shop payout at stack 2, and 100-Soul Nyarlathotep reset payout at stack 3.
 28. `COSMIC_DIVIDEND` — Wired: current-Souls percentage payout at round completion.
 29. `QUANTUM_RETICLE` — Wired: initial and replenished ambient caps reduced by three per stack.
@@ -70,6 +70,13 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 - Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
 - Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
 
+## Nyarlcoleptic shop cadence and target copies
+
+- Nyarlcoleptic shop milestones are measured against elapsed time in the current round. With `n` active stacks, a shop is scheduled at each `i / (n + 1)` milestone (`i = 1…n`): one stack fires at 1/2, two at 1/3 and 2/3, and three at 1/4, 2/4, and 3/4. Higher stack counts extend the same evenly spaced cadence.
+- Discrete ticks queue every crossed milestone and consume each milestone once, preventing duplicate openings when a tick crosses multiple thresholds. The cadence ends before round completion; the ordinary end-of-round shop remains the only shop at completion. Nyarlcoleptic's ordinary shop offers, purchase behavior, and modifier effects remain enabled.
+- Loki and Fecundity copies retain their linked-copy lifecycle and mode placement rules. In ordinary play, Fecundity keeps its same-emoji copy behavior. In OddOut, Spot the Difference, and EyeSpy contexts, spawned target copies use distinct emoji; OddOut copies remain valid outliers, and Spot the Difference copies retain the target's assigned side.
+- Omniscient Lens reveals emoji taxonomy in ordered tiers: stack 1 shows main category, stack 2 adds subcategory, and stack 3 or higher adds color.
+
 ## Menu and scanner follow-ups
 
 - When the pause menu is open, Vital Signs stays visible and unblurred above the blurred backdrop so Hearts, Souls, Boons, and Blights remain readable; pointer input remains blocked by the menu.
@@ -78,7 +85,7 @@ This checklist reflects the current implementation and tests in `src/`. **Wired*
 
 ## Verified checks
 
-Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mirrors, Quadrant Lock regions, Blindspot max-stack masking, dynamic scanner order, Volatile Deck scaling/shop limits, and Leaking Life cadence and Heart handling, alongside the existing modifier tests.
+Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without repeat firing, exclusion at round completion, the retained shop flow, distinct Loki/Fecundity copy emojis and mode constraints, and Omniscient Lens's ordered 1/2/3+ reveal tiers. TEST region switching and immobility, four-quadrant W4Y ambient mirrors, Quadrant Lock regions, Blindspot max-stack masking, dynamic scanner order, Volatile Deck scaling/shop limits, and Leaking Life cadence and Heart handling are covered alongside the other modifier tests.
 
 ## Scanner cards and catalog copy
 
