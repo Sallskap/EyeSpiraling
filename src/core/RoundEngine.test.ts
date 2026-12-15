@@ -1297,6 +1297,40 @@ describe('RoundEngine', () => {
     expect(snapshot.roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs + 3_000);
   });
 
+  it('advances independent Intruding Intruder, OddOut group, and Double Agent spawn timers across target excision', () => {
+    const loadout = ['INTRUDING_INTRUDERS', 'ADDITION', 'DOUBLE_AGENT'].map(id => ({ modifier: MODIFIER_REGISTRY.getHazard(id)!, stacks: 1 }));
+    const engine = new RoundEngine(oddOutCatalog, 'independent-auxiliary-spawn-timers', { modifiers: loadout, cultStack: ['HASTUR'] });
+    engine.startRound(1_200, 800, 'HASTUR');
+    const initial = engine.snapshot();
+    expect(initial.intrudingSpawnRemainingMs).toBe(initial.targetRemainingMs);
+    expect(initial.oddOutSpawnRemainingMs).toBe(initial.targetRemainingMs);
+    expect(initial.doubleAgentSpawnRemainingMs).toBe(initial.targetRemainingMs);
+    engine.tick(1_500);
+    const advanced = engine.snapshot();
+    expect(advanced.intrudingSpawnRemainingMs).toBe(initial.intrudingSpawnRemainingMs - 1_500);
+    expect(advanced.oddOutSpawnRemainingMs).toBe(initial.oddOutSpawnRemainingMs - 1_500);
+    expect(advanced.doubleAgentSpawnRemainingMs).toBe(initial.doubleAgentSpawnRemainingMs - 1_500);
+    const targets = [...advanced.targets];
+    for (const target of targets) engine.clickAt(target.x, target.y);
+    const afterCycle = engine.snapshot();
+    expect(afterCycle.target?.id).not.toBe(initial.target?.id);
+    expect(afterCycle.intrudingSpawnRemainingMs).toBe(advanced.intrudingSpawnRemainingMs);
+    expect(afterCycle.oddOutSpawnRemainingMs).toBe(advanced.oddOutSpawnRemainingMs);
+    expect(afterCycle.doubleAgentSpawnRemainingMs).toBe(advanced.doubleAgentSpawnRemainingMs);
+    expect([afterCycle.intrudingSpawnRemainingMs, afterCycle.oddOutSpawnRemainingMs, afterCycle.doubleAgentSpawnRemainingMs].every(value => Number.isFinite(value) && value >= 0)).toBe(true);
+    const beforeScheduledWave = afterCycle.targets.length;
+    engine.tick(afterCycle.intrudingSpawnRemainingMs);
+    const scheduledWave = engine.snapshot();
+    expect(scheduledWave.targets.length).toBeGreaterThan(beforeScheduledWave);
+    expect(scheduledWave.intrudingSpawnRemainingMs).toBe(initial.intrudingSpawnRemainingMs);
+    expect(scheduledWave.oddOutSpawnRemainingMs).toBe(initial.oddOutSpawnRemainingMs);
+    expect(scheduledWave.doubleAgentSpawnRemainingMs).toBe(initial.doubleAgentSpawnRemainingMs);
+    engine.tick(scheduledWave.roundRemainingMs);
+    const ended = engine.snapshot();
+    expect(ended.status).toBe('COMPLETE');
+    expect([ended.intrudingSpawnRemainingMs, ended.oddOutSpawnRemainingMs, ended.doubleAgentSpawnRemainingMs]).toEqual([0, 0, 0]);
+  });
+
   it('assigns OddOut and EyeSpy to separate scanner targets without sharing mechanic arrays', () => {
     const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
     const engine = new RoundEngine(oddOutCatalog, 'isolated-scanner-mechanics', {
@@ -1358,7 +1392,7 @@ describe('RoundEngine', () => {
     expect(afterExpiry.hearts).toBe(initial.hearts - 1);
     expect(afterExpiry.status).toBe('ACTIVE');
     expect(afterExpiry.target).not.toBeNull();
-    expect(afterExpiry.additionalTargets).toHaveLength(2);
+    expect(afterExpiry.additionalTargets).toHaveLength(2); // Fecundity copy and the independent timer's first wave.
     const roundBefore = afterExpiry.roundRemainingMs;
     engine.tick(100);
     expect(engine.snapshot().roundRemainingMs).toBe(roundBefore - 100);

@@ -114,3 +114,8 @@ Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without 
 - End-of-round draft setup now rebuilds offer arrays to the computed slot count and caps expansion at six slots per category. Frozen entries are restored only into valid slots, so stale or oversized state cannot expose phantom slots on the first shop open.
 - `BLIGHT_BARGAIN` is a stackable Boon: each accepted Blight acquisition grants one free Boon reroll per owned copy. Those free rerolls are used before paid rerolls; without the Boon Blight picks grant no rerolls.
 - Scanner 1 is reserved for menu inspection. It appears only while the menu is open and the pointer/focus is over a Boon or Blight in Vital Signs, where it displays that modifier's description. Additional target scanners remain available during rounds.
+
+## Independent target spawn cadences
+
+- Intruding Intruders, Addition's extra OddOut groups, and Double Agent replenishment each keep a separate countdown in `RoundEngine`. Each cadence matches the active target expiry interval, advances during active gameplay even when targets are excised early, and pauses with the simulation. Their spawned targets continue to use the existing active target expiry and excision lifecycle.
+- Timer values are clamped at zero while counting down and reset to a finite cadence after one spawn wave. Round completion and failure stop the tick loop and clear entities, preventing overdue timers from producing post-round spawns.

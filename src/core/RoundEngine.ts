@@ -63,6 +63,9 @@ export interface RoundSnapshot {
   readonly roundRemainingMs: number;
   readonly roundDurationMs: number;
   readonly targetRemainingMs: number;
+  readonly intrudingSpawnRemainingMs: number;
+  readonly oddOutSpawnRemainingMs: number;
+  readonly doubleAgentSpawnRemainingMs: number;
   readonly target: FieldEntity | null;
   readonly additionalTargets: readonly FieldEntity[];
   readonly scannerAdditionalTargets: readonly FieldEntity[];
@@ -240,6 +243,9 @@ export class RoundEngine {
   private scannerHint = '';
   private oddOutSharedCategories: OddOutCategories | null = null;
   private ambientSpawnRemainingMs = 0;
+  private intrudingSpawnRemainingMs = 0;
+  private oddOutSpawnRemainingMs = 0;
+  private doubleAgentSpawnRemainingMs = 0;
   private heartTentacled = false;
   private modifierCorruptionThirds = 0;
   private vesselWardUsed = false;
@@ -334,12 +340,24 @@ export class RoundEngine {
 
   setModifiers(entries: readonly ModifierLoadoutEntry[]): void {
     const next = new ModifierRuntime(entries);
+    const previousIntruders = this.modifierRuntime.active('INTRUDING_INTRUDERS');
+    const previousOddOut = this.modifierRuntime.active('ADDITION');
+    const previousDoubleAgent = this.modifierRuntime.active('DOUBLE_AGENT');
     const previousPrideFlagStacks = this.modifierRuntime.count('HARPOON');
     const hadPrideFlag = this.modifierRuntime.active('HARPOON');
     const hadUnlockSlider = this.modifierRuntime.active('PLEASE_UNLOCK_RITUAL');
     const roundDelta = next.roundTimerDeltaMs(this.baseRoundDurationMs) - this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs);
     const shrinkDelta = next.targetShrinkDurationMs(this.baseShrinkDurationMs) - this.modifierRuntime.targetShrinkDurationMs(this.baseShrinkDurationMs);
     this.modifierRuntime = next;
+    const spawnCadence = Math.max(1_000, this.shrinkDurationMs);
+    if (this.status === 'ACTIVE') {
+      if (!next.active('INTRUDING_INTRUDERS')) this.intrudingSpawnRemainingMs = 0;
+      else if (!previousIntruders) this.intrudingSpawnRemainingMs = spawnCadence;
+      if (!next.active('ADDITION')) this.oddOutSpawnRemainingMs = 0;
+      else if (!previousOddOut) this.oddOutSpawnRemainingMs = spawnCadence;
+      if (!next.active('DOUBLE_AGENT')) this.doubleAgentSpawnRemainingMs = 0;
+      else if (!previousDoubleAgent) this.doubleAgentSpawnRemainingMs = spawnCadence;
+    }
     if (this.status === 'ACTIVE' && next.active('PLEASE_UNLOCK_RITUAL') && !hadUnlockSlider) this.nextUnlockAtMs = this.simulationTimeMs + this.nextUnlockIntervalMs();
     else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.nextUnlockAtMs = 0; }
     if (this.status === 'ACTIVE' && next.active('HARPOON') && (!hadPrideFlag || previousPrideFlagStacks !== next.count('HARPOON'))) {
@@ -395,6 +413,9 @@ export class RoundEngine {
     return {
       status: this.status, cult: this.cult, roundNumber: this.roundNumber,
       hearts: this.hearts, souls: this.souls, roundRemainingMs: remaining, roundDurationMs: this.roundDurationMs, targetRemainingMs: targetRemaining,
+      intrudingSpawnRemainingMs: this.intrudingSpawnRemainingMs,
+      oddOutSpawnRemainingMs: this.oddOutSpawnRemainingMs,
+      doubleAgentSpawnRemainingMs: this.doubleAgentSpawnRemainingMs,
       target: makeSnapshot(this.currentTarget),
       additionalTargets: this.activeTargetEntities().slice(1).map(entity => makeSnapshot(entity) as FieldEntity),
       scannerAdditionalTargets: this.ambientEntities
@@ -483,6 +504,10 @@ export class RoundEngine {
     this.cornerTendrilPendingPositions.clear();
     this.cornerTendrilExpiresAtMs = 0;
     this.status = 'ACTIVE';
+    const auxiliaryCadence = Math.max(1_000, this.shrinkDurationMs);
+    this.intrudingSpawnRemainingMs = this.modifierRuntime.active('INTRUDING_INTRUDERS') ? auxiliaryCadence : 0;
+    this.oddOutSpawnRemainingMs = this.modifierRuntime.active('ADDITION') ? auxiliaryCadence : 0;
+    this.doubleAgentSpawnRemainingMs = this.modifierRuntime.active('DOUBLE_AGENT') ? auxiliaryCadence : 0;
     this.initializeTestRegion();
     this.nextWarningPulseAtMs = this.simulationTimeMs;
     this.leakingLifeRemainingMs = Math.max(1_000, 5_000 - this.modifierRuntime.count('LEAKING_LIFE') * 1_000);
@@ -501,8 +526,11 @@ export class RoundEngine {
       onExpire: () => this.finishRound(),
     });
     this.spawnTarget();
+    if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
+    if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
     const initialAmbientCount = Math.max(0, this.config.spawn.initialAmbientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
     for (let i = 0; i < initialAmbientCount; i += 1) this.spawnAmbient();
+    this.assignDoubleAgentTargets();
     this.spawnPointOutArrows();
     this.pulseWarnings(true);
     this.ensureTentaclePopulation();
@@ -561,6 +589,7 @@ export class RoundEngine {
       this.notify();
       return;
     }
+    this.tickIndependentSpawnTimers(deltaMs);
     this.updateHelpingBubble();
     this.tickCursorPin();
     this.tickMachineLaser();
@@ -1024,8 +1053,7 @@ export class RoundEngine {
       this.fecundityGroupId = target.id;
     }
     this.intrudingTargets = [];
-    const distinctIntruders = this.modifierRuntime.count('INTRUDING_INTRUDERS') + Math.max(0, Math.floor(this.modifierRuntime.value('oddOutClusters')))
-      + (this.activeCultIds.includes('HASTUR') ? this.modifierRuntime.count('EXPANDED_FLOCK') : 0);
+    const distinctIntruders = this.activeCultIds.includes('HASTUR') ? this.modifierRuntime.count('EXPANDED_FLOCK') : 0;
     for (let index = 0; index < distinctIntruders; index += 1) {
       const emoji = this.drawDistinctEmoji(usedEmojis);
       usedEmojis.push(emoji);
@@ -1067,7 +1095,6 @@ export class RoundEngine {
     this.clearArrowMarkers('POINTOUT_ARROW');
     this.spawnPointOutArrows();
     this.ensureTentacledOverlays();
-    this.assignDoubleAgentTargets();
     this.assignScannerMechanics();
     const extraCopyCount = Math.max(0, this.activeTargetEntities().length - 1);
     const targetDurationUncappedMs = this.shrinkDurationMs
@@ -1124,7 +1151,72 @@ export class RoundEngine {
     const fallback = categoryMatches.length ? categoryMatches : this.catalog;
     const emoji = this.ambientLayoutRng.pick(candidates.length ? candidates : fallback);
     this.addAmbient(emoji);
-    this.assignDoubleAgentTargets();
+  }
+
+  private tickIndependentSpawnTimers(deltaMs: number): void {
+    const cadence = Math.max(1_000, this.shrinkDurationMs);
+    const advance = (remaining: number, enabled: boolean, spawn: () => void): number => {
+      if (!enabled) return 0;
+      const next = Math.max(0, remaining - deltaMs);
+      if (next > 0) return next;
+      spawn();
+      return cadence;
+    };
+    this.intrudingSpawnRemainingMs = advance(this.intrudingSpawnRemainingMs, this.modifierRuntime.active('INTRUDING_INTRUDERS'), () => this.spawnScheduledIntruders());
+    this.oddOutSpawnRemainingMs = advance(this.oddOutSpawnRemainingMs, this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR'), () => this.spawnScheduledOddOutGroup());
+    this.doubleAgentSpawnRemainingMs = advance(this.doubleAgentSpawnRemainingMs, this.modifierRuntime.active('DOUBLE_AGENT'), () => this.assignDoubleAgentTargets());
+  }
+
+  private spawnScheduledIntruders(): void {
+    if (this.status !== 'ACTIVE' || !this.currentTarget) return;
+    const stacks = this.modifierRuntime.count('INTRUDING_INTRUDERS');
+    const used = this.activeTargetEntities().map(entity => entity.emoji);
+    for (let index = 0; index < stacks; index += 1) {
+      const emoji = this.drawDistinctEmoji(used);
+      used.push(emoji);
+      const target = this.createFieldEntity(emoji, 'TARGET', this.currentTarget.size, this.currentTarget.side);
+      this.intrudingTargets.push(target);
+      this.registerHitbox(target);
+      this.onIntruderSpawned?.(target.id);
+      const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
+      if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
+      this.addScheduledTargetExpiryBonus();
+      this.events.emit('TARGET_SPAWNED', { entityId: target.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
+    }
+    this.tryChainLightning();
+    this.assignScannerMechanics();
+  }
+
+  private spawnScheduledOddOutGroup(): void {
+    if (this.status !== 'ACTIVE' || !this.currentTarget || !this.oddOutSharedCategories) return;
+    const stacks = Math.max(0, Math.floor(this.modifierRuntime.value('oddOutClusters')));
+    const categories = this.oddOutSharedCategories;
+    const members = this.layoutRng.shuffle(this.catalog.filter(emoji =>
+      emoji.primaryCategories.includes(categories.main) && emoji.subCategories.includes(categories.sub)
+      && emoji.colorCategories.includes(categories.color) && !this.activeTargetEntities().some(target => target.emoji.hexcode === emoji.hexcode)));
+    for (let index = 0; index < stacks && members.length; index += 1) this.addAmbient(members[index % members.length]!);
+    const used = this.activeTargetEntities().map(entity => entity.emoji);
+    for (let index = 0; index < stacks; index += 1) {
+      const emoji = this.drawModeCopyEmoji(used);
+      used.push(emoji);
+      const target = this.createFieldEntity(emoji, 'TARGET', this.currentTarget.size, this.currentTarget.side);
+      this.intrudingTargets.push(target);
+      this.registerHitbox(target);
+      this.onIntruderSpawned?.(target.id);
+      const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
+      if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
+      this.addScheduledTargetExpiryBonus();
+      this.events.emit('TARGET_SPAWNED', { entityId: target.id, slotId: this.fecundityGroupId, hexcode: emoji.hexcode });
+    }
+    this.tryChainLightning();
+    this.assignScannerMechanics();
+  }
+
+  private addScheduledTargetExpiryBonus(): void {
+    if (!this.activeCultIds.includes('LILITH')) return;
+    const bonusMs = Math.max(0, this.modifierRuntime.value('duplicateExpirySeconds') * 1_000);
+    const timer = this.timers.getChannel('target-shrink');
+    if (timer && bonusMs) { timer.remainingMs += bonusMs; timer.totalDurationMs += bonusMs; }
   }
 
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
@@ -2139,6 +2231,9 @@ export class RoundEngine {
     this.intrudingTargets = [];
     this.ambientEntities = [];
     this.eyeMarkerTargets.clear();
+    this.intrudingSpawnRemainingMs = 0;
+    this.oddOutSpawnRemainingMs = 0;
+    this.doubleAgentSpawnRemainingMs = 0;
     this.timers.unregisterChannel('round');
     this.timers.unregisterChannel('target-shrink');
   }
