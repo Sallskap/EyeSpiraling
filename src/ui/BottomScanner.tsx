@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { OddOutCategories, ScannerClue } from '../mechanics/CultMechanics';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
-import { useDraggableDock } from './useDraggableDock';
+import { defaultScannerPosition, useDraggableDock } from './useDraggableDock';
 import { formatBlights } from './vitalSigns';
 
 export interface BottomScannerProps {
@@ -56,7 +56,7 @@ export function scannerCardBounds(viewportWidth: number, viewportHeight: number,
   const rowHeight = (viewportHeight - 24 - gap * (rows - 1)) / rows;
   return {
     width: Math.max(1, Math.min(260, viewportWidth - 24)),
-    maxHeight: Math.max(64, Math.min(420, Math.floor(viewportHeight * 0.45), Math.floor(rowHeight))),
+    maxHeight: Math.max(1, Math.min(420, Math.floor(rowHeight))),
   };
 }
 
@@ -132,13 +132,13 @@ export function BottomScanner(props: BottomScannerProps) {
   if (targets.length <= 1) {
     const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height);
     const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
-    return <ScannerUnit {...props} style={cardStyle} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey="primary" singlePanel />;
+    return <ScannerUnit {...props} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey={targets[0]?.id ?? 'primary'} singlePanel />;
   }
   const layout = scannerPanelGrid(targets.length, viewportSize.width);
   const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height, targets.length, layout.columns);
   const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
-  return <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, top: '12px', bottom: 'auto', gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, width: `${layout.width}px` }} aria-label="Intruder scanners">
-    {targets.map((target, index) => <ScannerUnit key={target.id} style={{ ...cardStyle, gridColumn: layout.slots[index]!.column, gridRow: layout.slots[index]!.row }} {...props} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 1} panelKey={index === 0 ? 'primary' : target.id} />)}
+  return <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, inset: '0', width: 'auto', height: 'auto' }} aria-label="Intruder scanners">
+    {targets.map((target, index) => <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 1} defaultColumns={layout.columns} panelKey={target.id} />)}
   </div>;
 }
 
@@ -149,8 +149,11 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
-function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, hint = '', showTaxonomy, oddOutClues, showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, unitIndex = 1, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
-  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, { preventOverlap: true, coordinateSpace: 'viewport' });
+function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, hint = '', showTaxonomy, oddOutClues, showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
+    coordinateSpace: 'viewport',
+    defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
+  });
   const activeTargets = activeScannerTargets(target, additionalTargets);
   const crispEffective = crispTelemetry && !blindspotOverridesScannerProtection(blindspotStacks);
   const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLock) : [];

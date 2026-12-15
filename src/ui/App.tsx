@@ -14,7 +14,7 @@ import { BossEngine } from '../mechanics/BossEngine';
 import { GauntletManager } from '../mechanics/GauntletManager';
 import { PinballWidget } from '../minigames/PinballWidget';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
-import { useDraggableDock } from './useDraggableDock';
+import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewState, scannerBlightsForceCategoryMode } from './BottomScanner';
 import { AssetGallery } from './AssetGallery';
@@ -70,6 +70,7 @@ export function App() {
   const [reselectionBoonsRemaining, setReselectionBoonsRemaining] = useState(0);
   const [pixelBackground, setPixelBackground] = useState<{color:string;light:boolean}|null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const [hudCollision, setHudCollision] = useState(initializeHudCollisionSetting);
   const [paused, setPaused] = useState(false);
   const [shopOverlayOpen, setShopOverlayOpen] = useState(false);
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
@@ -852,7 +853,7 @@ export function App() {
         return <button key={`${id}-${index}`} type="button" class={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => setVaultProtectionSelection(current => selected ? current.filter(item => item !== id) : current.length < (shopRef.current?.protectedBoonCapacity() ?? 0) ? [...current, id] : current)}>{modifier.name}</button>;
       })}</div><button type="button" class="homecoming-start" onClick={confirmVaultProtection}>BEGIN ROUND <span>→</span></button></section></div>}
       {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><input type="checkbox" checked={homecomingLastFiftySeconds} onChange={(event) => setHomecomingLastFiftySeconds((event.currentTarget as HTMLInputElement).checked)} /><span>Start in the last 50 seconds <small>Phase 2 begins immediately; round timer starts at 50s.</small></span></label>{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
-      {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><button onClick={resumeGame}>RESUME</button><button onClick={goHome}>HOME</button><button onClick={restartRun}>RESTART RUN</button><button onClick={restartCurrentRound} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD LAYOUT</button></section></div>}
+      {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><button onClick={resumeGame}>RESUME</button><button onClick={goHome}>HOME</button><button onClick={restartRun}>RESTART RUN</button><button onClick={restartCurrentRound} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD LAYOUT</button></section></div>}
     </main>
   );
 }

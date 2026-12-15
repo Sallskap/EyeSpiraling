@@ -82,15 +82,16 @@ Vitest covers TEST region switching and immobility, four-quadrant W4Y ambient mi
 
 ## Scanner cards and catalog copy
 
-- Each active target has a separate scanner card with its own persisted position. The primary card keeps a stable slot through target/phase changes; additional cards are keyed by target ID. Cards start in a responsive grid and can be moved using the dedicated grip with mouse, pen, or touch.
-- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and its bounds are clamped to the viewport. Releasing within 10 pixels of an edge snaps flush to that edge; other releases stay where dropped. Scanner panels retain independent positions, avoid overlapping sibling scanners, and render on a dedicated z-index above other HUD panels. Saved positions are reclamped after viewport resize. Card text and badges remain interactive when the grip is not active.
+- Each active target has a separate scanner card keyed by target ID and stored at its own viewport position. Cards start in deterministic CSS-pixel slots and can be moved using a dedicated grip with mouse, pen, or touch.
+- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and bounds are clamped to the appropriate document or viewport. Releasing within 12 pixels of an edge or past it snaps flush; an interior release stays where dropped. Scanner cards remain fixed while scrolling and above page HUDs. Their sizes do not scale with ordinary laptop/desktop viewport height.
 - Vital Signs labels the active modifier inventory as Boons and Blights. Scanner cards remain at a 260px maximum width with bounded, internally scrollable height; longer category clues wrap inside each card.
-- Page HUD positions persist in document coordinates and follow scrolling naturally; layout reflow preserves their document anchors. Scanner positions remain viewport-based and visible while scrolling. Both spaces are independently clamped and saved, with scanner cards retaining their higher z-index.
+- Page HUD positions persist as document coordinates and follow scrolling naturally. Each panel updates its own absolute `left`/`top` anchor while a hidden placeholder preserves its layout slot, so phase reflows and sibling panels do not move it. Removed panels keep their saved anchors for re-add and reload.
+- The menu's persisted **HUD COLLISION** checkbox defaults to on. Dragging pushes overlapping page HUDs only within the page group and viewport panels only within the viewport group. With collision off, panels in either group can overlap freely; the two coordinate spaces never push one another.
 - `PlainDescriptions.ts` supplies reviewed player-facing text for every catalog entry. Catalog `description` and `summary` use that text, so shop, inventory, and scanner previews share consistent descriptions. Coverage tests require an override for every Boon and Blight and check high detail entries against their runtime triggers and stack rules.
 
 ## HUD and Pinball presentation
 
-- HUD panels use separate drag state and saved offsets. They clamp to the visible viewport, snap flush when released within 10 pixels of an edge, and otherwise remain at the released position. Scanner panels stay on a dedicated layer above other HUD panels.
+- HUD panels use separate saved anchors. Page panels clamp within the document and snap within 12 CSS pixels of a visible edge; scanners clamp and snap in viewport space. The menu collision setting controls peer pushing independently within those two groups.
 - Pinball starts each ball inside the outer-right launcher lane and animates it upward before release into the wider field. The smaller bumpers provide strong rebounds; walls and sloped guides add no bounce. Squid flippers swing smoothly with head-first inward tips and apply collision velocity from their current swing. The manual drain control and its keyboard shortcut are removed.
 
 ## Target expiry baselines

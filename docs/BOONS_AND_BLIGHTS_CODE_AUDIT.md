@@ -38,15 +38,16 @@ All 53 requested modifier behaviors are marked wired in the behavior checklist. 
 
 ## Scanner interaction and catalog copy follow-up
 
-- `BottomScanner` renders cards keyed by active target ID. `useDraggableDock` persists each card independently, clamps its position to the viewport while moving, shifts a dragged card to avoid sibling scanner rectangles, snaps releases flush only within 10px of an edge, and reclamps after resize. Scanner cards use a dedicated z-index layer above other HUD panels. Touch-action suppression is limited to the active drag; card text and badges retain normal pointer behavior.
-- Page HUD docks now apply their stored document coordinates directly through absolute `left`/`top`; a hidden placeholder preserves each original layout slot. Pointer movement updates that anchor in page space, with edge snapping, document-bound clamping, persistence, and independent panel placement.
+- `BottomScanner` renders cards keyed by target ID. `useDraggableDock` stores fixed CSS-pixel viewport anchors for each card, restores them after removal/re-add, clamps on resize, and keeps scanner z-index above page HUDs. Touch-action suppression is limited to the active drag; card text and badges retain normal pointer behavior.
+- Page HUD docks store document anchors and apply them directly through absolute `left`/`top`; a hidden placeholder preserves each original layout slot. Phase updates do not reset an anchor. The same anchor persists after removal/re-add and reload.
 - While the menu backdrop blurs the rest of the interface, the Vital Signs panel is promoted above it with its own unblurred, interactive layer.
-- `scannerPanelGrid` assigns a unique responsive grid cell to each scanner at the current viewport width. The scanner stack does not intercept pointer events in the empty gaps between cards.
+- Scanner cards use stable CSS-pixel default slots, with a narrow/short viewport cap instead of viewport-height scaling on ordinary screens. The scanner stack does not intercept pointer events in the empty gaps between cards.
 - `PLAIN_DESCRIPTIONS` now has a reviewed entry for every catalog item, including modifiers that previously fell back to mechanically formatted spec prose. Catalog descriptions and summaries are built from these entries; Vitest verifies complete coverage, no raw identifier formatting, and selected detailed mechanics copy.
 
 ## HUD and Pinball follow-up
 
-- Every docked HUD panel uses its own storage key and drag grip. Release snapping is axis-specific and only occurs within a 10px viewport-edge threshold; other placements remain clamped at their dropped location.
+- Every docked HUD panel uses a stable storage key and dedicated drag grip. Release snaps within 12 CSS pixels of an edge (including a pushed-past edge); interior releases remain at their dropped anchor after clamping.
+- The menu's persisted HUD collision setting defaults to enabled and pushes overlapping panels only within their own coordinate space. Turning it off preserves overlapping layouts. HUD sizes use CSS pixels with caps for narrow/short screens rather than `vh` scaling for ordinary laptop/desktop dimensions.
 - `PinballWidget` and `PinballTable` share exported playfield, launcher, guide, bumper, and flipper geometry. The 🤔 ball rises through the separated right launcher lane before release. Compact bumpers are the only static surfaces with rebound restitution; walls and slopes project inward velocity to zero. Squid head tips align with the animated flipper segment, whose surface velocity is derived from per-step angular movement.
 - The UI has no manual drain button or Space drain shortcut. Draining from play still applies the Heart penalty and automatically relaunches after cooldown.
 
