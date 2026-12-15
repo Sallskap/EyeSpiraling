@@ -92,6 +92,9 @@ export function blindspotOverridesScannerProtection(stacks: number): boolean { r
 export function blindspotForcesCategoryMode(stacks: number): boolean { return stacks > 0; }
 
 export function scannerOneVisible(menuOpen: boolean, vitalSignsModifierHovered: boolean): boolean { return menuOpen && vitalSignsModifierHovered; }
+export function visibleScannerTargets(targets: readonly FieldEntity[], primaryVisible: boolean): FieldEntity[] {
+  return targets.filter((_, index) => primaryVisible || index > 0);
+}
 export function scannerIsModifierInspection(unitIndex: number, modifierPreview: BottomScannerProps['modifierPreview']): boolean {
   return unitIndex === 1 && modifierPreview !== null && modifierPreview !== undefined;
 }
@@ -148,7 +151,7 @@ export function BottomScanner(props: BottomScannerProps) {
   const layout = scannerPanelGrid(targets.length, viewportSize.width);
   const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height, targets.length, layout.columns);
   const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
-  const visibleTargets = targets.filter((_, index) => primaryVisible || index > 0);
+  const visibleTargets = visibleScannerTargets(targets, primaryVisible);
   if (!visibleTargets.length) return null;
   return <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, inset: '0', width: 'auto', height: 'auto' }} aria-label="Intruder scanners">
     {visibleTargets.map(target => { const index = targets.indexOf(target); return <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 1} defaultColumns={layout.columns} panelKey={target.id} />; })}

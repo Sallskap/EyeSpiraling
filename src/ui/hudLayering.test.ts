@@ -44,7 +44,7 @@ describe('HUD drag and menu layers', () => {
     const vitals = declarations('.vitals.menu-vitals-visible');
     expect(zIndex('.vitals.menu-vitals-visible')).toBeGreaterThan(zIndex('.menu-backdrop'));
     expect(vitals).toMatch(/filter\s*:\s*none\s*!important/);
-    expect(vitals).toMatch(/pointer-events\s*:\s*none\s*!important/);
+    expect(vitals).toMatch(/pointer-events\s*:\s*auto\s*!important/);
     expect(appSource).toMatch(/vitalsDock\.panelRef[^>]*showMenu \? ' menu-vitals-visible'/);
   });
 
