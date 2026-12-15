@@ -87,6 +87,14 @@ describe('BossEngine', () => {
     expect(draws.size).toBeGreaterThan(1);
     expect([...draws].every(id => eligible.includes(id!))).toBe(true);
   });
+  it('draws Lilith boss Blights from the eligible pool as well', () => {
+    const eligible = ['BRISK_DECAY', 'DOUBLE_BUBBLE', 'BUBBLE_DRIFT', 'MIRROR_JITTER'];
+    const boss = new BossEngine('lilith-boss-pool', new EventBus(), undefined, eligible, false, () => eligible);
+    boss.start('LILITH');
+    const draws = new Set(Array.from({ length: 32 }, () => boss.onIntruderSpawned().temporaryHazards[0]));
+    expect(draws.size).toBeGreaterThan(1);
+    expect([...draws].every(id => eligible.includes(id!))).toBe(true);
+  });
 
   it('uses Dagon drain rates of 100 in a boss phase two and 200 in Homecoming phase two', () => {
     const boss = new BossEngine(); boss.start('DAGON');

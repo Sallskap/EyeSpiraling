@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerCardBounds, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
+import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerPanelGrid, scannerPanelStorageKey, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
 describe('BottomScanner modifier hover preview', () => {
   it('forces category-mode scanner rendering whenever Blindspot is active', () => {
     expect([0, 1, 2, 3].map(blindspotForcesCategoryMode)).toEqual([false, true, true, true]);
+  });
+  it('forces category mode for every Blight that masks, hides, delays, or scrambles scanner clues', () => {
+    for (const id of CATEGORY_MODE_BLIGHT_IDS) expect(scannerBlightsForceCategoryMode([id]), id).toBe(true);
+    expect(scannerBlightsForceCategoryMode(['BRISK_DECAY', 'CORNER_TENDRIL'])).toBe(false);
   });
   it('keeps scanner cards in a dedicated layer above ordinary HUD panels', () => {
     expect(SCANNER_Z_INDEX).toBeGreaterThan(99);

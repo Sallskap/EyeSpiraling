@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
 function declarations(selector: string): string {
   const start = styles.indexOf(`${selector}{`);
@@ -30,5 +31,13 @@ describe('HUD drag and menu layers', () => {
     expect(zIndex('.menu-backdrop')).toBeGreaterThan(zIndex('.simulation-error'));
     expect(backdrop).toMatch(/backdrop-filter\s*:\s*blur\(/);
     expect(backdrop).toMatch(/pointer-events\s*:\s*auto/);
+  });
+
+  it('raises Vital Signs above the blurred menu backdrop without applying blur to the panel', () => {
+    const vitals = declarations('.vitals.menu-vitals-visible');
+    expect(zIndex('.vitals.menu-vitals-visible')).toBeGreaterThan(zIndex('.menu-backdrop'));
+    expect(vitals).toMatch(/filter\s*:\s*none\s*!important/);
+    expect(vitals).toMatch(/pointer-events\s*:\s*none\s*!important/);
+    expect(appSource).toMatch(/vitalsDock\.panelRef[^>]*showMenu \? ' menu-vitals-visible'/);
   });
 });

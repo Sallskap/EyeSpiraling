@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDockPosition, clampPanelTranslation, dockDragOffset, dockPointerPosition, dockPositionStorageKey, dockRectInSpace, dockTransform, dockTranslationForAnchor, readSavedDockPosition, saveDockPosition, serializeDockPosition, separatePanelTranslation, snapDockOffsets } from './useDraggableDock';
+import { clampDockPosition, clampPanelTranslation, documentAnchorCssPosition, dockDragOffset, dockPointerPosition, dockPositionStorageKey, dockRectInSpace, dockTranslationForAnchor, readSavedDockPosition, saveDockPosition, serializeDockPosition, separatePanelTranslation, snapDockOffsets } from './useDraggableDock';
 
 describe('HUD dock positioning', () => {
   it('snaps flush only when released within the edge threshold', () => {
@@ -69,31 +69,37 @@ describe('HUD dock positioning', () => {
     expect(dockPointerPosition(10, 20, 'viewport', 0, 30)).toEqual({ x: 10, y: 20 });
     expect(dockDragOffset(10, 20, 100, 200, 105, 208)).toEqual({ x: 15, y: 28 });
   });
-  it('simulates pointerdown, pointermove, and pointerup and keeps the rendered page panel at its drop point', () => {
-    const baseRect = { left: 100, top: 450, width: 200, height: 100 };
+  it('simulates pointerdown, pointermove, and pointerup by changing the page anchor directly', () => {
+    const initialAnchor = { left: 100, top: 450 };
+    const containingOrigin = { left: 80, top: 40 };
     const viewport = { width: 1_000, height: 700 };
     const documentBounds = { width: 1_000, height: 1_000 };
-    const panel = { style: { transform: 'none' } };
-    const renderedRect = () => {
-      const offset = panel.style.transform.match(/translate3d\(([-\d.]+)px, ([-\d.]+)px, 0\)/);
-      return { left: baseRect.left + Number(offset?.[1] ?? 0), top: baseRect.top + Number(offset?.[2] ?? 0), width: baseRect.width, height: baseRect.height };
-    };
+    const panel = { style: { position: 'absolute', left: '20px', top: '410px', transform: 'none' } };
+    let anchor = { ...initialAnchor };
 
     const pointerDown = { pointerId: 7, clientX: 300, clientY: 200, scrollX: 0, scrollY: 300 };
     const start = dockPointerPosition(pointerDown.clientX, pointerDown.clientY, 'document', pointerDown.scrollX, pointerDown.scrollY);
     const pointerMove = { pointerId: 7, clientX: 410, clientY: 300, scrollX: 0, scrollY: 350 };
     const current = dockPointerPosition(pointerMove.clientX, pointerMove.clientY, 'document', pointerMove.scrollX, pointerMove.scrollY);
-    const moved = dockDragOffset(0, 0, start.x, start.y, current.x, current.y);
-    const clamped = clampPanelTranslation(baseRect, moved.x, moved.y, documentBounds.width, documentBounds.height);
-    panel.style.transform = dockTransform(clamped.x, clamped.y);
-    expect(renderedRect()).toMatchObject({ left: 210, top: 600 });
+    const moved = dockDragOffset(anchor.left, anchor.top, start.x, start.y, current.x, current.y);
+    anchor = clampDockPosition(moved.x, moved.y, 200, 100, documentBounds.width, documentBounds.height);
+    const anchorStyle = documentAnchorCssPosition(anchor.left, anchor.top, containingOrigin.left, containingOrigin.top);
+    panel.style.left = `${anchorStyle.left}px`;
+    panel.style.top = `${anchorStyle.top}px`;
+    expect(panel.style).toEqual({ position: 'absolute', left: '130px', top: '560px', transform: 'none' });
 
     const pointerUp = { pointerId: 7, clientX: 410, clientY: 300, scrollX: 0, scrollY: 350 };
-    const clientRect = { ...renderedRect(), top: renderedRect().top - pointerUp.scrollY };
-    const dropped = snapDockOffsets(clientRect, clamped.x, clamped.y, viewport.width, viewport.height, 10, false);
-    const finalOffset = clampPanelTranslation(baseRect, dropped.x, dropped.y, documentBounds.width, documentBounds.height);
-    panel.style.transform = dockTransform(finalOffset.x, finalOffset.y);
-    expect(renderedRect()).toMatchObject({ left: 210, top: 600 });
+    const clientRect = { left: anchor.left - pointerUp.scrollX, top: anchor.top - pointerUp.scrollY, width: 200, height: 100 };
+    const dropped = snapDockOffsets(clientRect, 0, 0, viewport.width, viewport.height, 10, false);
+    anchor = clampDockPosition(anchor.left + dropped.x, anchor.top + dropped.y, 200, 100, documentBounds.width, documentBounds.height);
+    const finalStyle = documentAnchorCssPosition(anchor.left, anchor.top, containingOrigin.left, containingOrigin.top);
+    panel.style.left = `${finalStyle.left}px`;
+    panel.style.top = `${finalStyle.top}px`;
+    expect(anchor).toEqual({ left: 210, top: 600 });
+    expect(panel.style.transform).toBe('none');
+    const phaseChangedOrigin = { left: 150, top: 60 };
+    const afterPhaseReflow = documentAnchorCssPosition(anchor.left, anchor.top, phaseChangedOrigin.left, phaseChangedOrigin.top);
+    expect({ left: afterPhaseReflow.left + phaseChangedOrigin.left, top: afterPhaseReflow.top + phaseChangedOrigin.top }).toEqual(anchor);
   });
   it('moves a scanner card to the nearest clear viewport slot instead of overlapping another scanner', () => {
     const card = { left: 100, top: 100, width: 100, height: 100 };

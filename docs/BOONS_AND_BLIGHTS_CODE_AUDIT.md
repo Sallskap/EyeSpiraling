@@ -17,6 +17,8 @@ A source scan found all 106 catalog IDs referenced in non-test `src/` files. It 
 - `TEST`: `testActiveRegion` and its clock constrain newly created entities, switch halves/quadrants without relocating existing entities, and are exposed in snapshots.
 - `QUADRANT_LOCK`: `targetHighlightRegions` selects the occupied target half/quadrants; `RitualCanvas` renders the highlights only while the split field is active.
 - `BLINDSPOT`: `App` forces `BottomScanner` into category rendering whenever the Blight is active; max-stack protection override remains in the scanner clue/masking path.
+- Scanner clue Blights: `scannerBlightsForceCategoryMode` covers Attribute Lock, Blindspot, Chromatic Blindness, Sub-Tag Scramble, Blind Horizon, Scrambled Frequencies, Complete Eclipse, Directional Indication, and Static Flicker. `PlainDescriptions` and the catalog spec describe each category-mode switch.
+- Lilith boss and Homecoming: `App` supplies `DraftManager.eligibleBlightIds()` to `BossEngine`; both Lilith encounter types sample that live eligible pool, with stack-cap filtering.
 - `CORRALLING`: `RoundEngine` chooses horizontal/vertical lines, adds diagonal choices at three stacks, and publishes a half-second preview state. `RitualCanvas` renders previews at 30% opacity; hit detection and damage begin only after the warning window.
 - Sudden hazard telegraphs: tentacle overlays, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms also publish faint 500 ms previews. Entity click handling, Heart damage, and cursor corruption are gated until activation.
 - Homecoming Lilith Blight draws: `BossEngine` samples the current eligible Blight pool supplied by `DraftManager`, excluding capped or otherwise ineligible inventory entries.
@@ -37,6 +39,8 @@ All 53 requested modifier behaviors are marked wired in the behavior checklist. 
 ## Scanner interaction and catalog copy follow-up
 
 - `BottomScanner` renders cards keyed by active target ID. `useDraggableDock` persists each card independently, clamps its position to the viewport while moving, shifts a dragged card to avoid sibling scanner rectangles, snaps releases flush only within 10px of an edge, and reclamps after resize. Scanner cards use a dedicated z-index layer above other HUD panels. Touch-action suppression is limited to the active drag; card text and badges retain normal pointer behavior.
+- Page HUD docks now apply their stored document coordinates directly through absolute `left`/`top`; a hidden placeholder preserves each original layout slot. Pointer movement updates that anchor in page space, with edge snapping, document-bound clamping, persistence, and independent panel placement.
+- While the menu backdrop blurs the rest of the interface, the Vital Signs panel is promoted above it with its own unblurred, interactive layer.
 - `scannerPanelGrid` assigns a unique responsive grid cell to each scanner at the current viewport width. The scanner stack does not intercept pointer events in the empty gaps between cards.
 - `PLAIN_DESCRIPTIONS` now has a reviewed entry for every catalog item, including modifiers that previously fell back to mechanically formatted spec prose. Catalog descriptions and summaries are built from these entries; Vitest verifies complete coverage, no raw identifier formatting, and selected detailed mechanics copy.
 

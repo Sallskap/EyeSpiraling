@@ -5,6 +5,7 @@ import { nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './S
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
 import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
+import { CATEGORY_MODE_BLIGHT_IDS } from '../ui/BottomScanner';
 
 describe('modifier catalog and draft lifecycle', () => {
   it('provides clear in-game copy for every Boon and Blight and describes key stack-scaled behaviors', () => {
@@ -20,6 +21,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.find(item => item.id === 'VOLATILE_DECK')?.description).toMatch(/unlocks every shop tier.*shop offer counts stay unchanged.*numeric.*special triggers/i);
     expect(BLIGHT_CATALOG.find(item => item.id === 'BLINDSPOT')?.description).toMatch(/switches the scanner to category mode/i);
     expect(BLIGHT_CATALOG.find(item => item.id === 'CORAL_CORRALLING')?.description).toMatch(/horizontally or vertically.*three copies.*diagonally/i);
+    for (const id of CATEGORY_MODE_BLIGHT_IDS) expect(PLAIN_DESCRIPTIONS[id], `${id} must explain category mode`).toMatch(/switches the scanner to category mode/i);
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
     const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX`.split(' ');
@@ -448,6 +450,12 @@ describe('modifier catalog and draft lifecycle', () => {
     const manager = new DraftManager(`activation-${source}`);
     manager.addHazardToInventory(source);
     expect(manager.inventory().hazards.map(item => item.id)).toContain(activation);
+  });
+  it('provides the boss with only Blights that remain eligible under current stack caps', () => {
+    const manager = new DraftManager('boss-eligible-blight-pool', new SoulWallet(1_000));
+    expect(manager.eligibleBlightIds()).toContain('BRISK_DECAY');
+    for (let stack = 0; stack < manager.hazardStackLimit('BRISK_DECAY'); stack += 1) manager.addHazardToInventory('BRISK_DECAY');
+    expect(manager.eligibleBlightIds()).not.toContain('BRISK_DECAY');
   });
   it('guards empty shop candidate lists before attempting random selection', () => {
     const manager = new DraftManager('empty-shop-offers');

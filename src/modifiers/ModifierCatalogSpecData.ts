@@ -566,7 +566,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "SCANNER",
     "stackLimit": 1,
-    "description": "- **`🔒 Attribute Lock`** (`Rare` | `Cost: 11 Souls` | `Max Stack: x1`): Permanently pins `[MAIN]` category badge against obfuscation (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🔒 Attribute Lock`** (`Rare` | `Cost: 11 Souls` | `Max Stack: x1`): Switches the scanner to category mode and permanently pins the `[MAIN]` category clue against ordinary obfuscation (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
     "cost": 11
   },
   {
@@ -1220,7 +1220,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 5,
     "kind": "BLIGHT",
-    "description": "- **`📺 Static Flicker`** (`Common` | `Max Stack: x5`): Delays Bottom Scanner updates by `+0.20s` per stack (`+0.20s / +0.40s / +0.60s / +0.80s / +1.00s`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x5`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`📺 Static Flicker`** (`Common` | `Max Stack: x5`): Switches the scanner to category mode and delays category clue updates by `+0.20s` per stack (`+0.20s / +0.40s / +0.60s / +0.80s / +1.00s`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x5`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
     "temporary": false
   },
   {
@@ -1232,7 +1232,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **`🙈 Chromatic Blindness`** (`Uncommon` | `Max Stack: x3`): Masks `[COLOR]` badges on `33% / 66% / 100%` of spawns.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🙈 Chromatic Blindness`** (`Uncommon` | `Max Stack: x3`): Switches the scanner to category mode and excludes one `[COLOR]` clue per copy for each target.\n  - **What Stacks:** Excluded color clues scale by copy count, up to `x3`.\n  - **What Does Not Stack:** Category-mode switch.",
     "temporary": false
   },
   {
@@ -1244,7 +1244,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **`🔀 Sub-Tag Scramble`** (`Rare` | `Max Stack: x3`): Masks `[SUB]` badges on `33% / 66% / 100%` of spawns.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🔀 Sub-Tag Scramble`** (`Rare` | `Max Stack: x3`): Switches the scanner to category mode and excludes one `[SUB]` clue per copy for each target.\n  - **What Stacks:** Excluded subcategory clues scale by copy count, up to `x3`.\n  - **What Does Not Stack:** Category-mode switch.",
     "temporary": false
   },
   {
@@ -1256,7 +1256,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "- **`⬛ Blind Horizon`** (`Mythic` | `Max Stack: x3`): Conceals all Bottom Scanner badges for `1.5s / 2.0s / 2.5s` post-spawn.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`⬛ Blind Horizon`** (`Mythic` | `Max Stack: x3`): Switches the scanner to category mode, then hides its clues for half a second per copy whenever a target appears.\n  - **What Stacks:** Hidden duration scales by copy count, up to `x3`.\n  - **What Does Not Stack:** Category-mode switch.",
     "temporary": false
   },
   {
@@ -1268,7 +1268,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 1,
     "kind": "BLIGHT",
-    "description": "- **`🌀 Scrambled Frequencies`** (`Legendary` | `Max Stack: x3`): Randomizes `[MAIN]`, `[SUB]`, and `[COLOR]` badge positions every `2.0s / 1.5s / 1.0s`.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x3`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🌀 Scrambled Frequencies`** (`Legendary` | `Max Stack: x1`): Switches the scanner to category mode and continuously shuffles the `[MAIN]`, `[SUB]`, and `[COLOR]` tag positions.\n  - **What Stacks:** Does not stack.",
     "temporary": false
   },
   {
@@ -1280,7 +1280,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "SCANNER",
     "stackLimit": 1,
     "kind": "BLIGHT",
-    "description": "- **`🌑 Complete Eclipse`** (`Ancient` | `Max Stack: x1`): Shuts down Bottom Scanner completely for the entire round (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🌑 Complete Eclipse`** (`Ancient` | `Max Stack: x1`): Switches the scanner to category mode, then blacks out its clues for the entire round.\n  - **What Stacks:** Does not stack.",
     "temporary": false
   }
 ];

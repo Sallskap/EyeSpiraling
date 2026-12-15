@@ -41,6 +41,10 @@ export function saveDockPosition(rect: DockRect, viewportWidth: number, viewport
 
 export function dockPositionStorageKey(storageKey: string, coordinateSpace: DockCoordinateSpace = 'document'): string { return `eyespiraling-hud:v3:${coordinateSpace}:${storageKey}`; }
 
+export function documentAnchorCssPosition(left: number, top: number, containingLeft: number, containingTop: number): { left: number; top: number } {
+  return { left: left - containingLeft, top: top - containingTop };
+}
+
 export function readSavedDockPosition(value: string | null, viewportWidth: number, viewportHeight: number): { left: number; top: number } | null {
   if (!value) return null;
   try {
@@ -99,6 +103,164 @@ export function snapDockOffsets(rect: DockRect, offsetX: number, offsetY: number
   return clampPanelTranslation({ left: rect.left - offsetX, top: rect.top - offsetY, width: rect.width, height: rect.height }, x, y, viewportWidth, viewportHeight, 0);
 }
 
+function installDocumentAnchorDock(panel: HTMLElement, handle: HTMLElement, storageKey: string): () => void {
+  const savedKey = dockPositionStorageKey(storageKey, 'document');
+  const previousSavedKey = `eyespiraling-hud:v2:${storageKey}`;
+  const legacyKey = `eyespiraling-hud:${storageKey}`;
+  const getBounds = () => ({
+    width: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0),
+    height: Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
+  });
+  const panelRect = () => dockRectInSpace(panel.getBoundingClientRect(), 'document', window.scrollX, window.scrollY);
+  const containingOrigin = () => {
+    const parent = panel.offsetParent as HTMLElement | null;
+    if (!parent) return { left: 0, top: 0 };
+    const rect = parent.getBoundingClientRect();
+    return { left: rect.left + window.scrollX + parent.clientLeft, top: rect.top + window.scrollY + parent.clientTop };
+  };
+  const layoutStyle = getComputedStyle(panel);
+  const initialRect = panelRect();
+  const defaultAnchor = { left: initialRect.left, top: initialRect.top };
+  const placeholder = document.createElement('div');
+  placeholder.setAttribute('aria-hidden', 'true');
+  placeholder.dataset.hudAnchorPlaceholder = storageKey;
+  Object.assign(placeholder.style, {
+    boxSizing: 'border-box', visibility: 'hidden', pointerEvents: 'none',
+    width: `${initialRect.width}px`, height: `${initialRect.height}px`,
+    marginTop: layoutStyle.marginTop, marginRight: layoutStyle.marginRight,
+    marginBottom: layoutStyle.marginBottom, marginLeft: layoutStyle.marginLeft,
+    flex: layoutStyle.flex, gridColumn: layoutStyle.gridColumn, gridRow: layoutStyle.gridRow,
+    alignSelf: layoutStyle.alignSelf, justifySelf: layoutStyle.justifySelf,
+  });
+  panel.parentElement?.insertBefore(placeholder, panel);
+
+  let left = initialRect.left;
+  let top = initialRect.top;
+  let drag: { pointerId: number; startX: number; startY: number; originLeft: number; originTop: number } | null = null;
+  if (!panel.style.zIndex) panel.style.zIndex = String(nextFocusZIndex++);
+  const applyAnchor = (nextLeft: number, nextTop: number) => {
+    const origin = containingOrigin();
+    const cssPosition = documentAnchorCssPosition(nextLeft, nextTop, origin.left, origin.top);
+    panel.style.position = 'absolute';
+    panel.style.width = `${initialRect.width}px`;
+    panel.style.transform = 'none';
+    panel.style.left = `${cssPosition.left}px`;
+    panel.style.top = `${cssPosition.top}px`;
+    left = nextLeft;
+    top = nextTop;
+  };
+  const clampAnchor = () => {
+    const bounds = panelRect();
+    const area = getBounds();
+    return clampDockPosition(left, top, bounds.width, bounds.height, area.width, area.height);
+  };
+  const rememberSize = () => {
+    const rect = panel.getBoundingClientRect();
+    placeholder.style.width = `${rect.width}px`;
+    placeholder.style.height = `${rect.height}px`;
+  };
+  const save = () => {
+    try {
+      const rect = panelRect();
+      const area = getBounds();
+      localStorage.setItem(savedKey, serializeDockPosition({ ...rect, left, top }, area.width, area.height));
+    } catch { /* Storage is optional. */ }
+  };
+  const focusPanel = () => {
+    if (nextFocusZIndex > 99) nextFocusZIndex = 50;
+    panel.style.zIndex = String(nextFocusZIndex++);
+  };
+
+  try {
+    const area = getBounds();
+    const saved = readSavedDockPosition(localStorage.getItem(savedKey), area.width, area.height);
+    if (saved) ({ left, top } = clampDockPosition(saved.left, saved.top, initialRect.width, initialRect.height, area.width, area.height));
+    else {
+      const previous = readSavedDockPosition(localStorage.getItem(previousSavedKey), window.innerWidth, window.innerHeight);
+      if (previous) ({ left, top } = clampDockPosition(previous.left + window.scrollX, previous.top + window.scrollY, initialRect.width, initialRect.height, area.width, area.height));
+      else {
+        const legacyValue = localStorage.getItem(legacyKey);
+        if (legacyValue) {
+          const legacy = JSON.parse(legacyValue) as LegacyDock;
+          if (Number.isFinite(legacy.x) && Number.isFinite(legacy.y)) ({ left, top } = clampDockPosition(initialRect.left + legacy.x, initialRect.top + legacy.y, initialRect.width, initialRect.height, area.width, area.height));
+        }
+      }
+    }
+  } catch { /* Invalid or unavailable storage leaves the current layout anchor. */ }
+  applyAnchor(left, top);
+  rememberSize();
+  save();
+
+  const begin = (event: PointerEvent) => {
+    if (event.button !== 0 || event.target instanceof Element && event.target.closest('button:not(.drag-grip), a, input')) return;
+    event.preventDefault();
+    const pointer = dockPointerPosition(event.clientX, event.clientY, 'document', window.scrollX, window.scrollY);
+    drag = { pointerId: event.pointerId, startX: pointer.x, startY: pointer.y, originLeft: left, originTop: top };
+    panel.classList.add('is-dragging');
+    focusPanel();
+    panel.style.touchAction = 'none';
+    try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners continue the drag if capture is unavailable. */ }
+  };
+  const move = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const pointer = dockPointerPosition(event.clientX, event.clientY, 'document', window.scrollX, window.scrollY);
+    const desired = dockDragOffset(drag.originLeft, drag.originTop, drag.startX, drag.startY, pointer.x, pointer.y);
+    const rect = panelRect();
+    const area = getBounds();
+    const clamped = clampDockPosition(desired.x, desired.y, rect.width, rect.height, area.width, area.height);
+    applyAnchor(clamped.left, clamped.top);
+  };
+  const end = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const clientRect = panel.getBoundingClientRect();
+    const snapped = snapDockOffsets(clientRect, 0, 0, window.innerWidth, window.innerHeight, 10, false);
+    const rect = panelRect();
+    const area = getBounds();
+    const clamped = clampDockPosition(left + snapped.x, top + snapped.y, rect.width, rect.height, area.width, area.height);
+    applyAnchor(clamped.left, clamped.top);
+    panel.classList.remove('is-dragging');
+    panel.style.touchAction = '';
+    drag = null;
+    save();
+  };
+  const preserveAnchor = () => {
+    rememberSize();
+    if (drag) return;
+    const clamped = clampAnchor();
+    applyAnchor(clamped.left, clamped.top);
+  };
+  const resetLayout = () => {
+    left = defaultAnchor.left;
+    top = defaultAnchor.top;
+    drag = null;
+    applyAnchor(left, top);
+    panel.classList.remove('is-dragging');
+    panel.style.touchAction = '';
+    try { localStorage.removeItem(savedKey); localStorage.removeItem(previousSavedKey); localStorage.removeItem(legacyKey); } catch { /* Storage is optional. */ }
+  };
+  const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(preserveAnchor);
+  observer?.observe(panel.parentElement ?? document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(preserveAnchor);
+  resizeObserver?.observe(panel);
+  handle.addEventListener('pointerdown', begin);
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+  window.addEventListener('resize', preserveAnchor);
+  window.addEventListener('eyespiraling-reset-hud', resetLayout);
+  return () => {
+    handle.removeEventListener('pointerdown', begin);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    window.removeEventListener('resize', preserveAnchor);
+    window.removeEventListener('eyespiraling-reset-hud', resetLayout);
+    observer?.disconnect();
+    resizeObserver?.disconnect();
+    placeholder.remove();
+  };
+}
+
 /** Makes a HUD panel freely movable, snapping only when released within 10px of an edge. */
 let nextFocusZIndex = 50;
 export function useDraggableDock(storageKey: string, active = true, options: DockOptions = {}) {
@@ -109,6 +271,7 @@ export function useDraggableDock(storageKey: string, active = true, options: Doc
     const panel = panelRef.current;
     const handle = handleRef.current;
     if (!active || !panel || !handle) return;
+    if ((options.coordinateSpace ?? 'document') === 'document') return installDocumentAnchorDock(panel, handle, storageKey);
     const preventOverlap = options.preventOverlap ?? false;
     const coordinateSpace = options.coordinateSpace ?? 'document';
     const readPanelRect = () => dockRectInSpace(panel.getBoundingClientRect(), coordinateSpace, window.scrollX, window.scrollY);
