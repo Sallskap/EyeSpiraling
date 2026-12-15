@@ -1246,6 +1246,20 @@ describe('RoundEngine', () => {
     expect(snapshot.roundRemainingMs).toBe(GAME_CONFIG.standardRound.durationMs + 3_000);
   });
 
+  it('assigns OddOut and EyeSpy to separate scanner targets without sharing mechanic arrays', () => {
+    const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const engine = new RoundEngine(oddOutCatalog, 'isolated-scanner-mechanics', {
+      cultStack: ['HASTUR', 'NYARLATHOTEP'], modifiers: [{ modifier: intruders, stacks: 1 }],
+    });
+    engine.startRound(1_200, 800, 'HASTUR');
+    const scanners = engine.snapshot().targets;
+
+    expect(scanners).toHaveLength(2);
+    expect(scanners.map(target => target.scannerMechanics)).toEqual([['OddOut'], ['EyeSpy']]);
+    expect(scanners[0]!.scannerMechanics).not.toBe(scanners[1]!.scannerMechanics);
+    expect(engine.snapshot().scannerOddOutClues).not.toBeNull();
+  });
+
   it('keeps the shared timer advancing as Intruding Intruders are excised one by one', () => {
     const modifier = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
     const engine = new RoundEngine(distinctIntruderCatalog, 'intruding-intruders-excision', { modifiers: [{ modifier }] });
@@ -1561,7 +1575,7 @@ describe('RoundEngine', () => {
     engine.tick(GAME_CONFIG.hastur.p1ScannerWindowMs - 1);
     expect(engine.snapshot().scannerEmoji).not.toBeNull();
     engine.tick(1);
-    expect(engine.snapshot().scannerVisible).toBe(false);
+    expect(engine.snapshot().scannerOddOutVisible).toBe(false);
     expect(engine.snapshot().scannerEmoji).toBeNull();
 
     engine.tick(1_000);
@@ -1588,7 +1602,7 @@ describe('RoundEngine', () => {
       cultStack: ['LILITH', 'CTHULHU', 'TECH', 'HASTUR'],
     });
     homecoming.startRound(800, 600, 'HASTUR');
-    expect(homecoming.snapshot().scannerVisible).toBe(false);
+    expect(homecoming.snapshot().scannerOddOutVisible).toBe(false);
     expect(homecoming.snapshot().scannerEmoji).toBeNull();
   });
 

@@ -48,7 +48,11 @@ export interface FieldEntity {
   readonly chainLightningGroup?: string;
   readonly highlightUntilMs?: number;
   readonly warningPulse?: 'yellow' | 'blue';
+  /** Scanner-only mechanics assigned to this target card. */
+  readonly scannerMechanics?: readonly ScannerMechanicId[];
 }
+
+export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
 
 export interface RoundSnapshot {
   readonly status: RoundStatus;
@@ -67,6 +71,7 @@ export interface RoundSnapshot {
   readonly lastOutcome: string;
   readonly scannerClue: 'MAIN' | 'SUB' | 'COLOR';
   readonly scannerVisible: boolean;
+  readonly scannerOddOutVisible: boolean;
   readonly scannerOpacity: number;
   readonly corruption: number;
   readonly scannerHint: string;
@@ -149,6 +154,7 @@ interface MutableFieldEntity {
   highlightUntilMs?: number;
   mirrorId?: string;
   mirrorIds?: string[];
+  scannerMechanics?: ScannerMechanicId[];
   normalizedX: number;
   normalizedY: number;
   ambientElapsedMs: number;
@@ -380,6 +386,7 @@ export class RoundEngine {
       chainLightningGroup: entity.chainLightningGroup,
       highlightUntilMs: entity.highlightUntilMs && entity.highlightUntilMs > this.simulationTimeMs ? entity.highlightUntilMs : undefined,
       warningPulse: (this.warningPulseIds.get(entity.id)?.until ?? 0) > this.simulationTimeMs ? this.warningPulseIds.get(entity.id)?.color : undefined,
+      scannerMechanics: entity.scannerMechanics ?? [],
     }) : null;
     return {
       status: this.status, cult: this.cult, roundNumber: this.roundNumber,
@@ -393,13 +400,12 @@ export class RoundEngine {
       ambient: this.ambientEntities.map((entity) => makeSnapshot(entity) as FieldEntity),
       lastOutcome: this.lastOutcome,
       scannerClue: this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.scannerClue() ?? 'COLOR',
-      scannerVisible: (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.activeCultIds.includes('HASTUR')
-        ? !this.hasturEncounterBlank() && (!this.hasturBossEncounter || this.scannerEmojiRemainingMs > 0)
-        : this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
+      scannerVisible: (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
           this.roundDurationMs - remaining,
           Math.max(0, this.modifierRuntime.value('scannerFlashMs')),
           Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000),
         ) ?? true),
+      scannerOddOutVisible: !this.hasturEncounterBlank() && (!this.hasturBossEncounter || this.scannerEmojiRemainingMs > 0),
       scannerOpacity: Math.max(0, Math.min(1, this.modifierRuntime.value('scannerOpacity'))),
       corruption: (this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.corruption ?? 0) + this.modifierCorruptionThirds / 3,
       scannerHint: this.activeCultIds.includes('NYARLATHOTEP') ? '' : this.scannerHint,
@@ -1058,6 +1064,7 @@ export class RoundEngine {
     this.spawnPointOutArrows();
     this.ensureTentacledOverlays();
     this.assignDoubleAgentTargets();
+    this.assignScannerMechanics();
     const extraCopyCount = Math.max(0, this.activeTargetEntities().length - 1);
     const targetDurationUncappedMs = this.shrinkDurationMs
       + (this.activeCultIds.includes('LILITH') ? this.modifierRuntime.value('duplicateExpirySeconds') * extraCopyCount * 1_000 : 0);
@@ -1309,6 +1316,16 @@ export class RoundEngine {
 
   private activeTargetEntities(): MutableFieldEntity[] {
     return [this.currentTarget, this.fecundityCopy, ...this.intrudingTargets].filter((entity): entity is MutableFieldEntity => !!entity);
+  }
+
+  private assignScannerMechanics(): void {
+    const mechanics: ScannerMechanicId[] = this.activeCultIds.flatMap(cult => cult === 'HASTUR' ? ['OddOut' as const] : cult === 'NYARLATHOTEP' ? ['EyeSpy' as const] : []);
+    const targets = this.activeTargetEntities();
+    targets.forEach((target, index) => {
+      // With multiple scanner cards, distribute scanner-only mechanics in the
+      // configured cult order. A lone scanner retains every active mechanic.
+      target.scannerMechanics = targets.length <= 1 ? [...mechanics] : mechanics.length <= 1 ? [...mechanics] : [mechanics[index % mechanics.length]!];
+    });
   }
 
   private ensureTentacledOverlays(): void {
