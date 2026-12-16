@@ -233,6 +233,7 @@ export class RoundEngine {
   private nextUnlockAtMs = 0;
   private unlockDirection: UnlockDirection | null = null;
   private unlockDragStart: { x: number; y: number } | null = null;
+  private chamberClockPaused = false;
   private graceBufferMs: number;
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
   private activeCultIds: readonly CultId[] = ['LILITH'];
@@ -382,7 +383,7 @@ export class RoundEngine {
       else if (!previousDoubleAgent) this.doubleAgentSpawnRemainingMs = spawnCadence;
     }
     if (this.status === 'ACTIVE' && next.active('PLEASE_UNLOCK_RITUAL') && !hadUnlockSlider) this.nextUnlockAtMs = this.simulationTimeMs + this.nextUnlockIntervalMs();
-    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.nextUnlockAtMs = 0; }
+    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.nextUnlockAtMs = 0; this.syncChamberClockFreeze(); }
     if (this.status === 'ACTIVE' && next.active('HARPOON') && (!hadPrideFlag || previousPrideFlagStacks !== next.count('HARPOON'))) {
       this.nextPrideFlagAtMs = this.simulationTimeMs + this.prideFlagIntervalMs(next.count('HARPOON'));
     } else if (!next.active('HARPOON')) {
@@ -542,6 +543,7 @@ export class RoundEngine {
     this.nextMachineLaserAtMs = this.modifierRuntime.active('THE_MACHINE_IS_A_DEADLY_LASER') ? this.simulationTimeMs + this.machineLaserIntervalMs() : 0;
     this.unlockDirection = null;
     this.unlockDragStart = null;
+    this.chamberClockPaused = false;
     this.nextUnlockAtMs = this.modifierRuntime.active('PLEASE_UNLOCK_RITUAL') ? this.simulationTimeMs + this.nextUnlockIntervalMs() : 0;
     if (this.modifierRuntime.active('NYA_RN_BALL') || this.modifierRuntime.active('NYA_RNBALL')) this.yarnballRuntime.reset(this.fieldWidth, this.fieldHeight);
     this.events.emit('ROUND_STARTED', { round: this.roundNumber });
@@ -997,6 +999,7 @@ export class RoundEngine {
           : dy >= 40 && Math.abs(dy) > Math.abs(dx);
     if (!success) return false;
     this.unlockDirection = null;
+    this.syncChamberClockFreeze();
     const returnedMs = Math.max(1, this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')) * 1_000;
     for (const id of ['target-shrink', 'round']) {
       const timer = this.timers.getChannel(id);
@@ -1019,7 +1022,14 @@ export class RoundEngine {
     this.notify();
   }
 
-  setChamberClockPaused(paused: boolean): void { this.timers.setChannelFreeze('round', paused); }
+  setChamberClockPaused(paused: boolean): void {
+    this.chamberClockPaused = paused;
+    this.syncChamberClockFreeze();
+  }
+
+  private syncChamberClockFreeze(): void {
+    this.timers.setChannelFreeze('round', this.chamberClockPaused || this.unlockDirection !== null);
+  }
   completeMinigame(souls: number): void {
     if (this.status !== 'ACTIVE') return;
     if (souls > 0) { this.soulWallet.add(souls); this.events.emit('SOUL_AWARDED', { amount: souls, awardGroupId: 'MINIGAME' }); }
@@ -1885,6 +1895,7 @@ export class RoundEngine {
       ? ['LEFT', 'RIGHT', 'UP', 'DOWN'] : ['LEFT', 'RIGHT'];
     this.unlockDirection = choices[this.layoutRng.int(0, choices.length)]!;
     this.unlockDragStart = null;
+    this.syncChamberClockFreeze();
   }
 
   private updateCoralLine(): void {

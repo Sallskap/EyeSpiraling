@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { chessPieceGlyph } from './ChessWidget';
+
+const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+const chess = readFileSync(new URL('./ChessWidget.tsx', import.meta.url), 'utf8');
+const pool = readFileSync(new URL('./PoolWidget.tsx', import.meta.url), 'utf8');
+
+describe('Chess and Pool widget presentation', () => {
+  it('renders distinct King and Queen glyphs for both sides', () => {
+    expect(chessPieceGlyph('white', 'K')).toBe('♔');
+    expect(chessPieceGlyph('white', 'Q')).toBe('♕');
+    expect(chessPieceGlyph('black', 'K')).toBe('♚');
+    expect(chessPieceGlyph('black', 'Q')).toBe('♛');
+    expect(new Set(['K', 'Q'].map(kind => chessPieceGlyph('white', kind as 'K' | 'Q'))).size).toBe(2);
+  });
+
+  it('keeps chess cells square in a compact 8-by-8 board with centered pieces', () => {
+    expect(styles).toMatch(/\.chess-board\{[^}]*width:min\(100%,336px\)[^}]*aspect-ratio:1[^}]*grid-template-columns:repeat\(8,minmax\(0,1fr\)\)[^}]*grid-template-rows:repeat\(8,minmax\(0,1fr\)\)/);
+    const cell = styles.match(/\.chess-board button\{([^}]+)\}/)?.[1] ?? '';
+    expect(cell).toMatch(/aspect-ratio:1/);
+    expect(cell).toMatch(/display:grid/);
+    expect(cell).toMatch(/place-items:center/);
+    expect(cell).toMatch(/width:100%/);
+    expect(cell).toMatch(/height:100%/);
+    expect(chess).toContain('class={`chess-piece ${piece.side}');
+  });
+
+  it('registers both widgets as movable shared HUD panels with header drag handles', () => {
+    expect(app).toContain("useDraggableDock('chess'");
+    expect(app).toContain("useDraggableDock('pool'");
+    expect(app).toContain('panelRef={chessDock.panelRef} handleRef={chessDock.handleRef}');
+    expect(app).toContain('panelRef={poolDock.panelRef} handleRef={poolDock.handleRef}');
+    for (const source of [chess, pool]) {
+      expect(source).toContain('panel-card dockable-panel');
+      expect(source).toContain('class="drag-grip"');
+      expect(source).toContain('ref={panelRef}');
+    }
+  });
+
+  it('shows the aiming cue on the pool table and keeps pool sizing proportional', () => {
+    expect(pool).toContain('game.cueStickGeometry');
+    expect(pool).toContain('class="pool-cue"');
+    expect(styles).toContain('.solo-pool-widget svg{display:block;width:100%;aspect-ratio:25/14;height:auto');
+  });
+});

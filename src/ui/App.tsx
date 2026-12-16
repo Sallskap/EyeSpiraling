@@ -104,6 +104,8 @@ export function App() {
   const contractDock = useDraggableDock('contract');
   const patronDock = useDraggableDock('patron');
   const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
+  const chessDock = useDraggableDock('chess', chessRef.current !== null && !testShopActive);
+  const poolDock = useDraggableDock('pool', poolRef.current !== null && !testShopActive);
   const footerDock = useDraggableDock('footer');
   const menuDock = useDraggableDock('menu', showMenu, { coordinateSpace: 'viewport' });
   const syncInventory = () => {
@@ -966,8 +968,8 @@ export function App() {
             <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
           </section>
           {!testShopActive && pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
-          {!testShopActive && chessRef.current && <ChessWidget game={chessRef.current} onChange={() => { const game = chessRef.current; const engine = engineRef.current; if (!game || !engine) return; engine.setChamberClockPaused(game.chamberClockPaused); if (game.outcome === 'CHECKMATE_WIN') engine.completeMinigame(game.rewardSouls); else if (game.outcome === 'CHECKMATE_LOSS') { engine.loseExternalHearts(1); restartCurrentRound(engine.snapshot().hearts); } setMinigameVersion(version => version + 1); }} />}
-          {!testShopActive && poolRef.current && <PoolWidget game={poolRef.current} onChange={() => setMinigameVersion(version => version + 1)} />}
+          {!testShopActive && chessRef.current && <ChessWidget game={chessRef.current} panelRef={chessDock.panelRef} handleRef={chessDock.handleRef} onChange={() => { const game = chessRef.current; const engine = engineRef.current; if (!game || !engine) return; engine.setChamberClockPaused(game.chamberClockPaused); if (game.outcome === 'CHECKMATE_WIN') engine.completeMinigame(game.rewardSouls); else if (game.outcome === 'CHECKMATE_LOSS') { engine.loseExternalHearts(1); restartCurrentRound(engine.snapshot().hearts); } setMinigameVersion(version => version + 1); }} />}
+          {!testShopActive && poolRef.current && <PoolWidget game={poolRef.current} panelRef={poolDock.panelRef} handleRef={poolDock.handleRef} onChange={() => setMinigameVersion(version => version + 1)} />}
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>

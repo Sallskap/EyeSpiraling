@@ -913,6 +913,43 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().roundRemainingMs).toBe(beforeRound + 2_000);
     expect(engine.snapshot().targetRemainingMs).toBe(beforeTarget + 2_000);
   });
+  it('pauses only the ritual clock during an Unlock Ritual prompt while target and spawn timers keep running', () => {
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
+    const engine = new RoundEngine(catalog, 'unlock-ritual-clock-split', { modifiers: [{ modifier: unlock, stacks: 1 }, { modifier: intruders, stacks: 1 }] });
+    engine.startRound(800, 600, 'TECH');
+    engine.tick(4_000);
+    expect(engine.snapshot().unlockDirection).not.toBeNull();
+    const before = engine.snapshot();
+    engine.tick(1_000);
+    const during = engine.snapshot();
+    expect(during.roundRemainingMs).toBe(before.roundRemainingMs);
+    expect(during.targetRemainingMs).toBeLessThan(before.targetRemainingMs);
+    expect(during.intrudingSpawnRemainingMs).toBeLessThan(before.intrudingSpawnRemainingMs);
+    engine.pointerDown(300, 300);
+    const direction = during.unlockDirection;
+    const end = direction === 'LEFT' ? { x: 200, y: 300 } : { x: 400, y: 300 };
+    expect(engine.pointerUp(end.x, end.y)).toBe(true);
+    const unlocked = engine.snapshot();
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(unlocked.roundRemainingMs - 100);
+  });
+  it('keeps the chamber clock paused by Chess when the Unlock Ritual prompt is cleared or removed', () => {
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const engine = new RoundEngine(catalog, 'unlock-chess-pause-composition', { modifiers: [{ modifier: unlock, stacks: 1 }] });
+    engine.startRound(800, 600, 'TECH');
+    engine.setChamberClockPaused(true);
+    engine.tick(4_000);
+    expect(engine.snapshot().unlockDirection).not.toBeNull();
+    engine.setModifiers([]);
+    expect(engine.snapshot().unlockDirection).toBeNull();
+    const held = engine.snapshot().roundRemainingMs;
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(held);
+    engine.setChamberClockPaused(false);
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(held - 100);
+  });
   it('warns with faint non-damaging Corralling lines before activation, then removes them after one second', () => {
     const coral = MODIFIER_REGISTRY.getHazard('CORAL_CORRALLING')!;
     const engine = new RoundEngine(catalog, 'coral-corralling-cadence', { modifiers: [{ modifier: coral, stacks: 1 }] });

@@ -102,9 +102,21 @@ export class ChesterChessGame {
 export interface PoolBall { readonly id: number; readonly value: number; x: number; y: number; vx: number; vy: number; pocketed: boolean; }
 export type PoolOutcome = 'PLAYING' | 'CLEAR' | 'SCRATCH' | 'EARLY_EIGHT_RESET';
 const POCKETS = [[.05,.08],[.5,.055],[.95,.08],[.05,.92],[.5,.945],[.95,.92]] as const;
+export function initialPoolBalls(): PoolBall[] {
+  const balls: PoolBall[] = [{ id: 0, value: 0, x: .25, y: .5, vx: 0, vy: 0, pocketed: false }];
+  let id = 1;
+  for (let row = 0; row < 5; row += 1) {
+    for (let column = 0; column <= row; column += 1) {
+      const ballDiameter = .042;
+      balls.push({ id, value: id, x: .66 + row * ballDiameter * Math.sqrt(3) / 2, y: .5 + (column - row / 2) * ballDiameter * 1000 / 560, vx: 0, vy: 0, pocketed: false });
+      id += 1;
+    }
+  }
+  return balls;
+}
 /** Solo pool simulation with pointer pull-back power, friction, pockets, scoring, and shot timer. */
 export class PaulPoolGame {
-  readonly balls: PoolBall[] = [{ id: 0, value: 0, x: .25, y: .5, vx: 0, vy: 0, pocketed: false }, ...Array.from({ length: 15 }, (_, i) => ({ id: i + 1, value: i + 1, x: .66 + (i % 5) * .045, y: .32 + Math.floor(i / 5) * .09, vx: 0, vy: 0, pocketed: false }))];
+  readonly balls: PoolBall[] = initialPoolBalls();
   shotRemainingMs: number;
   aiming = false;
   aimAngle = 0;
@@ -115,6 +127,16 @@ export class PaulPoolGame {
   constructor(readonly stacks: number, readonly eightBallBlight = false, private readonly onHeartLoss: () => void = () => {}, private readonly onAwardSouls: (amount: number) => void = () => {}, private readonly onRoundReset: () => void = () => {}) { this.shotRemainingMs = poolShotSeconds(stacks) * 1_000; }
   get shotSeconds(): number { return poolShotSeconds(this.stacks); }
   get striker(): PoolBall { return this.balls[0]!; }
+  get cueStickGeometry(): { buttX: number; buttY: number; tipX: number; tipY: number } {
+    const axisX = Math.cos(this.aimAngle), axisY = Math.sin(this.aimAngle);
+    const pullback = Math.max(0, Math.min(1, this.power)) * .09;
+    const tipOffset = .025 + pullback;
+    const buttOffset = tipOffset + .24;
+    return {
+      tipX: this.striker.x - axisX * tipOffset, tipY: this.striker.y - axisY * tipOffset,
+      buttX: this.striker.x - axisX * buttOffset, buttY: this.striker.y - axisY * buttOffset,
+    };
+  }
   pointerMove(x: number, y: number): void {
     if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving) return;
     const dx = x - this.striker.x, dy = y - this.striker.y;
@@ -144,11 +166,13 @@ export class PaulPoolGame {
     }
     for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) {
       const a = this.balls[i]!, b = this.balls[j]!; if (a.pocketed || b.pocketed) continue;
-      const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx, dy);
+      const dx = b.x - a.x, dy = b.y - a.y, physicalDy = dy * 560 / 1000, distance = Math.hypot(dx, physicalDy);
       if (distance >= .042 || distance < 1e-8) continue;
-      const nx = dx / distance, ny = dy / distance, relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-      if (relative > 0) { a.vx -= relative * nx; a.vy -= relative * ny; b.vx += relative * nx; b.vy += relative * ny; }
-      const overlap = (.042 - distance) / 2; a.x -= nx * overlap; a.y -= ny * overlap; b.x += nx * overlap; b.y += ny * overlap;
+      const nx = dx / distance, ny = physicalDy / distance;
+      const relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * 560 / 1000 * ny;
+      if (relative > 0) { a.vx -= relative * nx; a.vy -= relative * ny * 1000 / 560; b.vx += relative * nx; b.vy += relative * ny * 1000 / 560; }
+      const overlap = (.042 - distance) / 2;
+      a.x -= nx * overlap; a.y -= ny * overlap * 1000 / 560; b.x += nx * overlap; b.y += ny * overlap * 1000 / 560;
     }
   }
   private pocket(ball: PoolBall): void {

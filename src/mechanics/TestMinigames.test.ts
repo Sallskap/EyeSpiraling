@@ -32,6 +32,24 @@ describe("Chester's Favorite Game", () => {
 });
 
 describe("Paul's Favorite Game", () => {
+  it('forms a five-row triangular rack and pulls a collinear cue stick back as shot power rises', () => {
+    const game = new PaulPoolGame(1);
+    const objects = game.balls.filter(ball => ball.id > 0);
+    const rowCounts = [...new Set(objects.map(ball => ball.x))].sort((a, b) => a - b).map(x => objects.filter(ball => ball.x === x).length);
+    expect(rowCounts).toEqual([1, 2, 3, 4, 5]);
+    expect(objects.map(ball => ball.id)).toEqual(Array.from({ length: 15 }, (_, index) => index + 1));
+    game.pointerDown(.6, .75);
+    const lowPower = game.cueStickGeometry;
+    game.pointerMove(.8, .75);
+    const highPower = game.cueStickGeometry;
+    expect(game.power).toBeGreaterThan(0);
+    expect(Math.hypot(highPower.buttX - game.striker.x, highPower.buttY - game.striker.y))
+      .toBeGreaterThan(Math.hypot(lowPower.buttX - game.striker.x, lowPower.buttY - game.striker.y));
+    expect((highPower.tipX - game.striker.x) * (highPower.buttY - highPower.tipY)
+      - (highPower.tipY - game.striker.y) * (highPower.buttX - highPower.tipX)).toBeCloseTo(0);
+    expect(game.pointerUp()).toBe(true);
+  });
+
   it('aims only inside the table, locks direction on down, changes power by dragging, and shoots on release', () => {
     const game = new PaulPoolGame(2);
     game.pointerMove(1.5, .5); expect(game.power).toBe(0);
