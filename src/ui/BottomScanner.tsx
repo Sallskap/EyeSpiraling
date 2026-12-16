@@ -40,6 +40,7 @@ export interface BottomScannerProps {
   readonly crispTelemetry?: boolean;
   readonly scrambledFrequencies?: boolean;
   readonly scrambleEpoch?: number;
+  readonly hideAllScanners?: boolean;
 }
 
 export const SCANNER_Z_INDEX = 200;
@@ -160,7 +161,7 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
-function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
@@ -205,7 +206,7 @@ function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
   return (
-    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}) }} aria-label={`Intruder scanner ${unitIndex}`}>
+    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}), ...(hideAllScanners ? { display: 'none' } : {}) }} aria-label={`Intruder scanner ${unitIndex}`}>
       <div class="scanner-heading"><button ref={dock.handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag scanner panel" title="Drag scanner panel">⠿</button>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly ? null : emojiOnly ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
         {scannerVisible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}

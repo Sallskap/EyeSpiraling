@@ -1,5 +1,24 @@
 import { chessMovesPerTurn, chessVictorySouls, poolShotSeconds, poolVictorySouls } from './MinigameRules';
 
+export const minigameSlowFactor = (stacks: number): number => 1 - Math.min(3, Math.max(0, Math.floor(stacks))) * .2;
+export class ActiveMinigameAbility {
+  activeRemainingMs = 0;
+  cooldownRemainingMs = 0;
+  readonly effectDurationMs = 3_000;
+  activate(stacks: number, cooldownDurationMs: number): boolean {
+    if (stacks < 1 || this.cooldownRemainingMs > 0 || this.activeRemainingMs > 0) return false;
+    this.activeRemainingMs = this.effectDurationMs;
+    this.cooldownRemainingMs = Math.max(1, Number.isFinite(cooldownDurationMs) ? cooldownDurationMs : 1);
+    return true;
+  }
+  tick(deltaMs: number): void {
+    if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
+    this.activeRemainingMs = Math.max(0, this.activeRemainingMs - deltaMs);
+    this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - deltaMs);
+  }
+  get active(): boolean { return this.activeRemainingMs > 0; }
+}
+
 export type ChessSide = 'white' | 'black';
 export type ChessPieceKind = 'K' | 'Q' | 'B' | 'N' | 'R' | 'P';
 export interface ChessPiece { readonly side: ChessSide; readonly kind: ChessPieceKind; }
@@ -8,8 +27,10 @@ export type ChessOutcome = 'PLAYING' | 'STALEMATE' | 'CHECKMATE_WIN' | 'CHECKMAT
 export const initialChessBoard = (backlineStacks = 0, pawnStacks = 0, random: () => number = Math.random, playerSide: ChessSide = 'white', boonBacklineStacks = 0, boonPawnStacks = 0): ChessBoard => {
   const board: ChessBoard = Array(64).fill(null);
   const opponentSide: ChessSide = playerSide === 'white' ? 'black' : 'white';
-  board[3] = { side: playerSide, kind: 'Q' }; board[4] = { side: playerSide, kind: 'K' };
-  board[59] = { side: opponentSide, kind: 'Q' }; board[60] = { side: opponentSide, kind: 'K' };
+  const playerBackRank = playerSide === 'white' ? 0 : 7;
+  const opponentBackRank = opponentSide === 'white' ? 0 : 7;
+  board[playerBackRank * 8 + 3] = { side: playerSide, kind: 'Q' }; board[playerBackRank * 8 + 4] = { side: playerSide, kind: 'K' };
+  board[opponentBackRank * 8 + 3] = { side: opponentSide, kind: 'Q' }; board[opponentBackRank * 8 + 4] = { side: opponentSide, kind: 'K' };
   const backline = Number.isFinite(backlineStacks) ? Math.max(0, Math.min(3, Math.floor(backlineStacks))) : 0;
   const boonBackline = Number.isFinite(boonBacklineStacks) ? Math.max(0, Math.min(3, Math.floor(boonBacklineStacks))) : 0;
   const backlinePieces: readonly (readonly [number, ChessPieceKind])[] = [
@@ -23,11 +44,11 @@ export const initialChessBoard = (backlineStacks = 0, pawnStacks = 0, random: ()
     ...(boonBackline >= 3 ? [[0, 'R'], [7, 'R']] as const : []),
   ];
   for (const [column, kind] of backlinePieces) {
-    const square = 7 * 8 + column;
+    const square = (opponentSide === 'white' ? 0 : 7) * 8 + column;
     if (!board[square]) board[square] = { side: opponentSide, kind };
   }
   for (const side of [playerSide, opponentSide]) {
-    const backRank = side === playerSide ? 0 : 7;
+    const backRank = side === 'white' ? 0 : 7;
     for (const [column, kind] of boonBacklinePieces) {
       const square = backRank * 8 + column;
       if (!board[square]) board[square] = { side, kind };
@@ -62,9 +83,11 @@ export class ChesterChessGame {
   outcome: ChessOutcome = 'PLAYING';
   playerTurn = true;
   waitingForTargetClears = false;
-  validClearCount = 0;
+  validClearProgress = 0;
+  get validClearCount(): number { return Math.floor(this.validClearProgress); }
   constructor(readonly stacks: number, private readonly random: () => number = () => 0, readonly backlineStacks = 0, readonly pawnStacks = 0, readonly playerSide: ChessSide = 'white', readonly boonBacklineStacks = 0, readonly boonPawnStacks = 0) {
     this.board = initialChessBoard(backlineStacks, pawnStacks, random, playerSide, boonBacklineStacks, boonPawnStacks);
+    if (this.opponentSide === 'white') this.enemyMove(); // White opens, even when the AI owns White.
   }
   get opponentSide(): ChessSide { return this.playerSide === 'white' ? 'black' : 'white'; }
   get movesPerEnemyTurn(): number { return chessMovesPerTurn(this.stacks); }
@@ -79,11 +102,11 @@ export class ChesterChessGame {
       return !occupied;
     };
     if (piece.kind === 'P') {
-      const direction = side === this.playerSide ? 1 : -1;
+      const direction = side === 'white' ? 1 : -1;
       const nextRank = rank(from) + direction;
       if (inside(file(from), nextRank) && !this.board[nextRank * 8 + file(from)]) {
         result.push(nextRank * 8 + file(from));
-        const startRank = side === this.playerSide ? 1 : 6;
+        const startRank = side === 'white' ? 1 : 6;
         const doubleRank = nextRank + direction;
         if (rank(from) === startRank && inside(file(from), doubleRank) && !this.board[doubleRank * 8 + file(from)]) result.push(doubleRank * 8 + file(from));
       }
@@ -121,7 +144,7 @@ export class ChesterChessGame {
       const df = Math.abs(file(square) - file(from)), dr = Math.abs(rank(square) - rank(from));
       if (piece.kind === 'K' && Math.max(df, dr) === 1) return true;
       if (piece.kind === 'N' && df * dr === 2) return true;
-      if (piece.kind === 'P' && dr === 1 && df === 1 && rank(square) - rank(from) === (by === this.playerSide ? 1 : -1)) return true;
+      if (piece.kind === 'P' && dr === 1 && df === 1 && rank(square) - rank(from) === (by === 'white' ? 1 : -1)) return true;
       const straight = df === 0 || dr === 0, diagonal = df === dr;
       if ((piece.kind === 'Q' && (straight || diagonal)) || (piece.kind === 'R' && straight) || (piece.kind === 'B' && diagonal)) {
         const sf = Math.sign(file(square) - file(from)), sr = Math.sign(rank(square) - rank(from));
@@ -145,16 +168,16 @@ export class ChesterChessGame {
     if (this.outcome !== 'PLAYING' || !this.playerTurn || !this.legalMoves(from, this.playerSide).includes(to)) return this.outcome;
     this.board[to] = this.board[from]; this.board[from] = null;
     if (!this.hasMoves(this.opponentSide)) return this.resolveNoMoves(this.opponentSide);
-    this.playerTurn = false; this.waitingForTargetClears = true; this.validClearCount = 0;
+    this.playerTurn = false; this.waitingForTargetClears = true; this.validClearProgress = 0;
     return this.outcome;
   }
-  validTargetCleared(): ChessOutcome {
+  validTargetCleared(timeScale = 1): ChessOutcome {
     if (!this.waitingForTargetClears || this.outcome !== 'PLAYING') return this.outcome;
-    this.validClearCount += 1;
-    if (this.validClearCount < this.movesPerEnemyTurn) return this.outcome;
+    this.validClearProgress += Math.max(0, Math.min(1, Number.isFinite(timeScale) ? timeScale : 1));
+    if (this.validClearProgress < this.movesPerEnemyTurn) return this.outcome;
     this.waitingForTargetClears = false;
     this.enemyMove();
-    this.validClearCount = 0;
+    this.validClearProgress = 0;
     this.playerTurn = true;
     return this.outcome;
   }
@@ -169,11 +192,14 @@ export class ChesterChessGame {
     if (!this.hasMoves(this.playerSide)) return this.resolveNoMoves(this.playerSide);
     return this.outcome;
   }
-  reset(): void { this.board = initialChessBoard(this.backlineStacks, this.pawnStacks, this.random, this.playerSide, this.boonBacklineStacks, this.boonPawnStacks); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
+  reset(): void { this.board = initialChessBoard(this.backlineStacks, this.pawnStacks, this.random, this.playerSide, this.boonBacklineStacks, this.boonPawnStacks); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearProgress = 0; if (this.opponentSide === 'white') this.enemyMove(); }
   get rewardSouls(): number { return chessVictorySouls(this.stacks); }
 }
 
 export interface PoolBall { readonly id: number; readonly value: number; x: number; y: number; vx: number; vy: number; pocketed: boolean; }
+export interface PoolPhysicsBonuses { readonly dragStacks?: number; readonly dragReductionPerStack?: number; readonly ballBounceStacks?: number; readonly ballBouncePerStack?: number; readonly wallBounceStacks?: number; readonly wallBouncePerStack?: number; }
+export function poolDragReductionPercent(stacks: number): number { return Math.min(50, Math.max(0, Math.floor(Number.isFinite(stacks) ? stacks : 0)) * 10); }
+export function poolBounceRestitution(stacks: number, base: number): number { return Math.min(1, base * (1 + Math.min(5, Math.max(0, Math.floor(Number.isFinite(stacks) ? stacks : 0))) * .05)); }
 export type PoolOutcome = 'PLAYING' | 'CLEAR' | 'SCRATCH' | 'EARLY_EIGHT_RESET';
 const POCKETS = [[.05,.08],[.5,.055],[.95,.08],[.05,.92],[.5,.945],[.95,.92]] as const;
 export function initialPoolBalls(): PoolBall[] {
@@ -198,7 +224,9 @@ export class PaulPoolGame {
   score = 0;
   outcome: PoolOutcome = 'PLAYING';
   private anchor: { x: number; y: number } | null = null;
-  constructor(readonly stacks: number, readonly eightBallBlight = false, private readonly onHeartLoss: () => void = () => {}, private readonly onAwardSouls: (amount: number) => void = () => {}, private readonly onRoundReset: () => void = () => {}) { this.shotRemainingMs = poolShotSeconds(stacks) * 1_000; }
+  constructor(readonly stacks: number, readonly eightBallBlight = false, private readonly onHeartLoss: () => void = () => {}, private readonly onAwardSouls: (amount: number) => void = () => {}, private readonly onRoundReset: () => void = () => {}, readonly physics: PoolPhysicsBonuses = {}) { this.shotRemainingMs = poolShotSeconds(stacks) * 1_000; }
+  get wallRestitution(): number { return poolBounceRestitution(this.physics.wallBounceStacks ?? 0, .8); }
+  get ballRestitution(): number { return poolBounceRestitution(this.physics.ballBounceStacks ?? 0, .85); }
   get shotSeconds(): number { return poolShotSeconds(this.stacks); }
   get striker(): PoolBall { return this.balls[0]!; }
   get cueStickGeometry(): { buttX: number; buttY: number; tipX: number; tipY: number } {
@@ -232,11 +260,13 @@ export class PaulPoolGame {
     const dt = deltaMs / 1_000;
     for (const ball of this.balls) if (!ball.pocketed) {
       ball.x += ball.vx * dt; ball.y += ball.vy * dt;
-      ball.vx *= Math.pow(.985, deltaMs / 16); ball.vy *= Math.pow(.985, deltaMs / 16);
+      const dragReduction = poolDragReductionPercent(this.physics.dragStacks ?? 0) / 100;
+      const retention = 1 - (1 - .985) * (1 - dragReduction);
+      ball.vx *= Math.pow(retention, deltaMs / 16); ball.vy *= Math.pow(retention, deltaMs / 16);
       if (Math.hypot(ball.vx, ball.vy) < .018) { ball.vx = 0; ball.vy = 0; }
       const pocket = POCKETS.some(([x,y]) => Math.hypot(ball.x - x, ball.y - y) < .048);
       if (pocket) this.pocket(ball);
-      else { if (ball.x < .04 || ball.x > .96) ball.vx *= -1; if (ball.y < .04 || ball.y > .96) ball.vy *= -1; ball.x = Math.max(.04, Math.min(.96, ball.x)); ball.y = Math.max(.04, Math.min(.96, ball.y)); }
+      else { if (ball.x < .04 || ball.x > .96) ball.vx *= -this.wallRestitution; if (ball.y < .04 || ball.y > .96) ball.vy *= -this.wallRestitution; ball.x = Math.max(.04, Math.min(.96, ball.x)); ball.y = Math.max(.04, Math.min(.96, ball.y)); }
     }
     for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) {
       const a = this.balls[i]!, b = this.balls[j]!; if (a.pocketed || b.pocketed) continue;
@@ -244,7 +274,7 @@ export class PaulPoolGame {
       if (distance >= .042 || distance < 1e-8) continue;
       const nx = dx / distance, ny = physicalDy / distance;
       const relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * 560 / 1000 * ny;
-      if (relative > 0) { a.vx -= relative * nx; a.vy -= relative * ny * 1000 / 560; b.vx += relative * nx; b.vy += relative * ny * 1000 / 560; }
+      if (relative > 0) { const impulse = (1 + this.ballRestitution) * relative / 2; a.vx -= impulse * nx; a.vy -= impulse * ny * 1000 / 560; b.vx += impulse * nx; b.vy += impulse * ny * 1000 / 560; }
       const overlap = (.042 - distance) / 2;
       a.x -= nx * overlap; a.y -= ny * overlap * 1000 / 560; b.x += nx * overlap; b.y += ny * overlap * 1000 / 560;
     }

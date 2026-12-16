@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ChesterChessGame, PaulPoolGame, initialChessBoard } from './TestMinigames';
+import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, initialChessBoard, minigameSlowFactor, poolBounceRestitution, poolDragReductionPercent } from './TestMinigames';
 
 describe("Chester's Favorite Game", () => {
   it('adds Blight backline progression only to the opponent and caps unsafe stack values', () => {
@@ -27,6 +27,20 @@ describe("Chester's Favorite Game", () => {
     const game = new ChesterChessGame(1, () => 0, 1, 1, 'black');
     expect(game.opponentSide).toBe('white');
     expect(game.evaluatePlayerPosition()).toBe('PLAYING');
+  });
+
+  it('starts the player as White, keeps White first, and gives the opponent the White opening at one Blight stack', () => {
+    const playerWhite = new ChesterChessGame(1);
+    expect(playerWhite.playerSide).toBe('white');
+    expect(playerWhite.playerTurn).toBe(true);
+    expect(playerWhite.board[3]?.side).toBe('white');
+    const opponentWhite = new ChesterChessGame(1, () => 0, 1, 1, 'black');
+    expect(opponentWhite.opponentSide).toBe('white');
+    expect(opponentWhite.playerSide).toBe('black');
+    expect(opponentWhite.board.filter(piece => piece?.kind === 'B').every(piece => piece?.side === 'white')).toBe(true);
+    expect(opponentWhite.board.filter(piece => piece?.kind === 'P').every(piece => piece?.side === 'white')).toBe(true);
+    expect(opponentWhite.validClearCount).toBe(0);
+    expect(opponentWhite.playerTurn).toBe(true);
   });
 
   it('adds exactly two random open-frontline pawns per stack per round, capped at four', () => {
@@ -57,6 +71,15 @@ describe("Chester's Favorite Game", () => {
     expect(game.waitingForTargetClears).toBe(false);
     expect(game.chamberClockPaused).toBe(true);
   });
+  it('slows the enemy turn-clear timer proportionally while Borrowed Seconds is active', () => {
+    const game = new ChesterChessGame(8);
+    game.move(3, 11);
+    game.validTargetCleared(.4);
+    expect(game.validClearProgress).toBeCloseTo(.4);
+    expect(game.validClearCount).toBe(0);
+    game.validTargetCleared(1);
+    expect(game.validClearProgress).toBeCloseTo(1.4);
+  });
   it('resets a stalemate cleanly and recognizes player checkmate wins and losses', () => {
     const stalemate = new ChesterChessGame(1);
     stalemate.board = Array(64).fill(null); stalemate.board[45] = { side: 'white', kind: 'K' }; stalemate.board[46] = { side: 'white', kind: 'Q' }; stalemate.board[63] = { side: 'black', kind: 'K' };
@@ -72,6 +95,28 @@ describe("Chester's Favorite Game", () => {
 });
 
 describe("Paul's Favorite Game", () => {
+  it('applies bounded drag reduction and separate ball and wall restitution upgrades', () => {
+    expect([1, 5].map(poolDragReductionPercent)).toEqual([10, 50]);
+    expect(poolDragReductionPercent(100)).toBe(50);
+    expect(poolBounceRestitution(1, .85)).toBeCloseTo(.8925);
+    expect(poolBounceRestitution(5, .8)).toBe(1);
+    const baseline = new PaulPoolGame(1);
+    const upgrades = new PaulPoolGame(1, false, undefined, undefined, undefined, { dragStacks: 5, ballBounceStacks: 5, wallBounceStacks: 5 });
+    expect(upgrades.wallRestitution).toBe(1);
+    expect(upgrades.ballRestitution).toBe(1);
+    baseline.striker.vx = upgrades.striker.vx = .5;
+    baseline.tick(16); upgrades.tick(16);
+    expect(upgrades.striker.vx).toBeGreaterThan(baseline.striker.vx);
+    const wall = new PaulPoolGame(1, false, undefined, undefined, undefined, { wallBounceStacks: 1 });
+    expect(wall.wallRestitution).toBeCloseTo(.84);
+    wall.striker.x = .961; wall.striker.vx = .1; wall.tick(1);
+    expect(wall.striker.vx).toBeLessThan(-.08);
+    const ball = new PaulPoolGame(1, false, undefined, undefined, undefined, { ballBounceStacks: 1 });
+    expect(ball.ballRestitution).toBeCloseTo(.8925);
+    ball.striker.x = .4; ball.striker.y = .5; ball.striker.vx = .1;
+    ball.balls[1]!.x = .44; ball.balls[1]!.y = .5; ball.tick(1);
+    expect(ball.balls[1]!.vx).toBeGreaterThan(.09);
+  });
   it('forms a five-row triangular rack and pulls a collinear cue stick back as shot power rises', () => {
     const game = new PaulPoolGame(1);
     const objects = game.balls.filter(ball => ball.id > 0);
@@ -116,5 +161,23 @@ describe("Paul's Favorite Game", () => {
     const clearSouls: number[] = []; const clear = new PaulPoolGame(2, false, () => {}, amount => clearSouls.push(amount));
     clear.balls.filter(ball => ball.id > 0).forEach(ball => { ball.pocketed = true; }); clear.balls[1]!.pocketed = false; clear.balls[1]!.x = .5; clear.balls[1]!.y = .055;
     clear.tick(1); expect(clear.outcome).toBe('CLEAR'); expect(clearSouls).toContain(60);
+  });
+});
+
+describe('Borrowed Seconds active Boon', () => {
+  it('triggers once, scales slowdown per stack, observes cooldown, and can be reused', () => {
+    const ability = new ActiveMinigameAbility();
+    expect(minigameSlowFactor(1)).toBeCloseTo(.8);
+    expect(minigameSlowFactor(3)).toBeCloseTo(.4);
+    expect(minigameSlowFactor(99)).toBeCloseTo(.4);
+    expect(ability.activate(2, 10_000)).toBe(true);
+    expect(ability.activeRemainingMs).toBe(3_000);
+    expect(ability.cooldownRemainingMs).toBe(10_000);
+    expect(ability.activate(2, 10_000)).toBe(false);
+    ability.tick(3_000);
+    expect(ability.active).toBe(false);
+    ability.tick(7_000);
+    expect(ability.cooldownRemainingMs).toBe(0);
+    expect(ability.activate(2, 10_000)).toBe(true);
   });
 });

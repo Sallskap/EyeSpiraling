@@ -13,6 +13,7 @@
 - Dragging starts only on the panel's grip. Pointer movement for page panels is converted to document coordinates (`client + scroll`); scanner and menu movement stays in viewport coordinates. The active panel's actual `left` and `top` anchor is updated on every move, with no transient translate/transform layer.
 - Release within 12 CSS pixels of an edge, or release after pushing past it, snaps that edge flush. An interior release retains the dropped point. All axes clamp to the relevant document or viewport bounds.
 - The menu's **HUD COLLISION** checkbox is persisted in local storage and defaults to enabled. When enabled, a moved page HUD pushes overlapping page HUDs to the nearest free side; scanners and other viewport panels push within their own viewport group. Page and viewport groups never push one another. When disabled, panels in the same group may overlap freely.
+- The menu's **SHOW ALL SCANNERS** checkmark is persisted in local storage. Clearing it hides every scanner panel while leaving each docked panel mounted, so scanner positions and drag state are preserved when the checkmark is restored.
 - Collision resolution runs only after a panel is moved, so turning it on does not unexpectedly rearrange an existing layout. Pushed panels are independently anchored and saved, so removing and restoring one does not lose its location.
 - The menu and full-screen dialogs use a blocking blurred backdrop above the ordinary scanner and page-HUD layers. Vital Signs is raised to layer 10001 above the backdrop, clear and interactive during the pause. Hovering or keyboard-focusing a Boon or Blight gives Scanner 1 that same layer; when the inspection ends it returns to layer 200 below the menu. Scanner 1 is rendered outside the Scanner 2+ stack so no parent stacking context can trap its inspection layer.
 - Boon and Blight descriptions share one hover/focus preview path across Vital Signs and shop offers. The preview is available with the menu open or closed; menu state only determines whether Vital Signs itself is raised above the backdrop.
@@ -20,11 +21,13 @@
 
 ## Regression coverage
 
-`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring.
+`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring; `src/ui/testCultSetup.test.ts` covers scanner visibility wiring and TEST setup persistence.
 
 ## TEST ritual setup shop
 
 Selecting TEST initializes the round snapshot and Vital Signs, then displays **TEST · Shop** in the Contract panel before initial target/ambient spawning. The ritual timer stays frozen until **START RITUAL**. This panel replaces the ordinary offer/reroll/pick UI with single-copy free Boon/Blight add/remove controls and checkboxes for zero, one, or multiple active cult mechanics. TEST can reopen the same shop while its ritual is paused; continuing resumes the initialized field. The Patron Signal keeps TEST below Homecoming.
+
+The complete TEST setup (chosen Boons, Blights, and active cult mechanics) is saved to local storage whenever the setup changes and restored when TEST is selected again, including after a reload. Inventory re-entry does not replay acquisition effects or auto-grants.
 
 Homecoming setup uses a 0–100% elapsed-time slider instead of a last-50-seconds checkbox. Its readout updates remaining seconds against the full 100-second duration; the chosen timestamp initializes the timer and boss phase.
 
@@ -32,4 +35,4 @@ Chester's chess board and Paul's pool table use the shared dock system: drag the
 
 When a selected cult or owned Boon/Blight adds a widget, its panel appears as a draggable preview before the first ritual or next round. The preview is the same mounted panel and saved dock position used during play, preventing a second instance at transition. TEST between-rounds return directly to the same slot-free TEST setup editor; Continue is immediately available and starts the next numbered round without a required-pick gate. The round counter shows `X / 5` for normal cults, `X / 6` for Homecoming, and `X / ∞` for TEST.
 
-Brotherhood selection and Tilted Table (`PINBALL_BLIGHT`) can both activate the Pinball panel. Deselecting Brotherhood in TEST removes it immediately when no active Pinball Blight, Homecoming, or Boss source keeps it enabled. Scanner Blight badges show a single aggregate `xN` count even when a TEST inventory exceeds the catalog stack cap.
+Brotherhood selection and Randall's Favorite Game (`PINBALL_BLIGHT`, retaining the existing save ID) can both activate the Pinball panel. Deselecting Brotherhood in TEST removes it immediately when no active Pinball Blight, Homecoming, or Boss source keeps it enabled. Scanner Blight badges show a single aggregate `xN` count even when a TEST inventory exceeds the catalog stack cap. Borrowed Seconds is an active Legendary Boon with a HUD trigger; while active it slows Chess opponent-turn progress and Pool/Pinball simulation clocks and movement, and displays its active duration or cooldown.

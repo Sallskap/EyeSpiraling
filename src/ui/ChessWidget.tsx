@@ -13,13 +13,13 @@ export function chessPieceGlyph(side: 'white' | 'black', kind: ChessPieceKind): 
 export function ChessWidget({ game, onChange, panelRef, handleRef }: { game: ChesterChessGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement> }): JSX.Element {
   const [selected, setSelected] = useState<number | null>(null);
   return <section ref={panelRef} class="chester-chess-widget panel-card dockable-panel" aria-label="Chess board">
-    <header class="panel-label"><button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag Chess widget">⠿</button>CHESTER'S FAVORITE GAME <span>{game.playerTurn ? 'YOUR MOVE' : `ENEMY · ${game.validClearCount}/${game.movesPerEnemyTurn}`}</span></header>
+    <header class="panel-label"><button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag Chess widget">⠿</button>CHESTER'S FAVORITE GAME <span>{game.playerTurn ? 'YOUR MOVE' : `ENEMY · ${game.validClearProgress.toFixed(1)}/${game.movesPerEnemyTurn}`}</span></header>
     <div class="chess-board" role="grid" aria-label="Chess board">
       {game.board.map((piece, square) => <button type="button" role="gridcell" aria-label={`${String.fromCharCode(97 + square % 8)}${Math.floor(square / 8) + 1} ${piece?.side ?? 'empty'} ${piece?.kind ?? ''}`} class={`${(square % 8 + Math.floor(square / 8)) % 2 ? 'dark' : 'light'}${selected === square ? ' selected' : ''}`}
         onClick={() => { if (selected !== null) { game.move(selected, square); setSelected(null); } else if (piece?.side === game.playerSide) setSelected(square); onChange(); }}>
         {piece ? <span class={`chess-piece ${piece.side} ${piece.kind}`} aria-hidden="true">{chessPieceGlyph(piece.side, piece.kind)}</span> : ''}
       </button>)}
     </div>
-    <p>Clear {game.movesPerEnemyTurn} valid ritual targets after your move to trigger the enemy response.</p>
+    <p>You play {game.playerSide === 'white' ? 'White' : 'Black'}; White opens. Clear {game.movesPerEnemyTurn} valid ritual targets after your move to trigger the enemy response.</p>
   </section>;
 }

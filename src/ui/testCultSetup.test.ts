@@ -46,4 +46,19 @@ describe('TEST inventory persistence', () => {
     expect(appSource).toContain('localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)');
     expect(appSource).toContain('localStorage.setItem(TEST_INVENTORY_STORAGE_KEY');
   });
+
+  it('persists and restores the full setup including selected cults on re-entry', () => {
+    const setup = { boons: ['CHESTER_BACKLINE_BOON'], hazards: ['PINBALL_BLIGHT'], cultStack: ['TECH', 'BROTHERHOOD'] as const };
+    const saved = parseSavedTestInventory(serializeTestInventory(setup));
+    expect(saved).toEqual(setup);
+    expect(serializeTestInventory({ ...setup, cultStack: [] })).toContain('"cultStack":[]');
+  });
+
+  it('wires the menu checkmark to hide and restore scanner panels while keeping them mounted', () => {
+    const scannerSource = readFileSync(new URL('./BottomScanner.tsx', import.meta.url), 'utf8');
+    expect(appSource).toContain('checked={!hideAllScanners}');
+    expect(appSource).toContain("localStorage.setItem('eyespiraling-hide-scanners:v1'");
+    expect(appSource).toContain('hideAllScanners={hideAllScanners}');
+    expect(scannerSource).toContain("hideAllScanners ? { display: 'none' } : {}");
+  });
 });

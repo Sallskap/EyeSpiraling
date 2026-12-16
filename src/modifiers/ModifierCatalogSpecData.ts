@@ -634,6 +634,50 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "stackLimit": 4,
     "description": "Add the paired Pawn Rush Blight. Chester gains two random frontline pawns per stack each round, up to four stacks.",
     "cost": 6
+  },
+  {
+    "id": "POOL_DRAG_REDUCTION",
+    "name": "🟣 Felt of the Abyss",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "In Paul's Favorite Game, reduces ball and table drag by 10% per stack (up to 50%), keeping more motion between collisions.",
+    "cost": 5
+  },
+  {
+    "id": "POOL_BALL_BOUNCE",
+    "name": "🟠 Elastic Communion",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "In Paul's Favorite Game, increases ball-to-ball restitution by 5% per stack (up to 25%).",
+    "cost": 8
+  },
+  {
+    "id": "POOL_WALL_BOUNCE",
+    "name": "🟦 Cushion of the Deep",
+    "scope": "GLOBAL",
+    "tier": "Mythic",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "In Paul's Favorite Game, increases wall and cushion restitution by 5% per stack (up to 25%).",
+    "cost": 16
+  },
+  {
+    "id": "MINIGAME_TIME_DILATION",
+    "name": "⏳ Borrowed Seconds",
+    "scope": "GLOBAL",
+    "tier": "Legendary",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "description": "Active ability: press SLOW TIME to slow clocks, motion, and Chess opponent-turn progress in every minigame HUD by 20% per stack (up to 60%) for 3 seconds. Cooldown equals the starting expiry timer duration for the current encounter.",
+    "cost": 24
   }
 ];
 export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly temporary?: boolean })[] = [
@@ -1402,7 +1446,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
   },
   {
     "id": "PINBALL_BLIGHT",
-    "name": "Tilted Table",
+    "name": "🎰 Randall's Favorite Game",
     "scope": "GLOBAL",
     "tier": "Uncommon",
     "group": "Other",
@@ -1410,6 +1454,18 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 1,
     "kind": "BLIGHT",
     "description": "Enable the Brotherhood pinball mini-game for this ritual, even when Brotherhood is not an active cult.",
+    "temporary": false
+  },
+  {
+    "id": "OPPONENT_WHITE_BLIGHT",
+    "name": "♟️ White King's Gambit",
+    "scope": "GLOBAL",
+    "tier": "Legendary",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "kind": "BLIGHT",
+    "description": "In Chester's Favorite Game, the opponent plays White and makes the opening move. White still moves first; all opponent-only pieces follow the opponent's actual color and rank.",
     "temporary": false
   }
 ];

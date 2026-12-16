@@ -116,7 +116,12 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   CHESTER_PAWN_BOON: 'Add Pawn Rush when acquired. Chester gains two random frontline pawns per stack on both sides each round, up to four stacks.',
   CHESTER_BACKLINE_BLIGHT: 'Chester starts with backline Bishops at one stack, Knights at two, and Rooks at three on the opponent’s side only.',
   CHESTER_PAWN_BLIGHT: 'Chester’s opponent gains two pawns on open frontline squares per stack each round, up to four stacks and eight pawns.',
-  PINBALL_BLIGHT: 'Enables the Brotherhood pinball mini-game for this ritual, independent of active cult selection.',
+  OPPONENT_WHITE_BLIGHT: 'Chester’s opponent plays White and makes the opening move. White still moves first; opponent-only piece rules follow the opponent’s side.',
+  PINBALL_BLIGHT: 'Enables Randall’s Favorite Game (the Brotherhood pinball mini-game) for this ritual, independent of active cult selection.',
   PAUL_S_FAVORITE_GAME: 'Play solo pool with a max(4, 10 − stacks) second shot timer. Scratches cost a Heart, object balls award their face values, and pocketing all object balls clears the ritual for 30 Souls per copy.',
+  POOL_DRAG_REDUCTION: 'In Paul’s Favorite Game, reduces ball and table drag by 10% per stack, up to 50%.',
+  POOL_BALL_BOUNCE: 'In Paul’s Favorite Game, increases ball-to-ball bounciness by 5% per stack, up to 25%.',
+  POOL_WALL_BOUNCE: 'In Paul’s Favorite Game, increases wall and cushion bounciness by 5% per stack, up to 25%.',
+  MINIGAME_TIME_DILATION: 'Activate Borrowed Seconds to slow minigame clocks, motion, and Chess opponent-turn progress by 20% per stack for 3 seconds. Cooldown equals the encounter’s starting expiry timer duration.',
   EIGHT_BALL_BLIGHT: 'Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball scores normally.',
 };

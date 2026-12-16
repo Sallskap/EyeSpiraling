@@ -1,7 +1,7 @@
 import type { CultId } from '../core/RoundEngine';
 
 export const TEST_INVENTORY_STORAGE_KEY = 'eyespiraling-test-inventory:v1';
-export interface SavedTestInventory { readonly boons: readonly string[]; readonly hazards: readonly string[]; }
+export interface SavedTestInventory { readonly boons: readonly string[]; readonly hazards: readonly string[]; readonly cultStack?: readonly CultId[]; }
 
 export function parseSavedTestInventory(value: string | null): SavedTestInventory {
   if (!value) return { boons: [], hazards: [] };
@@ -10,12 +10,13 @@ export function parseSavedTestInventory(value: string | null): SavedTestInventor
     return {
       boons: Array.isArray(parsed.boons) ? parsed.boons.filter((id): id is string => typeof id === 'string') : [],
       hazards: Array.isArray(parsed.hazards) ? parsed.hazards.filter((id): id is string => typeof id === 'string') : [],
+      cultStack: Array.isArray(parsed.cultStack) ? parsed.cultStack.filter((id): id is CultId => typeof id === 'string' && id !== 'TEST') : [],
     };
   } catch { return { boons: [], hazards: [] }; }
 }
 
 export function serializeTestInventory(inventory: SavedTestInventory): string {
-  return JSON.stringify({ boons: [...inventory.boons], hazards: [...inventory.hazards] });
+  return JSON.stringify({ boons: [...inventory.boons], hazards: [...inventory.hazards], cultStack: [...(inventory.cultStack ?? [])] });
 }
 
 /** TEST setup accepts zero or more real cult mechanics, never the TEST patron itself. */
