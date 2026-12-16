@@ -612,6 +612,28 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "stackLimit": 1,
     "description": "- **`👁️ True Sight Matrix`** (`Ancient` | `Cost: 28 Souls` | `Max Stack: x1`): Locks all scanner badges at `100%` opacity and grants immunity to visual distortion, blanking, or obfuscation (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
     "cost": 28
+  },
+  {
+    "id": "CHESTER_BACKLINE_BOON",
+    "name": "Bishop's Gambit",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "description": "Add the paired Backline Reinforcements Blight. Chester's backline advances by stack: Bishops at x1, Knights at x2, and Rooks at x3.",
+    "cost": 17
+  },
+  {
+    "id": "CHESTER_PAWN_BOON",
+    "name": "Pawn's Gambit",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 4,
+    "description": "Add the paired Pawn Rush Blight. Chester gains two random frontline pawns per stack each round, up to four stacks.",
+    "cost": 6
   }
 ];
 export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly temporary?: boolean })[] = [
@@ -1352,6 +1374,30 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 5,
     "kind": "BLIGHT",
     "description": "Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball is an ordinary scoring ball.",
+    "temporary": false
+  },
+  {
+    "id": "CHESTER_BACKLINE_BLIGHT",
+    "name": "Backline Reinforcements",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "kind": "BLIGHT",
+    "description": "In Chester's Favorite Game, add backline pieces for both sides: Bishops at x1, Knights at x2, and Rooks at x3. Maximum x3.",
+    "temporary": false
+  },
+  {
+    "id": "CHESTER_PAWN_BLIGHT",
+    "name": "Pawn Rush",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 4,
+    "kind": "BLIGHT",
+    "description": "In Chester's Favorite Game, add two random pawns to open frontline squares each round per stack. Maximum x4 stacks, or eight pawns per round.",
     "temporary": false
   }
 ];

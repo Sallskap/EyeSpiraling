@@ -2,6 +2,32 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChesterChessGame, PaulPoolGame, initialChessBoard } from './TestMinigames';
 
 describe("Chester's Favorite Game", () => {
+  it('adds symmetric backline pieces by progression and caps unsafe stack values', () => {
+    const bishopBoard = initialChessBoard(1);
+    expect(bishopBoard.filter(piece => piece?.kind === 'B')).toHaveLength(4);
+    expect(bishopBoard.filter(piece => piece?.kind === 'N' || piece?.kind === 'R')).toHaveLength(0);
+    const knightBoard = initialChessBoard(2);
+    expect(knightBoard.filter(piece => piece?.kind === 'B')).toHaveLength(4);
+    expect(knightBoard.filter(piece => piece?.kind === 'N')).toHaveLength(4);
+    expect(knightBoard.filter(piece => piece?.kind === 'R')).toHaveLength(0);
+    const rookBoard = initialChessBoard(99);
+    expect(rookBoard.filter(piece => piece?.kind === 'R')).toHaveLength(4);
+    expect(initialChessBoard(-5)).toEqual(initialChessBoard());
+  });
+
+  it('adds exactly two random open-frontline pawns per stack per round, capped at four', () => {
+    for (const stacks of [1, 2, 3, 4]) {
+      const game = new ChesterChessGame(1, () => .5, 0, stacks);
+      const pawns = game.board.flatMap((piece, square) => piece?.kind === 'P' ? [{ piece, square }] : []);
+      expect(pawns).toHaveLength(stacks * 2);
+      expect(pawns.every(({ square }) => [1, 6].includes(Math.floor(square / 8)))).toBe(true);
+      expect(new Set(pawns.map(item => item.square)).size).toBe(pawns.length);
+      game.reset();
+      expect(game.board.filter(piece => piece?.kind === 'P')).toHaveLength(stacks * 2);
+    }
+    expect(new ChesterChessGame(1, () => .5, 0, 100).board.filter(piece => piece?.kind === 'P')).toHaveLength(8);
+  });
+
   it('starts with kings and queens only, pauses the chamber clock on the player turn, and counts target clears toward the enemy move', () => {
     const game = new ChesterChessGame(2, () => 0);
     expect(game.board.filter(Boolean)).toHaveLength(4);

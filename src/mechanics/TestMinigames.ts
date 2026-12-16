@@ -1,14 +1,37 @@
 import { chessMovesPerTurn, chessVictorySouls, poolShotSeconds, poolVictorySouls } from './MinigameRules';
 
 export type ChessSide = 'white' | 'black';
-export type ChessPieceKind = 'K' | 'Q';
+export type ChessPieceKind = 'K' | 'Q' | 'B' | 'N' | 'R' | 'P';
 export interface ChessPiece { readonly side: ChessSide; readonly kind: ChessPieceKind; }
 export type ChessBoard = (ChessPiece | null)[];
 export type ChessOutcome = 'PLAYING' | 'STALEMATE' | 'CHECKMATE_WIN' | 'CHECKMATE_LOSS';
-export const initialChessBoard = (): ChessBoard => {
+export const initialChessBoard = (backlineStacks = 0, pawnStacks = 0, random: () => number = Math.random): ChessBoard => {
   const board: ChessBoard = Array(64).fill(null);
   board[3] = { side: 'white', kind: 'Q' }; board[4] = { side: 'white', kind: 'K' };
   board[59] = { side: 'black', kind: 'Q' }; board[60] = { side: 'black', kind: 'K' };
+  const backline = Number.isFinite(backlineStacks) ? Math.max(0, Math.min(3, Math.floor(backlineStacks))) : 0;
+  const backlinePieces: readonly (readonly [number, ChessPieceKind])[] = [
+    ...(backline >= 1 ? [[2, 'B'], [5, 'B']] as const : []),
+    ...(backline >= 2 ? [[1, 'N'], [6, 'N']] as const : []),
+    ...(backline >= 3 ? [[0, 'R'], [7, 'R']] as const : []),
+  ];
+  for (const side of ['white', 'black'] as const) {
+    const backRank = side === 'white' ? 0 : 7;
+    for (const [column, kind] of backlinePieces) {
+      const square = backRank * 8 + column;
+      if (!board[square]) board[square] = { side, kind };
+    }
+  }
+  const pawnStacksSafe = Number.isFinite(pawnStacks) ? Math.max(0, Math.min(4, Math.floor(pawnStacks))) : 0;
+  const frontline = [1, 6].flatMap(rank => Array.from({ length: 8 }, (_, column) => rank * 8 + column));
+  const openFrontline = frontline.filter(square => board[square] === null);
+  const pawnCount = Math.min(openFrontline.length, 2 * pawnStacksSafe);
+  for (let index = 0; index < pawnCount; index += 1) {
+    const roll = random();
+    const pick = Math.min(openFrontline.length - 1, Math.max(0, Math.floor((Number.isFinite(roll) ? roll : 0) * openFrontline.length)));
+    const [square] = openFrontline.splice(pick, 1);
+    if (square !== undefined && !board[square]) board[square] = { side: Math.floor(square / 8) === 1 ? 'white' : 'black', kind: 'P' };
+  }
   return board;
 };
 const file = (square: number) => square % 8;
@@ -17,25 +40,54 @@ const inside = (f: number, r: number) => f >= 0 && f < 8 && r >= 0 && r < 8;
 
 /** Small playable king/queen chess position used by Chester's Favorite Game. */
 export class ChesterChessGame {
-  board = initialChessBoard();
+  board: ChessBoard;
   outcome: ChessOutcome = 'PLAYING';
   playerTurn = true;
   waitingForTargetClears = false;
   validClearCount = 0;
-  constructor(readonly stacks: number, private readonly random: () => number = () => 0) {}
+  constructor(readonly stacks: number, private readonly random: () => number = () => 0, readonly backlineStacks = 0, readonly pawnStacks = 0) {
+    this.board = initialChessBoard(backlineStacks, pawnStacks, random);
+  }
   get movesPerEnemyTurn(): number { return chessMovesPerTurn(this.stacks); }
   get chamberClockPaused(): boolean { return this.playerTurn && !this.waitingForTargetClears && this.outcome === 'PLAYING'; }
   legalMoves(from: number, side: ChessSide = 'white'): number[] {
     const piece = this.board[from]; if (!piece || piece.side !== side) return [];
-    const dirs = piece.kind === 'K' ? [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]] : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
     const result: number[] = [];
-    for (const [df, dr] of dirs) {
-      let f = file(from) + df!, r = rank(from) + dr!;
-      while (inside(f, r)) {
-        const to = r * 8 + f; const occupied = this.board[to];
-        if (!occupied || occupied.side !== side && occupied.kind !== 'K') result.push(to);
-        if (piece.kind === 'K' || occupied) break;
-        f += df!; r += dr!;
+    const add = (f: number, r: number) => {
+      if (!inside(f, r)) return false;
+      const to = r * 8 + f, occupied = this.board[to];
+      if (!occupied || occupied.side !== side && occupied.kind !== 'K') result.push(to);
+      return !occupied;
+    };
+    if (piece.kind === 'P') {
+      const direction = side === 'white' ? 1 : -1;
+      const nextRank = rank(from) + direction;
+      if (inside(file(from), nextRank) && !this.board[nextRank * 8 + file(from)]) {
+        result.push(nextRank * 8 + file(from));
+        const startRank = side === 'white' ? 1 : 6;
+        const doubleRank = nextRank + direction;
+        if (rank(from) === startRank && inside(file(from), doubleRank) && !this.board[doubleRank * 8 + file(from)]) result.push(doubleRank * 8 + file(from));
+      }
+      for (const df of [-1, 1]) {
+        const f = file(from) + df, r = nextRank;
+        if (!inside(f, r)) continue;
+        const target = this.board[r * 8 + f];
+        if (target && target.side !== side && target.kind !== 'K') result.push(r * 8 + f);
+      }
+    } else if (piece.kind === 'N') {
+      for (const [df, dr] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) add(file(from) + df!, rank(from) + dr!);
+    } else {
+      const dirs = piece.kind === 'K' ? [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]
+        : piece.kind === 'R' ? [[-1,0],[0,-1],[0,1],[1,0]]
+          : piece.kind === 'B' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+            : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+      for (const [df, dr] of dirs) {
+        let f = file(from) + df!, r = rank(from) + dr!;
+        while (inside(f, r)) {
+          const clear = add(f, r);
+          if (piece.kind === 'K' || !clear) break;
+          f += df!; r += dr!;
+        }
       }
     }
     return result.filter(to => {
@@ -49,7 +101,10 @@ export class ChesterChessGame {
       const piece = board[from]; if (!piece || piece.side !== by) continue;
       const df = Math.abs(file(square) - file(from)), dr = Math.abs(rank(square) - rank(from));
       if (piece.kind === 'K' && Math.max(df, dr) === 1) return true;
-      if (piece.kind === 'Q' && (df === 0 || dr === 0 || df === dr)) {
+      if (piece.kind === 'N' && df * dr === 2) return true;
+      if (piece.kind === 'P' && dr === 1 && df === 1 && rank(square) - rank(from) === (by === 'white' ? 1 : -1)) return true;
+      const straight = df === 0 || dr === 0, diagonal = df === dr;
+      if ((piece.kind === 'Q' && (straight || diagonal)) || (piece.kind === 'R' && straight) || (piece.kind === 'B' && diagonal)) {
         const sf = Math.sign(file(square) - file(from)), sr = Math.sign(rank(square) - rank(from));
         let f = file(from) + sf, r = rank(from) + sr, clear = true;
         while (f !== file(square) || r !== rank(square)) { if (board[r * 8 + f]) { clear = false; break; } f += sf; r += sr; }
@@ -95,7 +150,7 @@ export class ChesterChessGame {
     if (!this.hasMoves('white')) return this.resolveNoMoves('white');
     return this.outcome;
   }
-  reset(): void { this.board = initialChessBoard(); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
+  reset(): void { this.board = initialChessBoard(this.backlineStacks, this.pawnStacks, this.random); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
   get rewardSouls(): number { return chessVictorySouls(this.stacks); }
 }
 

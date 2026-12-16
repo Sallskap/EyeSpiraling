@@ -6,6 +6,11 @@ import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry,
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
 
+const PAIRED_CHESS_BLIGHT_BY_BOON: Readonly<Record<string, string>> = {
+  CHESTER_BACKLINE_BOON: 'CHESTER_BACKLINE_BLIGHT',
+  CHESTER_PAWN_BOON: 'CHESTER_PAWN_BLIGHT',
+};
+
 export class DraftManager implements IShopDraftStub {
   offeredBoons: IBoonModifier[] = [];
   offeredHazards: IHazardModifier[] = [];
@@ -44,7 +49,7 @@ export class DraftManager implements IShopDraftStub {
   private readonly regularBoonPrices = new Map<number, number>();
   private readonly frozenBoonPrices = new Map<number, number>();
   private readonly frozenPricedBoonSlots = new Map<number, PricedBoonOffer>();
-  get offerSlots(): ShopOfferSlots { return this.nyaRcolepticShopOpen ? this.nyaSlots : this.slots; }
+  get offerSlots(): ShopOfferSlots { return this.testCult ? { boons: 0, blights: 0 } : this.nyaRcolepticShopOpen ? this.nyaSlots : this.slots; }
   get isNyaRcolepticShopOpen(): boolean { return this.nyaRcolepticShopOpen; }
   get heartRecoveryOffers() { return this.nyaRcolepticShopOpen ? nyarlathotepHeartRecoveryOffers(this.boonCounts.get('NYA_RCOLEPTIC_SHOP') ?? 0) : []; }
   canBuyHeartRecovery(slot: number): boolean { return this.heartRecoveryOffers.some(offer => offer.slot === slot) && !this.purchasedHeartRecoverySlots.has(slot) && this.soulWallet.balance >= (this.heartRecoveryOffers.find(offer => offer.slot === slot)?.cost ?? Number.POSITIVE_INFINITY); }
@@ -122,6 +127,7 @@ export class DraftManager implements IShopDraftStub {
     this.resetNyaShopState();
     this.eligibilityContext = { ...context, homecoming };
     this.testCult = context.cult === 'TEST';
+    if (this.testCult) this.forcedHazardPicksRemaining = 0;
     const unlocked = (homecoming ? ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'] : ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient']).slice(0, Math.max(1, Math.min(6, homecoming ? round : round + 1))) as ModifierTier[];
     this.allowedTiers = unlocked;
     // Round is the round whose shop is being prepared: shops after rounds 3 and 4
@@ -278,7 +284,7 @@ export class DraftManager implements IShopDraftStub {
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
     this.recordHazard(item); this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return true;
   }
-  setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = count; }
+  setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = this.testCult ? 0 : count; }
   addHazardToInventory(id: string): void { const item = this.registry.getHazard(id); if (item) this.recordHazard(item); }
   /** TEST cult inventory controls bypass shop slots, prices, prerequisites, and stack caps. */
   setTestCult(enabled: boolean): void { this.testCult = enabled; }
@@ -288,6 +294,7 @@ export class DraftManager implements IShopDraftStub {
       const item = this.registry.getBoon(id); if (!item) return false;
       this.boonInventory.push(item); this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);
       this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), 0]);
+      this.grantPairedChessBlight(id);
       return true;
     }
     const item = this.registry.getHazard(id); if (!item) return false;
@@ -397,7 +404,7 @@ export class DraftManager implements IShopDraftStub {
     }
     return changes;
   }
-  get hazardsRemainingToTake(): number { return this.nyaRcolepticShopOpen ? 0 : this.forcedHazardPicksRemaining; }
+  get hazardsRemainingToTake(): number { return this.testCult || this.nyaRcolepticShopOpen ? 0 : this.forcedHazardPicksRemaining; }
   get temporaryHazardCount(): number { return this.temporaryHazardInventory.length; }
   eligibleBlightIds(): readonly string[] {
     const active = [...this.hazardInventory, ...this.temporaryHazardInventory.map(entry => entry.modifier)];
@@ -495,7 +502,7 @@ export class DraftManager implements IShopDraftStub {
   private computeOfferSlots(): ShopOfferSlots {
     const boonStacks = (id: string) => this.boonInventory.filter(item => item.id === id).length;
     const blightStacks = (id: string) => this.hazardInventory.filter(item => item.id === id).length;
-    return shopOfferSlots(boonStacks('BAZAAR_EXPANSION'), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
+    return this.testCult ? { boons: 0, blights: 0 } : shopOfferSlots(boonStacks('BAZAAR_EXPANSION'), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
   }
   private pruneRegularShopSlots(): void {
     for (const index of this.frozenBoonSlots.keys()) if (index >= this.slots.boons) this.frozenBoonSlots.delete(index);
@@ -538,7 +545,18 @@ export class DraftManager implements IShopDraftStub {
         const activated = this.registry.getBoon(prerequisite.id);
         if (activated) { this.boonInventory.push(activated); this.boonCounts.set(activated.id, (this.boonCounts.get(activated.id) ?? 0) + 1); this.boonPayments.set(activated.id, [...(this.boonPayments.get(activated.id) ?? []), 0]); }
       }
+      this.grantPairedChessBlight(item.id);
     }
+  }
+  private grantPairedChessBlight(boonId: string): void {
+    const blightId = PAIRED_CHESS_BLIGHT_BY_BOON[boonId];
+    if (!blightId || this.hazardInventory.some(active => active.id === blightId)) return;
+    const paired = this.registry.getHazard(blightId);
+    if (!paired || this.hazardInventory.filter(active => active.id === blightId).length >= this.hazardStackLimit(blightId)) return;
+    // This explicit Boon side effect is guaranteed and bypasses unrelated Blight negation.
+    this.hazardInventory.push(paired);
+    this.syncOfferSlots();
+    this.refreshBlightOffers();
   }
   private randomizeBoonInInventory(): boolean {
     if (!this.boonInventory.length) return false;

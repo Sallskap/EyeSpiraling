@@ -1,10 +1,13 @@
 import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { RefObject } from 'preact';
-import type { ChesterChessGame } from '../mechanics/TestMinigames';
+import type { ChesterChessGame, ChessPieceKind } from '../mechanics/TestMinigames';
 
-export function chessPieceGlyph(side: 'white' | 'black', kind: 'K' | 'Q'): string {
-  return side === 'white' ? kind === 'K' ? '♔' : '♕' : kind === 'K' ? '♚' : '♛';
+export function chessPieceGlyph(side: 'white' | 'black', kind: ChessPieceKind): string {
+  const glyphs = side === 'white'
+    ? { K: '♔', Q: '♕', B: '♗', N: '♘', R: '♖', P: '♙' }
+    : { K: '♚', Q: '♛', B: '♝', N: '♞', R: '♜', P: '♟' };
+  return glyphs[kind];
 }
 
 export function ChessWidget({ game, onChange, panelRef, handleRef }: { game: ChesterChessGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement> }): JSX.Element {
@@ -14,7 +17,7 @@ export function ChessWidget({ game, onChange, panelRef, handleRef }: { game: Che
     <div class="chess-board" role="grid" aria-label="Chess board">
       {game.board.map((piece, square) => <button type="button" role="gridcell" aria-label={`${String.fromCharCode(97 + square % 8)}${Math.floor(square / 8) + 1} ${piece?.side ?? 'empty'} ${piece?.kind ?? ''}`} class={`${(square % 8 + Math.floor(square / 8)) % 2 ? 'dark' : 'light'}${selected === square ? ' selected' : ''}`}
         onClick={() => { if (selected !== null) { game.move(selected, square); setSelected(null); } else if (piece?.side === 'white') setSelected(square); onChange(); }}>
-        {piece ? <span class={`chess-piece ${piece.side} ${piece.kind === 'K' ? 'king' : 'queen'}`} aria-hidden="true">{chessPieceGlyph(piece.side, piece.kind)}</span> : ''}
+        {piece ? <span class={`chess-piece ${piece.side} ${piece.kind}`} aria-hidden="true">{chessPieceGlyph(piece.side, piece.kind)}</span> : ''}
       </button>)}
     </div>
     <p>Clear {game.movesPerEnemyTurn} valid ritual targets after your move to trigger the enemy response.</p>
