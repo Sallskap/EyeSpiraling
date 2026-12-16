@@ -28,3 +28,8 @@ export function toggleTestActiveCult(current: readonly CultId[], cult: CultId): 
 export function nextTestRoundNumber(currentRound: number): number {
   return Number.isFinite(currentRound) ? Math.max(1, Math.floor(currentRound)) + 1 : 1;
 }
+
+/** Campaign endings clear run inventory, while TEST keeps its editable loadout for re-entry. */
+export function clearInventoryAfterCollapse(cult: CultId, clearInventory: () => void): void {
+  if (cult !== 'TEST') clearInventory();
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, toggleTestActiveCult } from './testCultSetup';
+import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, toggleTestActiveCult } from './testCultSetup';
 import { DraftManager } from '../modifiers/DraftManager';
 import { SoulWallet } from '../core/SoulWallet';
 
@@ -45,6 +45,27 @@ describe('TEST inventory persistence', () => {
     expect(parseSavedTestInventory('{invalid')).toEqual({ boons: [], hazards: [] });
     expect(appSource).toContain('localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)');
     expect(appSource).toContain('localStorage.setItem(TEST_INVENTORY_STORAGE_KEY');
+  });
+
+  it('keeps TEST edits, including one-way paired Blight grants, across collapse and immediate re-entry', () => {
+    const activeTest = new DraftManager('test-collapse-active', new SoulWallet(0));
+    activeTest.setTestCult(true);
+    activeTest.testAddModifier('boon', 'CHESTER_BACKLINE_BOON');
+    activeTest.testAddModifier('hazard', 'PINBALL_BLIGHT');
+    activeTest.testRemoveModifier('hazard', 'PINBALL_BLIGHT');
+    activeTest.testAddModifier('hazard', 'EIGHT_BALL_BLIGHT');
+
+    let cleared = false;
+    clearInventoryAfterCollapse('TEST', () => { cleared = true; activeTest.clearInventory(); });
+    expect(cleared).toBe(false);
+
+    const saved = parseSavedTestInventory(serializeTestInventory(activeTest.testInventorySnapshot()!));
+    const returnedToTest = new DraftManager('test-collapse-return', new SoulWallet(0));
+    returnedToTest.setTestCult(true);
+    returnedToTest.restoreTestInventory(saved);
+    expect(returnedToTest.inventory().boons.map(item => item.id)).toEqual(['CHESTER_BACKLINE_BOON']);
+    expect(returnedToTest.inventory().hazards.map(item => item.id)).toEqual(['CHESTER_BACKLINE_BLIGHT', 'EIGHT_BALL_BLIGHT']);
+    expect(appSource).toContain('clearInventoryAfterCollapse(chosen');
   });
 
   it('persists and restores the full setup including selected cults on re-entry', () => {

@@ -16,7 +16,7 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, minigameSlowFactor } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
-import { nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
+import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
 import { roundCounterText } from './roundCounter';
 import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
@@ -500,7 +500,12 @@ export function App() {
         shopRef.current?.clearTemporaryHazards();
         setTemporaryHazardIds([]);
         if (ending === 'BAD_END') {
-          shopRef.current?.clearInventory(); syncInventory();
+          clearInventoryAfterCollapse(chosen, () => shopRef.current?.clearInventory());
+          syncInventory();
+          if (chosen === 'TEST') {
+            const saved = shopRef.current?.testInventorySnapshot();
+            if (saved) persistTestInventory(saved.boons, saved.hazards);
+          }
           if (isAzathoth) gauntletRef.current?.finishAzathoth(0, false);
           else if (isGauntlet) gauntletRef.current?.finishRound(0);
           else if (isBoss) campaignRef.current?.finishBoss(false);
