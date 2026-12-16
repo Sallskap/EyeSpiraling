@@ -11,7 +11,7 @@ import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplie
 import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
 
 export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
-export type CultId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'BROTHERHOOD' | 'NYARLATHOTEP';
+export type CultId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'BROTHERHOOD' | 'NYARLATHOTEP' | 'TEST';
 export type SplitSide = 'LEFT' | 'RIGHT';
 export type UnlockDirection = SplitSide | 'UP' | 'DOWN';
 export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
@@ -115,6 +115,7 @@ export interface RoundEngineOptions {
   readonly eventBus?: EventBus;
   readonly onEnding?: (ending: 'BAD_END' | 'ROUND_ENDING') => void;
   readonly initialSouls?: number;
+  readonly initialHearts?: number;
   readonly roundNumber?: number;
   readonly onTargetExcised?: (entityId: string) => void;
   readonly onIntruderSpawned?: (intruderId: string) => void;
@@ -291,6 +292,10 @@ export class RoundEngine {
   private humanMachineLearningCooldownUntilMs = 0;
   private homeWardBelowHalf = false;
   private resolvingEchoClicks = false;
+  private heldTargetId: string | null = null;
+  private heldEchoTargetIds: string[] = [];
+  private holdElapsedMs = new Map<string, number>();
+  private holdCompletionInProgress = false;
   private blindHorizonRemainingMs = 0;
   private clueVisibleUntilMs = Number.POSITIVE_INFINITY;
   private nextWarningPulseAtMs = 0;
@@ -339,7 +344,7 @@ export class RoundEngine {
     this.isGodMachineBoss = options.isGodMachineBoss ?? (() => false);
     this.hasturBossEncounter = options.hasturBossEncounter ?? false;
     this.homecoming = options.homecoming ?? false;
-    this.hearts = Math.max(1, this.config.hearts.max + this.modifierRuntime.value('maxHearts'));
+    this.hearts = Math.max(0, Math.min(this.config.hearts.max + this.modifierRuntime.value('maxHearts'), options.initialHearts ?? this.config.hearts.max + this.modifierRuntime.value('maxHearts')));
     this.homeWardBelowHalf = false;
     this.soulWallet = options.soulWallet ?? new SoulWallet(options.initialSouls ?? this.config.shop.initialSouls);
     this.deck = this.deckRng.shuffle(catalog);
@@ -590,6 +595,7 @@ export class RoundEngine {
     this.timers.tick(deltaMs);
     this.modifierRuntime.tick(deltaMs);
     this.simulationTimeMs += deltaMs;
+    this.advancePleaseHold(deltaMs);
     if (this.status !== 'ACTIVE') { this.notify(); return; }
     this.tickWarningPulses();
     this.tickLeakingLife(deltaMs);
@@ -742,6 +748,9 @@ export class RoundEngine {
     }
     if (hit.kind === 'TARGET') {
       const target = this.activeTargetEntities().find(entity => entity.id === hit.entityId);
+      const holdStacks = this.modifierRuntime.count('PLEASE_HOLD');
+      if (!automatic && !this.holdCompletionInProgress && holdStacks > 0 && target && !target.bubble
+        && (this.holdElapsedMs.get(target.id) ?? 0) < holdStacks * 500) { this.notify(); return; }
       if (target && this.tryMirrorJitter(target)) { this.lastOutcome = 'Mirror Jitter displaced the emoji'; this.notify(); return; }
       this.targetPasses.delete(hit.entityId);
       this.helpingRingUntilMs.delete(hit.entityId);
@@ -874,6 +883,10 @@ export class RoundEngine {
 
   pointerMove(x: number, y: number, pointerType: string = 'mouse'): void {
     if (this.status !== 'ACTIVE') return;
+    if (this.heldTargetId && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
+      const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
+      if (hit.kind !== 'TARGET' || hit.entityId !== this.heldTargetId) this.heldTargetId = null;
+    }
     if (pointerType === 'mouse') {
       this.mousePosition = x >= 0 && x <= this.fieldWidth && y >= 0 && y <= this.fieldHeight ? { x, y } : null;
       this.checkMachineLaserMouseContact();
@@ -893,14 +906,46 @@ export class RoundEngine {
   }
 
   pointerLeave(pointerType: string = 'mouse'): void {
+    if (pointerType === 'mouse') this.heldTargetId = null;
     if (pointerType === 'mouse') { this.mousePosition = null; this.lastMachineLaserX = null; }
   }
 
   pointerDown(x: number, y: number): void {
     if (this.status === 'ACTIVE' && this.unlockDirection) this.unlockDragStart = { x, y };
+    if (this.status === 'ACTIVE' && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
+      const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
+      const target = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId) : undefined;
+      if (target && !target.bubble) {
+        this.heldTargetId = target.id;
+        const echoCount = this.modifierRuntime.count('ECHO_POP');
+        const candidates = this.activeTargetEntities().filter(entity => entity.id !== target.id);
+        this.heldEchoTargetIds = [...this.layoutRng.shuffle(candidates.filter(entity => entity.bubble)), ...this.layoutRng.shuffle(candidates.filter(entity => !entity.bubble))].slice(0, echoCount).map(entity => entity.id);
+      }
+    }
+  }
+
+  private advancePleaseHold(deltaMs: number): void {
+    const stacks = this.modifierRuntime.count('PLEASE_HOLD');
+    const target = this.heldTargetId ? this.activeTargetEntities().find(item => item.id === this.heldTargetId) : undefined;
+    if (!stacks || !target || target.bubble) return;
+    const required = stacks * 500;
+    const elapsed = Math.min(required, (this.holdElapsedMs.get(target.id) ?? 0) + deltaMs);
+    this.holdElapsedMs.set(target.id, elapsed);
+    for (const id of this.heldEchoTargetIds) if (this.activeTargetEntities().some(item => item.id === id && !item.bubble)) this.holdElapsedMs.set(id, elapsed);
+    if (elapsed < required) return;
+    this.heldTargetId = null;
+    this.heldEchoTargetIds = [];
+    this.holdCompletionInProgress = true;
+    this.clickAt(target.x, target.y, true);
+    this.holdCompletionInProgress = false;
+  }
+
+  getHoldProgress(targetId: string): { elapsedMs: number; requiredMs: number } {
+    return { elapsedMs: this.holdElapsedMs.get(targetId) ?? 0, requiredMs: this.modifierRuntime.count('PLEASE_HOLD') * 500 };
   }
 
   pointerUp(x: number, y: number): boolean {
+    this.heldTargetId = null;
     const direction = this.unlockDirection;
     const start = this.unlockDragStart;
     this.unlockDragStart = null;
@@ -932,6 +977,13 @@ export class RoundEngine {
     this.soulWallet.add(amount);
     this.events.emit('SOUL_AWARDED', { amount, awardGroupId });
     this.notify();
+  }
+
+  setChamberClockPaused(paused: boolean): void { this.timers.setChannelFreeze('round', paused); }
+  completeMinigame(souls: number): void {
+    if (this.status !== 'ACTIVE') return;
+    if (souls > 0) { this.soulWallet.add(souls); this.events.emit('SOUL_AWARDED', { amount: souls, awardGroupId: 'MINIGAME' }); }
+    this.finishRound();
   }
 
   loseExternalHearts(amount: number): void {

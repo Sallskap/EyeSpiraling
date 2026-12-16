@@ -406,3 +406,16 @@ Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5
 ## Verification references
 
 Relevant regression files include `src/core/RoundEngine.test.ts`, `src/modifiers/DraftManager.test.ts`, `src/modifiers/ModifierRuntime.test.ts`, and scanner/HUD UI tests. Verify with `npm run typecheck`, `npm test`, and `npm run build`.
+
+## TEST cult and experimental rules
+
+- **TEST cult:** appears after Nyarlathotep in the patron list, below the Homecoming entry. Its inventory editor can add any catalog Boon or Blight and remove any owned copy. These controls bypass offer slots, tier and prerequisite eligibility, stack caps, and Soul prices; every added copy costs zero Souls. The normal round shop remains available as usual.
+- **Please Hold** — `PLEASE_HOLD` · BLIGHT · Other group · GLOBAL scope · Uncommon; **parameters:** stack cap x5. Holding on an unbubbled target for `0.5s × stacks` completes its final target layer. Bubble clicks remain immediate. Hold progress is stored by target and pauses when the pointer leaves; returning resumes it. Echo Pop's selected extra targets accumulate the same hold progress as the held target.
+- Pinball keyboard flippers use **A** for left and **D** for right; the on-screen flipper buttons remain available.
+- `MinigameRules.ts` defines the requested cadence, timer, hold, and reward profiles: chess valid-clear cadence `max(2, 10 − stacks)`, pool shot timer `max(4, 10 − stacks)` seconds, Please Hold `0.5 × stacks` seconds, chess win reward `40 × stacks`, and pool clear reward `30 × stacks`.
+
+**Chester's Favorite Game** — `CHESTER_S_FAVORITE_GAME` · BLIGHT · Other group · GLOBAL scope · Common; stack cap x5. The board starts with one King and Queen per side. Select and move the white pieces; legal King/Queen movement is enforced, and the black side makes a legal response after `max(2, 10 − stacks)` valid target clears. The ritual clock pauses on the player's move while target timers and spawning continue. Stalemate resets the board without a Heart penalty. Checkmate against the player routes one Heart loss through normal Heart-loss modifiers and restarts the round with remaining Hearts; player checkmate clears the ritual and awards `40 × stacks` Souls.
+
+**Paul's Favorite Game** — `PAUL_S_FAVORITE_GAME` · BLIGHT · Other group · GLOBAL scope · Common; stack cap x5. The solo pool table accepts aim movement only inside the widget; pointer-down locks aim, drag sets pull-back power, and release shoots. Shot timer is `max(4, 10 − stacks)` seconds and a timeout costs a Heart. Ball motion uses table bounds, friction, ball collisions, and six pockets. Striker scratches cost a Heart; object balls award their face values. The next shot begins after every active ball stops. Pocketing all object balls clears the ritual and awards `30 × stacks` Souls.
+
+**8-Ball Blight** — `EIGHT_BALL_BLIGHT` · BLIGHT · Other group · GLOBAL scope · Common; stack cap x5. Without this companion Blight the 8-ball scores normally at any point. With it, pocketing the 8 before the other object balls costs one Heart and restarts the round with the remaining Hearts.

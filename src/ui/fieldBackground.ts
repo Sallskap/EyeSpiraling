@@ -9,6 +9,7 @@ const CULT_BACKGROUNDS: Record<CultId | 'HOMECOMING', string> = {
   HASTUR: '#e9c632',
   BROTHERHOOD: '#234d9a',
   NYARLATHOTEP: '#a92935',
+  TEST: '#282828',
   HOMECOMING: '#693493',
 };
 

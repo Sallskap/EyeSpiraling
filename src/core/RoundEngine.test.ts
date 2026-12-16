@@ -46,6 +46,44 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
+  it('requires Please Hold time on the final layer and retains progress after leaving', () => {
+    const pleaseHold = MODIFIER_REGISTRY.getHazard('PLEASE_HOLD')!;
+    const engine = new RoundEngine(catalog, 'please-hold-interaction', { modifiers: [{ modifier: pleaseHold, stacks: 1 }] });
+    engine.startRound(800, 600, 'LILITH');
+    const target = engine.snapshot().target!;
+    engine.pointerDown(target.x, target.y);
+    engine.tick(250);
+    engine.pointerLeave();
+    expect(engine.getHoldProgress(target.id).elapsedMs).toBe(250);
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.id).toBe(target.id);
+    engine.pointerDown(target.x, target.y);
+    engine.tick(250);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+
+  it('pauses only the ritual chamber clock and routes mini-game rewards and Heart loss through round effects', () => {
+    const pact = MODIFIER_REGISTRY.getBoon('TRANSFUSION_PACT')!;
+    const ward = MODIFIER_REGISTRY.getBoon('VESSEL_WARD')!;
+    const engine = new RoundEngine(catalog, 'chess-clock-and-heart-effects', { modifiers: [{ modifier: ward }] });
+    engine.startRound(800, 600, 'LILITH');
+    const beforeRound = engine.snapshot().roundRemainingMs;
+    const beforeTarget = engine.snapshot().targetRemainingMs;
+    engine.setChamberClockPaused(true);
+    engine.tick(500);
+    expect(engine.snapshot().roundRemainingMs).toBe(beforeRound);
+    expect(engine.snapshot().targetRemainingMs).toBeLessThan(beforeTarget);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(3);
+    engine.completeMinigame(80);
+    expect(engine.snapshot().status).toBe('COMPLETE');
+    expect(engine.snapshot().souls).toBeGreaterThanOrEqual(GAME_CONFIG.shop.initialSouls + 80);
+    const pactEngine = new RoundEngine(catalog, 'chess-transfusion', { modifiers: [{ modifier: pact }] });
+    pactEngine.startRound(800, 600, 'LILITH'); pactEngine.loseExternalHearts(1);
+    expect(pactEngine.snapshot().hearts).toBe(2);
+    expect(pactEngine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls + 2);
+  });
+
   it('counts learning clicks only on targets, ambient emojis, or chamber edges', () => {
     expect(machineLearningClickKind('TARGET', false)).toBe('CLICK');
     expect(machineLearningClickKind('AMBIENT', false)).toBe('MISS');

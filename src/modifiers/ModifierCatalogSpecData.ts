@@ -1305,5 +1305,53 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "kind": "BLIGHT",
     "description": "- **`🌑 Complete Eclipse`** (`Ancient` | `Max Stack: x1`): Switches the scanner to category mode, then blacks out its clues for the entire round.\n  - **What Stacks:** Does not stack.",
     "temporary": false
+  },
+  {
+    "id": "PLEASE_HOLD",
+    "name": "Please Hold",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Hold on a target for 0.5 seconds per stack to clear its final layer. Partial hold progress is retained when you leave and Echo Pop holds its extra targets in sync.",
+    "temporary": false
+  },
+  {
+    "id": "CHESTER_S_FAVORITE_GAME",
+    "name": "Chester's Favorite Game",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Play chess against the ritual. Your clock pauses on your turn. The enemy responds every max(2, 10 − stacks) valid target clears. Stalemate resets the board; losing costs a Heart and restarts the round; winning clears the ritual and awards 40 Souls per stack.",
+    "temporary": false
+  },
+  {
+    "id": "PAUL_S_FAVORITE_GAME",
+    "name": "Paul's Favorite Game",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Play solo pool. Your shot timer is max(4, 10 − stacks) seconds; scratches cost a Heart, object balls award their face points, and clearing all object balls awards 30 Souls per stack.",
+    "temporary": false
+  },
+  {
+    "id": "EIGHT_BALL_BLIGHT",
+    "name": "8-Ball Blight",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball is an ordinary scoring ball.",
+    "temporary": false
   }
 ];

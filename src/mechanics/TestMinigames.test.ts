@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ChesterChessGame, PaulPoolGame, initialChessBoard } from './TestMinigames';
+
+describe("Chester's Favorite Game", () => {
+  it('starts with kings and queens only, pauses the chamber clock on the player turn, and counts target clears toward the enemy move', () => {
+    const game = new ChesterChessGame(2, () => 0);
+    expect(game.board.filter(Boolean)).toHaveLength(4);
+    expect(game.chamberClockPaused).toBe(true);
+    expect(game.move(3, 11)).toBe('PLAYING');
+    expect(game.chamberClockPaused).toBe(false);
+    expect(game.validTargetCleared()).toBe('PLAYING');
+    expect(game.validClearCount).toBe(1);
+    game.validTargetCleared(); game.validTargetCleared(); game.validTargetCleared(); game.validTargetCleared(); game.validTargetCleared(); game.validTargetCleared();
+    expect(game.validClearCount).toBe(7);
+    game.validTargetCleared();
+    expect(game.playerTurn).toBe(true);
+    expect(game.waitingForTargetClears).toBe(false);
+    expect(game.chamberClockPaused).toBe(true);
+  });
+  it('resets a stalemate cleanly and recognizes player checkmate wins and losses', () => {
+    const stalemate = new ChesterChessGame(1);
+    stalemate.board = Array(64).fill(null); stalemate.board[45] = { side: 'white', kind: 'K' }; stalemate.board[46] = { side: 'white', kind: 'Q' }; stalemate.board[63] = { side: 'black', kind: 'K' };
+    expect(stalemate.enemyMove()).toBe('STALEMATE');
+    expect(stalemate.board).toEqual(initialChessBoard());
+    const win = new ChesterChessGame(2);
+    win.board = Array(64).fill(null); win.board[45] = { side: 'white', kind: 'K' }; win.board[46] = { side: 'white', kind: 'Q' }; win.board[63] = { side: 'black', kind: 'K' };
+    expect(win.move(46, 54)).toBe('CHECKMATE_WIN'); expect(win.rewardSouls).toBe(80);
+    const loss = new ChesterChessGame(1);
+    loss.board = Array(64).fill(null); loss.board[0] = { side: 'white', kind: 'K' }; loss.board[18] = { side: 'black', kind: 'K' }; loss.board[9] = { side: 'black', kind: 'Q' };
+    expect(loss.evaluatePlayerPosition()).toBe('CHECKMATE_LOSS');
+  });
+});
+
+describe("Paul's Favorite Game", () => {
+  it('aims only inside the table, locks direction on down, changes power by dragging, and shoots on release', () => {
+    const game = new PaulPoolGame(2);
+    game.pointerMove(1.5, .5); expect(game.power).toBe(0);
+    game.pointerMove(.6, .5); const angle = game.aimAngle;
+    game.pointerDown(.6, .5); game.pointerMove(.8, .5);
+    expect(game.aimAngle).toBe(angle); expect(game.power).toBeCloseTo(.4);
+    expect(game.pointerUp()).toBe(true); expect(game.striker.vx).toBeGreaterThan(0);
+    expect(game.shotRemainingMs).toBe(8_000);
+  });
+  it('times out shots, scratches for a Heart, scores face values, and waits for motion to stop', () => {
+    const hearts = vi.fn(), souls = vi.fn();
+    const game = new PaulPoolGame(8, false, hearts, souls);
+    game.tick(4_000); expect(hearts).toHaveBeenCalledTimes(1); expect(game.shotRemainingMs).toBe(4_000);
+    game.striker.vx = .1; expect(game.anyMoving).toBe(true); game.tick(100); expect(game.anyMoving).toBe(true);
+    game.striker.vx = 0; game.balls[1]!.x = .05; game.balls[1]!.y = .08; game.tick(1);
+    expect(game.balls[1]!.pocketed).toBe(true); expect(souls).toHaveBeenCalledWith(1);
+    game.striker.x = .05; game.striker.y = .08; game.tick(1); expect(hearts).toHaveBeenCalledTimes(2);
+  });
+  it('treats the eight as ordinary by default, but the companion Blight resets early eight and awards the stack clear reward', () => {
+    const normal = new PaulPoolGame(1); const eight = normal.balls[8]!; eight.x = .5; eight.y = .055; normal.tick(1); expect(normal.outcome).toBe('PLAYING');
+    const hearts = vi.fn(), reset = vi.fn(); const penalty = new PaulPoolGame(2, true, hearts, () => {}, reset);
+    const ball8 = penalty.balls[8]!; ball8.x = .5; ball8.y = .055; penalty.tick(1);
+    expect(penalty.outcome).toBe('EARLY_EIGHT_RESET'); expect(hearts).toHaveBeenCalledTimes(1); expect(reset).toHaveBeenCalledTimes(1);
+    const clearSouls: number[] = []; const clear = new PaulPoolGame(2, false, () => {}, amount => clearSouls.push(amount));
+    clear.balls.filter(ball => ball.id > 0).forEach(ball => { ball.pocketed = true; }); clear.balls[1]!.pocketed = false; clear.balls[1]!.x = .5; clear.balls[1]!.y = .055;
+    clear.tick(1); expect(clear.outcome).toBe('CLEAR'); expect(clearSouls).toContain(60);
+  });
+});

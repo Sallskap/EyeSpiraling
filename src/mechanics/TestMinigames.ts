@@ -1,0 +1,165 @@
+import { chessMovesPerTurn, chessVictorySouls, poolShotSeconds, poolVictorySouls } from './MinigameRules';
+
+export type ChessSide = 'white' | 'black';
+export type ChessPieceKind = 'K' | 'Q';
+export interface ChessPiece { readonly side: ChessSide; readonly kind: ChessPieceKind; }
+export type ChessBoard = (ChessPiece | null)[];
+export type ChessOutcome = 'PLAYING' | 'STALEMATE' | 'CHECKMATE_WIN' | 'CHECKMATE_LOSS';
+export const initialChessBoard = (): ChessBoard => {
+  const board: ChessBoard = Array(64).fill(null);
+  board[3] = { side: 'white', kind: 'Q' }; board[4] = { side: 'white', kind: 'K' };
+  board[59] = { side: 'black', kind: 'Q' }; board[60] = { side: 'black', kind: 'K' };
+  return board;
+};
+const file = (square: number) => square % 8;
+const rank = (square: number) => Math.floor(square / 8);
+const inside = (f: number, r: number) => f >= 0 && f < 8 && r >= 0 && r < 8;
+
+/** Small playable king/queen chess position used by Chester's Favorite Game. */
+export class ChesterChessGame {
+  board = initialChessBoard();
+  outcome: ChessOutcome = 'PLAYING';
+  playerTurn = true;
+  waitingForTargetClears = false;
+  validClearCount = 0;
+  constructor(readonly stacks: number, private readonly random: () => number = () => 0) {}
+  get movesPerEnemyTurn(): number { return chessMovesPerTurn(this.stacks); }
+  get chamberClockPaused(): boolean { return this.playerTurn && !this.waitingForTargetClears && this.outcome === 'PLAYING'; }
+  legalMoves(from: number, side: ChessSide = 'white'): number[] {
+    const piece = this.board[from]; if (!piece || piece.side !== side) return [];
+    const dirs = piece.kind === 'K' ? [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]] : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+    const result: number[] = [];
+    for (const [df, dr] of dirs) {
+      let f = file(from) + df!, r = rank(from) + dr!;
+      while (inside(f, r)) {
+        const to = r * 8 + f; const occupied = this.board[to];
+        if (!occupied || occupied.side !== side && occupied.kind !== 'K') result.push(to);
+        if (piece.kind === 'K' || occupied) break;
+        f += df!; r += dr!;
+      }
+    }
+    return result.filter(to => {
+      const copy = [...this.board]; copy[to] = copy[from]!; copy[from] = null;
+      const king = copy.findIndex(item => item?.side === side && item.kind === 'K');
+      return king >= 0 && !this.isAttacked(king, side === 'white' ? 'black' : 'white', copy);
+    });
+  }
+  private isAttacked(square: number, by: ChessSide, board: ChessBoard): boolean {
+    for (let from = 0; from < 64; from++) {
+      const piece = board[from]; if (!piece || piece.side !== by) continue;
+      const df = Math.abs(file(square) - file(from)), dr = Math.abs(rank(square) - rank(from));
+      if (piece.kind === 'K' && Math.max(df, dr) === 1) return true;
+      if (piece.kind === 'Q' && (df === 0 || dr === 0 || df === dr)) {
+        const sf = Math.sign(file(square) - file(from)), sr = Math.sign(rank(square) - rank(from));
+        let f = file(from) + sf, r = rank(from) + sr, clear = true;
+        while (f !== file(square) || r !== rank(square)) { if (board[r * 8 + f]) { clear = false; break; } f += sf; r += sr; }
+        if (clear) return true;
+      }
+    }
+    return false;
+  }
+  private hasMoves(side: ChessSide): boolean { return this.board.some((piece, from) => piece?.side === side && this.legalMoves(from, side).length > 0); }
+  private resolveNoMoves(side: ChessSide): ChessOutcome {
+    const king = this.board.findIndex(piece => piece?.side === side && piece.kind === 'K');
+    const checked = king >= 0 && this.isAttacked(king, side === 'white' ? 'black' : 'white', this.board);
+    if (checked) this.outcome = side === 'white' ? 'CHECKMATE_LOSS' : 'CHECKMATE_WIN';
+    else { this.reset(); return 'STALEMATE'; }
+    return this.outcome;
+  }
+  evaluatePlayerPosition(): ChessOutcome { return this.hasMoves('white') ? 'PLAYING' : this.resolveNoMoves('white'); }
+  move(from: number, to: number): ChessOutcome {
+    if (this.outcome !== 'PLAYING' || !this.playerTurn || !this.legalMoves(from).includes(to)) return this.outcome;
+    this.board[to] = this.board[from]; this.board[from] = null;
+    if (!this.hasMoves('black')) return this.resolveNoMoves('black');
+    this.playerTurn = false; this.waitingForTargetClears = true; this.validClearCount = 0;
+    return this.outcome;
+  }
+  validTargetCleared(): ChessOutcome {
+    if (!this.waitingForTargetClears || this.outcome !== 'PLAYING') return this.outcome;
+    this.validClearCount += 1;
+    if (this.validClearCount < this.movesPerEnemyTurn) return this.outcome;
+    this.waitingForTargetClears = false;
+    this.enemyMove();
+    this.validClearCount = 0;
+    this.playerTurn = true;
+    return this.outcome;
+  }
+  /** Resolve an enemy move; when no reply exists, distinguish stalemate from mate. */
+  enemyMove(): ChessOutcome {
+    const moves = this.board.flatMap((piece, from) => piece?.side === 'black' ? this.legalMoves(from, 'black').map(to => ({ from, to })) : []);
+    if (!moves.length) {
+      return this.resolveNoMoves('black');
+    }
+    const move = moves[Math.min(moves.length - 1, Math.floor(this.random() * moves.length))]!;
+    this.board[move.to] = this.board[move.from]; this.board[move.from] = null;
+    if (!this.hasMoves('white')) return this.resolveNoMoves('white');
+    return this.outcome;
+  }
+  reset(): void { this.board = initialChessBoard(); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
+  get rewardSouls(): number { return chessVictorySouls(this.stacks); }
+}
+
+export interface PoolBall { readonly id: number; readonly value: number; x: number; y: number; vx: number; vy: number; pocketed: boolean; }
+export type PoolOutcome = 'PLAYING' | 'CLEAR' | 'SCRATCH' | 'EARLY_EIGHT_RESET';
+const POCKETS = [[.05,.08],[.5,.055],[.95,.08],[.05,.92],[.5,.945],[.95,.92]] as const;
+/** Solo pool simulation with pointer pull-back power, friction, pockets, scoring, and shot timer. */
+export class PaulPoolGame {
+  readonly balls: PoolBall[] = [{ id: 0, value: 0, x: .25, y: .5, vx: 0, vy: 0, pocketed: false }, ...Array.from({ length: 15 }, (_, i) => ({ id: i + 1, value: i + 1, x: .66 + (i % 5) * .045, y: .32 + Math.floor(i / 5) * .09, vx: 0, vy: 0, pocketed: false }))];
+  shotRemainingMs: number;
+  aiming = false;
+  aimAngle = 0;
+  power = 0;
+  score = 0;
+  outcome: PoolOutcome = 'PLAYING';
+  private anchor: { x: number; y: number } | null = null;
+  constructor(readonly stacks: number, readonly eightBallBlight = false, private readonly onHeartLoss: () => void = () => {}, private readonly onAwardSouls: (amount: number) => void = () => {}, private readonly onRoundReset: () => void = () => {}) { this.shotRemainingMs = poolShotSeconds(stacks) * 1_000; }
+  get shotSeconds(): number { return poolShotSeconds(this.stacks); }
+  get striker(): PoolBall { return this.balls[0]!; }
+  pointerMove(x: number, y: number): void {
+    if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving) return;
+    const dx = x - this.striker.x, dy = y - this.striker.y;
+    if (!this.aiming) this.aimAngle = Math.atan2(dy, dx);
+    if (this.aiming && this.anchor) this.power = Math.min(1, Math.hypot(x - this.anchor.x, y - this.anchor.y) * 2);
+  }
+  pointerDown(x: number, y: number): void { if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving) return; this.aimAngle = Math.atan2(y - this.striker.y, x - this.striker.x); this.aiming = true; this.anchor = { x, y }; this.power = 0; }
+  pointerUp(): boolean {
+    if (!this.aiming || !this.anchor) return false;
+    this.aiming = false; this.striker.vx = Math.cos(this.aimAngle) * this.power * .9; this.striker.vy = Math.sin(this.aimAngle) * this.power * .9; this.anchor = null; this.shotRemainingMs = this.shotSeconds * 1_000;
+    return true;
+  }
+  tick(deltaMs: number): void {
+    if (this.outcome !== 'PLAYING' || deltaMs <= 0) return;
+    if (!this.anyMoving && !this.aiming) {
+      this.shotRemainingMs = Math.max(0, this.shotRemainingMs - deltaMs);
+      if (this.shotRemainingMs === 0) { this.onHeartLoss(); this.shotRemainingMs = this.shotSeconds * 1_000; }
+    }
+    const dt = deltaMs / 1_000;
+    for (const ball of this.balls) if (!ball.pocketed) {
+      ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+      ball.vx *= Math.pow(.985, deltaMs / 16); ball.vy *= Math.pow(.985, deltaMs / 16);
+      if (Math.hypot(ball.vx, ball.vy) < .018) { ball.vx = 0; ball.vy = 0; }
+      const pocket = POCKETS.some(([x,y]) => Math.hypot(ball.x - x, ball.y - y) < .048);
+      if (pocket) this.pocket(ball);
+      else { if (ball.x < .04 || ball.x > .96) ball.vx *= -1; if (ball.y < .04 || ball.y > .96) ball.vy *= -1; ball.x = Math.max(.04, Math.min(.96, ball.x)); ball.y = Math.max(.04, Math.min(.96, ball.y)); }
+    }
+    for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) {
+      const a = this.balls[i]!, b = this.balls[j]!; if (a.pocketed || b.pocketed) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx, dy);
+      if (distance >= .042 || distance < 1e-8) continue;
+      const nx = dx / distance, ny = dy / distance, relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      if (relative > 0) { a.vx -= relative * nx; a.vy -= relative * ny; b.vx += relative * nx; b.vy += relative * ny; }
+      const overlap = (.042 - distance) / 2; a.x -= nx * overlap; a.y -= ny * overlap; b.x += nx * overlap; b.y += ny * overlap;
+    }
+  }
+  private pocket(ball: PoolBall): void {
+    ball.pocketed = true; ball.vx = 0; ball.vy = 0;
+    if (ball.id === 0) { this.onHeartLoss(); this.resetStriker(); this.shotRemainingMs = this.shotSeconds * 1_000; return; }
+    const otherObjectsLeft = this.balls.some(item => item.id > 0 && item.id !== ball.id && !item.pocketed);
+    if (ball.value === 8 && otherObjectsLeft && this.eightBallBlight) { this.outcome = 'EARLY_EIGHT_RESET'; this.onHeartLoss(); this.onRoundReset(); return; }
+    this.score += ball.value; this.onAwardSouls(ball.value);
+    if (!this.balls.some(item => item.id > 0 && !item.pocketed)) { this.outcome = 'CLEAR'; this.onAwardSouls(poolVictorySouls(this.stacks)); }
+  }
+  private resetStriker(): void { this.striker.pocketed = false; this.striker.x = .25; this.striker.y = .5; }
+  get anyMoving(): boolean { return this.balls.some(ball => !ball.pocketed && Math.hypot(ball.vx, ball.vy) >= .018); }
+  get rewardSouls(): number { return poolVictorySouls(this.stacks); }
+}

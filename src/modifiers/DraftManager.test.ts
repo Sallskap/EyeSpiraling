@@ -8,6 +8,19 @@ import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
 import { CATEGORY_MODE_BLIGHT_IDS } from '../ui/BottomScanner';
 
 describe('modifier catalog and draft lifecycle', () => {
+  it('lets TEST cult add and remove arbitrary modifiers without spending Souls or enforcing stack caps', () => {
+    const wallet = new SoulWallet(3);
+    const manager = new DraftManager('test-cult-shop', wallet);
+    manager.configureDraft(1, false, { cult: 'TEST' });
+    expect(manager.isTestCult).toBe(true);
+    expect(manager.testAddModifier('boon', 'CHAIN_LIGHTNING')).toBe(true);
+    expect(manager.testAddModifier('boon', 'CHAIN_LIGHTNING')).toBe(true);
+    expect(manager.inventory().boons.filter(item => item.id === 'CHAIN_LIGHTNING')).toHaveLength(2);
+    expect(wallet.balance).toBe(3);
+    expect(manager.testAddModifier('hazard', 'PLEASE_HOLD')).toBe(true);
+    expect(manager.testRemoveModifier('hazard', 'PLEASE_HOLD')).toBe(true);
+    expect(manager.inventory().hazards.some(item => item.id === 'PLEASE_HOLD')).toBe(false);
+  });
   it('provides clear in-game copy for every Boon and Blight and describes key stack-scaled behaviors', () => {
     for (const item of [...BOON_CATALOG, ...BLIGHT_CATALOG]) {
       expect(PLAIN_DESCRIPTIONS[item.id], `${item.id} needs reviewed player-facing copy`).toBeDefined();
@@ -26,7 +39,7 @@ describe('modifier catalog and draft lifecycle', () => {
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
     const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN`.split(' ');
-    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN CLUE_WINDOW_FRACTION INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
+    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL PLEASE_HOLD CHESTER_S_FAVORITE_GAME PAUL_S_FAVORITE_GAME EIGHT_BALL_BLIGHT W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN CLUE_WINDOW_FRACTION INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
     expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
     expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
     expect(BLIGHT_CATALOG.some(item => /Amorphous Chain Lightning|Puzzle Gate/i.test(item.name))).toBe(false);
@@ -437,7 +450,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
     expect(BOON_CATALOG).toHaveLength(54);
-    expect(BLIGHT_CATALOG).toHaveLength(54);
+    expect(BLIGHT_CATALOG).toHaveLength(58);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
   });

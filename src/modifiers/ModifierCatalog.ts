@@ -120,6 +120,8 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   ADDED_AMBIENCE: '🎶', SOUL_TITHE_DEBT: '💸', BLINDSPOT: '🙈', ADDITION: '➕', CLANKER_THINK: '🤖', HATE_SPEECH: '🗯️',
   UNBLINKING_EYE_BLIGHT: '👁️', BAZAAR_EXPANSION: '🛍️', OMEN_VARIETY: '⚖️', SCARCITY_CLAUSE: '🔒', NARROWED_FATE: '🫣',
   CLUE_WINDOW_FRACTION: '⌛',
+  PLEASE_HOLD: '✋',
+  CHESTER_S_FAVORITE_GAME: '♟️', PAUL_S_FAVORITE_GAME: '🎱', EIGHT_BALL_BLIGHT: '🎱',
 };
 const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   LOKI_S_2_CENTS: 'Fecundity', POPIT_GIRL: 'Girly-Pop', ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', ADDITION: 'OddOut',

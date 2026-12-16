@@ -22,6 +22,7 @@ export class DraftManager implements IShopDraftStub {
   private allowedTiers: readonly ModifierTier[] = ['Common', 'Uncommon'];
   private allowedHazardTiers: readonly ModifierTier[] = ['Common', 'Uncommon'];
   private eligibilityContext: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] } = {};
+  private testCult = false;
   private slots: ShopOfferSlots = { boons: 3, blights: 3 };
   private nyaSlots: ShopOfferSlots = { boons: 3, blights: 0 };
   private nyaRcolepticShopOpen = false;
@@ -64,6 +65,7 @@ export class DraftManager implements IShopDraftStub {
   }
   get freeBoonOffersRemaining(): number { return this.nyaRcolepticShopOpen ? this.nyaFreeBoonPicksRemaining : this.freeBoonPicksRemaining; }
   boonPriceAt(index: number): number {
+    if (this.testCult) return 0;
     const item = this.boonOfferAt(index);
     return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? modifierBasePrice(item) : 0;
   }
@@ -119,6 +121,7 @@ export class DraftManager implements IShopDraftStub {
     this.purchasedHeartRecoverySlots.clear();
     this.resetNyaShopState();
     this.eligibilityContext = { ...context, homecoming };
+    this.testCult = context.cult === 'TEST';
     const unlocked = (homecoming ? ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'] : ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient']).slice(0, Math.max(1, Math.min(6, homecoming ? round : round + 1))) as ModifierTier[];
     this.allowedTiers = unlocked;
     // Round is the round whose shop is being prepared: shops after rounds 3 and 4
@@ -196,6 +199,7 @@ export class DraftManager implements IShopDraftStub {
   }
   buyBoon(id: string, price?: number, slotIndex?: number): boolean {
     if (this.nyaRcolepticShopOpen) return false;
+    if (this.testCult) return this.testAddModifier('boon', id);
     const item = this.registry.getBoon(id); const cost = price ?? (slotIndex !== undefined ? this.boonPriceAt(slotIndex) : this.freeBoonPicksRemaining > 0 ? 0 : item ? modifierBasePrice(item) : 0);
     const volatile = this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK');
     if (!item || this.soulWallet.balance < cost || !volatile && (this.boonCounts.get(item.id) ?? 0) >= item.stackLimit) return false;
@@ -269,12 +273,39 @@ export class DraftManager implements IShopDraftStub {
 
   buyHazard(id: string): boolean {
     const item = this.registry.getHazard(id);
+    if (this.testCult) return this.testAddModifier('hazard', id);
     if (this.nyaRcolepticShopOpen || !item || this.forcedHazardPicksRemaining <= 0) return false;
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
     this.recordHazard(item); this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return true;
   }
   setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = count; }
   addHazardToInventory(id: string): void { const item = this.registry.getHazard(id); if (item) this.recordHazard(item); }
+  /** TEST cult inventory controls bypass shop slots, prices, prerequisites, and stack caps. */
+  setTestCult(enabled: boolean): void { this.testCult = enabled; }
+  testAddModifier(kind: 'boon' | 'hazard', id: string): boolean {
+    if (!this.testCult) return false;
+    if (kind === 'boon') {
+      const item = this.registry.getBoon(id); if (!item) return false;
+      this.boonInventory.push(item); this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);
+      this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), 0]);
+      return true;
+    }
+    const item = this.registry.getHazard(id); if (!item) return false;
+    this.hazardInventory.push(item); return true;
+  }
+  testRemoveModifier(kind: 'boon' | 'hazard', id: string): boolean {
+    if (!this.testCult) return false;
+    if (kind === 'boon') {
+      const index = this.boonInventory.findIndex(item => item.id === id); if (index < 0) return false;
+      this.boonInventory.splice(index, 1); const count = (this.boonCounts.get(id) ?? 1) - 1;
+      if (count > 0) this.boonCounts.set(id, count); else this.boonCounts.delete(id);
+      const payments = this.boonPayments.get(id) ?? []; payments.shift(); if (payments.length) this.boonPayments.set(id, payments); else this.boonPayments.delete(id);
+      return true;
+    }
+    const index = this.hazardInventory.findIndex(item => item.id === id); if (index < 0) return false;
+    this.hazardInventory.splice(index, 1); return true;
+  }
+  get isTestCult(): boolean { return this.testCult; }
   addTemporaryHazardToInventory(id: string, intruderId: string): void {
     const modifier = this.registry.getHazard(id);
     const sigil = this.registry.getBoon('SIGIL_SEVERANCE');
@@ -482,9 +513,9 @@ export class DraftManager implements IShopDraftStub {
     this.emptyNyaPricedBoonSlots.clear();
     this.frozenNyaPricedBoonSlots.clear();
   }
-  private boonPool(): IBoonModifier[] { return BOON_CATALOG.filter(x => this.allowedTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext())
+  private boonPool(): IBoonModifier[] { return BOON_CATALOG.filter(x => (this.testCult || this.allowedTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext()))
     && (this.hazardInventory.some(item => item.id === 'VOLATILE_DECK') || (this.boonCounts.get(x.id) ?? 0) < x.stackLimit)); }
-  private blightPool(): IHazardModifier[] { return BLIGHT_CATALOG.filter(x => this.allowedHazardTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext())
+  private blightPool(): IHazardModifier[] { return BLIGHT_CATALOG.filter(x => (this.testCult || this.allowedHazardTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext()))
     && (this.hazardInventory.some(item => item.id === 'VOLATILE_DECK') || this.hazardInventory.filter(active => active.id === x.id).length < this.hazardStackLimit(x.id))); }
   private resizeOffers<T>(current: readonly T[], pool: readonly T[], count: number, key: (item: T) => string): T[] {
     const resized = current.slice(0, count);

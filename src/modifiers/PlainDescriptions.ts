@@ -110,4 +110,8 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   BLIND_HORIZON: 'Switches the scanner to category mode, then hides its clues whenever a target appears for half a second per copy.',
   SCRAMBLED_FREQUENCIES: 'Switches the scanner to category mode and continuously shuffles the positions of the main, subcategory, and color tags.',
   COMPLETE_ECLIPSE: 'Switches the scanner to category mode, then blacks out its clues for the whole round.',
+  PLEASE_HOLD: 'Hold on a target for half a second per copy to clear its final layer. Leaving preserves your progress, and Echo Pop holds its extra targets in sync.',
+  CHESTER_S_FAVORITE_GAME: 'Play a king-and-queen chess game against the ritual. The enemy responds every max(2, 10 − stacks) valid target clears. Your chamber clock pauses on your turn; stalemate resets the board, a loss costs a Heart and restarts the round, and a win clears the ritual for 40 Souls per copy.',
+  PAUL_S_FAVORITE_GAME: 'Play solo pool with a max(4, 10 − stacks) second shot timer. Scratches cost a Heart, object balls award their face values, and pocketing all object balls clears the ritual for 30 Souls per copy.',
+  EIGHT_BALL_BLIGHT: 'Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball scores normally.',
 };
