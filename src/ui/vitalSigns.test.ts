@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { modifierPreviewState } from './BottomScanner';
-import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
+import { formatModifiers, modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 
 const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
@@ -35,5 +35,10 @@ describe('Vital Signs modifier hover previews', () => {
     for (const entry of entries) {
       expect(modifierPreviewState(entry.modifier).description.length).toBeGreaterThan(0);
     }
+  });
+  it('aggregates scanner stacks past catalog x3 limits into one visible badge', () => {
+    const stacks = (count: number) => Array.from({ length: count }, () => ({ id: 'CHESTER_BACKLINE_BLIGHT', stackLimit: 3 }));
+    expect(formatModifiers(stacks(4))).toBe('[🏯 Backline Reinforcements x4]');
+    expect(formatModifiers(stacks(5))).toBe('[🏯 Backline Reinforcements x5]');
   });
 });

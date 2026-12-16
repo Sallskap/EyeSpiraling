@@ -16,9 +16,9 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ChesterChessGame, PaulPoolGame } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
-import { nextTestRoundNumber, toggleTestActiveCult } from './testCultSetup';
+import { nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
 import { roundCounterText } from './roundCounter';
-import { canPinballAdvance } from '../minigames/pinballAvailability';
+import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewState, scannerBlightsForceCategoryMode } from './BottomScanner';
@@ -104,8 +104,8 @@ export function App() {
   const contractDock = useDraggableDock('contract');
   const patronDock = useDraggableDock('patron');
   const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
-  const chessDock = useDraggableDock('chess', chessRef.current !== null && !testShopActive);
-  const poolDock = useDraggableDock('pool', poolRef.current !== null && !testShopActive);
+  const chessDock = useDraggableDock('chess', chessRef.current !== null);
+  const poolDock = useDraggableDock('pool', poolRef.current !== null);
   const footerDock = useDraggableDock('footer');
   const menuDock = useDraggableDock('menu', showMenu, { coordinateSpace: 'viewport' });
   const syncInventory = () => {
@@ -115,28 +115,51 @@ export function App() {
     setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
     setTemporaryHazardIds(manager.temporaryHazards().map((item) => item.id));
   };
+  const persistTestInventory = (boons: readonly string[], hazards: readonly string[]) => {
+    try { localStorage.setItem(TEST_INVENTORY_STORAGE_KEY, serializeTestInventory({ boons, hazards })); }
+    catch { /* TEST inventory remains available in memory if storage is unavailable. */ }
+  };
+
+  useEffect(() => {
+    const saved = shopRef.current?.testInventorySnapshot();
+    if (saved) persistTestInventory(saved.boons, saved.hazards);
+  }, [inventory.boons, inventory.hazards]);
 
   useEffect(() => {
     const chessStacks = inventory.hazards.filter(id => id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = inventory.hazards.filter(id => id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = inventory.hazards.filter(id => id === 'CHESTER_PAWN_BLIGHT').length;
+    const boonBacklineStacks = inventory.boons.filter(id => id === 'CHESTER_BACKLINE_BOON').length;
+    const boonPawnStacks = inventory.boons.filter(id => id === 'CHESTER_PAWN_BOON').length;
     const poolStacks = inventory.hazards.filter(id => id === 'PAUL_S_FAVORITE_GAME').length;
     const eight = inventory.hazards.includes('EIGHT_BALL_BLIGHT');
     if (!chessStacks) chessRef.current = null;
-    else if (chessRef.current?.stacks !== chessStacks || chessRef.current.backlineStacks !== backlineStacks || chessRef.current.pawnStacks !== pawnStacks) {
-      chessRef.current = new ChesterChessGame(chessStacks, undefined, backlineStacks, pawnStacks);
+    else if (chessRef.current?.stacks !== chessStacks || chessRef.current.backlineStacks !== backlineStacks || chessRef.current.pawnStacks !== pawnStacks || chessRef.current.boonBacklineStacks !== boonBacklineStacks || chessRef.current.boonPawnStacks !== boonPawnStacks) {
+      chessRef.current = new ChesterChessGame(chessStacks, undefined, backlineStacks, pawnStacks, round.roundNumber % 2 ? 'white' : 'black', boonBacklineStacks, boonPawnStacks);
     }
     if (!poolStacks) poolRef.current = null;
     else if (poolRef.current?.stacks !== poolStacks || poolRef.current.eightBallBlight !== eight) {
       poolRef.current = new PaulPoolGame(poolStacks, eight, () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => restartCurrentRound(engineRef.current?.snapshot().hearts));
     }
     if (chessRef.current) engineRef.current?.setChamberClockPaused(chessRef.current.chamberClockPaused);
+    const run = runSetupRef.current;
+    const pinballActive = shouldActivatePinball({
+      brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
+      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
+      homecomingRound: run?.isGauntlet ? run.round : gauntletRef.current?.snapshot().round ?? 0,
+      azathoth: run?.isAzathoth === true,
+    });
+    if (pinballActive && !pinballRef.current) {
+      pinballRef.current = new PinballWidget(0);
+      setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
+    }
+    else if (!pinballActive && pinballRef.current) { pinballRef.current.setEnabled(false); pinballRef.current = null; setPinballView({ score: 0, active: false, cooldownMs: 0 }); }
     setMinigameVersion(version => version + 1);
-  }, [inventory.hazards]);
+  }, [inventory.hazards, inventory.boons, round.roundNumber]);
   useEffect(() => {
     const homecomingPinball = ['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'SHOP'].includes(gamePhase)
       && (gauntletRef.current?.snapshot().round ?? 0) >= 5;
-    const previewPinball = cult === 'BROTHERHOOD' || testCultStack.includes('BROTHERHOOD') || homecomingPinball;
+    const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
     if (previewPinball && !pinballRef.current) {
       pinballRef.current = new PinballWidget(0);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
@@ -145,7 +168,7 @@ export function App() {
       pinballRef.current = null;
       setMinigameVersion(version => version + 1);
     }
-  }, [cult, testCultStack, gamePhase, round.status]);
+  }, [cult, testCultStack, gamePhase, round.status, inventory.hazards]);
   const currentModifierEntries = () => {
     const items = shopRef.current?.inventory();
     return items ? [...items.boons, ...items.hazards].map(modifier => ({ modifier })) : [];
@@ -323,7 +346,7 @@ export function App() {
     const initialRemainingMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : undefined;
     if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
-    const pinball = chosen === 'BROTHERHOOD' || isAzathoth || (isGauntlet && roundNumber >= 5)
+    const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? new PinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
@@ -351,9 +374,11 @@ export function App() {
     const chesterStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
+    const boonBacklineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BOON').length;
+    const boonPawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BOON').length;
     const paulStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'PAUL_S_FAVORITE_GAME').length;
     const eightBallPenalty = currentModifierEntries().some(entry => entry.modifier.id === 'EIGHT_BALL_BLIGHT');
-    chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks) : null;
+    chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks, roundNumber % 2 ? 'white' : 'black', boonBacklineStacks, boonPawnStacks) : null;
     poolRef.current = paulStacks ? new PaulPoolGame(paulStacks, eightBallPenalty,
       () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
       () => restartCurrentRound(engineRef.current?.snapshot().hearts)) : null;
@@ -558,6 +583,12 @@ export function App() {
     setTemporaryHazardIds([]);
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     if (chosen === 'TEST') {
+      shopRef.current.setTestCult(true);
+      try {
+        const saved = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
+        shopRef.current.restoreTestInventory(saved);
+      } catch { shopRef.current.restoreTestInventory({ boons: [], hazards: [] }); }
+      syncInventory();
       setTestShopActive(true);
       transitionTo('SHOP');
       pausedRef.current = true; setPaused(true);
@@ -622,17 +653,33 @@ export function App() {
     if (!success) return;
     const items = shop.inventory();
     setInventory({ boons: items.boons.map(item => item.id), hazards: items.hazards.map(item => item.id) });
+    const saved = shop.testInventorySnapshot();
+    if (saved) persistTestInventory(saved.boons, saved.hazards);
     engineRef.current?.setModifiers(currentModifierEntries());
     engineRef.current?.setActiveCultStack(testCultStack);
     setMessage(`${remove ? 'Removed' : 'Added'} ${testModifierId} ${remove ? 'from' : 'to'} TEST inventory.`);
   };
 
   const toggleTestCult = (activeCult: CultId) => {
-    setTestCultStack(current => {
-      const next = toggleTestActiveCult(current, activeCult);
-      engineRef.current?.setActiveCultStack(next);
-      return next;
+    const next = toggleTestActiveCult(testCultStack, activeCult);
+    setTestCultStack(next);
+    engineRef.current?.setActiveCultStack(next);
+    const run = runSetupRef.current;
+    const keepPinball = shouldActivatePinball({
+      brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && next.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
+      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
+      homecomingRound: run?.isGauntlet ? run.round : 0,
+      azathoth: run?.isAzathoth === true,
     });
+    if (!keepPinball && pinballRef.current) {
+      pinballRef.current.setEnabled(false);
+      pinballRef.current = null;
+      setPinballView({ score: 0, active: false, cooldownMs: 0 });
+    } else if (keepPinball && !pinballRef.current) {
+      pinballRef.current = new PinballWidget(0);
+      setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
+    }
+    setMinigameVersion(version => version + 1);
   };
 
   const buyNyarlathotepBundle = (offerIndex: number) => {

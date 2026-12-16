@@ -300,6 +300,22 @@ export class DraftManager implements IShopDraftStub {
     const item = this.registry.getHazard(id); if (!item) return false;
     this.hazardInventory.push(item); return true;
   }
+  restoreTestInventory(inventory: { readonly boons: readonly string[]; readonly hazards: readonly string[] }): void {
+    if (!this.testCult) return;
+    this.clearInventory();
+    for (const id of inventory.hazards) {
+      const item = this.registry.getHazard(id);
+      if (item) this.hazardInventory.push(item);
+    }
+    for (const id of inventory.boons) {
+      const item = this.registry.getBoon(id);
+      if (!item) continue;
+      this.boonInventory.push(item);
+      this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);
+      this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), 0]);
+    }
+    this.refreshAllOffers();
+  }
   testRemoveModifier(kind: 'boon' | 'hazard', id: string): boolean {
     if (!this.testCult) return false;
     if (kind === 'boon') {
@@ -313,6 +329,9 @@ export class DraftManager implements IShopDraftStub {
     this.hazardInventory.splice(index, 1); return true;
   }
   get isTestCult(): boolean { return this.testCult; }
+  testInventorySnapshot(): { readonly boons: readonly string[]; readonly hazards: readonly string[] } | null {
+    return this.testCult ? { boons: this.boonInventory.map(item => item.id), hazards: this.hazardInventory.map(item => item.id) } : null;
+  }
   addTemporaryHazardToInventory(id: string, intruderId: string): void {
     const modifier = this.registry.getHazard(id);
     const sigil = this.registry.getBoon('SIGIL_SEVERANCE');

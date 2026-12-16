@@ -2,17 +2,31 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChesterChessGame, PaulPoolGame, initialChessBoard } from './TestMinigames';
 
 describe("Chester's Favorite Game", () => {
-  it('adds symmetric backline pieces by progression and caps unsafe stack values', () => {
+  it('adds Blight backline progression only to the opponent and caps unsafe stack values', () => {
     const bishopBoard = initialChessBoard(1);
-    expect(bishopBoard.filter(piece => piece?.kind === 'B')).toHaveLength(4);
+    expect(bishopBoard.filter(piece => piece?.kind === 'B')).toHaveLength(2);
+    expect(bishopBoard.filter(piece => piece?.kind === 'B').every(piece => piece?.side === 'black')).toBe(true);
     expect(bishopBoard.filter(piece => piece?.kind === 'N' || piece?.kind === 'R')).toHaveLength(0);
     const knightBoard = initialChessBoard(2);
-    expect(knightBoard.filter(piece => piece?.kind === 'B')).toHaveLength(4);
-    expect(knightBoard.filter(piece => piece?.kind === 'N')).toHaveLength(4);
+    expect(knightBoard.filter(piece => piece?.kind === 'B')).toHaveLength(2);
+    expect(knightBoard.filter(piece => piece?.kind === 'N')).toHaveLength(2);
     expect(knightBoard.filter(piece => piece?.kind === 'R')).toHaveLength(0);
     const rookBoard = initialChessBoard(99);
-    expect(rookBoard.filter(piece => piece?.kind === 'R')).toHaveLength(4);
+    expect(rookBoard.filter(piece => piece?.kind === 'R')).toHaveLength(2);
     expect(initialChessBoard(-5)).toEqual(initialChessBoard());
+  });
+
+  it('resolves player/opponent orientation and applies Boon pieces to both sides', () => {
+    const swappedBlightBoard = initialChessBoard(1, 1, () => 0, 'black');
+    expect(swappedBlightBoard.filter(piece => piece?.kind === 'B').map(piece => piece?.side)).toEqual(['white', 'white']);
+    expect(swappedBlightBoard.filter(piece => piece?.kind === 'P').every(piece => piece?.side === 'white')).toBe(true);
+    const boonBoard = initialChessBoard(0, 0, () => 0, 'black', 1, 1);
+    expect(boonBoard.filter(piece => piece?.kind === 'B').map(piece => piece?.side).sort()).toEqual(['black', 'black', 'white', 'white']);
+    expect(boonBoard.filter(piece => piece?.kind === 'P').filter(piece => piece?.side === 'black')).toHaveLength(2);
+    expect(boonBoard.filter(piece => piece?.kind === 'P').filter(piece => piece?.side === 'white')).toHaveLength(2);
+    const game = new ChesterChessGame(1, () => 0, 1, 1, 'black');
+    expect(game.opponentSide).toBe('white');
+    expect(game.evaluatePlayerPosition()).toBe('PLAYING');
   });
 
   it('adds exactly two random open-frontline pawns per stack per round, capped at four', () => {
@@ -20,7 +34,7 @@ describe("Chester's Favorite Game", () => {
       const game = new ChesterChessGame(1, () => .5, 0, stacks);
       const pawns = game.board.flatMap((piece, square) => piece?.kind === 'P' ? [{ piece, square }] : []);
       expect(pawns).toHaveLength(stacks * 2);
-      expect(pawns.every(({ square }) => [1, 6].includes(Math.floor(square / 8)))).toBe(true);
+      expect(pawns.every(({ piece, square }) => piece.side === 'black' && Math.floor(square / 8) === 6)).toBe(true);
       expect(new Set(pawns.map(item => item.square)).size).toBe(pawns.length);
       game.reset();
       expect(game.board.filter(piece => piece?.kind === 'P')).toHaveLength(stacks * 2);

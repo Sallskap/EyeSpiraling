@@ -123,6 +123,7 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   PLEASE_HOLD: '✋',
   CHESTER_S_FAVORITE_GAME: '♟️', PAUL_S_FAVORITE_GAME: '🎱', EIGHT_BALL_BLIGHT: '🎱',
   CHESTER_BACKLINE_BOON: '🏰', CHESTER_PAWN_BOON: '🐣', CHESTER_BACKLINE_BLIGHT: '🏯', CHESTER_PAWN_BLIGHT: '🐥',
+  PINBALL_BLIGHT: '🎰',
 };
 const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   LOKI_S_2_CENTS: 'Fecundity', POPIT_GIRL: 'Girly-Pop', ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', ADDITION: 'OddOut',

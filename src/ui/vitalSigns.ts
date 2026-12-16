@@ -55,24 +55,20 @@ const labelFor = (id: string) => {
 };
 
 export function formatModifiers(modifiers: readonly ModifierDisplayItem[]): string {
-  const groups = new Map<string, { baseId: string; temporary: boolean; stackLimit: number; count: number }>();
+  const groups = new Map<string, { baseId: string; temporary: boolean; count: number }>();
   for (const modifier of modifiers) {
     const baseId = idBase(modifier.id);
     const temporary = modifier.temporary ?? false;
     const key = `${baseId}:${temporary}`;
     const group = groups.get(key);
     if (group) group.count += 1;
-    else groups.set(key, { baseId, temporary, stackLimit: Math.max(1, modifier.stackLimit ?? 3), count: 1 });
+    else groups.set(key, { baseId, temporary, count: 1 });
   }
   const output: string[] = [];
   for (const group of groups.values()) {
     const label = labelFor(group.baseId);
     const delimiter = group.temporary ? ['(', ')'] : ['[', ']'];
-    const stackCount = Math.ceil(group.count / group.stackLimit);
-    for (let stack = 0; stack < stackCount; stack += 1) {
-      const count = Math.min(group.stackLimit, group.count - stack * group.stackLimit);
-      output.push(`${delimiter[0]}${label}${count > 1 ? ` x${count}` : ''}${delimiter[1]}`);
-    }
+    output.push(`${delimiter[0]}${label}${group.count > 1 ? ` x${group.count}` : ''}${delimiter[1]}`);
   }
   return output.join(', ');
 }

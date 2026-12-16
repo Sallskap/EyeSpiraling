@@ -1385,7 +1385,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "In Chester's Favorite Game, add backline pieces for both sides: Bishops at x1, Knights at x2, and Rooks at x3. Maximum x3.",
+    "description": "In Chester's Favorite Game, add backline pieces exclusively to the opponent: Bishops at x1, Knights at x2, and Rooks at x3. Maximum x3.",
     "temporary": false
   },
   {
@@ -1397,7 +1397,19 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 4,
     "kind": "BLIGHT",
-    "description": "In Chester's Favorite Game, add two random pawns to open frontline squares each round per stack. Maximum x4 stacks, or eight pawns per round.",
+    "description": "In Chester's Favorite Game, add two random pawns to the opponent's open frontline squares each round per stack. Maximum x4 stacks, or eight pawns per round.",
+    "temporary": false
+  },
+  {
+    "id": "PINBALL_BLIGHT",
+    "name": "Tilted Table",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "kind": "BLIGHT",
+    "description": "Enable the Brotherhood pinball mini-game for this ritual, even when Brotherhood is not an active cult.",
     "temporary": false
   }
 ];

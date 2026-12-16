@@ -11,7 +11,7 @@ describe('pre-run HUD previews and repeat TEST shops', () => {
     expect(app).toContain('chessRef.current.pawnStacks !== pawnStacks');
     expect(app).toContain("useDraggableDock('chess'");
     expect(app).toContain("useDraggableDock('pool'");
-    expect(app).toContain("cult === 'BROTHERHOOD' || testCultStack.includes('BROTHERHOOD')");
+    expect(app).toContain("cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD'))");
     expect(app).toContain('previewPinball && !pinballRef.current');
   });
 

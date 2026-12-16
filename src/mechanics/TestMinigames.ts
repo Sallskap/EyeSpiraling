@@ -5,32 +5,50 @@ export type ChessPieceKind = 'K' | 'Q' | 'B' | 'N' | 'R' | 'P';
 export interface ChessPiece { readonly side: ChessSide; readonly kind: ChessPieceKind; }
 export type ChessBoard = (ChessPiece | null)[];
 export type ChessOutcome = 'PLAYING' | 'STALEMATE' | 'CHECKMATE_WIN' | 'CHECKMATE_LOSS';
-export const initialChessBoard = (backlineStacks = 0, pawnStacks = 0, random: () => number = Math.random): ChessBoard => {
+export const initialChessBoard = (backlineStacks = 0, pawnStacks = 0, random: () => number = Math.random, playerSide: ChessSide = 'white', boonBacklineStacks = 0, boonPawnStacks = 0): ChessBoard => {
   const board: ChessBoard = Array(64).fill(null);
-  board[3] = { side: 'white', kind: 'Q' }; board[4] = { side: 'white', kind: 'K' };
-  board[59] = { side: 'black', kind: 'Q' }; board[60] = { side: 'black', kind: 'K' };
+  const opponentSide: ChessSide = playerSide === 'white' ? 'black' : 'white';
+  board[3] = { side: playerSide, kind: 'Q' }; board[4] = { side: playerSide, kind: 'K' };
+  board[59] = { side: opponentSide, kind: 'Q' }; board[60] = { side: opponentSide, kind: 'K' };
   const backline = Number.isFinite(backlineStacks) ? Math.max(0, Math.min(3, Math.floor(backlineStacks))) : 0;
+  const boonBackline = Number.isFinite(boonBacklineStacks) ? Math.max(0, Math.min(3, Math.floor(boonBacklineStacks))) : 0;
   const backlinePieces: readonly (readonly [number, ChessPieceKind])[] = [
     ...(backline >= 1 ? [[2, 'B'], [5, 'B']] as const : []),
     ...(backline >= 2 ? [[1, 'N'], [6, 'N']] as const : []),
     ...(backline >= 3 ? [[0, 'R'], [7, 'R']] as const : []),
   ];
-  for (const side of ['white', 'black'] as const) {
-    const backRank = side === 'white' ? 0 : 7;
-    for (const [column, kind] of backlinePieces) {
+  const boonBacklinePieces: readonly (readonly [number, ChessPieceKind])[] = [
+    ...(boonBackline >= 1 ? [[2, 'B'], [5, 'B']] as const : []),
+    ...(boonBackline >= 2 ? [[1, 'N'], [6, 'N']] as const : []),
+    ...(boonBackline >= 3 ? [[0, 'R'], [7, 'R']] as const : []),
+  ];
+  for (const [column, kind] of backlinePieces) {
+    const square = 7 * 8 + column;
+    if (!board[square]) board[square] = { side: opponentSide, kind };
+  }
+  for (const side of [playerSide, opponentSide]) {
+    const backRank = side === playerSide ? 0 : 7;
+    for (const [column, kind] of boonBacklinePieces) {
       const square = backRank * 8 + column;
       if (!board[square]) board[square] = { side, kind };
     }
   }
   const pawnStacksSafe = Number.isFinite(pawnStacks) ? Math.max(0, Math.min(4, Math.floor(pawnStacks))) : 0;
-  const frontline = [1, 6].flatMap(rank => Array.from({ length: 8 }, (_, column) => rank * 8 + column));
-  const openFrontline = frontline.filter(square => board[square] === null);
-  const pawnCount = Math.min(openFrontline.length, 2 * pawnStacksSafe);
-  for (let index = 0; index < pawnCount; index += 1) {
-    const roll = random();
-    const pick = Math.min(openFrontline.length - 1, Math.max(0, Math.floor((Number.isFinite(roll) ? roll : 0) * openFrontline.length)));
-    const [square] = openFrontline.splice(pick, 1);
-    if (square !== undefined && !board[square]) board[square] = { side: Math.floor(square / 8) === 1 ? 'white' : 'black', kind: 'P' };
+  const boonPawnStacksSafe = Number.isFinite(boonPawnStacks) ? Math.max(0, Math.min(4, Math.floor(boonPawnStacks))) : 0;
+  const addRandomPawns = (side: ChessSide, count: number) => {
+    const frontlineRank = side === playerSide ? 1 : 6;
+    const open = Array.from({ length: 8 }, (_, column) => frontlineRank * 8 + column).filter(square => board[square] === null);
+    const pawnCount = Math.min(open.length, count);
+    for (let index = 0; index < pawnCount; index += 1) {
+      const roll = random();
+      const pick = Math.min(open.length - 1, Math.max(0, Math.floor((Number.isFinite(roll) ? roll : 0) * open.length)));
+      const [square] = open.splice(pick, 1);
+      if (square !== undefined && !board[square]) board[square] = { side, kind: 'P' };
+    }
+  };
+  addRandomPawns(opponentSide, 2 * pawnStacksSafe);
+  for (const side of [playerSide, opponentSide]) {
+    addRandomPawns(side, 2 * boonPawnStacksSafe);
   }
   return board;
 };
@@ -45,12 +63,13 @@ export class ChesterChessGame {
   playerTurn = true;
   waitingForTargetClears = false;
   validClearCount = 0;
-  constructor(readonly stacks: number, private readonly random: () => number = () => 0, readonly backlineStacks = 0, readonly pawnStacks = 0) {
-    this.board = initialChessBoard(backlineStacks, pawnStacks, random);
+  constructor(readonly stacks: number, private readonly random: () => number = () => 0, readonly backlineStacks = 0, readonly pawnStacks = 0, readonly playerSide: ChessSide = 'white', readonly boonBacklineStacks = 0, readonly boonPawnStacks = 0) {
+    this.board = initialChessBoard(backlineStacks, pawnStacks, random, playerSide, boonBacklineStacks, boonPawnStacks);
   }
+  get opponentSide(): ChessSide { return this.playerSide === 'white' ? 'black' : 'white'; }
   get movesPerEnemyTurn(): number { return chessMovesPerTurn(this.stacks); }
   get chamberClockPaused(): boolean { return this.playerTurn && !this.waitingForTargetClears && this.outcome === 'PLAYING'; }
-  legalMoves(from: number, side: ChessSide = 'white'): number[] {
+  legalMoves(from: number, side: ChessSide = this.playerSide): number[] {
     const piece = this.board[from]; if (!piece || piece.side !== side) return [];
     const result: number[] = [];
     const add = (f: number, r: number) => {
@@ -60,11 +79,11 @@ export class ChesterChessGame {
       return !occupied;
     };
     if (piece.kind === 'P') {
-      const direction = side === 'white' ? 1 : -1;
+      const direction = side === this.playerSide ? 1 : -1;
       const nextRank = rank(from) + direction;
       if (inside(file(from), nextRank) && !this.board[nextRank * 8 + file(from)]) {
         result.push(nextRank * 8 + file(from));
-        const startRank = side === 'white' ? 1 : 6;
+        const startRank = side === this.playerSide ? 1 : 6;
         const doubleRank = nextRank + direction;
         if (rank(from) === startRank && inside(file(from), doubleRank) && !this.board[doubleRank * 8 + file(from)]) result.push(doubleRank * 8 + file(from));
       }
@@ -102,7 +121,7 @@ export class ChesterChessGame {
       const df = Math.abs(file(square) - file(from)), dr = Math.abs(rank(square) - rank(from));
       if (piece.kind === 'K' && Math.max(df, dr) === 1) return true;
       if (piece.kind === 'N' && df * dr === 2) return true;
-      if (piece.kind === 'P' && dr === 1 && df === 1 && rank(square) - rank(from) === (by === 'white' ? 1 : -1)) return true;
+      if (piece.kind === 'P' && dr === 1 && df === 1 && rank(square) - rank(from) === (by === this.playerSide ? 1 : -1)) return true;
       const straight = df === 0 || dr === 0, diagonal = df === dr;
       if ((piece.kind === 'Q' && (straight || diagonal)) || (piece.kind === 'R' && straight) || (piece.kind === 'B' && diagonal)) {
         const sf = Math.sign(file(square) - file(from)), sr = Math.sign(rank(square) - rank(from));
@@ -117,15 +136,15 @@ export class ChesterChessGame {
   private resolveNoMoves(side: ChessSide): ChessOutcome {
     const king = this.board.findIndex(piece => piece?.side === side && piece.kind === 'K');
     const checked = king >= 0 && this.isAttacked(king, side === 'white' ? 'black' : 'white', this.board);
-    if (checked) this.outcome = side === 'white' ? 'CHECKMATE_LOSS' : 'CHECKMATE_WIN';
+    if (checked) this.outcome = side === this.playerSide ? 'CHECKMATE_LOSS' : 'CHECKMATE_WIN';
     else { this.reset(); return 'STALEMATE'; }
     return this.outcome;
   }
-  evaluatePlayerPosition(): ChessOutcome { return this.hasMoves('white') ? 'PLAYING' : this.resolveNoMoves('white'); }
+  evaluatePlayerPosition(): ChessOutcome { return this.hasMoves(this.playerSide) ? 'PLAYING' : this.resolveNoMoves(this.playerSide); }
   move(from: number, to: number): ChessOutcome {
-    if (this.outcome !== 'PLAYING' || !this.playerTurn || !this.legalMoves(from).includes(to)) return this.outcome;
+    if (this.outcome !== 'PLAYING' || !this.playerTurn || !this.legalMoves(from, this.playerSide).includes(to)) return this.outcome;
     this.board[to] = this.board[from]; this.board[from] = null;
-    if (!this.hasMoves('black')) return this.resolveNoMoves('black');
+    if (!this.hasMoves(this.opponentSide)) return this.resolveNoMoves(this.opponentSide);
     this.playerTurn = false; this.waitingForTargetClears = true; this.validClearCount = 0;
     return this.outcome;
   }
@@ -141,16 +160,16 @@ export class ChesterChessGame {
   }
   /** Resolve an enemy move; when no reply exists, distinguish stalemate from mate. */
   enemyMove(): ChessOutcome {
-    const moves = this.board.flatMap((piece, from) => piece?.side === 'black' ? this.legalMoves(from, 'black').map(to => ({ from, to })) : []);
+    const moves = this.board.flatMap((piece, from) => piece?.side === this.opponentSide ? this.legalMoves(from, this.opponentSide).map(to => ({ from, to })) : []);
     if (!moves.length) {
-      return this.resolveNoMoves('black');
+      return this.resolveNoMoves(this.opponentSide);
     }
     const move = moves[Math.min(moves.length - 1, Math.floor(this.random() * moves.length))]!;
     this.board[move.to] = this.board[move.from]; this.board[move.from] = null;
-    if (!this.hasMoves('white')) return this.resolveNoMoves('white');
+    if (!this.hasMoves(this.playerSide)) return this.resolveNoMoves(this.playerSide);
     return this.outcome;
   }
-  reset(): void { this.board = initialChessBoard(this.backlineStacks, this.pawnStacks, this.random); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
+  reset(): void { this.board = initialChessBoard(this.backlineStacks, this.pawnStacks, this.random, this.playerSide, this.boonBacklineStacks, this.boonPawnStacks); this.outcome = 'PLAYING'; this.playerTurn = true; this.waitingForTargetClears = false; this.validClearCount = 0; }
   get rewardSouls(): number { return chessVictorySouls(this.stacks); }
 }
 

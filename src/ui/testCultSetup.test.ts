@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { nextTestRoundNumber, toggleTestActiveCult } from './testCultSetup';
+import { readFileSync } from 'node:fs';
+import { nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, toggleTestActiveCult } from './testCultSetup';
+import { DraftManager } from '../modifiers/DraftManager';
+import { SoulWallet } from '../core/SoulWallet';
+
+const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
 describe('TEST active cult selection', () => {
   it('supports no cults, one cult, and multiple cults while preserving selections until toggled', () => {
@@ -16,5 +21,29 @@ describe('TEST endless round progression', () => {
     expect(nextTestRoundNumber(5)).toBe(6);
     expect(nextTestRoundNumber(6)).toBe(7);
     expect(nextTestRoundNumber(Number.NaN)).toBe(1);
+  });
+});
+
+describe('TEST inventory persistence', () => {
+  it('restores chosen Boons and Blights exactly across a fresh TEST shop without repeating auto-grants', () => {
+    const first = new DraftManager('test-persistence-first', new SoulWallet(0));
+    first.configureDraft(1, false, { cult: 'TEST' });
+    first.testAddModifier('boon', 'CHESTER_BACKLINE_BOON');
+    first.testAddModifier('hazard', 'PINBALL_BLIGHT');
+    first.testRemoveModifier('hazard', 'CHESTER_BACKLINE_BLIGHT');
+    first.addTemporaryHazardToInventory('MIRROR_MIRAGE', 'transient-target');
+    const before = first.inventory();
+    const persistent = first.testInventorySnapshot()!;
+    expect(before.hazards.some(item => item.temporary)).toBe(true);
+    const stored = serializeTestInventory(persistent);
+    const saved = parseSavedTestInventory(stored);
+    const next = new DraftManager('test-persistence-next', new SoulWallet(0));
+    next.setTestCult(true);
+    next.restoreTestInventory(saved);
+    expect(next.inventory().boons.map(item => item.id)).toEqual(['CHESTER_BACKLINE_BOON']);
+    expect(next.inventory().hazards.map(item => item.id)).toEqual(['PINBALL_BLIGHT']);
+    expect(parseSavedTestInventory('{invalid')).toEqual({ boons: [], hazards: [] });
+    expect(appSource).toContain('localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)');
+    expect(appSource).toContain('localStorage.setItem(TEST_INVENTORY_STORAGE_KEY');
   });
 });

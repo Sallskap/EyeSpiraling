@@ -4,6 +4,7 @@ import { chessPieceGlyph } from './ChessWidget';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+const dock = readFileSync(new URL('./useDraggableDock.ts', import.meta.url), 'utf8');
 const chess = readFileSync(new URL('./ChessWidget.tsx', import.meta.url), 'utf8');
 const pool = readFileSync(new URL('./PoolWidget.tsx', import.meta.url), 'utf8');
 
@@ -37,6 +38,16 @@ describe('Chess and Pool widget presentation', () => {
       expect(source).toContain('class="drag-grip"');
       expect(source).toContain('ref={panelRef}');
     }
+  });
+
+  it('keeps Chess and Pool dock listeners attached in TEST shops so preview panels remain movable', () => {
+    expect(app).toContain("useDraggableDock('chess', chessRef.current !== null)");
+    expect(app).toContain("useDraggableDock('pool', poolRef.current !== null)");
+    expect(app).not.toContain("chessRef.current !== null && !testShopActive");
+    expect(app).not.toContain("poolRef.current !== null && !testShopActive");
+    expect(dock).toContain("handle.addEventListener('pointerdown', begin)");
+    expect(dock).toContain("window.addEventListener('pointermove', move)");
+    expect(dock).toContain('record.save();');
   });
 
   it('shows the aiming cue on the pool table and keeps pool sizing proportional', () => {
