@@ -292,6 +292,7 @@ export class RoundEngine {
   private homeWardBelowHalf = false;
   private resolvingEchoClicks = false;
   private blindHorizonRemainingMs = 0;
+  private clueVisibleUntilMs = Number.POSITIVE_INFINITY;
   private nextWarningPulseAtMs = 0;
   private warningPulseIds = new Map<string, { color: 'yellow' | 'blue'; until: number }>();
   private leakingLifeRemainingMs = 0;
@@ -437,7 +438,7 @@ export class RoundEngine {
       ambient: this.ambientEntities.map((entity) => makeSnapshot(entity) as FieldEntity),
       lastOutcome: this.lastOutcome,
       scannerClue: this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.scannerClue() ?? 'COLOR',
-      scannerVisible: (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
+      scannerVisible: this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
           this.roundDurationMs - remaining,
           Math.max(0, this.modifierRuntime.value('scannerFlashMs')),
           Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000),
@@ -1130,6 +1131,8 @@ export class RoundEngine {
     const targetDurationMs = fleetingStacks
       ? Math.min(targetDurationUncappedMs, this.baseShrinkDurationMs / (fleetingStacks + 1))
       : targetDurationUncappedMs;
+    const clueWindowStacks = Math.max(0, this.modifierRuntime.count('CLUE_WINDOW_FRACTION'));
+    this.clueVisibleUntilMs = this.simulationTimeMs + targetDurationMs / (1 + clueWindowStacks);
     if (volatileStacks > 0) {
       for (const [index, entity] of this.activeTargetEntities().entries()) {
         const channelId = index === 0 ? 'target-shrink' : this.volatileTargetTimerId(entity.id);
@@ -1904,7 +1907,7 @@ export class RoundEngine {
   }
 
   private tentacleCoralRopesActive(): boolean {
-    return this.tentSoCruelStacks() >= 2 && this.fecundityActive() && (this.bossPhase?.() ?? 0) >= 2;
+    return (this.tentSoCruelStacks() >= 2 && this.fecundityActive()) || (this.cult === 'CTHULHU' && (this.bossPhase?.() ?? 0) >= 2);
   }
 
   private showHelpingRing(targetId: string): void {

@@ -1055,6 +1055,18 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "temporary": false
   },
   {
+    "id": "CLUE_WINDOW_FRACTION",
+    "name": "Fading Clue",
+    "scope": "SCANNER",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "SCANNER",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Reduces how long scanner clues remain visible to 1 / (1 + stacks) of the target expiry duration: x1 shows clues for one half, x2 one third, and x3 one quarter of the timer.",
+    "temporary": false
+  },
+  {
     "id": "CLANKER_THINK",
     "name": "🤖 Clanker Think",
     "scope": "GLOBAL",

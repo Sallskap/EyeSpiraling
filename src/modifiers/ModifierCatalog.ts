@@ -45,6 +45,7 @@ const RUNTIME_DELTAS: Readonly<Record<string, Readonly<Record<string, number>>>>
   CORAL_CORRALLING: { clickRadius: -1 }, W4Y: { quadrantSplit: 1 }, SOUL_TITHE_DEBT: { soulSuppressionCadence: -1 },
   BLINDSPOT: { maskedBadges: 1 }, ADDITION: { oddOutClusters: 1 }, FLEETING_OMEN: { clueWindowSeconds: -0.5 },
   CORNER_TENDRIL: { cornerTendrilPushPx: 24 },
+  CLUE_WINDOW_FRACTION: { clueWindowFraction: 1 },
   POINTOUT: { pointOutArrowLifetimeSeconds: -1 },
   CLANKER_THINK: { autoclickersDisabled: 1 }, HATE_SPEECH: { emptyClickCorruption: 1 / 3 }, LINE_NOISE: { canvasBlur: 0.1 },
   FRAGILE_VESSEL: { maxHearts: -1 },
@@ -67,6 +68,15 @@ const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
   ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',
 };
+/** Mechanics in this registry are introduced by these owned Blights. Modifiers tagged
+ * with the mechanic genuinely consume that mechanic; polarity decides gating/grants. */
+export const MECHANIC_ACTIVATOR_BY_NAME: Readonly<Record<string, { readonly id: string; readonly kind: 'BOON' | 'BLIGHT' }>> = {
+  Fecundity: { id: 'LOKI_S_2_CENTS', kind: 'BLIGHT' },
+  'Girly-Pop': { id: 'POPIT_GIRL', kind: 'BLIGHT' },
+  'Spot the Difference': { id: 'ADD_SPOT_DIFFERENCE_EXE', kind: 'BLIGHT' },
+  OddOut: { id: 'ADDITION', kind: 'BLIGHT' },
+};
+export const MECHANIC_DEPENDENCIES: Readonly<Record<string, string>> = MECHANIC_BY_ID;
 
 const canonicalName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 function addRuntimeDeltas<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
@@ -109,6 +119,7 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   HELPING_BUBBLE: '🫧', POP_HELPER: '🫧', KELVINSECOND: '❄️', TRUE_SIGHT_MATRIX: '👁️', STATIC_FLICKER: '📺',
   ADDED_AMBIENCE: '🎶', SOUL_TITHE_DEBT: '💸', BLINDSPOT: '🙈', ADDITION: '➕', CLANKER_THINK: '🤖', HATE_SPEECH: '🗯️',
   UNBLINKING_EYE_BLIGHT: '👁️', BAZAAR_EXPANSION: '🛍️', OMEN_VARIETY: '⚖️', SCARCITY_CLAUSE: '🔒', NARROWED_FATE: '🫣',
+  CLUE_WINDOW_FRACTION: '⌛',
 };
 const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   LOKI_S_2_CENTS: 'Fecundity', POPIT_GIRL: 'Girly-Pop', ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', ADDITION: 'OddOut',
@@ -158,6 +169,11 @@ export function isModifierEligible(modifier: IModifierDefinition, context: { hom
   // A Blight that introduces its own mechanic must be available to activate it.
   if (modifier.kind === 'BLIGHT' && modifier.activatesMechanic === modifier.mechanic) return true;
   const active = context.mechanics ?? [];
+  const activator = MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic];
+  // A modifier sharing polarity with its mechanic's activator can be offered; its
+  // acquisition path grants that activator. Cross-polarity modifiers wait for the
+  // mechanic to be active in the run/inventory.
+  if (activator && modifier.kind === activator.kind) return true;
   const cultForMechanic: Record<string, string> = { Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'DAGON', EyeSpy: 'NYARLATHOTEP' };
   return active.includes(modifier.mechanic)
     || cultForMechanic[modifier.mechanic] === context.cult

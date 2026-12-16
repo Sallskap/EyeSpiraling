@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DraftManager, bundlePrice, nyarlathotepBracketFloor } from './DraftManager';
-import { BOON_CATALOG, BLIGHT_CATALOG, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
+import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
@@ -26,7 +26,7 @@ describe('modifier catalog and draft lifecycle', () => {
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
     const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN`.split(' ');
-    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
+    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN CLUE_WINDOW_FRACTION INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE`.split(' ');
     expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
     expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
     expect(BLIGHT_CATALOG.some(item => /Amorphous Chain Lightning|Puzzle Gate/i.test(item.name))).toBe(false);
@@ -437,7 +437,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
     expect(BOON_CATALOG).toHaveLength(54);
-    expect(BLIGHT_CATALOG).toHaveLength(53);
+    expect(BLIGHT_CATALOG).toHaveLength(54);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
   });
@@ -499,14 +499,14 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isModifierEligible(fromTheShallows, { cult: 'LILITH' })).toBe(false);
     expect(isModifierEligible(fromTheShallows, { homecoming: true, mechanics: ['Girly-Pop'] })).toBe(true);
     const doubleBubble = BLIGHT_CATALOG.find(item => item.id === 'DOUBLE_BUBBLE')!;
-    expect(isModifierEligible(doubleBubble, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(doubleBubble, { cult: 'LILITH' })).toBe(true);
     expect(isModifierEligible(doubleBubble, { mechanics: ['Girly-Pop'] })).toBe(true);
     const wildProliferation = BLIGHT_CATALOG.find(item => item.id === 'WILD_PROLIFERATION')!;
-    expect(isModifierEligible(wildProliferation, { cult: 'HASTUR' })).toBe(false);
+    expect(isModifierEligible(wildProliferation, { cult: 'HASTUR' })).toBe(true);
     expect(isModifierEligible(wildProliferation, { mechanics: ['Fecundity'] })).toBe(true);
     expect(BLIGHT_CATALOG.find(item => item.id === 'POPIT_GIRL')?.activatesMechanic).toBe('Girly-Pop');
     const w4y = BLIGHT_CATALOG.find(item => item.id === 'W4Y')!;
-    expect(isModifierEligible(w4y, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(w4y, { cult: 'LILITH' })).toBe(true);
     expect(isModifierEligible(w4y, { cult: 'TECH' })).toBe(true);
     expect(isModifierEligible(w4y, { mechanics: ['Spot the Difference'] })).toBe(true);
     const addition = BLIGHT_CATALOG.find(item => item.id === 'ADDITION')!;
@@ -534,6 +534,30 @@ describe('modifier catalog and draft lifecycle', () => {
       expect(manager.rerollBoons()).toBe(true);
     }
     expect(manager.offeredBoons.some(item => item.mechanic === 'Girly-Pop')).toBe(true);
+  });
+  it('audits every tagged mechanic dependency and gates cross-polarity offers until the mechanic is active', () => {
+    for (const [id, mechanic] of Object.entries(MECHANIC_DEPENDENCIES)) {
+      const modifier = [...BOON_CATALOG, ...BLIGHT_CATALOG].find(item => item.id === id)!;
+      expect(modifier, `${id} must remain in a catalog`).toBeDefined();
+      expect(modifier.mechanic).toBe(mechanic);
+      expect(MECHANIC_ACTIVATOR_BY_NAME[mechanic], `${mechanic} needs an explicit activator`).toBeDefined();
+    }
+    const dependentBoon = BOON_CATALOG.find(item => item.id === 'FROM_THE_SHALLOWS')!;
+    expect(isModifierEligible(dependentBoon, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(dependentBoon, { cult: 'CTHULHU' })).toBe(true);
+    expect(isModifierEligible(dependentBoon, { mechanics: ['Girly-Pop'] })).toBe(true);
+  });
+  it('auto-grants a same-polarity prerequisite and refreshes cross-polarity offers', () => {
+    const manager = new DraftManager('dependency-same-polarity', new SoulWallet(1_000_000));
+    manager.addHazardToInventory('WILD_PROLIFERATION');
+    expect(manager.inventory().hazards.some(item => item.id === 'LOKI_S_2_CENTS')).toBe(true);
+    expect(manager.inventory().hazards.some(item => item.activatesMechanic === 'Fecundity')).toBe(true);
+    const cross = new DraftManager('dependency-cross-polarity', new SoulWallet(1_000_000));
+    cross.configureDraft(5, false, { cult: 'LILITH' });
+    expect(cross.offeredBoons.some(item => item.id === 'FROM_THE_SHALLOWS')).toBe(false);
+    cross.addHazardToInventory('POPIT_GIRL');
+    for (let reroll = 0; reroll < 300 && !cross.offeredBoons.some(item => item.id === 'FROM_THE_SHALLOWS'); reroll += 1) cross.rerollBoons();
+    expect(cross.offeredBoons.some(item => item.id === 'FROM_THE_SHALLOWS')).toBe(true);
   });
   it('preserves the specified interactions for named high impact modifiers', () => {
     expect(blightNegationChance('SIGIL_SEVERANCE', 2, true)).toBe(0.5);

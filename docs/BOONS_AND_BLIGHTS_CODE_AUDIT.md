@@ -4,6 +4,8 @@ This audit maps the 53 requested updates to their runtime consumers. Catalog dat
 
 ## Behavior audit
 
+Recent mechanics: Fading Clue (`CLUE_WINDOW_FRACTION`) gates clue visibility to `1 / (1 + stacks)` of target expiry; Tent-So-Cruel x2 + Fecundity activates coral ropes independently of phase, while Cthulhu Boss Phase 2 activates them without the modifier. Both paths feed one RoundEngine scheduler. `MECHANIC_DEPENDENCIES` audits every explicitly tagged consumer; `MECHANIC_ACTIVATOR_BY_NAME` identifies polarity. Same-polarity Blight dependencies receive the activator on acquisition, and cross-polarity Boons stay ineligible until the mechanic is present from a cult or owned inventory. DraftManager applies that predicate to standard, forced, and ShopEngine priced offers and refreshes offers after grants/removals.
+
 The numbered status list in [BOONS_AND_BLIGHTS_BEHAVIOR.md](BOONS_AND_BLIGHTS_BEHAVIOR.md) is the item-by-item audit, with status labels tied to concrete consumers. Key additions in this pass:
 
 A source scan found all 106 catalog IDs referenced in non-test `src/` files. It also checked all 39 lowercase fields in `RUNTIME_DELTAS` and the catalog's declared `statDeltas`; each field has a consumer outside the catalog definition. The unused legacy `VAULT_LOCK.preservedSouls` delta was removed.

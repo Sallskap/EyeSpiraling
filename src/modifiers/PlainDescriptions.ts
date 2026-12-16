@@ -75,6 +75,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   ADDITION: 'Adds another OddOut target and category matched group on its own cadence, independent of primary target excision.',
   EXPANDED_FLOCK: 'Adds two decoy emojis and one odd target per copy to each OddOut group.',
   FLEETING_OMEN: 'Shortens the clue window by half a second per copy and caps target time at the base timer divided by one plus your copies.',
+  CLUE_WINDOW_FRACTION: 'Keeps scanner clues visible for 1 / (1 + copies) of the target expiry timer: one half at x1, one third at x2, and one quarter at x3.',
   DOUBLE_AGENT: 'In OddOut clusters, turns one decoy per stack into an extra target. Outside OddOut, marks one ambient emoji per stack as a hidden target; its independent timer replenishes cleared marks. Missing one adds one third of a Heart in corruption per stack.',
   CLANKER_THINK: 'Turns off all automatic clickers, including helpful and harmful ones.',
   HATE_SPEECH: 'Clicking empty space damages a Heart.',

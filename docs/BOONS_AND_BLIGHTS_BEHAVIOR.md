@@ -1,130 +1,408 @@
-# Boons and Blights: Behavior Status (53 requested updates)
+# Boons and Blights: Code-Driven Behavior Reference
 
-This checklist reflects the current implementation and tests in `src/`. **Wired** means the requested behavior has a runtime, UI, or shop consumer, with its requested cross-system interactions implemented.
+`CLUE_WINDOW_FRACTION` (Fading Clue) is a scanner Blight: clues remain visible for the first `1 / (1 + effective stacks)` of each target expiry window. Effective stack counts include Volatile Deck numeric scaling; non-finite/negative stack inputs are bounded by ModifierRuntime.
+
+Tent-So-Cruel x2 with Fecundity creates coral rope hazards at any phase. Cthulhu Boss Phase 2 creates them automatically, independently of Tent-So-Cruel. The two conditions share one rope scheduler so simultaneous activation does not duplicate hazards.
+
+Mechanic dependencies are declared centrally by modifier ID in `MECHANIC_DEPENDENCIES`; the supported mechanics and their activators are listed in `MECHANIC_ACTIVATOR_BY_NAME`. The audit covers Fecundity, Girly-Pop, Spot the Difference, and OddOut. A dependent modifier on the activator's polarity remains offerable and acquisition adds the activator to inventory (temporary grants receive a matching temporary activator). A cross-polarity dependent modifier stays out of offers until its mechanic is active through the selected cult or an owned/temporary modifier. ShopEngine priced offers use the same DraftManager eligibility predicate as ordinary offers.
+
+This reference inventories every normalized catalog entry. Identity and numeric metadata come from `ModifierCatalogSpecData.ts` as normalized by `ModifierCatalog.ts`. Behavior summaries are checked against runtime consumers in `RoundEngine`, `ModifierRuntime`, `DraftManager`, `ShopEngine`, cult mechanics, and UI; catalog prose is not treated as proof that a parameter is active.
+
+## Summary
+
+| | Boons | Blights | Total |
+|---|---:|---:|---:|
+| Catalog entries | 54 | 54 | 108 |
+| Fully wired (all declared effects have runtime consumers) | 54 | 53 | 107 |
+| Partial | 0 | 1 | 1 |
+| Unwired | 0 | 0 | 0 |
+
+Audit method: compare catalog fields and every roster entry to stack aggregation, modifier-specific event paths, draft/shop consumers, and renderer/snapshot consumers. “Fully wired” means every declared effect has an executable consumer; it does not certify every old long-form spec sentence. `LINE_NOISE` is partially wired: its expiry bonus works, but its declared blur has no consumer. No entry was found wholly unwired. Cost is omitted on Blights by design; temporary=true denotes round-scoped inventory unless a behavior says otherwise. “Pool” is the canonical roster label, separate from scope and mechanic tags.
 
 ## Boons
 
-1. `UN_RE_CUNDITY` — Wired: one-shot removal/refund refreshes both shop pools and opens all tiers.
-2. `BROOD_VITALITY` — Wired: +20 ms per stack per active intruder.
-3. `CRISP_TELEMETRY` — Wired: color clues bypass scanner blanking and masking paths.
-4. `TWIN_RESONANCE` — Wired: expiry deltas and two-target click at three stacks.
-5. `SOAP_NEEDLE` — Wired: extra bubble hit power and corruption healing roll.
-6. `ECHO_POP` — Wired: extra target clicks prioritize bubbled targets.
-7. `RECAPTCHA` — Wired: 10×10 placement grid interpolation.
-8. `DIVISION` — Wired: OddOut cluster count division and growth roll.
-9. `THESPIAN_S_GRACE` — Wired: target excision roll refreshes scanner Blights.
-10. `WHISPERING_DECOY` — Wired: ambient spawn opacity roll.
-11. `GROUP_MENTALITY` — Wired: target positions compress toward the active target.
-12. `EARLY_WARNING_RING` — Wired: all entities pulse at round start, then stack-count pulses repeat on its stack-scaled interval.
-13. `HARPOON` — Wired: projectile excision grants Souls.
-14. `FROM_THE_SHALLOWS` — Wired: at most `stack` targets are shallowed per target spawn, each successful `25% * stack` roll leaves one bubble hit and awards Souls for all bubble layers on excision.
-15. `R_LYEH_BENEDICTION` — Wired: ambient drift velocity is reduced by 5% per stack.
-16. `TEST` — Wired: new spawns are constrained to the active half (top/bottom with W4Y) or randomly selected quadrant at three stacks; the region switches every stack-scaled interval without moving existing entities.
-17. `MONOCHROME_LENS` — Wired: penalty reduction and max-stack in-color lookalike behavior.
-18. `QUADRANT_LOCK` — Wired: canvas highlights every half or quadrant currently containing target emojis while Spot the Difference is active.
-19. `HOME_WARD` — Wired: end-round payout or stack-limited healing based on health threshold.
-20. `OUTLIER_INTUITION` — Wired: OddOut cluster members receive timed spawn highlights.
-21. `DEMAND_OF_KAREN_S` — Wired: one free Boon purchase per stack in each generated shop.
-22. `LUCID_ANCHOR` — Wired: stack-scaled misclick corruption and correct-click healing.
-23. `BLACK_PHARAOH_FAVOR` — Wired: 10 Souls per stack on round completion.
-24. `HUMAN_MACHINE_LEARNING` — Wired: click-heart prevention roll with cooldown.
-25. `TRANSFUSION_PACT` — Wired: Souls granted for each lost Heart.
-26. `OMNISCIENT_LENS` — Wired: field labels unlock progressively by stack: main category at 1, main plus subcategory at 2, and main, subcategory, and color at 3 or more. Missing taxonomy levels do not cause a later level to appear early.
-27. `VAULT_LOCK` — Wired: three-stack cap, round-start pause/selection UI, 25-Soul first-stack round payout, 50-Soul first Nya-rcoleptic shop payout at stack 2, and 100-Soul Nyarlathotep reset payout at stack 3.
-28. `COSMIC_DIVIDEND` — Wired: current-Souls percentage payout at round completion.
-29. `QUANTUM_RETICLE` — Wired: initial and replenished ambient caps reduced by three per stack.
+Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 · Ancient: 2 (total 54).
+
+### Common (5)
+
+#### Lilith pool (2)
+
+- **🔁 (Un/Re)cundity** — `UN_RE_CUNDITY` · BOON · Other group · CULT_SPECIFIC scope · pool Lilith · Common; **parameters:** stack cap x5; 4 Souls. **In-game behavior:** Removes an extra target copy added by Loki’s 2 Cents. It never removes your starting targets; if no added copy is available, you get your Souls back and the Nyarlathotep shop refreshes. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`.
+
+- **🌱 Brood Vitality** — `BROOD_VITALITY` · BOON · Other group · CULT_SPECIFIC scope · pool Lilith · Common; **parameters:** stack cap x5; 4 Souls; per-stack stat deltas: graceBufferMs +20. **In-game behavior:** Adds 20 milliseconds of click grace per copy for every active intruder, helping prevent rapid clicks from counting twice. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/config/GameConfig.ts`, `src/core/RoundEngine.ts`.
+
+#### The God-Machine pool (1)
+
+- **⚡ Calibration Flash** — `CALIBRATION_FLASH` · BOON · Other group · CULT_SPECIFIC scope · pool The God-Machine · Common; **parameters:** stack cap x5; 5 Souls; per-stack stat deltas: scannerFlashMs +150. **In-game behavior:** The scanner’s brief highlight lasts longer after a target appears. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/config/GameConfig.ts`, `src/core/RoundEngine.ts`, `src/mechanics/CultMechanics.ts`.
+
+#### GLOBAL pool (1)
+
+- **🛡️ Steady Hand** — `STEADY_HAND` · BOON · Other group · GLOBAL scope · pool GLOBAL · Common; **parameters:** stack cap x5; 4 Souls; per-stack stat deltas: graceBufferMs +80. **In-game behavior:** Gives you more time after a successful click before another click can count. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/config/GameConfig.ts`, `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🎨 Crisp Telemetry** — `CRISP_TELEMETRY` · BOON · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; 4 Souls. **In-game behavior:** Keeps one color clue visible per copy, even when the scanner is hidden or a Blight masks color clues. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`.
+
+### Uncommon (14)
+
+#### GLOBAL pool (1)
+
+- **🎲 Blight Bargain** — `BLIGHT_BARGAIN` · BOON · Other group · GLOBAL scope · pool GLOBAL · Uncommon; **parameters:** stack cap x3; 7 Souls. **In-game behavior:** Each Blight you acquire grants one free Boon shop reroll per copy. Each shop Boon also has a 5% chance per copy to get a 5% per-copy discount. Free rerolls are used before paid rerolls. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### Lilith pool (2)
+
+- **⏳ Timecundity** — `TIMECUNDITY` · BOON · Main group · CULT_SPECIFIC scope · pool Lilith · Uncommon; **parameters:** stack cap x3; 7 Souls; per-stack stat deltas: duplicateExpirySeconds +0.2; mechanic tag Fecundity. **In-game behavior:** Targets added by Fecundity stay on the field 0.2 seconds longer per copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; mechanic/prerequisite tag Fecundity **Code path:** `src/core/RoundEngine.ts`.
+
+- **💞 Twin Resonance** — `TWIN_RESONANCE` · BOON · Other group · CULT_SPECIFIC scope · pool Lilith · Uncommon; **parameters:** stack cap x3; 7 Souls; per-stack stat deltas: targetExpirySeconds +0.5, twinExpirySeconds +0.5; mechanic tag Fecundity. **In-game behavior:** Each copy gives active targets and their twins half a second longer. With three copies, one click clears two targets at once. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; mechanic/prerequisite tag Fecundity **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`.
+
+#### Cthulhu pool (3)
+
+- **🫧 Helping Bubble** — `HELPING_BUBBLE` · BOON · Main group · CULT_SPECIFIC scope · pool Cthulhu · Uncommon; **parameters:** stack cap x3; 8 Souls; per-stack stat deltas: ringDurationSeconds +0.5. **In-game behavior:** After you hover over a target or pass over it several times, a ring highlights it briefly. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🧼 Soap Needle** — `SOAP_NEEDLE` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Uncommon; **parameters:** stack cap x3; 7 Souls; per-stack stat deltas: targetExpirySeconds +0.6; mechanic tag Girly-Pop. **In-game behavior:** Each copy pops one extra bubble layer per click. Popping a bubble has a 15% chance per copy to heal one third of a Heart; with three copies, it can also restore an empty Heart to one third. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; mechanic/prerequisite tag Girly-Pop **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`.
+
+- **🫧 Echo Pop** — `ECHO_POP` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Uncommon; **parameters:** stack cap x3; 8 Souls; per-stack stat deltas: targetExpirySeconds +0.3. **In-game behavior:** Whenever you click a target, each copy also clicks one extra random target, choosing bubbled targets first. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`.
+
+#### The God-Machine pool (1)
+
+- **🧩 ReCaptcha** — `RECAPTCHA` · BOON · Other group · CULT_SPECIFIC scope · pool The God-Machine · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** Places emojis uniformly on a 10 by 10 grid. More copies pull their positions closer to grid intersections. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Hastur pool (4)
+
+- **🏹 SpotOut** — `SPOTOUT` · BOON · Other group · CULT_SPECIFIC scope · pool Hastur · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** Shows arrows that point directly toward valid targets as their timer runs down. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/ui/RitualCanvas.tsx`.
+
+- **➗ Division** — `DIVISION` · BOON · Other group · CULT_SPECIFIC scope · pool Hastur · Uncommon; **parameters:** stack cap x3; 8 Souls; mechanic tag OddOut. **In-game behavior:** Usually divides OddOut groups by one plus the number of copies. Each group also has a 25% chance per copy to grow by 15% per copy instead. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag OddOut **Code path:** `src/core/RoundEngine.ts`.
+
+- **🎭 Thespian's Grace** — `THESPIAN_S_GRACE` · BOON · Other group · CULT_SPECIFIC scope · pool Hastur · Uncommon; **parameters:** stack cap x3; 8 Souls; per-stack stat deltas: targetExpirySeconds +0.5. **In-game behavior:** Each copy adds half a second to target time. Clearing a target has a 25% chance per copy to refresh the scanner and reshuffle scanner-obscuring Blights. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`.
+
+- **🕯️ Whispering Decoy** — `WHISPERING_DECOY` · BOON · Other group · CULT_SPECIFIC scope · pool Hastur · Uncommon; **parameters:** stack cap x3; 9 Souls; mechanic tag OddOut. **In-game behavior:** Each ambient emoji has a 20% chance per copy to appear at 10% lower opacity per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag OddOut **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (2)
+
+- **👥 Group Mentality** — `GROUP_MENTALITY` · BOON · Other group · CULT_SPECIFIC scope · pool Nyarlathotep · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** Makes target spawn positions cluster closer together; more copies pull targets into a tighter group. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **⚖️ Omen Variety** — `OMEN_VARIETY` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Uncommon; **parameters:** stack cap x3; 8 Souls; per-stack stat deltas: blightOfferSlots +1. **In-game behavior:** Adds one Blight offer to each shop per copy without changing the required number of Blights you must take. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### SCANNER pool (1)
+
+- **🔔 Early Warning Ring** — `EARLY_WARNING_RING` · BOON · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** At round start, pulses every emoji once. After that, each copy pulses a random emoji at a time, yellow for targets and blue for others; the pulse changes every three seconds minus your copies, with a half-second minimum. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+### Rare (18)
+
+#### Lilith pool (1)
+
+- **🃏 Fool's Boon** — `FOOL_S_BOON` · BOON · Other group · CULT_SPECIFIC scope · pool Lilith · Rare; **parameters:** stack cap x3; 11 Souls. **In-game behavior:** Each active target grants one temporary Boon per copy when it appears. The Boons leave when that target is cleared or expires. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Cthulhu pool (4)
+
+- **🏳️‍🌈 Harpoon** — `HARPOON` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; 12 Souls. **In-game behavior:** Every five, four, or three seconds, a pride flag flies across the chamber in a random line. It removes one, two, or three targets per copy, pops their bubbles, and awards normal Souls for each target it clears. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🌊 From the Shallows** — `FROM_THE_SHALLOWS` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; 10 Souls; mechanic tag Girly-Pop. **In-game behavior:** Up to one target per copy can appear with its bubble one hit from popping; those bubbles award the Souls for all their layers. Every target also has a 25% chance per copy to appear this way. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag Girly-Pop **Code path:** `src/core/RoundEngine.ts`.
+
+- **🐙 R'lyeh Benediction** — `R_LYEH_BENEDICTION` · BOON · Other group · GOD_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; 11 Souls. **In-game behavior:** Slows down the movement of background targets. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🫧 Overpressure** — `OVERPRESSURE` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; 11 Souls; per-stack stat deltas: hitboxExpansionPercent +0.15. **In-game behavior:** Expands target hit areas by 15% per copy, making them easier to click. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### The God-Machine pool (3)
+
+- **👁️ Test** — `TEST` · BOON · Main group · CULT_SPECIFIC scope · pool The God-Machine · Rare; **parameters:** stack cap x3; 11 Souls. **In-game behavior:** New emojis appear only in the active half of the playfield; existing emojis stay where they are. The active area changes every second per copy. With three copies, one quadrant is chosen at random; with four-way mirroring active, the halves split top and bottom. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🌑 Monochrome Lens** — `MONOCHROME_LENS` · BOON · Other group · GOD_SPECIFIC scope · pool The God-Machine · Rare; **parameters:** stack cap x3; 12 Souls; per-stack stat deltas: lookalikePenaltySeconds -0.05. **In-game behavior:** Each copy reduces the monochrome lookalike penalty by 0.05 seconds. With three copies, similar-looking emojis are penalized in color rounds too, instead of using the usual ambient-miss penalty. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🧭 Quadrant Lock** — `QUADRANT_LOCK` · BOON · Other group · CULT_SPECIFIC scope · pool The God-Machine · Rare; **parameters:** stack cap x2; 12 Souls. **In-game behavior:** While Spot the Difference is active, highlights each half or quadrant that contains a target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/ui/App.tsx`.
+
+#### Hastur pool (2)
+
+- **🏠 Home Ward** — `HOME_WARD` · BOON · Main group · GOD_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; 12 Souls. **In-game behavior:** At round end, earns 50 Souls per copy if your Hearts never fell below half their maximum. Otherwise, it can restore one Heart per copy, up to the number of copies. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🔎 Outlier Intuition** — `OUTLIER_INTUITION` · BOON · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; 11 Souls; mechanic tag OddOut. **In-game behavior:** Briefly highlights a number of OddOut group emojis equal to your copies when a group appears; each highlight lasts half a second per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag OddOut **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (5)
+
+- **🏷️ Demand of Karen's** — `DEMAND_OF_KAREN_S` · BOON · Main group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x3; 12 Souls. **In-game behavior:** Each copy gives you one free Boon purchase in every newly generated shop. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`.
+
+- **⚓ Lucid Anchor** — `LUCID_ANCHOR` · BOON · Other group · GLOBAL scope · pool Nyarlathotep · Rare; **parameters:** stack cap x3; 12 Souls. **In-game behavior:** At one or two copies, a misclick deals only two thirds or one third of a Heart. Three copies restore full misclick damage but heal one third of a Heart for each correct target click. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **👑 Black Pharaoh Favor** — `BLACK_PHARAOH_FAVOR` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x3; 11 Souls. **In-game behavior:** Earns 10 Souls per copy when you finish a round. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🛍️ Bazaar Expansion** — `BAZAAR_EXPANSION` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x3; 12 Souls; per-stack stat deltas: boonOfferSlots +1. **In-game behavior:** Adds one Boon offer to each shop per copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/DraftManager.ts`.
+
+- **💤 Nya-rcoleptic Shop** — `NYA_RCOLEPTIC_SHOP` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x3; 12 Souls. **In-game behavior:** Opens a fresh, paused Boon-only shop with no Blights. Each stack adds one Heart Recovery slot: 10 Souls for +1 Heart, clearing corruption up to your current maximum. Each slot can be bought once per opening. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`.
+
+#### GLOBAL pool (2)
+
+- **💰 Soul Tithe** — `SOUL_TITHE` · BOON · Other group · GLOBAL scope · pool GLOBAL · Rare; **parameters:** stack cap x3; 11 Souls; per-stack stat deltas: excisionCadence -1. **In-game behavior:** Earns one extra Soul every six target clears, with the interval shortened by one for each copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **⏳ Soul Ledger** — `SOUL_LEDGER` · BOON · Other group · GLOBAL scope · pool GLOBAL · Rare; **parameters:** stack cap x3; 13 Souls; per-stack stat deltas: reserveSouls +2. **In-game behavior:** For every five targets cleared, banks two extra Souls per copy for the end of the round. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🔒 Attribute Lock** — `ATTRIBUTE_LOCK` · BOON · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x1; 11 Souls. **In-game behavior:** Switches the scanner to category mode and protects the main category clue from ordinary masking. A fully stacked Blindspot can override it. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+### Mythic (7)
+
+#### Lilith pool (1)
+
+- **🗡️ Sigil Severance** — `SIGIL_SEVERANCE` · BOON · Other group · CULT_SPECIFIC scope · pool Lilith · Mythic; **parameters:** stack cap x3; 15 Souls; per-stack stat deltas: temporaryBlightNegationChance +0.25. **In-game behavior:** Each copy has a 25% chance to cancel a new temporary Blight. With three copies, it also has a 25% chance to cancel a permanent Blight. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### Cthulhu pool (1)
+
+- **🌊 Tidal Ward** — `TIDAL_WARD` · BOON · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; 16 Souls; per-stack stat deltas: invulnerabilitySeconds +0.75. **In-game behavior:** Adds three quarters of a second of target safety per copy after a squid effect, and makes coral hazards easier to click. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### The God-Machine pool (1)
+
+- **🧠 Human Machine Learning** — `HUMAN_MACHINE_LEARNING` · BOON · Other group · GOD_SPECIFIC scope · pool The God-Machine · Mythic; **parameters:** stack cap x3; 16 Souls. **In-game behavior:** Each click has a 50% chance to prevent Heart damage. After it triggers, it cannot help again for four seconds minus your copies, with a half-second minimum. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Hastur pool (2)
+
+- **⚡ Chain Lightning** — `CHAIN_LIGHTNING` · BOON · Other group · GOD_SPECIFIC scope · pool Hastur · Mythic; **parameters:** stack cap x3; 17 Souls. **In-game behavior:** Each connection independently has a 20% / 35% / 50% chance to extend the lightning chain, up to 3 / 5 / 7 active targets. Linked targets are excised in unison. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **📣 Court Crier** — `COURT_CRIER` · BOON · Other group · GOD_SPECIFIC scope · pool Hastur · Mythic; **parameters:** stack cap x3; 16 Souls; per-stack stat deltas: clueWindowSeconds +0.75. **In-game behavior:** Keeps the boss’s clue visible for longer before it changes. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### GLOBAL pool (1)
+
+- **🩸 Transfusion Pact** — `TRANSFUSION_PACT` · BOON · Other group · GLOBAL scope · pool GLOBAL · Mythic; **parameters:** stack cap x3; 15 Souls. **In-game behavior:** Whenever you lose a Heart, gain two Souls per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🔍 Omniscient Lens** — `OMNISCIENT_LENS` · BOON · Other group · SCANNER scope · pool SCANNER · Mythic; **parameters:** stack cap x3; 16 Souls. **In-game behavior:** Reveals field labels in order: one copy shows the main category, two show the main and subcategory, and three or more also reveal color. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/ui/App.tsx`.
+
+### Legendary (8)
+
+#### Lilith pool (1)
+
+- **💰 Rumpel's Bargain** — `RUMPEL_S_BARGAIN` · BOON · Other group · GOD_SPECIFIC scope · pool Lilith · Legendary; **parameters:** stack cap x3; 20 Souls. **In-game behavior:** When a target timer expires, grants temporary Boons based on how many intruders are on screen. More copies extend how long they last. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Cthulhu pool (1)
+
+- **👆 Pop Helper** — `POP_HELPER` · BOON · Other group · CULT_SPECIFIC scope · pool Cthulhu · Legendary; **parameters:** stack cap x1; 11 Souls; per-stack stat deltas: helperCount +1. **In-game behavior:** Automatically clicks a bubbled target when available, otherwise the current target. Clanker Think disables it. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### The God-Machine pool (1)
+
+- **❄️ Kelvinsecond** — `KELVINSECOND` · BOON · Other group · GOD_SPECIFIC scope · pool The God-Machine · Legendary; **parameters:** stack cap x3; 20 Souls; per-stack stat deltas: freezeSeconds +1. **In-game behavior:** Just before a target disappears, freezes targets and their timers for a few seconds. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (3)
+
+- **🧶 Yarnball** — `NYA_RN_BALL` · BOON · Other group · CULT_SPECIFIC scope · pool Nyarlathotep · Legendary; **parameters:** stack cap x3; 22 Souls; per-stack stat deltas: concurrentTethers +1, bounceVelocityPercent +15. **In-game behavior:** A bouncing yarn ball clicks targets or walls and leaves moving tethers. Passing a tether through a target clears it; copies add one simultaneous tether and 15% ball speed each. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`.
+
+- **🔐 Vault Lock** — `VAULT_LOCK` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Legendary; **parameters:** stack cap x3; 22 Souls. **In-game behavior:** At round start, pauses the game so you can protect up to one Boon per copy for that round. The first copy earns 25 Souls at round end; two copies earn 50 Souls on first entering Nyarlathotep’s shop; three copies earn 100 Souls during a Nyarlathotep boss reset. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`.
+
+- **👁️ The Unblinking Eye** — `UNBLINKING_EYE` · BOON · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Legendary; **parameters:** stack cap x3; 21 Souls; per-stack stat deltas: watchedTargets +1. **In-game behavior:** An eye watches one target near expiry per copy. Clicking its eye clears the target but adds one third of a Heart in corruption; clicking the watched target heals one third, spilling into other damaged Hearts. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### GLOBAL pool (1)
+
+- **👑 Cosmic Dividend** — `COSMIC_DIVIDEND` · BOON · Other group · GLOBAL scope · pool GLOBAL · Legendary; **parameters:** stack cap x3; 20 Souls. **In-game behavior:** At round end, earns 10% of your current Souls per copy, rounded down. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🎯 Quantum Reticle** — `QUANTUM_RETICLE` · BOON · Other group · SCANNER scope · pool SCANNER · Legendary; **parameters:** stack cap x3; 21 Souls. **In-game behavior:** Reduces the number of background emojis by three per copy, down to none. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+### Ancient (2)
+
+#### GLOBAL pool (1)
+
+- **🏺 Vessel Ward** — `VESSEL_WARD` · BOON · Other group · GLOBAL scope · pool GLOBAL · Ancient; **parameters:** stack cap x1; 28 Souls; per-stack stat deltas: heartLossPrevention +1. **In-game behavior:** Prevents the first lost Heart in each round. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **👁️ True Sight Matrix** — `TRUE_SIGHT_MATRIX` · BOON · Other group · SCANNER scope · pool SCANNER · Ancient; **parameters:** stack cap x1; 28 Souls; per-stack stat deltas: scannerOpacity +1. **In-game behavior:** Protects scanner clues from effects that hide them, except a fully stacked Blindspot. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`.
 
 ## Blights
 
-30. `WILD_PROLIFERATION` — Wired: chance-based extra active targets.
-31. `DOUBLE_BUBBLE` — Wired: acquisition activates Popit-Girl and its bubble hit/timer deltas apply.
-32. `BUBBLE_DRIFT` — Wired: seeded drift scope grows exponentially by stack.
-33. `W4Y` — Wired: Spot the Difference auto-activates, three target segments occupy three of the four quadrants, and their positions reflect the source target across both center axes; non-target ambient emojis mirror into all quadrants and their hitboxes resolve/remove as one group. TEST limits mirrors to its active region. Both center axes render matching split guides.
-34. `MIRROR_JITTER` — Wired: click roll teleports the emoji instead of registering the click.
-35. `CHROMATIC_BLINDNESS` — Wired: color clue exclusions are handled in scanner rendering.
-36. `CORRALLING` — Wired: half-second faint preview precedes an active horizontal/vertical coral line; at three stacks diagonal lines are also eligible. Active lines last one second and the existing click-radius penalty remains.
-37. `THICKENED_MEMBRANE` — Wired: bubble click can grant Soul without reducing required hits.
-38. `BLINDSPOT` — Wired: switches the scanner to category mode and masks random category clues; at three stacks, masking overrides Attribute Lock, Crisp Telemetry, and scanner-immunity Boons that would otherwise protect clues.
-39. `CORNER_TENDRIL` — Wired: periodic repositioning also refreshes targets, scanner data, and arrows at max stacks.
-40. `EXPANDED_FLOCK` — Wired: cluster size and odd-target count deltas.
-41. `FLEETING_OMEN` — Wired: clue window delta and expiry cap.
-42. `SUB_TAG_SCRAMBLE` — Wired: subcategory clue exclusions are handled in scanner rendering.
-43. `LINGERING_CURSE` — Wired: expiry roll calls the temporary-to-permanent inventory conversion hook.
-44. `ABYSSAL_SWARM` — Wired: Tent-So-Cruel activation and overlay/invulnerability scaling.
-45. `FEVERED_WHISPERS` — Wired: three-stack double-damage branch across boards.
-46. `LEAKING_LIFE` — Wired: stack-scaled cadence and apparition cap, animated ghosts and progress ring around a random Heart, safe completion at the cap, and Heart damage on early/wrong clicks or overflow.
-47. `BLIND_HORIZON` — Wired: target-spawn scanner concealment scales by 500 ms per stack, with Crisp Telemetry exception.
-48. `VOLATILE_DECK` — Wired: all tiers are available, inventory stack caps are removed, normal offer counts are preserved, target spawns add one target per stack, ambient and decoy spawns multiply by stack, and every target has an independent expiry/replacement timer. Other numeric modifier effects scale by Volatile stacks; trigger thresholds use acquired stack counts.
-49. `SOUL_BANKRUPTCY` — Wired: base reroll cost is multiplied by stack count.
-50. `SCRAMBLED_FREQUENCIES` — Wired: forces category mode, shows all three clue tags, and reshuffles their positions every 650 ms in every scanner unit.
+Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5 · Ancient: 2 (total 53).
 
-## Additional updates
+### Common (7)
 
-51. Separate scanner cards per active target — Wired: `BottomScanner` renders one card per active target.
-52. `POP_HELPER` Legendary, stack limit 1 — Wired in catalog and helper runtime.
-53. This numbered behavior checklist and the matching code audit are maintained with the implementation.
+#### Lilith pool (3)
 
-- Chain Lightning applies its stack-scaled continuation probability independently at every connection; the chain ends on the first failed hop and never exceeds its existing target limit.
-- Blight Bargain grants the existing free rerolls and gives each generated paid Boon offer a `5% × stack` discount chance, reducing a successful offer's price by `5% × stack`. Base catalog prices are unchanged, and regular and Nya-rcoleptic offer rolls stay separate.
-- Machine Learning begins each round with fresh accuracy counters and its stack-scaled first evaluation interval. Only target hits, ambient hits, chamber-edge misses, and target escapes count toward learning; interior empty clicks and absorbed clicks do not.
+- **😈 Loki's 2 Cents** — `LOKI_S_2_CENTS` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Lilith · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=true; per-stack stat deltas: copies +2; expiry delta +0.3s/stack; round timer delta +0.3s/stack; activates Fecundity. **In-game behavior:** Adds two extra copies of targets to the board and activates the Fecundity effect. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; acquisition activates Fecundity **Code path:** `src/config/GameConfig.ts`, `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
 
-## Homecoming encounter and hazard timing updates
+- **✨ Added Ambience** — `ADDED_AMBIENCE` · BLIGHT · Other group · GLOBAL scope · pool Lilith · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=true; per-stack stat deltas: ambientEmojis +5; expiry delta +0.2s/stack; round timer delta +0.2s/stack. **In-game behavior:** Adds harmless background emojis to the board. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
 
-- Lilith boss and Homecoming Lilith encounters draw temporary Blights from the currently eligible catalog pool, respecting each Blight's stack limit and eligibility rules instead of selecting the first catalog entry repeatedly.
-- Nyarlathotep Phase 1 requires 15 Hazard picks. The same configured threshold drives both the shop manager and visible progress text.
-- Sudden field hazards show a faint (`30%` opacity) warning for `500 ms` before they can penalize play. This is wired for tentacle overlays, Corralling lines, Corner Tendril repositioning, the Machine laser, PointOut arrows, Imposter Impasta copies, and Mirror Mirage phantoms; telegraphed entities and repositioned targets remain non-damaging until activation.
-- Each Mirror Mirage phantom and Imposter Im🍝 copy independently has a `50%` chance to use an emoji distinct from its active target. The other `50%` keeps the existing matching emoji; distinct picks avoid the target's category traits when the catalog allows it.
-- Both copy effects are rebuilt for every Spot the Difference target. The ambient tick captures entity IDs before processing a frame, so copies added by a target-expiry callback cannot be mistaken for old array entries and expired immediately when ambient cleanup changes array indices. Imposters clear with the replaced target group; Mirror Mirage phantoms keep their `1.5s` lifetime.
-- During two-way Spot the Difference, Imposter Im🍝 spawns in the half opposite its target; Mirror Mirage spawns on the opposite half. With `w4y`, Imposters use a non-target quadrant and each Mirror Mirage stack places phantoms in all three quadrants other than the target's. Placement stays inside the chamber and creates hitboxes for every copy.
+- **🌿 Wild Proliferation** — `WILD_PROLIFERATION` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Lilith · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; mechanic tag Fecundity. **In-game behavior:** When targets spawn, each copy has a 15% chance per stack to add that many extra targets to the active timer. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag Fecundity **Code path:** `src/core/RoundEngine.ts`.
 
-## Nyarlcoleptic shop cadence and target copies
+#### Cthulhu pool (1)
 
-- Nyarlcoleptic shop milestones are measured against elapsed time in the current round. With `n` active stacks, a shop is scheduled at each `i / (n + 1)` milestone (`i = 1…n`): one stack fires at 1/2, two at 1/3 and 2/3, and three at 1/4, 2/4, and 3/4. Higher stack counts extend the same evenly spaced cadence.
-- Discrete ticks queue every crossed milestone and consume each milestone once, preventing duplicate openings when a tick crosses multiple thresholds. The cadence ends before round completion; the ordinary end-of-round shop remains the only shop at completion. Nyarlcoleptic's ordinary shop offers, purchase behavior, and modifier effects remain enabled.
-- Loki and Fecundity copies retain their linked-copy lifecycle and mode placement rules. In ordinary play, Fecundity keeps its same-emoji copy behavior. In OddOut, Spot the Difference, and EyeSpy contexts, spawned target copies use distinct emoji; OddOut copies remain valid outliers, and Spot the Difference copies retain the target's assigned side.
-- Omniscient Lens reveals emoji taxonomy in ordered tiers: stack 1 shows main category, stack 2 adds subcategory, and stack 3 or higher adds color.
+- **🫧 Double Bubble** — `DOUBLE_BUBBLE` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Cthulhu · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=true; expiry delta +0.3s/stack; round timer delta +0.3s/stack; mechanic tag Girly-Pop. **In-game behavior:** Automatically activates Girly-Pop when acquired. Targets need extra bubble hits, and the added timer effects scale with copies. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag Girly-Pop **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
 
-## Menu and scanner follow-ups
+#### The God-Machine pool (1)
 
-- Boon and Blight hover/focus descriptions are available through Scanner 1 from Vital Signs and shop offers whether the pause menu is open or closed. With the menu open, Vital Signs remains visible above the backdrop and an active description raises Scanner 1 to its layer; when the preview ends, Scanner 1 returns beneath the menu. Scanner 1 remains rendered alongside the independently positioned Scanner 2+ cards.
-- Attribute Lock, Blindspot, Chromatic Blindness, Sub-Tag Scramble, Blind Horizon, Scrambled Frequencies, Complete Eclipse, Directional Indication, and Static Flicker all put the scanner in category mode while active. Their catalog descriptions state that category-mode behavior.
-- During TECH's active scanner flash window, forced category mode uses twice the adjusted image-mode duration; flash bonuses apply before the category multiplier, and Static Flicker continues to delay updates.
-- Page HUD panels use their own absolute document-space `left`/`top` anchors. A hidden layout placeholder preserves the original flow slot; dragging updates the panel's anchor directly, independently of other panels, with edge snapping, viewport-safe clamping, and persisted coordinates.
+- **➕ Add_Spot_Difference.exe** — `ADD_SPOT_DIFFERENCE_EXE` · BLIGHT · Other group · CULT_SPECIFIC scope · pool The God-Machine · Common; **parameters:** stack cap x1; no catalog Soul cost; temporary=true; expiry delta +0.5s/stack; round timer delta +0.5s/stack; mechanic tag Spot the Difference; activates Spot the Difference. **In-game behavior:** Adds a Spot the Difference challenge to the round. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag Spot the Difference; acquisition activates Spot the Difference **Code path:** `src/modifiers/DraftManager.ts`.
 
-## Verified checks
+#### GLOBAL pool (1)
 
-Vitest also covers Nyarlcoleptic 1/2/3+ round milestones, tick catch-up without repeat firing, exclusion at round completion, the retained shop flow, distinct Loki/Fecundity copy emojis and mode constraints, and Omniscient Lens's ordered 1/2/3+ reveal tiers. TEST region switching and immobility, four-quadrant W4Y ambient mirrors, Quadrant Lock regions, Blindspot max-stack masking, dynamic scanner order, Volatile Deck scaling/shop limits, and Leaking Life cadence and Heart handling are covered alongside the other modifier tests.
+- **⏳ Brisk Decay** — `BRISK_DECAY` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; per-stack stat deltas: targetShrinkSeconds -0.4. **In-game behavior:** Gives targets less time before they disappear. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/ModifierRuntime.ts`.
 
-## Scanner cards and catalog copy
+#### SCANNER pool (1)
 
-- Each active target has a separate scanner card keyed by target ID and stored at its own viewport position. Cards start in deterministic CSS-pixel slots and can be moved using a dedicated grip with mouse, pen, or touch.
-- During a drag, pointer movement is captured, touch gestures are disabled for the panel, and bounds are clamped to the appropriate document or viewport. Releasing within 12 pixels of an edge or past it snaps flush; an interior release stays where dropped. Scanner cards remain fixed while scrolling and above page HUDs. Their sizes do not scale with ordinary laptop/desktop viewport height.
-- Vital Signs labels the active modifier inventory as Boons and Blights. Scanner cards remain at a 260px maximum width with bounded, internally scrollable height; longer category clues wrap inside each card.
-- Page HUD positions persist as document coordinates and follow scrolling naturally. Each panel updates its own absolute `left`/`top` anchor while a hidden placeholder preserves its layout slot, so phase reflows and sibling panels do not move it. Removed panels keep their saved anchors for re-add and reload.
-- The menu's persisted **HUD COLLISION** checkbox defaults to on. Dragging pushes overlapping page HUDs only within the page group and viewport panels only within the viewport group. With collision off, panels in either group can overlap freely; the two coordinate spaces never push one another.
-- `PlainDescriptions.ts` supplies reviewed player-facing text for every catalog entry. Catalog `description` and `summary` use that text, so shop, inventory, and scanner previews share consistent descriptions. Coverage tests require an override for every Boon and Blight and check high detail entries against their runtime triggers and stack rules.
+- **📺 Static Flicker** — `STATIC_FLICKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; per-stack stat deltas: scannerDelaySeconds +0.2. **In-game behavior:** Switches the scanner to category mode and delays clue updates by 0.2 seconds per copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
 
-## HUD and Pinball presentation
+### Uncommon (11)
 
-- HUD panels use separate saved anchors. Page panels clamp within the document and snap within 12 CSS pixels of a visible edge; scanners clamp and snap in viewport space. The menu collision setting controls peer pushing independently within those two groups.
-- Pinball starts each ball inside the outer-right launcher lane and animates it upward before release into the wider field. The smaller bumpers provide strong rebounds; walls and sloped guides add no bounce. Squid flippers swing smoothly with head-first inward tips and apply collision velocity from their current swing. The manual drain control and its keyboard shortcut are removed.
+#### Lilith pool (2)
 
-## Target expiry baselines
+- **🌫️ Halia's Hazy Blights** — `HALIA_S_HAZY_BLIGHTS` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Lilith · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Adds one temporary Blight per copy at the start of each round. These Blights are removed when the round ends. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/ui/App.tsx`.
 
-- Standard rounds use a 10-second (`10,000 ms`) base target expiry.
-- Campaign bosses use a 7-second (`7,000 ms`) base target expiry.
-- Azathoth uses the boss baseline plus a configured one-second bonus, for an 8-second (`8,000 ms`) base expiry.
-- These are base windows: active Boon, Blight, and mechanic deltas still apply, followed by the normal minimum and any `Fleeting Omen` ceiling. Homecoming's six-round gauntlet continues to use its separate 5-second base window.
+- **🪞 Mirror Mirage** — `MIRROR_MIRAGE` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Lilith · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; per-stack stat deltas: phantomCount +1; expiry delta +0.4s/stack; round timer delta +0.4s/stack. **In-game behavior:** Adds fading mirror images near targets. Clicking one counts as a miss. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
 
-## Shop and scanner corrections
+#### Cthulhu pool (2)
 
-- End-of-round draft setup now rebuilds offer arrays to the computed slot count and caps expansion at six slots per category. Frozen entries are restored only into valid slots, so stale or oversized state cannot expose phantom slots on the first shop open.
-- Offer counts are whole numbers capped at six, and draft picks cannot address an out-of-range offer slot. Clearing inventory clears purchased-slot markers, frozen pools, forced picks, and reroll credits before generating the next clean set, so empty slots do not persist until a reroll and overflow indices cannot create extra picks.
-- Nya-rcoleptic mid-round shop offers, purchased slots, freezes, reroll price, and free picks are separate from the regular round-end shop. It exposes Boons and stack-scaled Heart recovery only, with zero Blight slots/picks. Its rerolls cannot consume regular `BLIGHT_BARGAIN` credits, and opening or closing it leaves regular offers and forced Blight quota intact. The ordinary round-end shop stays the standard Boon/Blight draft even when the Nya-rcoleptic Boon is owned.
-- `BLIGHT_BARGAIN` is a stackable Boon: each accepted Blight acquisition grants one free Boon reroll per owned copy. Those free rerolls are used before paid rerolls; without the Boon Blight picks grant no rerolls.
-- Scanner 1 remains rendered alongside Scanner 2+ and sits under the pause-menu backdrop by default. Hovering or focusing a Vital Signs Boon/Blight raises Scanner 1 to Vital Signs's layer and displays that modifier's description; ending the inspection returns it under the backdrop. Scanner 2+ retain their normal layer and independent target positions.
+- **🫧 Popit-Girl!** — `POPIT_GIRL` · BLIGHT · Main group · CULT_SPECIFIC scope · pool Cthulhu · Uncommon; **parameters:** stack cap x1; no catalog Soul cost; temporary=true; expiry delta +0.5s/stack; round timer delta +0.5s/stack; activates Girly-Pop. **In-game behavior:** Gives targets bubble shields that take clicks to pop before the target can be cleared. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; acquisition activates Girly-Pop **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
 
-## Independent target spawn cadences
+- **🌊 Bubble Drift** — `BUBBLE_DRIFT` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Cthulhu · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; expiry delta +0.4s/stack; round timer delta +0.4s/stack. **In-game behavior:** Field emojis drift in random directions and speeds. Each copy doubles the drift area and strength. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
 
-- Intruding Intruders, Addition's extra OddOut groups, and Double Agent replenishment each keep a separate countdown in `RoundEngine`. Each cadence matches the active target expiry interval, advances during active gameplay even when targets are excised early, and pauses with the simulation. Their spawned targets continue to use the existing active target expiry and excision lifecycle.
-- Timer values are clamped at zero while counting down and reset to a finite cadence after one spawn wave. Round completion and failure stop the tick loop and clear entities, preventing overdue timers from producing post-round spawns.
+#### The God-Machine pool (4)
+
+- **🧭 w4y** — `W4Y` · BLIGHT · Other group · CULT_SPECIFIC scope · pool The God-Machine · Uncommon; **parameters:** stack cap x1; no catalog Soul cost; temporary=false; per-stack stat deltas: quadrantSplit +1; expiry delta +0.6s/stack; round timer delta +0.6s/stack; mechanic tag Spot the Difference. **In-game behavior:** Automatically activates Spot the Difference. Ambient emojis mirror into all four quadrants; target copies appear in three segments, leaving out one segment that does not contain the main target. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; mechanic/prerequisite tag Spot the Difference **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/RitualCanvas.tsx`.
+
+- **🧭 Directional Indication** — `DIRECTIONAL_INDICATION` · BLIGHT · Other group · SCANNER scope · pool The God-Machine · Uncommon; **parameters:** stack cap x2; no catalog Soul cost; temporary=false; expiry delta +0.5s/stack; round timer delta +0.5s/stack. **In-game behavior:** Switches the scanner to category mode and adds direction clues. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
+
+- **🪞 Mirror Jitter** — `MIRROR_JITTER` · BLIGHT · Other group · SCANNER scope · pool The God-Machine · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; expiry delta +0.3s/stack; round timer delta +0.3s/stack. **In-game behavior:** Each copy gives a clicked emoji a 20% chance per copy to teleport away instead of registering the click. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **📺 Line Noise** — `LINE_NOISE` · BLIGHT · Other group · CULT_SPECIFIC scope · pool The God-Machine · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: canvasBlur +0.1; expiry delta +0.3s/stack; round timer delta +0.3s/stack. **In-game behavior:** Adds 0.3 seconds to target expiry per stack. The catalog also declares `canvasBlur +0.1` per stack, but no runtime/UI consumer applies that blur; this effect is **partially wired**. **Wiring:** `ModifierRuntime` applies the expiry bonus via `RoundEngine`; `canvasBlur` is declared in `ModifierCatalog` but has no consumer.
+
+#### Hastur pool (1)
+
+- **🎭 Inversion** — `INVERSION` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=true. **In-game behavior:** Targets start at their largest size and steadily shrink until they disappear. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### GLOBAL pool (1)
+
+- **🥊 Heavy Hand** — `HEAVY_HAND` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: graceBufferMs -50. **In-game behavior:** Shortens the grace period after a click, so another click can count sooner. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/config/GameConfig.ts`, `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🙈 Chromatic Blindness** — `CHROMATIC_BLINDNESS` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one color clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+### Rare (18)
+
+#### Lilith pool (1)
+
+- **👥 Intruding Intruders** — `INTRUDING_INTRUDERS` · BLIGHT · Main group · CULT_SPECIFIC scope · pool Lilith · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; expiry delta +1s/stack; round timer delta +1s/stack. **In-game behavior:** Adds distinct targets that share the active target expiry timer, and adds one further intruder per copy on an independent cadence matching the target expiry interval. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Cthulhu pool (2)
+
+- **🪸 Corralling** — `CORAL_CORRALLING` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: clickRadius -1; expiry delta +0.4s/stack; round timer delta +0.4s/stack. **In-game behavior:** A faint coral line warns for half a second before crossing the field horizontally or vertically; at three copies it can also cross diagonally. Touching an active line triggers a tentacle strike. Each copy reduces click radius by one pixel. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🛡️ Thickened Membrane** — `THICKENED_MEMBRANE` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Cthulhu · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; expiry delta +0.4s/stack; round timer delta +0.4s/stack. **In-game behavior:** A bubble click has a 25% chance to grant one Soul without bringing the target closer to being cleared. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### The God-Machine pool (2)
+
+- **🔓 Please Unlock Ritual** — `PLEASE_UNLOCK_RITUAL` · BLIGHT · Main group · GOD_SPECIFIC scope · pool The God-Machine · Rare; **parameters:** stack cap x2; no catalog Soul cost; temporary=true; expiry delta +1.5s/stack; round timer delta +1.5s/stack. **In-game behavior:** Every few seconds, pauses your input behind a slider. Drag it in the shown direction to unlock and gain a little time. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **📌 Cursor Pin** — `CURSOR_PIN` · BLIGHT · Other group · CULT_SPECIFIC scope · pool The God-Machine · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every 5 seconds, a TECH system interrupt locks the cursor for 0.4, 0.6, or 0.8 seconds depending on its stack count. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Hastur pool (8)
+
+- **🙈 Blindspot** — `BLINDSPOT` · BLIGHT · Main group · SCANNER scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; per-stack stat deltas: maskedBadges +1; expiry delta +0.6s/stack; round timer delta +0.6s/stack. **In-game behavior:** Switches the scanner to category mode and masks random category clues. At three copies, it can obscure clues despite Attribute Lock, Crisp Telemetry, or scanner-protection effects. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+- **🦑 Corner Tendril** — `CORNER_TENDRIL` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: cornerTendrilPushPx +24; expiry delta +0.3s/stack; round timer delta +0.3s/stack. **In-game behavior:** Periodically moves field emojis to new positions. At three copies, it also reshuffles all active targets and refreshes their scanner clues and directional arrows. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🏹 PointOut** — `POINTOUT` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; per-stack stat deltas: pointOutArrowLifetimeSeconds -1. **In-game behavior:** Adds clickable arrows that point toward ambients and decoys; missed arrows corrupt a Heart. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/ui/RitualCanvas.tsx`.
+
+- **🍝 Imposter Im🍝** — `IMPOSTER_IMPASTA` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; expiry delta +0.4s/stack; round timer delta +0.4s/stack. **In-game behavior:** Adds see-through copies of a random target. More stacks make the copies more visible; clicking one damages a Heart. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🕵️‍♂️🕵️ Double Agent** — `DOUBLE_AGENT` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; expiry delta +0.3s/stack; round timer delta +0.3s/stack. **In-game behavior:** In OddOut clusters, turns one decoy per stack into an extra target. Outside OddOut, marks one ambient emoji per stack as a hidden target; its independent timer replenishes cleared marks. Missing one adds one third of a Heart in corruption per stack. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **➕ Addition** — `ADDITION` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; per-stack stat deltas: oddOutClusters +1; expiry delta +1s/stack; round timer delta +1s/stack; mechanic tag OddOut; activates OddOut. **In-game behavior:** Adds another OddOut target and category matched group on its own cadence, independent of primary target excision. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys.; mechanic/prerequisite tag OddOut; acquisition activates OddOut **Code path:** `src/core/RoundEngine.ts`.
+
+- **🕊️ Expanded Flock** — `EXPANDED_FLOCK` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; expiry delta +0.3s/stack; round timer delta +0.3s/stack; mechanic tag OddOut. **In-game behavior:** Adds two decoy emojis and one odd target per copy to each OddOut group. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared.; mechanic/prerequisite tag OddOut **Code path:** `src/core/RoundEngine.ts`.
+
+- **🔮 Fleeting Omen** — `FLEETING_OMEN` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: clueWindowSeconds -0.5. **In-game behavior:** Shortens the clue window by half a second per copy and caps target time at the base timer divided by one plus your copies. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (3)
+
+- **🤖 Clanker Think** — `CLANKER_THINK` · BLIGHT · Main group · GLOBAL scope · pool Nyarlathotep · Rare; **parameters:** stack cap x1; no catalog Soul cost; temporary=true; per-stack stat deltas: autoclickersDisabled +1. **In-game behavior:** Turns off all automatic clickers, including helpful and harmful ones. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🔒 Scarcity Clause** — `SCARCITY_CLAUSE` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x2; no catalog Soul cost; temporary=true; per-stack stat deltas: boonOfferSlots -1. **In-game behavior:** Removes one Boon offer per copy, down to one offer. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/DraftManager.ts`.
+
+- **🫣 Narrowed Fate** — `NARROWED_FATE` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Rare; **parameters:** stack cap x2; no catalog Soul cost; temporary=true; per-stack stat deltas: blightOfferSlots -1. **In-game behavior:** Removes one Blight offer per copy, down to one offer; required Blight picks stay the same. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### GLOBAL pool (1)
+
+- **💸 Soul Tithe Debt** — `SOUL_TITHE_DEBT` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false; per-stack stat deltas: soulSuppressionCadence -1. **In-game behavior:** Some targets you clear earn no Souls. Extra copies make this happen more often. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🔀 Sub-Tag Scramble** — `SUB_TAG_SCRAMBLE` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one subcategory clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+### Mythic (10)
+
+#### Lilith pool (2)
+
+- **🃏 Fool's Blight** — `FOOL_S_BLIGHT` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Lilith · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Each target expiry grants permanent Blights. More copies grant more Blights each time. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
+
+- **🕯️ Lingering Curse** — `LINGERING_CURSE` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Lilith · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** When a target timer expires with targets still active, each copy gives a 25% chance per stack to make temporary Blights permanent, up to the number of expired targets. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Cthulhu pool (2)
+
+- **🐙 Tent-So-Cruel** — `TENT_SO_CRUEL` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x2; no catalog Soul cost; temporary=false. **In-game behavior:** Activates five Squid/Octopus overlays; with Fecundity, the second stack adds two overlays and speeds their cadence. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
+
+- **🦑 Abyssal Swarm** — `ABYSSAL_SWARM` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Automatically activates Tent-So-Cruel, keeps squid and octopus overlays visible longer per copy, and shortens the post-tentacle safety period per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### The God-Machine pool (1)
+
+- **🔴 The Machine is a Deadly Laser** — `THE_MACHINE_IS_A_DEADLY_LASER` · BLIGHT · Other group · GOD_SPECIFIC scope · pool The God-Machine · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every 2.0 / 1.8 / 1.6 seconds, a faint laser warning appears for half a second before it sweeps across the field. If the active laser crosses the mouse cursor, it adds one third of a Heart in corruption. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (3)
+
+- **🔀 Ra-nya-omizer Run** — `RA_NYA_OMIZER_RUN` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Each click rerolls one active Boon or Blight per copy, choosing either type at random and keeping the same tier. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`.
+
+- **🗣️ Hate Speech** — `HATE_SPEECH` · BLIGHT · Other group · GLOBAL scope · pool Nyarlathotep · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=true; per-stack stat deltas: emptyClickCorruption +0.3333333333333333. **In-game behavior:** Clicking empty space damages a Heart. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+- **💬 Fevered Whispers** — `FEVERED_WHISPERS` · BLIGHT · Other group · GLOBAL scope · pool Nyarlathotep · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** One or two copies start each round with one third or two thirds of a Heart corrupted. At three copies, Heart loss deals double damage across all boards instead of resetting leftover corruption. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### GLOBAL pool (1)
+
+- **🩸 Leaking Life** — `LEAKING_LIFE` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every five seconds minus your copies, with a one-second minimum, apparitions appear around a random Heart. The count is eight minus your copies, with a minimum of one. Clicking that Heart too early, clicking another Heart, or letting the count overflow costs one Heart. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **⬛ Blind Horizon** — `BLIND_HORIZON` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode, then hides its clues whenever a target appears for half a second per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
+
+### Legendary (5)
+
+#### The God-Machine pool (1)
+
+- **🤖 Machine Learning** — `MACHINE_LEARNING` · BLIGHT · Other group · GOD_SPECIFIC scope · pool The God-Machine · Legendary; **parameters:** stack cap x3; no catalog Soul cost; temporary=true. **In-game behavior:** An automatic clicker learns from this round’s target and ambient hits, chamber-edge misses, and target escapes. Interior empty-space clicks and absorbed clicks do not affect its accuracy. Its learning resets each round; it may clear a target or hit an ambient emoji and cost you a Heart. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+#### Nyarlathotep pool (2)
+
+- **⏳ The Lazing Chaos** — `THE_LAZING_CHAOS` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Legendary; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every 1.5 to 3.5 seconds, disables one random Boon per copy for five seconds. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+
+- **🃏 Volatile Deck** — `VOLATILE_DECK` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Nyarlathotep · Legendary; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Unlocks every shop tier and removes modifier inventory stack caps, while shop offer counts stay unchanged. Each copy adds one target emoji per target wave and multiplies ambient and decoy spawns; every target has its own expiry and replacement timer. Other numeric Boon and Blight effects multiply by copies, while special triggers use actual copy counts. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/modifiers/ModifierRuntime.ts`, `src/ui/App.tsx`.
+
+#### GLOBAL pool (1)
+
+- **⛓️ Soul Bankruptcy** — `SOUL_BANKRUPTCY` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Legendary; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Multiplies the shop reroll price by the number of copies. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`.
+
+#### SCANNER pool (1)
+
+- **🌀 Scrambled Frequencies** — `SCRAMBLED_FREQUENCIES` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Legendary; **parameters:** stack cap x1; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and continuously shuffles the positions of the main, subcategory, and color tags. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+### Ancient (2)
+
+#### GLOBAL pool (1)
+
+- **💔 Fragile Vessel** — `FRAGILE_VESSEL` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Ancient; **parameters:** stack cap x1; no catalog Soul cost; temporary=false; per-stack stat deltas: maxHearts -1. **In-game behavior:** Reduces your maximum Hearts from three to two. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+
+#### SCANNER pool (1)
+
+- **🌑 Complete Eclipse** — `COMPLETE_ECLIPSE` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Ancient; **parameters:** stack cap x1; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode, then blacks out its clues for the whole round. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+
+## Runtime architecture and exceptions
+
+- `ModifierCatalog.ts` supplies the normalized runtime IDs, player descriptions, explicit icons, aliases, delta maps, and roster metadata. `ModifierRuntime.ts` composes acquired stacks, temporary disable windows, positive-delta inversion, target expiry, and round timer values. `baseCount()` deliberately separates acquired stacks from Volatile Deck's numeric effect multiplier.
+- `DraftManager.ts` and `ShopEngine.ts` own eligibility, offer generation, required Blight picks, temporary/permanent inventory, purchase/reroll/freeze state, discounts, and isolated Nya-rcoleptic vs. regular shops. A shop-only parameter does not itself change the active round.
+- `RoundEngine.ts` owns round triggers, entities, click resolution, timers, scoring, Souls, Hearts, and snapshots. `CultMechanics.ts` owns cult-specific mechanics. `App.tsx`, `BottomScanner.tsx`, `RitualCanvas.tsx`, and Vital Signs consume snapshots for HUD and scanner behavior.
+- Empty `statDeltas` does not mean unwired: many effects are event-triggered. Conversely, a populated delta only works because its stat key has a consumer. Runtime modifier checks and numeric-key consumers are covered by the code and test suites; inventory count alone is not evidence of an active effect.
+- **Volatile Deck:** max 3 acquired stacks; numeric effects multiply while trigger thresholds use acquired stacks. It adds target count by stack, multiplies ambient and decoy spawns, caps population, and maintains one timer per target.
+- **Chain Lightning:** fresh continuation roll on every connection; first failed hop ends the chain; max target counts are 3/5/7.
+- **Blight Bargain:** per generated eligible Boon offer, both chance and discount are 5% per stack. Free rerolls are earned only on successful Blight acquisition; regular and Nya-rcoleptic pricing/offers remain separate.
+- **Scanner flash:** TECH forced-category mode doubles the adjusted image flash window after flash bonuses. Static Flicker's delay is a separate offset, not part of the multiplier.
+- **Shop separation:** Nya-rcoleptic Shop has independent Boon offers, prices, freezes, rerolls, and free-pick state; zero Blight slots/picks; and stack-scaled Heart recovery offers. The regular round-end shop keeps the standard mixed draft.
+- **Machine Learning:** round learning counters reset at round start; only target/ambient hits, chamber-edge misses, and target escapes enter the learning sample. Interior blanks/absorbed clicks do not.
+- **Known data/prose caution:** old canonical long-form spec text can diverge from implemented behavior. In particular, use runtime limits for stack scaling, cap/trigger semantics, shop lifecycle, and timers; this document records the reviewed player-facing behavior rather than copying those paragraphs wholesale. Catalog fields such as scope, roster, group, stack limit, and temporary status remain the source of truth for those metadata values.
+
+## Verification references
+
+Relevant regression files include `src/core/RoundEngine.test.ts`, `src/modifiers/DraftManager.test.ts`, `src/modifiers/ModifierRuntime.test.ts`, and scanner/HUD UI tests. Verify with `npm run typecheck`, `npm test`, and `npm run build`.

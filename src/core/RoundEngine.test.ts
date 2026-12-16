@@ -1025,15 +1025,17 @@ describe('RoundEngine', () => {
   });
   it('doubles the active scanner flash window in category mode while image mode keeps the base window', () => {
     const staticFlicker = MODIFIER_REGISTRY.getHazard('STATIC_FLICKER')!;
-    const category = new RoundEngine(catalog, 'category-flash-double', { modifiers: [{ modifier: staticFlicker }] });
-    const image = new RoundEngine(catalog, 'image-flash-base');
+    const calibration = MODIFIER_REGISTRY.getBoon('CALIBRATION_FLASH')!;
+    const category = new RoundEngine(catalog, 'category-flash-double', { modifiers: [{ modifier: staticFlicker }, { modifier: calibration, stacks: 2 }] });
+    const image = new RoundEngine(catalog, 'image-flash-base', { modifiers: [{ modifier: calibration, stacks: 2 }] });
     category.startRound(800, 600, 'TECH');
     image.startRound(800, 600, 'TECH');
-    category.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 1);
-    image.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 1);
+    const imageWindowMs = GAME_CONFIG.spotDifference.scannerFlashMs + 300;
+    category.tick(imageWindowMs + 1);
+    image.tick(imageWindowMs + 1);
     expect(category.snapshot().scannerVisible).toBe(true);
     expect(image.snapshot().scannerVisible).toBe(false);
-    category.tick(GAME_CONFIG.spotDifference.scannerFlashMs + 201);
+    category.tick(imageWindowMs + 201);
     expect(category.snapshot().scannerVisible).toBe(false);
   });
   it('can initialize a Homecoming round with only 50 seconds remaining', () => {

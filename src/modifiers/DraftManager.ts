@@ -1,7 +1,7 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
-import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
+import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
@@ -281,7 +281,13 @@ export class DraftManager implements IShopDraftStub {
     const chance = blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, true, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25);
     if (!modifier || chance > 0 && this.rng.next() < chance) return;
     this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId });
-    if (modifier.activatesMechanic) this.refreshOffersForEligibilityChange();
+    const prerequisite = modifier.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic] : undefined;
+    let grantedMechanic = false;
+    if (prerequisite?.kind === modifier.kind && !this.temporaryHazardInventory.some(entry => entry.intruderId === intruderId && entry.modifier.id === prerequisite.id)) {
+      const activated = this.registry.getHazard(prerequisite.id);
+      if (activated) { this.temporaryHazardInventory.push({ modifier: { ...activated, temporary: true }, intruderId }); grantedMechanic = true; }
+    }
+    if (modifier.activatesMechanic || grantedMechanic) this.refreshOffersForEligibilityChange();
   }
   addRandomTemporaryHazards(count: number, roundId: string): void {
     const pool = BLIGHT_CATALOG.filter(item => item.temporary);
@@ -422,9 +428,9 @@ export class DraftManager implements IShopDraftStub {
     this.refreshBlightOffers();
   }
   private modifierEligibilityContext(): { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] } {
-    const activeBlightMechanics = [...this.hazardInventory, ...this.temporaryHazardInventory.map(entry => entry.modifier)]
+    const ownedMechanics = [...this.boonInventory, ...this.hazardInventory, ...this.temporaryBoonInventory.map(entry => entry.modifier), ...this.temporaryHazardInventory.map(entry => entry.modifier)]
       .map(modifier => modifier.activatesMechanic).filter((mechanic): mechanic is string => !!mechanic);
-    return { ...this.eligibilityContext, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...activeBlightMechanics])] };
+    return { ...this.eligibilityContext, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])] };
   }
   private syncOfferSlots(): void {
     if (this.nyaRcolepticShopOpen) return;
@@ -492,7 +498,17 @@ export class DraftManager implements IShopDraftStub {
     while (offers.length < count && available.length) offers.push(available.splice(this.rng.int(0, available.length), 1)[0]!);
     return offers;
   }
-  private recordBoon(item: IBoonModifier, paid = modifierBasePrice(item)): void { const n = this.boonCounts.get(item.id) ?? 0; if (this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK') || n < item.stackLimit) { this.boonInventory.push(item); this.boonCounts.set(item.id, n + 1); this.boonPayments.set(item.id, [...(this.boonPayments.get(item.id) ?? []), paid]); } }
+  private recordBoon(item: IBoonModifier, paid = modifierBasePrice(item)): void {
+    const n = this.boonCounts.get(item.id) ?? 0;
+    if (this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK') || n < item.stackLimit) {
+      this.boonInventory.push(item); this.boonCounts.set(item.id, n + 1); this.boonPayments.set(item.id, [...(this.boonPayments.get(item.id) ?? []), paid]);
+      const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
+      if (prerequisite?.kind === item.kind && !this.boonInventory.some(active => active.id === prerequisite.id)) {
+        const activated = this.registry.getBoon(prerequisite.id);
+        if (activated) { this.boonInventory.push(activated); this.boonCounts.set(activated.id, (this.boonCounts.get(activated.id) ?? 0) + 1); this.boonPayments.set(activated.id, [...(this.boonPayments.get(activated.id) ?? []), 0]); }
+      }
+    }
+  }
   private randomizeBoonInInventory(): boolean {
     if (!this.boonInventory.length) return false;
     const index = this.rng.int(0, this.boonInventory.length);
@@ -537,15 +553,16 @@ export class DraftManager implements IShopDraftStub {
         this.allowedTiers = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
         this.allowedHazardTiers = this.allowedTiers;
       }
-      const autoGrant = item.id === 'DOUBLE_BUBBLE' ? 'POPIT_GIRL'
-        : item.id === 'W4Y' ? 'ADD_SPOT_DIFFERENCE_EXE'
-          : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL' : undefined;
+      const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
+      const autoGrant = prerequisite?.kind === item.kind ? prerequisite.id
+        : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL' : undefined;
+      let grantedMechanic = false;
       if (autoGrant && !this.hazardInventory.some(active => active.id === autoGrant)) {
         const activated = this.registry.getHazard(autoGrant);
-        if (activated) this.hazardInventory.push(activated);
+        if (activated) { this.hazardInventory.push(activated); grantedMechanic = !!activated.activatesMechanic; }
       }
       this.syncOfferSlots();
-      if (item.activatesMechanic) this.refreshOffersForEligibilityChange();
+      if (item.activatesMechanic || grantedMechanic) this.refreshOffersForEligibilityChange();
       if (item.id === 'VOLATILE_DECK') this.refreshAllOffers();
     }
   }
