@@ -36,6 +36,11 @@ describe('GauntletManager', () => {
     expect(boss.snapshot().phase).toBe(2);
     expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
   });
+  it('starts at an arbitrary remaining time selected by the Homecoming slider', () => {
+    const manager = new GauntletManager();
+    expect(manager.startAt(2, 73_000).remainingMs).toBe(73_000);
+    expect(manager.snapshot().overdrive).toBe(false);
+  });
   it('rejects starting outside the six Homecoming rounds', () => {
     const manager = new GauntletManager();
     expect(() => manager.startAt(0)).toThrow(RangeError);

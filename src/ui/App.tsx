@@ -16,6 +16,7 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ChesterChessGame, PaulPoolGame } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
+import { toggleTestActiveCult } from './testCultSetup';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
@@ -27,7 +28,7 @@ import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
 import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
-import { homecomingLaunchBlockReason } from './homecomingLaunch';
+import { homecomingInitialRemainingMs, homecomingLaunchBlockReason } from './homecomingLaunch';
 import { escapeMenuAction } from './menuKeyboard';
 import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, roundProgress, shopCanvasClass, shopPausesGameplay, usesPricedBoonBundleShop, type NyaRcolepticSchedule } from './shopPause';
 import './boss.css';
@@ -64,7 +65,7 @@ export function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [showHomecomingSetup, setShowHomecomingSetup] = useState(false);
   const [homecomingStartRound, setHomecomingStartRound] = useState(1);
-  const [homecomingLastFiftySeconds, setHomecomingLastFiftySeconds] = useState(false);
+  const [homecomingTimePercent, setHomecomingTimePercent] = useState(0);
   const [homecomingSetupError, setHomecomingSetupError] = useState('');
   const [gamePhase, setGamePhase] = useState<GameState>('TITLE');
   const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
@@ -83,6 +84,8 @@ export function App() {
   const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string } | null>(null);
   const [testModifierKind, setTestModifierKind] = useState<'boon' | 'hazard'>('boon');
   const [testModifierId, setTestModifierId] = useState('');
+  const [testCultStack, setTestCultStack] = useState<CultId[]>([]);
+  const [testShopActive, setTestShopActive] = useState(false);
   const [, setMinigameVersion] = useState(0);
   const engineRef = useRef<RoundEngine | null>(null);
   const machineRef = useRef(new GameStateMachine());
@@ -132,7 +135,7 @@ export function App() {
   const bossPhaseRef = useRef(0);
   const nyarlaRandomizeMsRef = useRef(0);
   const nyaRcolepticScheduleRef = useRef<NyaRcolepticSchedule>(initialNyaRcolepticSchedule);
-  const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; hearts?: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; startLast50Seconds: boolean } | null>(null);
+  const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; hearts?: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; homecomingTimePercent: number } | null>(null);
   pausedRef.current = paused;
   const pinballInputBlocked = () => {
     const liveRound = engineRef.current?.snapshot();
@@ -286,19 +289,19 @@ export function App() {
     if (!shopOverlayOpen) { pausedRef.current = freeze; setPaused(freeze); }
   };
 
-  const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, startLast50Seconds = false, initialHearts?: number) => {
+  const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
-    const activeCults = isGauntlet || isAzathoth ? GAUNTLET_CULTS.slice(0, isAzathoth ? GAME_CONFIG.gauntlet.roundCount : roundNumber) : [chosen];
+    const activeCults = isGauntlet || isAzathoth ? GAUNTLET_CULTS.slice(0, isAzathoth ? GAME_CONFIG.gauntlet.roundCount : roundNumber) : chosen === 'TEST' ? selectedTestCults : [chosen];
     const mechanicPool = [
       ...activeCults.map(activeCult => mechanicByCult[activeCult]).filter(Boolean),
     ];
     shopRef.current?.configureDraft(roundNumber, isGauntlet || isAzathoth, { cult: chosen, boss: isBoss ? chosen : undefined, mechanics: mechanicPool });
     if (!catalog.length || !fieldSizeRef.current.width) return;
     const nextSeed = crypto.randomUUID();
-    runSetupRef.current = { cult: chosen, round: roundNumber, souls, hearts: initialHearts, isBoss, isGauntlet, isAzathoth, startLast50Seconds };
+    runSetupRef.current = { cult: chosen, round: roundNumber, souls, hearts: initialHearts, isBoss, isGauntlet, isAzathoth, homecomingTimePercent: homecomingPercentElapsed };
     setSeed(nextSeed);
     const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, undefined, undefined, BLIGHT_CATALOG.map(item => item.id), isGauntlet || isAzathoth, () => shopRef.current?.eligibleBlightIds() ?? BLIGHT_CATALOG.map(item => item.id)) : null;
-    const initialRemainingMs = startLast50Seconds ? GAME_CONFIG.bossRound.phase2RemainingMs : undefined;
+    const initialRemainingMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : undefined;
     if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
     const pinball = chosen === 'BROTHERHOOD' || isAzathoth || (isGauntlet && roundNumber >= 5)
@@ -346,6 +349,7 @@ export function App() {
           : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: targetExpiryMs('BOSS') } : {}),
       ...(initialRemainingMs !== undefined ? { initialRemainingMs } : {}),
       initialSouls: souls, initialHearts, soulWallet: soulWalletRef.current, roundNumber,
+      ...(chosen === 'TEST' ? { cultStack: selectedTestCults, deferInitialSpawns } : {}),
       modifiers: currentModifierEntries(),
       onPlayerClick: () => {
         const manager = shopRef.current;
@@ -492,7 +496,7 @@ export function App() {
     engineRef.current = engine;
     engine.subscribe(setRound);
     nyaRcolepticScheduleRef.current = initialNyaRcolepticSchedule;
-    engine.startRound(fieldSizeRef.current.width, fieldSizeRef.current.height, chosen);
+    engine.startRound(fieldSizeRef.current.width, fieldSizeRef.current.height, chosen, deferInitialSpawns);
     if (chessRef.current) engine.setChamberClockPaused(chessRef.current.chamberClockPaused);
     const vaultStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'VAULT_LOCK').length;
     if (vaultStacks > 0) {
@@ -515,8 +519,34 @@ export function App() {
     setInventory({ boons: [], hazards: [] });
     setTemporaryHazardIds([]);
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+    if (chosen === 'TEST') {
+      setTestShopActive(true);
+      transitionTo('SHOP');
+      pausedRef.current = true; setPaused(true);
+      launchRound('TEST', 1, started.souls, false, false, false, 0, undefined, testCultStack, true);
+      setMessage('TEST ritual initialized. Add modifiers and select active cults, then start the ritual.');
+      return;
+    }
     launchRound(chosen, 1, started.souls, false);
     if (machineRef.current.state === 'CULT_SELECT') transitionTo('ROUND_ACTIVE');
+  };
+
+  const beginTestRitual = () => {
+    const engine = engineRef.current;
+    if (!engine || !testShopActive) return;
+    engine.setActiveCultStack(testCultStack);
+    engine.beginDeferredRound();
+    setTestShopActive(false);
+    transitionTo('ROUND_ACTIVE');
+    pausedRef.current = false; setPaused(false);
+    setMessage('TEST ritual active. Open the TEST shop from the contract panel to adjust the setup.');
+  };
+
+  const openTestShop = () => {
+    if (cult !== 'TEST' || !engineRef.current || testShopActive) return;
+    setTestShopActive(true);
+    transitionTo('SHOP');
+    pausedRef.current = true; setPaused(true);
   };
 
   const openShop = () => {
@@ -555,7 +585,16 @@ export function App() {
     const items = shop.inventory();
     setInventory({ boons: items.boons.map(item => item.id), hazards: items.hazards.map(item => item.id) });
     engineRef.current?.setModifiers(currentModifierEntries());
+    engineRef.current?.setActiveCultStack(testCultStack);
     setMessage(`${remove ? 'Removed' : 'Added'} ${testModifierId} ${remove ? 'from' : 'to'} TEST inventory.`);
+  };
+
+  const toggleTestCult = (activeCult: CultId) => {
+    setTestCultStack(current => {
+      const next = toggleTestActiveCult(current, activeCult);
+      engineRef.current?.setActiveCultStack(next);
+      return next;
+    });
   };
 
   const buyNyarlathotepBundle = (offerIndex: number) => {
@@ -628,7 +667,7 @@ export function App() {
     const manager = new GauntletManager();
     gauntletRef.current = manager;
     const selectedRound = Math.max(1, Math.min(GAME_CONFIG.gauntlet.roundCount, homecomingStartRound));
-    manager.startAt(selectedRound, homecomingLastFiftySeconds);
+    manager.startAt(selectedRound, homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs));
     const carriedSouls = soulWalletRef.current.balance;
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     transitionTo('GAUNTLET_ROUND');
@@ -639,7 +678,7 @@ export function App() {
     const items = shopRef.current.inventory();
     setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
     setShowHomecomingSetup(false);
-    launchRound(startCult, selectedRound, carriedSouls, false, true, false, homecomingLastFiftySeconds);
+    launchRound(startCult, selectedRound, carriedSouls, false, true, false, homecomingTimePercent);
   };
 
   const continueGauntlet = () => {
@@ -677,6 +716,7 @@ export function App() {
     gauntletRef.current = null;
     pinballRef.current = null;
     runSetupRef.current = null;
+    setTestShopActive(false);
     pausedRef.current = false;
     setPaused(false);
     setShowMenu(false);
@@ -717,6 +757,18 @@ export function App() {
   const restartCurrentRound = (heartsOverride?: number) => {
     const setup = runSetupRef.current;
     if (!setup) { resumeGame(); return; }
+    if (setup.cult === 'TEST') {
+      const currentSouls = engineRef.current?.snapshot().souls ?? round.souls;
+      engineRef.current = null;
+      setTestShopActive(true);
+      if (machineRef.current.state !== 'SHOP') {
+        if (!machineRef.current.canTransition('SHOP')) transitionTo('CULT_SELECT');
+        transitionTo('SHOP');
+      }
+      pausedRef.current = true; setPaused(true);
+      launchRound('TEST', setup.round, currentSouls, false, false, false, 0, undefined, testCultStack, true);
+      return;
+    }
     const currentRound = engineRef.current?.snapshot();
     const souls = currentRound?.souls ?? round.souls;
     const hearts = heartsOverride ?? currentRound?.hearts ?? setup.hearts;
@@ -727,7 +779,7 @@ export function App() {
     engineRef.current = null;
     const nextState: GameState = setup.isAzathoth ? 'AZATHOTH' : setup.isGauntlet ? 'GAUNTLET_ROUND' : setup.isBoss ? 'BOSS_ACTIVE' : 'ROUND_ACTIVE';
     if (machineRef.current.state !== nextState) transitionTo(nextState);
-    launchRound(setup.cult, setup.round, souls, setup.isBoss, setup.isGauntlet, setup.isAzathoth, setup.startLast50Seconds, hearts);
+    launchRound(setup.cult, setup.round, souls, setup.isBoss, setup.isGauntlet, setup.isAzathoth, setup.homecomingTimePercent, hearts);
     resumeGame();
   };
   const goHome = () => startAgain();
@@ -873,16 +925,24 @@ export function App() {
           </section>
           <section ref={contractDock.panelRef} class="objective panel-card dockable-panel">
             <div class="panel-label"><DragGrip handleRef={contractDock.handleRef} label="contract" />CURRENT CONTRACT</div>
-            <div class="objective-icon">◌</div><h2>{inShop ? `${selectedCult.name} · Shop` : gamePhase === 'GOOD_END' ? 'Final Stage Unlocked' : gamePhase === 'GAUNTLET_TRANSITION' ? `Gauntlet Round ${gauntletRound} Complete` : gamePhase === 'AZATHOTH' ? 'Azathoth Encounter' : ready ? 'First Ritual' : round.status === 'ACTIVE' ? `${selectedCult.name} Covenant` : round.status === 'COMPLETE' ? 'Contract fulfilled' : 'Ritual collapsed'}</h2>
+            <div class="objective-icon">◌</div><h2>{testShopActive ? 'TEST · Shop' : inShop ? `${selectedCult.name} · Shop` : gamePhase === 'GOOD_END' ? 'Final Stage Unlocked' : gamePhase === 'GAUNTLET_TRANSITION' ? `Gauntlet Round ${gauntletRound} Complete` : gamePhase === 'AZATHOTH' ? 'Azathoth Encounter' : ready ? 'First Ritual' : round.status === 'ACTIVE' ? `${selectedCult.name} Covenant` : round.status === 'COMPLETE' ? 'Contract fulfilled' : 'Ritual collapsed'}</h2>
             <p>{loadError || message}</p>
             {ready && <button type="button" disabled={!catalog.length} onClick={() => startRound(cult)}>INITIALIZE RITUAL <span>→</span></button>}
-            {cult === 'TEST' && !ready && <div class="test-inventory-controls" aria-label="TEST cult inventory controls"><label>ADD / REMOVE MODIFIER<select value={testModifierKind} onChange={event => setTestModifierKind((event.currentTarget as HTMLSelectElement).value as 'boon' | 'hazard')}><option value="boon">Boon</option><option value="hazard">Blight</option></select></label><select aria-label="Modifier" value={testModifierId} onChange={event => setTestModifierId((event.currentTarget as HTMLSelectElement).value)}><option value="">Choose any modifier</option>{(testModifierKind === 'boon' ? BOON_CATALOG : BLIGHT_CATALOG).map(item => <option value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => editTestInventory(false)}>ADD ×1 · FREE</button><button type="button" onClick={() => editTestInventory(true)}>REMOVE ×1</button></div>}
+            {setup?.cult === 'TEST' && round.status === 'ACTIVE' && !testShopActive && <button type="button" onClick={openTestShop}>OPEN TEST SHOP</button>}
             {gamePhase === 'ROUND_ENDING' && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {round.status === 'ACTIVE' && canOpenShopMidRound && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {gamePhase === 'GOOD_END' && <button type="button" onClick={startAgain}>CHOOSE AGAIN <span>→</span></button>}
             {gamePhase === 'GOOD_END' && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
             {round.status === 'BAD_END' && <button type="button" onClick={startAgain}>CHOOSE AGAIN <span>→</span></button>}
-            {(inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
+            {testShopActive && <div class="test-ritual-shop" aria-label="TEST ritual shop">
+              <h3>TEST RITUAL SETUP</h3>
+              <p>Ritual initialized · {round.hearts} Hearts · {round.souls} Souls · timer paused</p>
+              <div class="test-inventory-controls" aria-label="TEST cult inventory controls"><label>MODIFIER SIDE<select value={testModifierKind} onChange={event => setTestModifierKind((event.currentTarget as HTMLSelectElement).value as 'boon' | 'hazard')}><option value="boon">Boon</option><option value="hazard">Blight</option></select></label><select aria-label="Modifier" value={testModifierId} onChange={event => setTestModifierId((event.currentTarget as HTMLSelectElement).value)}><option value="">Choose any modifier</option>{(testModifierKind === 'boon' ? BOON_CATALOG : BLIGHT_CATALOG).map(item => <option value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => editTestInventory(false)} disabled={!testModifierId}>ADD ×1 · FREE</button><button type="button" onClick={() => editTestInventory(true)} disabled={!testModifierId}>REMOVE ×1</button></div>
+              <fieldset class="test-active-cults"><legend>ACTIVE CULTS · {testCultStack.length}</legend>{CULTS.filter(entry => entry.id !== 'TEST').map(entry => <label key={`test-cult-${entry.id}`}><input type="checkbox" checked={testCultStack.includes(entry.id)} onChange={() => toggleTestCult(entry.id)} />{entry.name}</label>)}</fieldset>
+              <p>BOONS × {inventory.boons.length} · BLIGHTS × {inventory.hazards.length}</p>
+              <button class="continue-campaign" type="button" onClick={beginTestRitual}>START RITUAL <span>→</span></button>
+            </div>}
+            {!testShopActive && (inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
               <div class="shop-boon-toolbar"><span>BOON OFFERS</span><button class="shop-reroll-button" type="button" onClick={rerollBoons} disabled={!shopRef.current || soulWalletRef.current.balance < (shopRef.current?.boonRerollCost ?? 1)} aria-label={`Reroll Boon offers for ${shopRef.current?.boonRerollCost ?? 1} Souls`} title={`Reroll Boon offers · ${shopRef.current?.boonRerollCost ?? 1} Souls`}>↻<small>{shopRef.current?.boonRerollCost ?? 1} SOUL</small></button></div>
               {nyarlathotepShopActive ? <div class="shop-offer-grid" aria-label="Nyarlathotep Boon bundles">{nyarlathotepOffers.map((offer, index) => <div class={`shop-boon-card${offer ? '' : ' empty'}`} key={`nyarl-boon-slot-${index}`}>
                 {offer ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(offer.boon)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(offer.boon)} onBlur={() => setModifierPreview(null)} onClick={() => buyNyarlathotepBundle(index)} disabled={!shopRef.current?.canBuyNyarlathotepOffer(index) || !!nyarlathotepBossDraft && reselectionBoonsRemaining === 0}><strong>{offer.boon.name} ×{offer.stacks}</strong><small>{shopRef.current?.freeBoonOffersRemaining ? 0 : offer.price} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
@@ -905,9 +965,9 @@ export function App() {
             <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!ready || !catalog.length} onClick={() => setCult('TEST')} aria-pressed={cult === 'TEST'}>TEST</button>
             <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
           </section>
-          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
-          {chessRef.current && <ChessWidget game={chessRef.current} onChange={() => { const game = chessRef.current; const engine = engineRef.current; if (!game || !engine) return; engine.setChamberClockPaused(game.chamberClockPaused); if (game.outcome === 'CHECKMATE_WIN') engine.completeMinigame(game.rewardSouls); else if (game.outcome === 'CHECKMATE_LOSS') { engine.loseExternalHearts(1); restartCurrentRound(engine.snapshot().hearts); } setMinigameVersion(version => version + 1); }} />}
-          {poolRef.current && <PoolWidget game={poolRef.current} onChange={() => setMinigameVersion(version => version + 1)} />}
+          {!testShopActive && pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />BROTHERHOOD PINBALL <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
+          {!testShopActive && chessRef.current && <ChessWidget game={chessRef.current} onChange={() => { const game = chessRef.current; const engine = engineRef.current; if (!game || !engine) return; engine.setChamberClockPaused(game.chamberClockPaused); if (game.outcome === 'CHECKMATE_WIN') engine.completeMinigame(game.rewardSouls); else if (game.outcome === 'CHECKMATE_LOSS') { engine.loseExternalHearts(1); restartCurrentRound(engine.snapshot().hearts); } setMinigameVersion(version => version + 1); }} />}
+          {!testShopActive && poolRef.current && <PoolWidget game={poolRef.current} onChange={() => setMinigameVersion(version => version + 1)} />}
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
@@ -919,7 +979,7 @@ export function App() {
         const selected = vaultProtectionSelection.includes(id);
         return <button key={`${id}-${index}`} type="button" class={selected ? 'selected' : ''} aria-pressed={selected} onMouseEnter={() => previewModifier(modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(modifier)} onBlur={() => setModifierPreview(null)} onClick={() => setVaultProtectionSelection(current => selected ? current.filter(item => item !== id) : current.length < (shopRef.current?.protectedBoonCapacity() ?? 0) ? [...current, id] : current)}>{modifier.name}</button>;
       })}</div><button type="button" class="homecoming-start" onClick={confirmVaultProtection}>BEGIN ROUND <span>→</span></button></section></div>}
-      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><input type="checkbox" checked={homecomingLastFiftySeconds} onChange={(event) => setHomecomingLastFiftySeconds((event.currentTarget as HTMLInputElement).checked)} /><span>Start in the last 50 seconds <small>Phase 2 begins immediately; round timer starts at 50s.</small></span></label>{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
+      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label>{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
       {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><button onClick={resumeGame}>RESUME</button><button onClick={goHome}>HOME</button><button onClick={restartRun}>RESTART RUN</button><button onClick={() => restartCurrentRound()} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD LAYOUT</button></section></div>}
     </main>
   );

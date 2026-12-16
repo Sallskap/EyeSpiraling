@@ -3,6 +3,16 @@ import { GameStateMachine, stateFreezesTimers } from './GameStateMachine';
 import { TimerManager } from './TimerManager';
 
 describe('GameStateMachine', () => {
+  it('opens the initialized TEST shop from patron selection before entering the active ritual', () => {
+    const machine = new GameStateMachine();
+    machine.transition('CULT_SELECT');
+    machine.transition('SHOP');
+    expect(machine.state).toBe('SHOP');
+    expect(stateFreezesTimers(machine.state)).toBe(true);
+    machine.transition('ROUND_ACTIVE');
+    expect(machine.state).toBe('ROUND_ACTIVE');
+  });
+
   it('follows the standard round and final-stage transitions', () => {
     const machine = new GameStateMachine();
     machine.transition('CULT_SELECT');

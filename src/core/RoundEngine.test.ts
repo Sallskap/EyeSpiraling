@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { isChamberEdgeClick, machineLearningClickKind, RoundEngine } from './RoundEngine';
+import { GameStateMachine } from './GameStateMachine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
@@ -82,6 +83,32 @@ describe('RoundEngine', () => {
     pactEngine.startRound(800, 600, 'LILITH'); pactEngine.loseExternalHearts(1);
     expect(pactEngine.snapshot().hearts).toBe(2);
     expect(pactEngine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls + 2);
+  });
+
+  it('initializes a deferred TEST ritual with round, Hearts and Souls but no target until Start Ritual', () => {
+    const phase = new GameStateMachine('CULT_SELECT');
+    const engine = new RoundEngine(catalog, 'test-ritual-shop-first', { cultStack: [], deferInitialSpawns: true, initialSouls: 17 });
+    engine.startRound(800, 600, 'TEST');
+    phase.transition('SHOP');
+    expect(phase.state).toBe('SHOP');
+    const setup = engine.snapshot();
+    expect(setup.status).toBe('ACTIVE');
+    expect(setup.cult).toBe('TEST');
+    expect(setup.roundNumber).toBe(1);
+    expect(setup.hearts).toBe(GAME_CONFIG.hearts.max);
+    expect(setup.souls).toBe(17);
+    expect(setup.roundRemainingMs).toBeGreaterThan(0);
+    expect(setup.target).toBeNull();
+    expect(engine.activeCultStack).toEqual([]);
+    engine.tick(5_000);
+    expect(engine.snapshot().roundRemainingMs).toBe(setup.roundRemainingMs);
+    expect(engine.beginDeferredRound()).toBe(true);
+    phase.transition('ROUND_ACTIVE');
+    expect(phase.state).toBe('ROUND_ACTIVE');
+    expect(engine.snapshot().target).not.toBeNull();
+    expect(engine.activeCultStack).toEqual([]);
+    engine.setActiveCultStack(['LILITH', 'TECH']);
+    expect(engine.activeCultStack).toEqual(['LILITH', 'TECH']);
   });
 
   it('counts learning clicks only on targets, ambient emojis, or chamber edges', () => {

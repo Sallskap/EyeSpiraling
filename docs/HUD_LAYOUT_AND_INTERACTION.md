@@ -21,3 +21,9 @@
 ## Regression coverage
 
 `src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring.
+
+## TEST ritual setup shop
+
+Selecting TEST initializes the round snapshot and Vital Signs, then displays **TEST · Shop** in the Contract panel before initial target/ambient spawning. The ritual timer stays frozen until **START RITUAL**. This panel replaces the ordinary offer/reroll/pick UI with single-copy free Boon/Blight add/remove controls and checkboxes for zero, one, or multiple active cult mechanics. TEST can reopen the same shop while its ritual is paused; continuing resumes the initialized field. The Patron Signal keeps TEST below Homecoming.
+
+Homecoming setup uses a 0–100% elapsed-time slider instead of a last-50-seconds checkbox. Its readout updates remaining seconds against the full 100-second duration; the chosen timestamp initializes the timer and boss phase.

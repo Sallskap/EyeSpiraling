@@ -137,6 +137,7 @@ export interface RoundEngineOptions {
   readonly hasturBossEncounter?: boolean;
   readonly homecoming?: boolean;
   readonly modifiers?: readonly ModifierLoadoutEntry[];
+  readonly deferInitialSpawns?: boolean;
 }
 
 interface MutableFieldEntity {
@@ -236,6 +237,8 @@ export class RoundEngine {
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
   private activeCultIds: readonly CultId[] = ['LILITH'];
   private readonly requestedCultStack: readonly CultId[];
+  private readonly cultStackWasProvided: boolean;
+  private deferredInitialSpawn: boolean;
   private deck: EmojiEntity[];
   private nextId = 1;
   private fieldWidth = 1;
@@ -332,6 +335,8 @@ export class RoundEngine {
     this.onTemporaryBlightsConverted = options.onTemporaryBlightsConverted;
     this.roundNumber = options.roundNumber ?? 1;
     this.requestedCultStack = options.cultStack ?? [];
+    this.cultStackWasProvided = options.cultStack !== undefined;
+    this.deferredInitialSpawn = options.deferInitialSpawns ?? false;
     this.modifierRuntime = new ModifierRuntime(options.modifiers);
     this.baseRoundDurationMs = options.roundDurationMs ?? this.config.standardRound.durationMs;
     this.roundDurationMs = Math.max(1, this.baseRoundDurationMs + this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs));
@@ -488,7 +493,7 @@ export class RoundEngine {
     };
   }
 
-  startRound(width: number, height: number, cult: CultId = 'LILITH'): void {
+  startRound(width: number, height: number, cult: CultId = 'LILITH', deferInitialSpawns = this.deferredInitialSpawn): void {
     if (this.status !== 'READY') throw new Error('Round has already started');
     this.resizeField(width, height);
     this.cult = cult;
@@ -500,7 +505,8 @@ export class RoundEngine {
       const cult = modifier.activatesMechanic ? cultByActivatedMechanic[modifier.activatesMechanic] : undefined;
       if (stacks > 0 && cult) activated.push(cult);
     }
-    this.activeCultIds = [...new Set([...(this.requestedCultStack.length ? this.requestedCultStack : [cult]), ...activated])];
+    const selectedCults = this.cultStackWasProvided ? this.requestedCultStack : [cult];
+    this.activeCultIds = [...new Set([...selectedCults.filter(activeCult => activeCult !== 'TEST'), ...activated])];
     this.hasturScannerPhase = this.hasturBossEncounter ? this.bossPhase?.() : undefined;
     this.mechanics = [...new Set(this.activeCultIds)].map((effectCult) => new CultMechanicRuntime(effectCult));
     for (const mechanic of this.mechanics) mechanic.onRoundStart();
@@ -544,6 +550,15 @@ export class RoundEngine {
       totalDurationMs: this.roundDurationMs, isFrozen: false,
       onExpire: () => this.finishRound(),
     });
+    this.deferredInitialSpawn = deferInitialSpawns;
+    if (!this.deferredInitialSpawn) {
+      this.spawnInitialEntities();
+      this.ambientSpawnRemainingMs = this.nextAmbientSpawnDelay();
+    }
+    this.notify();
+  }
+
+  private spawnInitialEntities(): void {
     this.spawnTarget();
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
@@ -556,8 +571,33 @@ export class RoundEngine {
     this.ensureTentaclePopulation();
     this.ensureTentacledOverlays();
     this.resolveUnRecundity();
+  }
+
+  setActiveCultStack(cults: readonly CultId[]): void {
+    this.activeCultIds = [...new Set([...cults.filter(cult => cult !== 'TEST'), ...this.activatedCultStack()])];
+    this.mechanics = [...new Set(this.activeCultIds)].map(activeCult => new CultMechanicRuntime(activeCult));
+    for (const mechanic of this.mechanics) mechanic.onRoundStart();
+    this.notify();
+  }
+  get activeCultStack(): readonly CultId[] { return [...this.activeCultIds]; }
+
+  private activatedCultStack(): CultId[] {
+    const cultByActivatedMechanic: Readonly<Record<string, CultId>> = {
+      Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'BROTHERHOOD', EyeSpy: 'NYARLATHOTEP',
+    };
+    return this.modifierRuntime.entries().flatMap(({ modifier, stacks }) => {
+      const activeCult = modifier.activatesMechanic ? cultByActivatedMechanic[modifier.activatesMechanic] : undefined;
+      return stacks > 0 && activeCult ? [activeCult] : [];
+    });
+  }
+
+  beginDeferredRound(): boolean {
+    if (this.status !== 'ACTIVE' || !this.deferredInitialSpawn) return false;
+    this.deferredInitialSpawn = false;
+    this.spawnInitialEntities();
     this.ambientSpawnRemainingMs = this.nextAmbientSpawnDelay();
     this.notify();
+    return true;
   }
 
   resizeField(width: number, height: number): void {
@@ -581,7 +621,7 @@ export class RoundEngine {
   }
 
   tick(deltaMs: number): void {
-    if (this.status !== 'ACTIVE' || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
+    if (this.status !== 'ACTIVE' || this.deferredInitialSpawn || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
     // A target expiry can spawn a new Odd Out cluster during this tick.
     const existingAmbientIds = this.ambientEntities.map(entity => entity.id);
     const phase = this.hasturBossEncounter ? this.bossPhase?.() : undefined;

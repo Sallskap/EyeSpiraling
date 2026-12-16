@@ -20,13 +20,15 @@ export class GauntletManager {
     this.events = events;
   }
   start(): GauntletSnapshot { return this.startAt(1); }
-  startAt(round: number, lastFiftySeconds = false): GauntletSnapshot {
+  startAt(round: number, startingTime: boolean | number = false): GauntletSnapshot {
     if (!Number.isInteger(round) || round < 1 || round > GAME_CONFIG.gauntlet.roundCount) {
       throw new RangeError(`Homecoming round must be between 1 and ${GAME_CONFIG.gauntlet.roundCount}`);
     }
     this.round = round;
     this.step = 'ROUND';
-    this.remainingMs = lastFiftySeconds ? GAME_CONFIG.bossRound.phase2RemainingMs : GAME_CONFIG.gauntlet.durationMs;
+    this.remainingMs = typeof startingTime === 'number'
+      ? Math.max(1, Math.min(GAME_CONFIG.gauntlet.durationMs, Math.round(startingTime)))
+      : startingTime ? GAME_CONFIG.bossRound.phase2RemainingMs : GAME_CONFIG.gauntlet.durationMs;
     this.overdrive = this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: `GAUNTLET_ROUND_${this.round}` });
     return this.snapshot();
