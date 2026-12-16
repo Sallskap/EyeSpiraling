@@ -74,6 +74,24 @@ export class BossEngine implements IRoundEffect {
     if (this.encounter.boss === 'DAGON' && this.encounter.phase === 1) this.events.emit('SFX', { id: 'boss.dagon.excisionBonus' });
     return { forcedHazardPick };
   }
+  /** Instant minigame clears skip directly to the next timed phase when one remains. */
+  advancePhaseForInstantClear(): number | null {
+    const maximum: BossPhase = this.encounter.boss === 'AZATHOTH' ? 3 : 2;
+    if (this.encounter.phase >= maximum) return null;
+    const next = (this.encounter.phase + 1) as BossPhase;
+    this.remainingMs = this.encounter.boss === 'AZATHOTH'
+      ? GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[next - 2]!
+      : GAME_CONFIG.bossRound.phase2RemainingMs;
+    this.setPhase(next);
+    const shouldOverdrive = this.encounter.boss === 'AZATHOTH'
+      ? next === 3 && GAME_CONFIG.azathoth.phase3UsesBossOverdrives && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs
+      : this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
+    if (shouldOverdrive !== this.overdrive) {
+      this.overdrive = shouldOverdrive;
+      this.events.emit(shouldOverdrive ? 'OVERDRIVE_STARTED' : 'OVERDRIVE_ENDED', { source: this.encounter.boss });
+    }
+    return this.remainingMs;
+  }
   tick(deltaMs: number): void {
     if (deltaMs <= 0) return;
     this.remainingMs = Math.max(0, this.remainingMs - deltaMs);

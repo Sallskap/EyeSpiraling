@@ -29,6 +29,19 @@ describe('BossEngine', () => {
     expect(boss.onIntruderSpawned().temporaryHazards).toHaveLength(0);
     expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
   });
+  it('advances instant clears by one boss phase and returns null on the final phase', () => {
+    const standard = new BossEngine('instant-clear-phase'); standard.start('LILITH');
+    expect(standard.advancePhaseForInstantClear()).toBe(GAME_CONFIG.bossRound.phase2RemainingMs);
+    expect(standard.snapshot().phase).toBe(2);
+    expect(standard.advancePhaseForInstantClear()).toBeNull();
+
+    const azathoth = new BossEngine('azathoth-instant-clear'); azathoth.start('AZATHOTH');
+    expect(azathoth.advancePhaseForInstantClear()).toBe(GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0]);
+    expect(azathoth.snapshot().phase).toBe(2);
+    expect(azathoth.advancePhaseForInstantClear()).toBe(GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1]);
+    expect(azathoth.snapshot().phase).toBe(3);
+    expect(azathoth.advancePhaseForInstantClear()).toBeNull();
+  });
   it('advances Azathoth through configured phases and exposes the True Bad End trigger at zero Hearts to caller', () => {
     const boss = new BossEngine(); boss.start('AZATHOTH');
     boss.tick(GAME_CONFIG.azathoth.durationMs - GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0]);

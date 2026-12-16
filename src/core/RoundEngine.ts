@@ -133,6 +133,7 @@ export interface RoundEngineOptions {
   readonly cultStack?: readonly CultId[];
   readonly cthulhuTentaclesActive?: () => boolean;
   readonly bossPhase?: () => number;
+  readonly advanceBossPhase?: () => number | null;
   readonly isGodMachineBoss?: () => boolean;
   readonly hasturBossEncounter?: boolean;
   readonly homecoming?: boolean;
@@ -215,6 +216,7 @@ export class RoundEngine {
   private readonly baseShrinkDurationMs: number;
   private readonly cthulhuTentaclesActive?: () => boolean;
   private readonly bossPhase?: () => number;
+  private readonly advanceBossPhase?: () => number | null;
   private readonly isGodMachineBoss: () => boolean;
   private readonly hasturBossEncounter: boolean;
   private readonly homecoming: boolean;
@@ -347,6 +349,7 @@ export class RoundEngine {
     this.graceBufferMs = this.modifierRuntime.add(this.config.input.graceBufferMs, 'graceBufferMs', 0);
     this.cthulhuTentaclesActive = options.cthulhuTentaclesActive;
     this.bossPhase = options.bossPhase;
+    this.advanceBossPhase = options.advanceBossPhase;
     this.isGodMachineBoss = options.isGodMachineBoss ?? (() => false);
     this.hasturBossEncounter = options.hasturBossEncounter ?? false;
     this.homecoming = options.homecoming ?? false;
@@ -1033,6 +1036,16 @@ export class RoundEngine {
   completeMinigame(souls: number): void {
     if (this.status !== 'ACTIVE') return;
     if (souls > 0) { this.soulWallet.add(souls); this.events.emit('SOUL_AWARDED', { amount: souls, awardGroupId: 'MINIGAME' }); }
+    const nextPhaseRemainingMs = this.advanceBossPhase?.();
+    if (nextPhaseRemainingMs !== undefined && nextPhaseRemainingMs !== null) {
+      this.clearEntitiesAndTimers();
+      this.timers.registerChannel({ id: 'round', kind: 'ROUND', remainingMs: nextPhaseRemainingMs, totalDurationMs: this.roundDurationMs, isFrozen: false, onExpire: () => this.finishRound() });
+      this.spawnInitialEntities();
+      this.ambientSpawnRemainingMs = this.nextAmbientSpawnDelay();
+      this.lastOutcome = 'Boss phase advanced';
+      this.notify();
+      return;
+    }
     this.finishRound();
   }
 

@@ -66,6 +66,8 @@ describe('TEST inventory persistence', () => {
     expect(returnedToTest.inventory().boons.map(item => item.id)).toEqual(['CHESTER_BACKLINE_BOON']);
     expect(returnedToTest.inventory().hazards.map(item => item.id)).toEqual(['CHESTER_BACKLINE_BLIGHT', 'EIGHT_BALL_BLIGHT']);
     expect(appSource).toContain('clearInventoryAfterCollapse(chosen');
+    expect(appSource).toContain('if (saved) persistTestInventory(saved.boons, saved.hazards);');
+    expect(appSource).toContain('restoredCultStack, true');
   });
 
   it('persists and restores the full setup including selected cults on re-entry', () => {

@@ -636,6 +636,17 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "cost": 6
   },
   {
+    "id": "CHESTER_RANDOM_PROMOTION_BOON",
+    "name": "Pawn's Wild Gambit",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "description": "In Chester's Favorite Game, randomly promote one of your pawns to a Queen, Rook, Bishop, or Knight at the start of each board. If you have no pawns, this has no effect.",
+    "cost": 14
+  },
+  {
     "id": "POOL_DRAG_REDUCTION",
     "name": "🟣 Felt of the Abyss",
     "scope": "GLOBAL",
@@ -1406,6 +1417,28 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 5,
     "kind": "BLIGHT",
     "description": "Play solo pool. Your shot timer is max(4, 10 − stacks) seconds; scratches cost a Heart, object balls award their face points, and clearing all object balls awards 30 Souls per stack.",
+    "temporary": false
+  },
+  {
+    "id": "POOL_POCKET_REMOVAL",
+    "name": "Shrinking Pockets",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "Paul's Favorite Game removes one random table pocket per stack at the start of each round, always leaving at least one pocket.",
+    "temporary": false
+  },
+  {
+    "id": "POOL_OPPONENT",
+    "name": "Paul's Rival",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "description": "Paul's Favorite Game pits you against an opponent and tracks both pocket scores. Higher object-ball score wins; ties go to the opponent. Losing costs one Heart and restarts the round; winning clears the ritual and awards your object-ball score as Souls.",
     "temporary": false
   },
   {

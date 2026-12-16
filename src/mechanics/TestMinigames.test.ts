@@ -56,6 +56,18 @@ describe("Chester's Favorite Game", () => {
     expect(new ChesterChessGame(1, () => .5, 0, 100).board.filter(piece => piece?.kind === 'P')).toHaveLength(8);
   });
 
+  it('randomly promotes an eligible player pawn to an orthodox promotion piece and no-ops without a pawn', () => {
+    const game = new ChesterChessGame(1, () => .1, 0, 0, 'white', 0, 1, 1);
+    const playerPawns = game.board.filter(piece => piece?.side === 'white' && piece.kind === 'P');
+    const playerPromotions = game.board.filter(piece => piece?.side === 'white' && ['Q', 'R', 'B', 'N'].includes(piece.kind));
+    expect(playerPawns).toHaveLength(1);
+    expect(playerPromotions).toHaveLength(2); // King/Queen base pieces plus the promoted pawn.
+    expect(game.board.filter(piece => piece?.side === 'white' && piece.kind === 'Q')).toHaveLength(2);
+    expect(game.promoteRandomPlayerPawn()).toBe(1);
+    const noPawn = new ChesterChessGame(1);
+    expect(noPawn.promoteRandomPlayerPawn()).toBe(0);
+  });
+
   it('starts with kings and queens only, pauses the chamber clock on the player turn, and counts target clears toward the enemy move', () => {
     const game = new ChesterChessGame(2, () => 0);
     expect(game.board.filter(Boolean)).toHaveLength(4);
@@ -95,6 +107,44 @@ describe("Chester's Favorite Game", () => {
 });
 
 describe("Paul's Favorite Game", () => {
+  it('removes one random pocket per stack while leaving at least one usable hole', () => {
+    const twoRemoved = new PaulPoolGame(1, false, undefined, undefined, undefined, {}, false, 2, () => 0);
+    expect(twoRemoved.pockets).toHaveLength(4);
+    expect(twoRemoved.pockets).not.toContainEqual([.05, .08]);
+    expect(twoRemoved.pockets).not.toContainEqual([.5, .055]);
+    const capped = new PaulPoolGame(1, false, undefined, undefined, undefined, {}, false, 99, () => 0);
+    expect(capped.pockets).toHaveLength(1);
+  });
+
+  it('tracks both Pool pocket scores, awards the winning player score, and restarts with one Heart lost on a loss or tie', () => {
+    const awardSouls = vi.fn();
+    const win = new PaulPoolGame(1, false, undefined, awardSouls, undefined, {}, true);
+    win.score = 23; win.opponentScore = 15; win.resolveRack();
+    expect(win.outcome).toBe('CLEAR');
+    expect(win.scoreboard).toMatchObject({ playerScore: 23, opponentScore: 15 });
+    expect(awardSouls).toHaveBeenCalledWith(23);
+
+    const loseHeart = vi.fn(); const restart = vi.fn();
+    const loss = new PaulPoolGame(1, false, loseHeart, undefined, restart, {}, true);
+    loss.score = 12; loss.opponentScore = 22; loss.resolveRack();
+    expect(loss.outcome).toBe('OPPONENT_WIN');
+    expect(loseHeart).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledTimes(1);
+
+    const tiedHeartLoss = vi.fn();
+    const tie = new PaulPoolGame(1, false, tiedHeartLoss, undefined, undefined, {}, true);
+    tie.score = 18; tie.opponentScore = 18; tie.resolveRack();
+    expect(tie.outcome).toBe('OPPONENT_WIN');
+    expect(tiedHeartLoss).toHaveBeenCalledOnce();
+  });
+
+  it('lets the opponent pocket a ball after a player shot and records the scoreboard count', () => {
+    const game = new PaulPoolGame(1, false, undefined, undefined, undefined, {}, true, 0, () => 0);
+    game.pointerDown(.2, .5); game.pointerUp(); game.tick(16);
+    expect(game.scoreboard.opponentPocketCount).toBe(1);
+    expect(game.scoreboard.opponentScore).toBeGreaterThan(0);
+  });
+
   it('applies bounded drag reduction and separate ball and wall restitution upgrades', () => {
     expect([1, 5].map(poolDragReductionPercent)).toEqual([10, 50]);
     expect(poolDragReductionPercent(100)).toBe(50);

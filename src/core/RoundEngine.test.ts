@@ -85,6 +85,24 @@ describe('RoundEngine', () => {
     expect(pactEngine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls + 2);
   });
 
+  it('advances a boss instant-clear to its next phase, then clears normally on the final phase', () => {
+    const boss = new BossEngine('minigame-phase-clear');
+    boss.start('LILITH');
+    const engine = new RoundEngine(catalog, 'boss-minigame-phase-clear', {
+      roundDurationMs: GAME_CONFIG.bossRound.durationMs,
+      bossPhase: () => boss.snapshot().phase,
+      advanceBossPhase: () => boss.advancePhaseForInstantClear(),
+    });
+    engine.startRound(800, 600, 'LILITH');
+    engine.completeMinigame(40);
+    expect(boss.snapshot().phase).toBe(2);
+    expect(engine.snapshot().status).toBe('ACTIVE');
+    expect(engine.snapshot().roundRemainingMs).toBe(GAME_CONFIG.bossRound.phase2RemainingMs);
+    expect(engine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls + 40);
+    engine.completeMinigame(0);
+    expect(engine.snapshot().status).toBe('COMPLETE');
+  });
+
   it('initializes a deferred TEST ritual with round, Hearts and Souls but no target until Start Ritual', () => {
     const phase = new GameStateMachine('CULT_SELECT');
     const engine = new RoundEngine(catalog, 'test-ritual-shop-first', { cultStack: [], deferInitialSpawns: true, initialSouls: 17 });

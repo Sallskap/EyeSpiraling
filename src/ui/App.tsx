@@ -100,6 +100,8 @@ export function App() {
   const pinballRef = useRef<PinballWidget | null>(null);
   const chessRef = useRef<ChesterChessGame | null>(null);
   const poolRef = useRef<PaulPoolGame | null>(null);
+  const poolRoundRef = useRef(-1);
+  const handledPoolOutcomesRef = useRef(new WeakSet<object>());
   const fieldSizeRef = useRef({ width: 0, height: 0 });
   const topbarDock = useDraggableDock('topbar');
   const fieldDock = useDraggableDock('field');
@@ -125,7 +127,7 @@ export function App() {
 
   useEffect(() => {
     const saved = shopRef.current?.testInventorySnapshot();
-    persistTestInventory(saved?.boons ?? inventory.boons, saved?.hazards ?? inventory.hazards);
+    if (saved) persistTestInventory(saved.boons, saved.hazards);
   }, [inventory.boons, inventory.hazards, testCultStack]);
 
   useEffect(() => { try { localStorage.setItem('eyespiraling-hide-scanners:v1', String(hideAllScanners)); } catch { /* Visibility remains available in memory. */ } }, [hideAllScanners]);
@@ -136,6 +138,7 @@ export function App() {
     const pawnStacks = inventory.hazards.filter(id => id === 'CHESTER_PAWN_BLIGHT').length;
     const boonBacklineStacks = inventory.boons.filter(id => id === 'CHESTER_BACKLINE_BOON').length;
     const boonPawnStacks = inventory.boons.filter(id => id === 'CHESTER_PAWN_BOON').length;
+    const promotionStacks = inventory.boons.filter(id => id === 'CHESTER_RANDOM_PROMOTION_BOON').length;
     const poolStacks = inventory.hazards.filter(id => id === 'PAUL_S_FAVORITE_GAME').length;
     const eight = inventory.hazards.includes('EIGHT_BALL_BLIGHT');
     const opponentWhite = inventory.hazards.includes('OPPONENT_WHITE_BLIGHT');
@@ -143,14 +146,17 @@ export function App() {
     const dragStacks = inventory.boons.filter(id => id === 'POOL_DRAG_REDUCTION').length;
     const ballBounceStacks = inventory.boons.filter(id => id === 'POOL_BALL_BOUNCE').length;
     const wallBounceStacks = inventory.boons.filter(id => id === 'POOL_WALL_BOUNCE').length;
+    const pocketRemovalStacks = inventory.hazards.filter(id => id === 'POOL_POCKET_REMOVAL').length;
+    const poolOpponent = inventory.hazards.includes('POOL_OPPONENT');
     if (!chessStacks) chessRef.current = null;
-    else if (chessRef.current?.stacks !== chessStacks || chessRef.current.backlineStacks !== backlineStacks || chessRef.current.pawnStacks !== pawnStacks || chessRef.current.playerSide !== playerSide || chessRef.current.boonBacklineStacks !== boonBacklineStacks || chessRef.current.boonPawnStacks !== boonPawnStacks) {
-      chessRef.current = new ChesterChessGame(chessStacks, undefined, backlineStacks, pawnStacks, playerSide, boonBacklineStacks, boonPawnStacks);
+    else if (chessRef.current?.stacks !== chessStacks || chessRef.current.backlineStacks !== backlineStacks || chessRef.current.pawnStacks !== pawnStacks || chessRef.current.playerSide !== playerSide || chessRef.current.boonBacklineStacks !== boonBacklineStacks || chessRef.current.boonPawnStacks !== boonPawnStacks || chessRef.current.randomPromotionStacks !== promotionStacks) {
+      chessRef.current = new ChesterChessGame(chessStacks, undefined, backlineStacks, pawnStacks, playerSide, boonBacklineStacks, boonPawnStacks, promotionStacks);
     }
     if (!poolStacks) poolRef.current = null;
-    else if (poolRef.current?.stacks !== poolStacks || poolRef.current.eightBallBlight !== eight || poolRef.current.physics.dragStacks !== dragStacks || poolRef.current.physics.ballBounceStacks !== ballBounceStacks || poolRef.current.physics.wallBounceStacks !== wallBounceStacks) {
-      poolRef.current = new PaulPoolGame(poolStacks, eight, () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks, ballBounceStacks, wallBounceStacks });
+    else if (poolRef.current?.stacks !== poolStacks || poolRef.current.eightBallBlight !== eight || poolRef.current.opponentBlight !== poolOpponent || poolRef.current.pockets.length !== Math.max(1, 6 - Math.min(5, pocketRemovalStacks)) || poolRef.current.physics.dragStacks !== dragStacks || poolRef.current.physics.ballBounceStacks !== ballBounceStacks || poolRef.current.physics.wallBounceStacks !== wallBounceStacks || round.roundNumber !== poolRoundRef.current) {
+      poolRef.current = new PaulPoolGame(poolStacks, eight, () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks, ballBounceStacks, wallBounceStacks }, poolOpponent, pocketRemovalStacks);
     }
+    poolRoundRef.current = round.roundNumber;
     if (chessRef.current) engineRef.current?.setChamberClockPaused(chessRef.current.chamberClockPaused);
     const run = runSetupRef.current;
     const pinballActive = shouldActivatePinball({
@@ -255,7 +261,10 @@ export function App() {
             const pool = poolRef.current;
             if (pool && engineRef.current.snapshot().status === 'ACTIVE') {
               pool.tick(minigameDelta);
-              if (pool.outcome === 'CLEAR') engineRef.current.completeMinigame(0);
+              if (pool.outcome === 'CLEAR' && !handledPoolOutcomesRef.current.has(pool)) {
+                handledPoolOutcomesRef.current.add(pool);
+                engineRef.current.completeMinigame(0);
+              }
             }
             const shopManager = shopRef.current;
             if (shopManager) {
@@ -389,16 +398,19 @@ export function App() {
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
     const boonBacklineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BOON').length;
     const boonPawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BOON').length;
+    const promotionStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_RANDOM_PROMOTION_BOON').length;
     const opponentWhite = currentModifierEntries().some(entry => entry.modifier.id === 'OPPONENT_WHITE_BLIGHT');
     const paulStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'PAUL_S_FAVORITE_GAME').length;
     const eightBallPenalty = currentModifierEntries().some(entry => entry.modifier.id === 'EIGHT_BALL_BLIGHT');
     const poolDragStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'POOL_DRAG_REDUCTION').length;
     const poolBallBounceStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'POOL_BALL_BOUNCE').length;
     const poolWallBounceStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'POOL_WALL_BOUNCE').length;
-    chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks, opponentWhite ? 'black' : 'white', boonBacklineStacks, boonPawnStacks) : null;
+    const pocketRemovalStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'POOL_POCKET_REMOVAL').length;
+    const poolOpponent = currentModifierEntries().some(entry => entry.modifier.id === 'POOL_OPPONENT');
+    chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks, opponentWhite ? 'black' : 'white', boonBacklineStacks, boonPawnStacks, promotionStacks) : null;
     poolRef.current = paulStacks ? new PaulPoolGame(paulStacks, eightBallPenalty,
       () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
-      () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }) : null;
+      () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }, poolOpponent, pocketRemovalStacks) : null;
     setPinballView({ score: pinball?.score ?? 0, active: pinball?.isActive ?? false, cooldownMs: 0 });
     const hazyBlightStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'HALIA_S_HAZY_BLIGHTS').length;
     if (hazyBlightStacks) {
@@ -412,6 +424,14 @@ export function App() {
           : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: targetExpiryMs('BOSS') } : {}),
       ...(initialRemainingMs !== undefined ? { initialRemainingMs } : {}),
       initialSouls: souls, initialHearts, soulWallet: soulWalletRef.current, roundNumber,
+      ...(bossEngine ? { advanceBossPhase: () => {
+        const remainingMs = bossEngine.advancePhaseForInstantClear();
+        if (remainingMs !== null) {
+          const chess = chessRef.current; chess?.reset(); if (chess) handledChessOutcomes.delete(chess);
+          const pool = poolRef.current; pool?.resetRack(); if (pool) handledPoolOutcomesRef.current.delete(pool);
+        }
+        return remainingMs;
+      } } : {}),
       ...(chosen === 'TEST' ? { cultStack: selectedTestCults, deferInitialSpawns } : {}),
       modifiers: currentModifierEntries(),
       onPlayerClick: () => {
@@ -606,16 +626,18 @@ export function App() {
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     if (chosen === 'TEST') {
       shopRef.current.setTestCult(true);
+      let restoredCultStack = testCultStack;
       try {
         const saved = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
         shopRef.current.restoreTestInventory(saved);
-        setTestCultStack([...(saved.cultStack ?? [])]);
+        restoredCultStack = [...(saved.cultStack ?? [])];
+        setTestCultStack(restoredCultStack);
       } catch { shopRef.current.restoreTestInventory({ boons: [], hazards: [] }); }
       syncInventory();
       setTestShopActive(true);
       transitionTo('SHOP');
       pausedRef.current = true; setPaused(true);
-      launchRound('TEST', 1, started.souls, false, false, false, 0, undefined, testCultStack, true);
+      launchRound('TEST', 1, started.souls, false, false, false, 0, undefined, restoredCultStack, true);
       setMessage('TEST ritual initialized. Add modifiers and select active cults, then start the ritual.');
       return;
     }
@@ -868,6 +890,7 @@ export function App() {
     const setup = runSetupRef.current;
     if (!setup) { resumeGame(); return; }
     if (setup.cult === 'TEST') {
+      if (heartsOverride !== undefined && heartsOverride <= 0) return;
       const currentSouls = engineRef.current?.snapshot().souls ?? round.souls;
       engineRef.current = null;
       setTestShopActive(true);
