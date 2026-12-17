@@ -2,7 +2,7 @@ import type { ISoulWallet } from '../core/SoulWallet';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; sourcePartId?: number; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
@@ -49,9 +49,13 @@ export function pinballSquidFlipperAppearance(part: PinballPart): { silhouette: 
 /** Owns board editor state, loose inventory, attachment sockets, and the mirrored second-floor tier. */
 export class PinballBoard {
   readonly inventory: PinballPart[] = [];
+  readonly acquiredParts: PinballPart[] = [];
   readonly floors: Record<1 | 2, PinballPart[]> = { 1: [], 2: [] };
-  readonly attachmentPoints: PinballAttachmentPoint[] = BASE_ATTACHMENT_POINTS.map(([x,y,label],index)=>({id:index+1,x,y,label,icon:String.fromCharCode(65+index),color:['#22d3ee','#a78bfa','#34d399','#fbbf24','#fb7185','#60a5fa','#e879f9','#4ade80','#f97316','#e879f9','#38bdf8'][index]!}));
-  readonly removedAttachmentPoints: PinballAttachmentPoint[] = [];
+  readonly attachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]> = { 1: BASE_ATTACHMENT_POINTS.map(([x,y,label],index)=>({id:index+1,x,y,label,icon:String.fromCharCode(65+index),color:['#22d3ee','#a78bfa','#34d399','#fbbf24','#fb7185','#60a5fa','#e879f9','#4ade80','#f97316','#e879f9','#38bdf8'][index]!})), 2: [] };
+  readonly removedAttachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]> = { 1: [], 2: [] };
+  /** Floor-one aliases retained for existing callers. */
+  get attachmentPoints(): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[1]; }
+  get removedAttachmentPoints(): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[1]; }
   secondFloor = false;
   editing = false;
   requiredBlights = 0;
@@ -61,39 +65,44 @@ export class PinballBoard {
     for (let index = 0; index < 4; index++) {
       const spec = PINBALL_PARTS.find(part => part.type === 'BUMPER')!;
       const point = this.attachmentPoints[index]!;
-      this.floors[1].push({ ...spec, id: this.nextId++, floor: 1, x: point.x, y: point.y, rotation: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id });
+      const id = this.nextId++;
+      this.floors[1].push({ ...spec, id, floor: 1, x: point.x, y: point.y, rotation: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id });
     }
   }
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
-  addAttachmentPoint(x: number, y: number): PinballAttachmentPoint {
+  getAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[floor]; }
+  getRemovedAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[floor]; }
+  addAttachmentPoint(x: number, y: number, floor: 1 | 2 = 1): PinballAttachmentPoint {
     const position = clampPinballPoint(x, y), sequence = this.nextPointId - 11;
     const point = { id: this.nextPointId++, ...position, label: `+${sequence}`, icon: '◆', color: `hsl(${(sequence * 47) % 360} 85% 65%)` };
-    this.attachmentPoints.push(point); return point;
+    this.attachmentPointsByFloor[floor].push(point); return point;
   }
-  moveAttachmentPoint(id: number, x: number, y: number): boolean {
-    const point = this.attachmentPoints.find(item => item.id === id);
+  moveAttachmentPoint(id: number, x: number, y: number, floor: 1 | 2 = 1): boolean {
+    const point = this.attachmentPointsByFloor[floor].find(item => item.id === id);
     if (!point) return false;
     const position = clampPinballPoint(x, y); point.x = position.x; point.y = position.y;
-    for (const part of [...this.floors[1], ...this.floors[2]]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
+    for (const part of this.floors[floor]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
     return true;
   }
-  removeAttachmentPoint(id: number): boolean {
-    const index = this.attachmentPoints.findIndex(point => point.id === id);
+  removeAttachmentPoint(id: number, floor: 1 | 2 = 1): boolean {
+    const points = this.attachmentPointsByFloor[floor];
+    const index = points.findIndex(point => point.id === id);
     if (index < 0) return false;
-    for (const part of [...this.floors[1], ...this.floors[2]]) {
+    for (const part of this.floors[floor]) {
       if (part.attachmentPointId === id) delete part.attachmentPointId;
     }
-    const [removed] = this.attachmentPoints.splice(index, 1);
-    if (removed) this.removedAttachmentPoints.push(removed);
+    const [removed] = points.splice(index, 1);
+    if (removed) this.removedAttachmentPointsByFloor[floor].push(removed);
     return true;
   }
-  restoreAttachmentPoint(id: number, x: number, y: number): PinballAttachmentPoint | null {
-    const index = this.removedAttachmentPoints.findIndex(point => point.id === id);
+  restoreAttachmentPoint(id: number, x: number, y: number, floor: 1 | 2 = 1): PinballAttachmentPoint | null {
+    const removed = this.removedAttachmentPointsByFloor[floor];
+    const index = removed.findIndex(point => point.id === id);
     if (index < 0) return null;
-    const [point] = this.removedAttachmentPoints.splice(index, 1);
+    const [point] = removed.splice(index, 1);
     if (!point) return null;
     Object.assign(point, clampPinballPoint(x, y));
-    this.attachmentPoints.push(point);
+    this.attachmentPointsByFloor[floor].push(point);
     return point;
   }
   addPart(type: PinballPartType): PinballPart {
@@ -101,17 +110,20 @@ export class PinballBoard {
     if (!spec) throw new Error(`Unknown pinball part: ${type}`);
     const part: PinballPart = { ...spec, id: this.nextId++, floor: 1, x: .5, y: .5, rotation: 0, flipX: false, flipY: false, placed: false };
     this.inventory.push(part);
+    this.acquiredParts.push(part);
     if (this.secondFloor) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
     return part;
   }
   unlockSecondFloor(): void {
     if (this.secondFloor) return;
     this.secondFloor = true;
-    for (const part of [...this.inventory, ...this.floors[1]]) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
+    // The bonus floor starts with no sockets or preset bumpers. Only owned
+    // inventory and player-acquired Floor 1 parts form its placement pool.
+    for (const part of this.acquiredParts) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false, attachmentPointId: undefined, generatedAttachmentPointId: undefined });
   }
   private snapToAttachmentPoint(x: number, y: number, floor: 1 | 2, excludingPartId?: number): { x: number; y: number; attachmentPointId?: number } {
     const occupied = new Set(this.floors[floor].filter(part => part.id !== excludingPartId && part.placed && part.attachmentPointId !== undefined).map(part => part.attachmentPointId));
-    const candidates = this.attachmentPoints.filter(point => !occupied.has(point.id)).map(point => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).filter(({ distance }) => distance <= SNAP_DISTANCE).sort((a,b)=>a.distance-b.distance);
+    const candidates = this.attachmentPointsByFloor[floor].filter(point => !occupied.has(point.id)).map(point => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).filter(({ distance }) => distance <= SNAP_DISTANCE).sort((a,b)=>a.distance-b.distance);
     if (candidates.length) return { x: candidates[0]!.point.x, y: candidates[0]!.point.y, attachmentPointId: candidates[0]!.point.id };
     return snapPinballPoint(x, y);
   }
@@ -125,7 +137,7 @@ export class PinballBoard {
     const part = this.inventory[index]!;
     if (part.kind === 'BLIGHT' && floor !== 1) return false;
     if (part.type === 'ATTACHMENT_POINT') {
-      this.addAttachmentPoint(x, y);
+      this.addAttachmentPoint(x, y, floor);
       this.inventory.splice(index, 1);
       return true;
     }
@@ -140,16 +152,21 @@ export class PinballBoard {
     for (const id of ids) {
       const template = this.floors[2].find(part => part.id === id);
       if (!template) continue;
-      const snapped = this.snapToAttachmentPoint(points[id]?.x ?? template.x, points[id]?.y ?? template.y, 2, id);
-      if (snapped.attachmentPointId === undefined) continue;
-      this.floors[2] = this.floors[2].map(part => part.id === id ? { ...part, x: snapped.x, y: snapped.y, attachmentPointId: snapped.attachmentPointId, placed: true } : part);
-      placed++;
+      if (this.movePlacedPart(id, 2, points[id]?.x ?? template.x, points[id]?.y ?? template.y)) placed++;
     }
     return placed;
   }
   movePlacedPart(id: number, floor: 1 | 2, x: number, y: number): boolean {
     const part = this.floors[floor].find(item => item.id === id);
     if (!part) return false;
+    if (floor === 2 && part.type === 'ATTACHMENT_POINT') {
+      const position = snapPinballPoint(x, y);
+      const generated = part.generatedAttachmentPointId === undefined ? undefined : this.attachmentPointsByFloor[2].find(point => point.id === part.generatedAttachmentPointId);
+      if (generated) this.moveAttachmentPoint(generated.id, position.x, position.y, 2);
+      else part.generatedAttachmentPointId = this.addAttachmentPoint(position.x, position.y, 2).id;
+      part.x = position.x; part.y = position.y; part.placed = true;
+      return true;
+    }
     const snapped = this.snapToAttachmentPoint(x, y, floor, id);
     if (snapped.attachmentPointId === undefined) return false;
     part.x = snapped.x; part.y = snapped.y; part.placed = true; part.attachmentPointId = snapped.attachmentPointId;

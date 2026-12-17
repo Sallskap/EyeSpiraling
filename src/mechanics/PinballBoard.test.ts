@@ -51,7 +51,7 @@ describe('Pinball board shop and editor', () => {
     const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'GUIDE', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON']) expect(table).toContain(`case '${type}'`);
-    expect(table).toContain('model.board.attachmentPoints.forEach');
+    expect(table).toContain('model.board.getAttachmentPoints(floor).forEach');
     expect(table).toContain("icon==='◆'");
     expect(app).toContain('part.color }}>{part.icon}');
   });
@@ -150,14 +150,15 @@ describe('Pinball board shop and editor', () => {
     const board = new PinballBoard();
     board.addPart('BUMPER'); board.addPart('DRAIN'); board.addPart('GUIDE');
     board.unlockSecondFloor();
-    expect(board.floors[2]).toHaveLength(7);
-    expect(board.secondFloorRequirement).toBe(4);
+    expect(board.floors[2]).toHaveLength(3);
+    expect(board.secondFloorRequirement).toBe(2);
+    board.addAttachmentPoint(.34, .25, 2);
+    board.addAttachmentPoint(.66, .27, 2);
     const [a,b] = board.floors[2];
     board.movePlacedPart(a!.id, 2, .34, .25);
     expect(board.canContinue).toBe(false);
     board.movePlacedPart(b!.id, 2, .66, .27);
     expect(board.canContinue).toBe(false); // the Blight still needs floor-one placement
-    for (const part of board.floors[2].filter(item => item.attachmentPointId === 3 || item.attachmentPointId === 4)) { const socket = board.attachmentPoints.find(point => point.id === part.attachmentPointId)!; board.movePlacedPart(part.id, 2, socket.x, socket.y); }
     board.place(board.inventory.find(part => part.type === 'DRAIN')!.id, 1, .78, .4);
     expect(board.canContinue).toBe(true);
     expect(secondFloorPlacementRequirement(5)).toBe(3);
@@ -167,8 +168,37 @@ describe('Pinball board shop and editor', () => {
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: newPart.id, type: 'PASS_THROUGH' }));
     const secondFloorCopy = board.floors[2].find(item => item.sourcePartId === newPart.id)!;
     expect(secondFloorCopy).toMatchObject({ type: 'PASS_THROUGH', floor: 2, placed: false });
+    board.addAttachmentPoint(.78, .4, 2);
     expect(board.place(newPart.id, 2, .78, .4)).toBe(true);
-    expect(board.floors[2].find(item => item.id === secondFloorCopy.id)).toMatchObject({ placed: true, attachmentPointId: 5, x: .78, y: .4 });
+    expect(board.floors[2].find(item => item.id === secondFloorCopy.id)).toMatchObject({ placed: true, attachmentPointId: expect.any(Number), x: .78, y: .4 });
+  });
+
+  it('unlocks Floor 2 as a blank board without preset sockets, bumpers, or placements', () => {
+    const board = new PinballBoard();
+    expect(board.floors[1].filter(part => part.type === 'BUMPER')).toHaveLength(4);
+    expect(board.attachmentPoints).toHaveLength(11);
+    board.unlockSecondFloor();
+    expect(board.getAttachmentPoints(2)).toEqual([]);
+    expect(board.floors[2]).toEqual([]);
+    expect(board.secondFloorRequirement).toBe(0);
+    expect(board.placedSecondFloorCount).toBe(0);
+  });
+
+  it('keeps acquired parts in Floor 2 pool and creates its sockets from the socket Boon', () => {
+    const board = new PinballBoard();
+    const socketBoon = board.addPart('ATTACHMENT_POINT');
+    const bumper = board.addPart('BUMPER');
+    board.unlockSecondFloor();
+    expect(board.floors[2]).toHaveLength(2);
+    expect(board.floors[2].some(part => part.type === 'BUMPER')).toBe(true);
+    expect(board.getAttachmentPoints(2)).toEqual([]);
+    const socketPart = board.floors[2].find(part => part.sourcePartId === socketBoon.id)!;
+    expect(board.place(socketPart.id, 2, .44, .31)).toBe(true);
+    expect(board.getAttachmentPoints(2)).toHaveLength(1);
+    expect(board.getAttachmentPoints(1)).toHaveLength(11);
+    const floorTwoBumper = board.floors[2].find(part => part.sourcePartId === bumper.id)!;
+    expect(board.movePlacedPart(floorTwoBumper.id, 2, .44, .31)).toBe(true);
+    expect(floorTwoBumper.attachmentPointId).toBe(socketPart.generatedAttachmentPointId);
   });
 
   it('preserves x and horizontal acceleration across both floor transitions', () => {
@@ -227,7 +257,7 @@ describe('Pinball board shop and editor', () => {
     const attached = board.floors[1].find(part => part.id === placed.id)!;
     const attachedSocketId = attached.attachmentPointId!;
     board.unlockSecondFloor();
-    const mirrored = board.floors[2].find(part => part.type === 'GUIDE' && part.attachmentPointId === attachedSocketId)!;
+    const mirrored = board.floors[2].find(part => part.type === 'GUIDE' && part.sourcePartId === placed.id)!;
     const countBefore = board.attachmentPoints.length;
     expect(board.removeAttachmentPoint(attachedSocketId)).toBe(true);
     expect(board.attachmentPoints).toHaveLength(countBefore - 1);

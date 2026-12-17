@@ -28,7 +28,7 @@ describe('Pinball board rendering and model persistence', () => {
     const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
     const launcherFill = source.indexOf("ctx.fillStyle='#07131a';ctx.fillRect");
     const boardParts = source.indexOf('model.board.floors[floor].forEach');
-    const sockets = source.indexOf('model.board.attachmentPoints.forEach');
+    const sockets = source.indexOf('model.board.getAttachmentPoints(floor).forEach');
     const flippers = source.indexOf("drawSquidFlipper(ctx,w,h,'left'");
     const ball = source.indexOf('ctx.translate(bx,by)');
     expect(launcherFill).toBeGreaterThan(-1);
@@ -57,6 +57,8 @@ describe('Pinball board rendering and model persistence', () => {
     expect(board.floors[2]).toContainEqual(expect.objectContaining({ type: 'FLIPPER_LEFT_SMALL', floor: 2, placed: false }));
     expect(board.floors[1].filter(part => part.type === 'BUMPER')).toHaveLength(4);
     expect(board.attachmentPoints).toHaveLength(11);
+    expect(board.floors[2].filter(part => part.type === 'BUMPER')).toHaveLength(0);
+    expect(board.getAttachmentPoints(2)).toEqual([]);
   });
 
   it('preserves socket and part positions, attachments, transforms, and second-floor setup across round widgets', () => {
@@ -68,6 +70,8 @@ describe('Pinball board rendering and model persistence', () => {
     board.transform(part.id, 'rotate');
     board.transform(part.id, 'flipY');
     board.unlockSecondFloor();
+    board.addAttachmentPoint(.66, .27, 2);
+    const floorTwoSocketId = board.getAttachmentPoints(2)[0]!.id;
     const floorTwoPart = board.floors[2].find(item => item.type === 'GUIDE')!;
     expect(board.movePlacedPart(floorTwoPart.id, 2, .66, .27)).toBe(true);
 
@@ -80,8 +84,9 @@ describe('Pinball board rendering and model persistence', () => {
       x: .745, y: .415, attachmentPointId: 5, rotation: 90, flipY: true, placed: true,
     });
     expect(board.floors[2].find(item => item.id === floorTwoPart.id)).toMatchObject({
-      x: .66, y: .27, attachmentPointId: 2, placed: true,
+      x: .66, y: .27, attachmentPointId: expect.any(Number), placed: true,
     });
+    expect(board.getAttachmentPoints(2).find(point => point.id === floorTwoSocketId)).toMatchObject({ x: .66, y: .27 });
     expect(board.secondFloor).toBe(true);
 
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
@@ -120,7 +125,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(table).toContain('onPlacePart?.(placingPartId,point.x,point.y)');
     expect(table).not.toContain('x: .5, y: .5');
     expect(table).toContain('pinballCanvasPoint(event.clientX,event.clientY,rect)');
-    expect(app).toContain('board.removedAttachmentPoints.map');
+    expect(app).toContain('board.getRemovedAttachmentPoints(pinballRef.current.floor).map');
     expect(app).toContain('onRestoreSocket={restorePinballSocket}');
   });
 
