@@ -22,7 +22,13 @@ export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flip
 export function pinballPartPrice(previousPurchases: number): number { return 4 + Math.max(0, Math.floor(previousPurchases)) * 2; }
 export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 : pinballPartPrice(previousPurchases); }
 export function requiredPinballBlights(cult: string): number { return cult === 'TEST' ? 0 : 1; }
-export function canEditPinballBoard(shopOpen: boolean, roundStatus: string): boolean { return shopOpen && roundStatus !== 'ACTIVE'; }
+const LIVE_PINBALL_PHASES = new Set(['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH']);
+export function isPinballRunLive(phase: string, roundStatus: string, paused: boolean, shopOverlayOpen: boolean): boolean {
+  return !paused && !shopOverlayOpen && roundStatus === 'ACTIVE' && LIVE_PINBALL_PHASES.has(phase);
+}
+export function canEditPinballBoard(hasPinball: boolean, phase: string, roundStatus: string, paused = false, shopOverlayOpen = false): boolean {
+  return hasPinball && !isPinballRunLive(phase, roundStatus, paused, shopOverlayOpen);
+}
 export function pinballPartFlipperSegment(part: PinballPart, progress: number): [number, number, number, number] | null {
   if (!part.flipperSide || !part.flipperSize) return null;
   const length = part.flipperSize === 'large' ? .19 : .115;
