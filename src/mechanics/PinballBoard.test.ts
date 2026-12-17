@@ -165,7 +165,10 @@ describe('Pinball board shop and editor', () => {
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'GUIDE')!)).toEqual({ points: null, movementKick: 1.5 });
     const newPart = board.addPart('PASS_THROUGH');
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: newPart.id, type: 'PASS_THROUGH' }));
-    expect(board.floors[2]).toContainEqual(expect.objectContaining({ type: 'PASS_THROUGH', floor: 2, placed: false }));
+    const secondFloorCopy = board.floors[2].find(item => item.sourcePartId === newPart.id)!;
+    expect(secondFloorCopy).toMatchObject({ type: 'PASS_THROUGH', floor: 2, placed: false });
+    expect(board.place(newPart.id, 2, .78, .4)).toBe(true);
+    expect(board.floors[2].find(item => item.id === secondFloorCopy.id)).toMatchObject({ placed: true, attachmentPointId: 5, x: .78, y: .4 });
   });
 
   it('preserves x and horizontal acceleration across both floor transitions', () => {

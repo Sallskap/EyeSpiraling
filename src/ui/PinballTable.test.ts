@@ -91,6 +91,16 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('pinballBoardRef.current = null');
   });
 
+  it('keeps Floor 2 selected while choosing inventory parts and renders the active floor tier', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    const table = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('pinball.floor = floor; setMinigameVersion');
+    expect(app).toContain("onClick={() => setPinballFloor(2)}>FLOOR 2");
+    expect(app).toContain('aria-pressed={pinballRef.current.floor === 2}');
+    expect(app).not.toContain('setPinballFloor(1); setPlacingPinballPart(part.id)');
+    expect(table).toContain('model.board.floors[model.floor].forEach');
+  });
+
   it('keeps displayed Pinball score separate from Ritual Souls', () => {
     const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('score: pinball.score');

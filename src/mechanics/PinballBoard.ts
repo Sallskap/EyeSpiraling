@@ -2,7 +2,7 @@ import type { ISoulWallet } from '../core/SoulWallet';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
@@ -101,13 +101,13 @@ export class PinballBoard {
     if (!spec) throw new Error(`Unknown pinball part: ${type}`);
     const part: PinballPart = { ...spec, id: this.nextId++, floor: 1, x: .5, y: .5, rotation: 0, flipX: false, flipY: false, placed: false };
     this.inventory.push(part);
-    if (this.secondFloor) this.floors[2].push({ ...part, id: this.nextId++, floor: 2, x: .5, y: .5, placed: false });
+    if (this.secondFloor) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
     return part;
   }
   unlockSecondFloor(): void {
     if (this.secondFloor) return;
     this.secondFloor = true;
-    for (const part of [...this.inventory, ...this.floors[1]]) this.floors[2].push({ ...part, id: this.nextId++, floor: 2, x: .5, y: .5, placed: false });
+    for (const part of [...this.inventory, ...this.floors[1]]) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
   }
   private snapToAttachmentPoint(x: number, y: number, floor: 1 | 2, excludingPartId?: number): { x: number; y: number; attachmentPointId?: number } {
     const occupied = new Set(this.floors[floor].filter(part => part.id !== excludingPartId && part.placed && part.attachmentPointId !== undefined).map(part => part.attachmentPointId));
@@ -116,7 +116,10 @@ export class PinballBoard {
     return snapPinballPoint(x, y);
   }
   place(id: number, floor: 1 | 2, x: number, y: number): boolean {
-    if (floor === 2) return this.movePlacedPart(id, 2, x, y);
+    if (floor === 2) {
+      const floorPart = this.floors[2].find(part => part.id === id || part.sourcePartId === id);
+      return floorPart ? this.movePlacedPart(floorPart.id, 2, x, y) : false;
+    }
     const index = this.inventory.findIndex(part => part.id === id);
     if (index < 0) return false;
     const part = this.inventory[index]!;
