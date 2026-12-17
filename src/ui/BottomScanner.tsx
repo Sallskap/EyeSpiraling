@@ -58,9 +58,14 @@ export function scannerBlightsForceCategoryMode(blights: readonly string[]): boo
 export function scannerCardBounds(viewportWidth: number, viewportHeight: number, targetCount = 1, columns = 1, gap = 10) {
   const rows = Math.max(1, Math.ceil(targetCount / Math.max(1, columns)));
   const rowHeight = (viewportHeight - 24 - gap * (rows - 1)) / rows;
+  const width = Math.max(1, Math.min(260, viewportWidth - 24));
+  const minWidth = Math.min(220, width);
+  const minHeight = Math.min(180, Math.max(1, viewportHeight - 24));
   return {
-    width: Math.max(1, Math.min(260, viewportWidth - 24)),
-    maxHeight: Math.max(1, Math.min(420, Math.floor(rowHeight))),
+    width,
+    minWidth,
+    minHeight,
+    maxHeight: Math.max(minHeight, Math.min(420, Math.floor(rowHeight))),
   };
 }
 
@@ -139,12 +144,12 @@ export function BottomScanner(props: BottomScannerProps) {
   const targets = activeScannerTargets(props.target, props.additionalTargets ?? []);
   if (targets.length <= 1) {
     const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height);
-    const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
+    const cardStyle = { width: `${cardBounds.width}px`, minWidth: `${cardBounds.minWidth}px`, minHeight: `${cardBounds.minHeight}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
     return <ScannerUnit {...props} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey={targets[0]?.id ?? 'primary'} singlePanel />;
   }
   const layout = scannerPanelGrid(targets.length, viewportSize.width);
   const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height, targets.length, layout.columns);
-  const cardStyle = { width: `${cardBounds.width}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
+  const cardStyle = { width: `${cardBounds.width}px`, minWidth: `${cardBounds.minWidth}px`, minHeight: `${cardBounds.minHeight}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
   const [primaryTarget, ...additionalTargets] = targets;
   return <>
     <ScannerUnit style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={primaryTarget!} additionalTargets={[]} direction={props.direction ? primaryTarget!.side ?? props.direction : undefined} unitIndex={1} defaultColumns={layout.columns} panelKey={primaryTarget!.id} singlePanel />
@@ -206,7 +211,7 @@ function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
   return (
-    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}), ...(hideAllScanners ? { display: 'none' } : {}) }} aria-label={`Intruder scanner ${unitIndex}`}>
+    <aside ref={dock.panelRef} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}), ...(hideAllScanners ? { display: 'none' } : {}) }} aria-label={`Intruder scanner ${unitIndex}`} aria-hidden={hideAllScanners}>
       <div class="scanner-heading"><button ref={dock.handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag scanner panel" title="Drag scanner panel">⠿</button>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly ? null : emojiOnly ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
         {scannerVisible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}

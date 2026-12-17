@@ -83,5 +83,6 @@ describe('TEST inventory persistence', () => {
     expect(appSource).toContain('persistScannersHidden(hideAllScanners)');
     expect(appSource).toContain('hideAllScanners={hideAllScanners}');
     expect(scannerSource).toContain("hideAllScanners ? { display: 'none' } : {}");
+    expect(scannerSource).toContain('aria-hidden={hideAllScanners}');
   });
 });

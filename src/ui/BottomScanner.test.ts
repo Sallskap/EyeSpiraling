@@ -45,11 +45,13 @@ describe('BottomScanner modifier hover preview', () => {
     expect(mobile.slots.map(slot => slot.row)).toEqual([1, 2, 3]);
   });
   it('keeps each scanner card compact and bounded on desktop and narrow screens', () => {
-    expect(scannerCardBounds(1_400, 900)).toEqual({ width: 260, maxHeight: 420 });
-    expect(scannerCardBounds(390, 600)).toEqual({ width: 260, maxHeight: 420 });
-    expect(scannerCardBounds(320, 400)).toEqual({ width: 260, maxHeight: 376 });
-    expect(scannerCardBounds(300, 180)).toEqual({ width: 260, maxHeight: 156 });
+    expect(scannerCardBounds(1_400, 900)).toEqual({ width: 260, minWidth: 220, minHeight: 180, maxHeight: 420 });
+    expect(scannerCardBounds(390, 600)).toEqual({ width: 260, minWidth: 220, minHeight: 180, maxHeight: 420 });
+    expect(scannerCardBounds(320, 400)).toEqual({ width: 260, minWidth: 220, minHeight: 180, maxHeight: 376 });
+    expect(scannerCardBounds(300, 180)).toEqual({ width: 260, minWidth: 220, minHeight: 156, maxHeight: 156 });
+    expect(scannerCardBounds(200, 500)).toMatchObject({ width: 176, minWidth: 176, minHeight: 180 });
     expect(scannerCardBounds(390, 600, 4, 1).maxHeight).toBeLessThan(scannerCardBounds(390, 600, 1, 1).maxHeight);
+    expect(scannerCardBounds(390, 600, 10, 1).maxHeight).toBeGreaterThanOrEqual(180);
     expect(scannerCardBounds(1_400, 900, 4, 3).maxHeight).toBe(420);
   });
   it.each([1, 2, 3])('converts image hints to distinct safe category clues and masks the expected slots at x%d', (stacks) => {

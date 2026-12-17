@@ -27,6 +27,14 @@ describe('HUD drag and menu layers', () => {
     expect(zIndex('.scanner-stack,.scanner.dockable-panel')).toBeGreaterThan(zIndex('.dockable-panel.is-dragging'));
   });
 
+  it('gives scanner cards nonshrinking readable dimensions and keeps their content scrollable', () => {
+    expect(styles).toMatch(/\.scanner\{[^}]*flex:0 0 auto[^}]*min-width:min\(220px,calc\(100vw - 24px\)\)[^}]*min-height:min\(180px,calc\(100vh - 24px\)\)/);
+    expect(styles).toMatch(/\.scanner\{[^}]*overflow-x:hidden;overflow-y:auto/);
+    expect(scannerSource).toContain('minWidth: `${cardBounds.minWidth}px`');
+    expect(scannerSource).toContain('minHeight: `${cardBounds.minHeight}px`');
+    expect(scannerSource).toContain("coordinateSpace: 'viewport'");
+  });
+
   it('places a blocking blurred menu backdrop above page HUDs, scanners, and fixed notices', () => {
     const backdrop = declarations('.menu-backdrop');
     expect(zIndex('.menu-backdrop')).toBeGreaterThan(zIndex('.scanner-stack,.scanner.dockable-panel'));
