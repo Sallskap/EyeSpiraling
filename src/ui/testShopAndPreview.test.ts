@@ -15,6 +15,15 @@ describe('pre-run HUD previews and repeat TEST shops', () => {
     expect(app).toContain('previewPinball && !pinballRef.current');
   });
 
+  it('keeps scanner visibility toggling isolated from preview HUD game activation', () => {
+    expect(app).toContain('onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)}');
+    const previewEffect = app.slice(app.indexOf('const previewPinball = shouldActivatePinball'), app.indexOf('  const currentModifierEntries', app.indexOf('const previewPinball = shouldActivatePinball')));
+    expect(previewEffect).toContain('new PinballWidget(0)');
+    expect(previewEffect).not.toContain('hideAllScanners');
+    expect(previewEffect).not.toContain('setHideAllScanners');
+    expect(previewEffect).not.toContain('scannerVisible');
+  });
+
   it('reopens the slot-free TEST shop after every completed TEST round and defers the next ritual', () => {
     const testEnd = app.indexOf("if (chosen === 'TEST') {");
     const standardEnd = app.indexOf('if (isBoss) {', testEnd);

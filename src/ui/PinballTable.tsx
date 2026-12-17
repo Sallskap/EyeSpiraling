@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
-import { pinballPartFlipperSegment } from '../mechanics/PinballBoard';
-import { PINBALL_BUMPERS, PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
-export function PinballTable({ model, editMode = false, placingPartId, onPlacePart, onMovePart, onMoveAttachmentPoint }: { model: PinballWidget; editMode?: boolean; placingPartId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onMovePart?: (id: number, x: number, y: number) => void; onMoveAttachmentPoint?: (id: number, x: number, y: number) => void }) {
+import { pinballPartFlipperSegment, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
+export function PinballTable({ model, editMode = false, interactionAllowed = true, placingPartId, onPlacePart, onPickupPart, onMoveAttachmentPoint }: { model: PinballWidget; editMode?: boolean; interactionAllowed?: boolean; placingPartId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onPickupPart?: (id: number) => void; onMoveAttachmentPoint?: (id: number, x: number, y: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const draggingPart = useRef<number | null>(null);
   const draggingPoint = useRef<number | null>(null);
@@ -25,8 +25,6 @@ export function PinballTable({ model, editMode = false, placingPartId, onPlacePa
         ctx.setLineDash([7,8]);ctx.strokeStyle='#22d3ee55';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx(.2),sy(.17));ctx.lineTo(sx(.2),sy(.56));ctx.moveTo(sx(.73),sy(.14));ctx.lineTo(sx(.73),sy(.7));ctx.stroke();ctx.setLineDash([]);
         // Sloping lower guides terminate exactly at the trailing tentacle pivots.
         ctx.shadowBlur=5;ctx.shadowColor='#fb923c';ctx.strokeStyle='#fb923c';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(sx(g.leftGuide[0][0]),sy(g.leftGuide[0][1]));ctx.lineTo(sx(g.leftGuide[1][0]),sy(g.leftGuide[1][1]));ctx.moveTo(sx(g.rightGuide[0][0]),sy(g.rightGuide[0][1]));ctx.lineTo(sx(g.rightGuide[1][0]),sy(g.rightGuide[1][1]));ctx.stroke();ctx.shadowBlur=0;
-        // Bumper rings.
-        PINBALL_BUMPERS.forEach(({x,y,radius},i)=>{ctx.beginPath();ctx.arc(sx(x),sy(y),h*radius,0,Math.PI*2);ctx.fillStyle='#341c50';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=i%2?'#d946ef':'#a78bfa';ctx.stroke();ctx.beginPath();ctx.arc(sx(x),sy(y),h*radius*.63,0,Math.PI*2);ctx.strokeStyle='#f0abfc88';ctx.lineWidth=2;ctx.stroke();});
         model.board.floors[model.floor].forEach(part=>drawPinballPart(ctx,part,w,h,editMode,part.flipperSide === 'left' ? model.leftFlipperProgress : part.flipperSide === 'right' ? model.rightFlipperProgress : 0));
         // Each socket has its own badge color and glyph; added sockets use a diamond badge.
         model.board.attachmentPoints.forEach(({x,y,label,icon,color})=>{ctx.save();ctx.translate(sx(x),sy(y));ctx.fillStyle='#07151b';ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();if(icon==='◆'){ctx.moveTo(0,-h*.018);ctx.lineTo(h*.018,0);ctx.lineTo(0,h*.018);ctx.lineTo(-h*.018,0);ctx.closePath();}else ctx.arc(0,0,h*.017,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=color;ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(icon,0,0);ctx.fillStyle='#e2e8f0';ctx.fillText(label,0,-h*.03);ctx.restore();});
@@ -43,20 +41,27 @@ export function PinballTable({ model, editMode = false, placingPartId, onPlacePa
     };
     frame=requestAnimationFrame(draw);return()=>cancelAnimationFrame(frame);
   },[model,editMode]);
-  const position=(event:PointerEvent)=>{const rect=canvasRef.current?.getBoundingClientRect();if(!rect)return null;return {x:(event.clientX-rect.left)/rect.width,y:(event.clientY-rect.top)/rect.height};};
-  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;const nearest=model.board.floors[model.floor].map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;return;}const socket=model.board.attachmentPoints.map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
-  const pointerMove=(event:PointerEvent)=>{if(!editMode)return;const point=position(event);if(!point)return;if(draggingPart.current!==null)onMovePart?.(draggingPart.current,point.x,point.y);else if(draggingPoint.current!==null)onMoveAttachmentPoint?.(draggingPoint.current,point.x,point.y);};
-  const pointerUp=(event:PointerEvent)=>{event.stopPropagation();const point=position(event);if(!point)return;if(draggingPart.current===null&&draggingPoint.current===null&&placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);draggingPart.current=null;draggingPoint.current=null;};
+  const position=(event:PointerEvent)=>{const rect=canvasRef.current?.getBoundingClientRect();if(!rect)return null;const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;return x<0||x>1||y<0||y>1?null:{x,y};};
+  useEffect(()=>{
+    if(!editMode||!interactionAllowed||placingPartId===undefined||placingPartId===null)return;
+    const placeOnRelease=(event:PointerEvent)=>{const point=position(event);if(point)onPlacePart?.(placingPartId,point.x,point.y);};
+    window.addEventListener('pointerup',placeOnRelease);
+    return()=>window.removeEventListener('pointerup',placeOnRelease);
+  },[editMode,interactionAllowed,placingPartId,onPlacePart]);
+  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode||!interactionAllowed)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;const nearest=model.board.floors[model.floor].map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;onPickupPart?.(nearest.part.id);return;}const socket=model.board.attachmentPoints.map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
+  const pointerMove=(event:PointerEvent)=>{if(!editMode||!interactionAllowed)return;const point=position(event);if(!point)return;if(draggingPoint.current!==null)onMoveAttachmentPoint?.(draggingPoint.current,point.x,point.y);};
+  const pointerUp=(event:PointerEvent)=>{event.stopPropagation();if(!editMode||!interactionAllowed)return;const point=position(event);if(!point)return;const picked=draggingPart.current;if(picked!==null)onPlacePart?.(picked,point.x,point.y);else if(draggingPoint.current===null&&placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);draggingPart.current=null;draggingPoint.current=null;};
   return <canvas ref={canvasRef} class={`pinball-table${editMode?' editing':''}`} width={640} height={960} aria-label="Playable pinball table" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onClick={event=>event.stopPropagation()} />;
 }
 
 function drawSquidFlipper(ctx:CanvasRenderingContext2D,w:number,h:number,side:'left'|'right',progress:number){
-  const left=side==='left';const [x,y,x2,y2]=pinballFlipperSegment(side,progress);const angle=Math.atan2(y2-y,x2-x);ctx.save();ctx.scale(w,h);ctx.translate(x,y);ctx.rotate(angle);
+  const left=side==='left';const [x,y,x2,y2]=pinballFlipperSegment(side,progress);const angle=Math.atan2((y2-y)*h,(x2-x)*w);ctx.save();ctx.translate(w*x,h*y);ctx.rotate(angle);const length=Math.hypot((x2-x)*w,(y2-y)*h);ctx.scale(length/.22,length/.22);
   ctx.shadowColor='#22d3ee';ctx.shadowBlur=progress>.75?13:5;
   // The rounded head is the inward striking tip; tentacles trail back to hinge.
-  ctx.fillStyle=left?'#a855f7':'#06b6d4';ctx.strokeStyle='#cffafe';ctx.lineWidth=.003;ctx.beginPath();ctx.moveTo(.015,-.013);ctx.quadraticCurveTo(.075,-.031,.145,-.027);ctx.quadraticCurveTo(.205,-.023,.22,0);ctx.quadraticCurveTo(.205,.023,.145,.027);ctx.quadraticCurveTo(.075,.031,.015,.013);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.strokeStyle=left?'#e9d5ff':'#a5f3fc';ctx.lineWidth=.0035;ctx.lineCap='round';for(let i=0;i<4;i++){const spread=(i-1.5)*.006;ctx.beginPath();ctx.moveTo(.015,spread);ctx.quadraticCurveTo(-.035,spread*1.5,-.075,spread*2);ctx.stroke();}
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(.18,-.006,.005,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.fillStyle=left?'#a855f7':'#06b6d4';ctx.strokeStyle='#cffafe';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(.018,-.012);ctx.quadraticCurveTo(.045,-.029,.09,-.024);ctx.quadraticCurveTo(.155,-.029,.202,-.016);ctx.quadraticCurveTo(.226,0,.202,.016);ctx.quadraticCurveTo(.155,.029,.09,.024);ctx.quadraticCurveTo(.045,.029,.018,.012);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle=left?'#c4b5fd':'#67e8f9';ctx.beginPath();ctx.moveTo(.065,-.022);ctx.quadraticCurveTo(.025,-.048,-.012,-.034);ctx.quadraticCurveTo(.006,-.012,.065,-.008);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(.065,.022);ctx.quadraticCurveTo(.025,.048,-.012,.034);ctx.quadraticCurveTo(.006,.012,.065,.008);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=left?'#e9d5ff':'#a5f3fc';ctx.lineWidth=2.4;ctx.lineCap='round';for(let i=0;i<5;i++){const spread=(i-2)*.006;ctx.beginPath();ctx.moveTo(.025,spread);ctx.bezierCurveTo(-.012,spread*1.2,-.04,spread*1.8,-.072,spread*2.4);ctx.stroke();}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(.177,-.007,.006,0,Math.PI*2);ctx.arc(.177,.007,.006,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111827';ctx.beginPath();ctx.arc(.179,-.007,.0025,0,Math.PI*2);ctx.arc(.179,.007,.0025,0,Math.PI*2);ctx.fill();ctx.restore();
 }
 
 function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: number, h: number, editMode: boolean, flipperProgress: number) {
@@ -65,13 +70,16 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
   ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (part.flipperSide) {
     const segment = pinballPartFlipperSegment(part, flipperProgress)!;
+    const squid = pinballSquidFlipperAppearance(part)!;
     const tailX = w * segment[0], tailY = h * segment[1], tipX = w * segment[2], tipY = h * segment[3];
-    const thickness = h * (part.flipperSize === 'large' ? .016 : .011);
-    ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(tipX, tipY); ctx.lineWidth = thickness; ctx.stroke();
-    ctx.beginPath(); ctx.arc(tipX, tipY, thickness * .78, 0, Math.PI * 2); ctx.fill();
-    const angle = Math.atan2(tipY - tailY, tipX - tailX);
-    for (let i = 0; i < 3; i++) { const fraction = .18 + i * .16, tx = tailX + (tipX - tailX) * fraction, ty = tailY + (tipY - tailY) * fraction; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx - Math.sin(angle) * h * .012, ty + Math.cos(angle) * h * .012, tx - Math.cos(angle) * h * .018, ty - Math.sin(angle) * h * .018); ctx.lineWidth = 1.5; ctx.stroke(); }
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText(part.flipperSide === 'left' ? 'A' : 'D', x, y - h * .02);
+    const angle = Math.atan2(tipY-tailY,tipX-tailX), length = Math.hypot(tipX-tailX,tipY-tailY);
+    ctx.save();ctx.translate(tailX,tailY);ctx.rotate(angle);ctx.scale(length/.22,length/.22);
+    const side=squid.side==='left';ctx.fillStyle=part.color;ctx.strokeStyle='#cffafe';ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.moveTo(.018,-.012);ctx.quadraticCurveTo(.045,-.029,.09,-.024);ctx.quadraticCurveTo(.155,-.029,.202,-.016);ctx.quadraticCurveTo(.226,0,.202,.016);ctx.quadraticCurveTo(.155,.029,.09,.024);ctx.quadraticCurveTo(.045,.029,.018,.012);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=side?'#c4b5fd':'#67e8f9';ctx.beginPath();ctx.moveTo(.065,-.022);ctx.quadraticCurveTo(.025,-.048,-.012,-.034);ctx.quadraticCurveTo(.006,-.012,.065,-.008);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(.065,.022);ctx.quadraticCurveTo(.025,.048,-.012,.034);ctx.quadraticCurveTo(.006,.012,.065,.008);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=side?'#e9d5ff':'#a5f3fc';ctx.lineWidth=2.4;ctx.lineCap='round';for(let i=0;i<5;i++){const spread=(i-2)*.006;ctx.beginPath();ctx.moveTo(.025,spread);ctx.bezierCurveTo(-.012,spread*1.2,-.04,spread*1.8,-.072,spread*2.4);ctx.stroke();}
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(.177,-.007,.006,0,Math.PI*2);ctx.arc(.177,.007,.006,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111827';ctx.beginPath();ctx.arc(.179,-.007,.0025,0,Math.PI*2);ctx.arc(.179,.007,.0025,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.fillStyle='#fff'; ctx.font='bold 10px monospace';ctx.textAlign='center';ctx.fillText(side?'A':'D',x,y-h*.02);
   } else {
     ctx.save(); ctx.translate(x, y); ctx.rotate(part.rotation * Math.PI / 180); ctx.scale(part.flipX ? -1 : 1, part.flipY ? -1 : 1);
     const r = h * .028;

@@ -48,7 +48,6 @@ export class PinballWidget implements IMinigameDrain {
   readonly board = new PinballBoard();
   floor: 1 | 2 = 1;
   private scoreThresholdReached = false;
-  private bumperCooldowns = PINBALL_BUMPERS.map(() => 0);
   private readonly partCooldowns = new Map<number, number>();
 
   constructor(startingScore = 0) { this.score = startingScore; this.launch(); }
@@ -87,7 +86,6 @@ export class PinballWidget implements IMinigameDrain {
     const substeps = Math.max(1, Math.ceil(seconds / .003));
     const dt = seconds / substeps;
     for (let i = 0; i < substeps; i += 1) {
-      this.bumperCooldowns = this.bumperCooldowns.map(cooldown => Math.max(0, cooldown - dt));
       for (const [id, cooldown] of this.partCooldowns) this.partCooldowns.set(id, Math.max(0, cooldown - dt));
       if (this.ballMode === 'LAUNCHER') {
         this.ball.x = PINBALL_GEOMETRY.launcherX;
@@ -127,7 +125,7 @@ export class PinballWidget implements IMinigameDrain {
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.leftGuide[0], ...PINBALL_GEOMETRY.leftGuide[1]);
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.rightGuide[0], ...PINBALL_GEOMETRY.rightGuide[1]);
 
-      PINBALL_BUMPERS.forEach((bumper, index) => this.resolveBumper(bumper, index));
+      this.board.floors[this.floor].filter(part => part.placed && part.type === 'BUMPER').forEach(part => this.resolveBumper({ x: part.x, y: part.y, radius: .029 }, part.id));
       this.resolveBoardParts(leftBefore, rightBefore, dt);
       this.resolveFlipper('left', this.leftFlipperProgress, leftOmega);
       this.resolveFlipper('right', this.rightFlipperProgress, rightOmega);
@@ -138,7 +136,7 @@ export class PinballWidget implements IMinigameDrain {
     }
   }
 
-  private resolveBumper(bumper: typeof PINBALL_BUMPERS[number], index: number): void {
+  private resolveBumper(bumper: { x: number; y: number; radius: number }, id: number): void {
     const px = this.ball.x * 1.5;
     const bx = bumper.x * 1.5;
     let dx = px - bx;
@@ -159,27 +157,28 @@ export class PinballWidget implements IMinigameDrain {
     const resolvedDistance = contactRadius;
     this.ball.x = bumper.x + nx * resolvedDistance / 1.5;
     this.ball.y = bumper.y + ny * resolvedDistance;
-    if (this.bumperCooldowns[index] === 0) {
+    if ((this.partCooldowns.get(id) ?? 0) === 0) {
       this.addScore(GAME_CONFIG.pinball.bumperPoints);
-      this.bumperCooldowns[index] = .18;
+      this.partCooldowns.set(id, .18);
     }
   }
 
   private resolveBoardParts(leftBefore: number, rightBefore: number, dt: number): void {
     for (const part of this.board.floors[this.floor]) {
       if (!part.placed) continue;
+      if (part.type === 'BUMPER') continue;
       if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
       if (part.flipperSide) {
         this.resolveBoardFlipper(part, part.flipperSide === 'left' ? this.leftFlipperProgress : this.rightFlipperProgress, part.flipperSide === 'left' ? leftBefore : rightBefore, dt);
         continue;
       }
       const dx = (this.ball.x - part.x) * 1.5, dy = this.ball.y - part.y;
-      const radius = part.type === 'BUMPER' ? .055 : part.type === 'PASS_THROUGH' ? .04 : .035;
+      const radius = part.type === 'PASS_THROUGH' ? .04 : .035;
       if (dx * dx + dy * dy > radius * radius) continue;
       const nx = dx / (Math.hypot(dx, dy) || 1), ny = dy / (Math.hypot(dx, dy) || 1);
       if (part.type === 'DRAIN' && part.y > .7) { this.drainBall(); return; }
       if (part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
-      if (part.type === 'BUMPER' || part.type === 'TWO_WAY_PISTON') {
+      if (part.type === 'TWO_WAY_PISTON') {
         const kick = part.floor === 2 ? 1.5 : 1;
         this.ball.vx += (nx || (part.x < .5 ? 1 : -1)) * .32 * kick;
         this.ball.vy -= Math.abs(ny || 1) * .24 * kick;
