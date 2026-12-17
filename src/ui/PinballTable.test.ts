@@ -78,4 +78,15 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('board.removedAttachmentPoints.map');
     expect(app).toContain('onRestoreSocket={restorePinballSocket}');
   });
+
+  it('keeps the Pinball shop header and Edit Board available while its dropdown body collapses', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+    expect(app).toContain("pinballShopExpanded ? '▾' : '▴'");
+    expect(app).toContain('aria-expanded={pinballShopExpanded}');
+    expect(app).toContain('{pinballShopExpanded && <><small>');
+    expect(app).toContain('class="pinball-edit-board-button"');
+    expect(css).toContain('.pinball-shop-toggle');
+    expect(css).toContain('.pinball-machine-shop-list');
+  });
 });
