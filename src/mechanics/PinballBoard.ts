@@ -61,12 +61,15 @@ export class PinballBoard {
   requiredBlights = 0;
   private nextId = 1;
   private nextPointId = 12;
+  private readonly defaultParts: PinballPart[] = [];
   constructor() {
     for (let index = 0; index < 4; index++) {
       const spec = PINBALL_PARTS.find(part => part.type === 'BUMPER')!;
       const point = this.attachmentPoints[index]!;
       const id = this.nextId++;
-      this.floors[1].push({ ...spec, id, floor: 1, x: point.x, y: point.y, rotation: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id });
+      const part = { ...spec, id, floor: 1 as const, x: point.x, y: point.y, rotation: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id };
+      this.defaultParts.push(part);
+      this.floors[1].push(part);
     }
   }
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
@@ -75,7 +78,9 @@ export class PinballBoard {
   addAttachmentPoint(x: number, y: number, floor: 1 | 2 = 1): PinballAttachmentPoint {
     const position = clampPinballPoint(x, y), sequence = this.nextPointId - 11;
     const point = { id: this.nextPointId++, ...position, label: `+${sequence}`, icon: '◆', color: `hsl(${(sequence * 47) % 360} 85% 65%)` };
-    this.attachmentPointsByFloor[floor].push(point); return point;
+    this.attachmentPointsByFloor[floor].push(point);
+    if (floor === 1 && this.secondFloor) this.removedAttachmentPointsByFloor[2].push({ ...point });
+    return point;
   }
   moveAttachmentPoint(id: number, x: number, y: number, floor: 1 | 2 = 1): boolean {
     const point = this.attachmentPointsByFloor[floor].find(item => item.id === id);
@@ -118,8 +123,10 @@ export class PinballBoard {
     if (this.secondFloor) return;
     this.secondFloor = true;
     // The bonus floor starts with no sockets or preset bumpers. Only owned
-    // inventory and player-acquired Floor 1 parts form its placement pool.
-    for (const part of this.acquiredParts) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false, attachmentPointId: undefined, generatedAttachmentPointId: undefined });
+    // acquired parts form its placement pool. Floor 1 sockets are copied to
+    // Floor 2's socket inventory, not onto its initially blank playfield.
+    for (const part of [...this.defaultParts, ...this.acquiredParts]) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false, attachmentPointId: undefined, generatedAttachmentPointId: undefined });
+    for (const point of [...this.attachmentPointsByFloor[1], ...this.removedAttachmentPointsByFloor[1]]) this.removedAttachmentPointsByFloor[2].push({ ...point });
   }
   private snapToAttachmentPoint(x: number, y: number, floor: 1 | 2, excludingPartId?: number): { x: number; y: number; attachmentPointId?: number } {
     const occupied = new Set(this.floors[floor].filter(part => part.id !== excludingPartId && part.placed && part.attachmentPointId !== undefined).map(part => part.attachmentPointId));

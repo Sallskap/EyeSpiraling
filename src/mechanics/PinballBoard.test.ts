@@ -150,14 +150,18 @@ describe('Pinball board shop and editor', () => {
     const board = new PinballBoard();
     board.addPart('BUMPER'); board.addPart('DRAIN'); board.addPart('GUIDE');
     board.unlockSecondFloor();
-    expect(board.floors[2]).toHaveLength(3);
-    expect(board.secondFloorRequirement).toBe(2);
-    board.addAttachmentPoint(.34, .25, 2);
-    board.addAttachmentPoint(.66, .27, 2);
-    const [a,b] = board.floors[2];
-    board.movePlacedPart(a!.id, 2, .34, .25);
+    expect(board.floors[2]).toHaveLength(7);
+    expect(board.secondFloorRequirement).toBe(4);
+    board.restoreAttachmentPoint(1, .34, .25, 2);
+    board.restoreAttachmentPoint(2, .66, .27, 2);
+    board.restoreAttachmentPoint(3, .5, .43, 2);
+    board.restoreAttachmentPoint(4, .27, .52, 2);
+    const floorTwoPool = board.floors[2];
+    board.movePlacedPart(floorTwoPool[0]!.id, 2, .34, .25);
     expect(board.canContinue).toBe(false);
-    board.movePlacedPart(b!.id, 2, .66, .27);
+    board.movePlacedPart(floorTwoPool[1]!.id, 2, .66, .27);
+    board.movePlacedPart(floorTwoPool[2]!.id, 2, .5, .43);
+    board.movePlacedPart(floorTwoPool[3]!.id, 2, .27, .52);
     expect(board.canContinue).toBe(false); // the Blight still needs floor-one placement
     board.place(board.inventory.find(part => part.type === 'DRAIN')!.id, 1, .78, .4);
     expect(board.canContinue).toBe(true);
@@ -168,7 +172,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: newPart.id, type: 'PASS_THROUGH' }));
     const secondFloorCopy = board.floors[2].find(item => item.sourcePartId === newPart.id)!;
     expect(secondFloorCopy).toMatchObject({ type: 'PASS_THROUGH', floor: 2, placed: false });
-    board.addAttachmentPoint(.78, .4, 2);
+    board.restoreAttachmentPoint(5, .78, .4, 2);
     expect(board.place(newPart.id, 2, .78, .4)).toBe(true);
     expect(board.floors[2].find(item => item.id === secondFloorCopy.id)).toMatchObject({ placed: true, attachmentPointId: expect.any(Number), x: .78, y: .4 });
   });
@@ -179,26 +183,44 @@ describe('Pinball board shop and editor', () => {
     expect(board.attachmentPoints).toHaveLength(11);
     board.unlockSecondFloor();
     expect(board.getAttachmentPoints(2)).toEqual([]);
-    expect(board.floors[2]).toEqual([]);
-    expect(board.secondFloorRequirement).toBe(0);
+    expect(board.getRemovedAttachmentPoints(2)).toHaveLength(11);
+    expect(board.floors[2]).toHaveLength(4);
+    expect(board.floors[2].every(part => !part.placed)).toBe(true);
+    expect(board.floors[2].every(part => part.type === 'BUMPER')).toBe(true);
+    expect(board.secondFloorRequirement).toBe(2);
     expect(board.placedSecondFloorCount).toBe(0);
   });
 
-  it('keeps acquired parts in Floor 2 pool and creates its sockets from the socket Boon', () => {
+  it('keeps Floor 2 blank while copying Floor 1 Boons, Blights, and sockets into its inventories', () => {
     const board = new PinballBoard();
-    const socketBoon = board.addPart('ATTACHMENT_POINT');
-    const bumper = board.addPart('BUMPER');
+    const boon = board.addPart('SPEED_KICK');
+    const blight = board.addPart('DRAIN');
+    expect(board.place(boon.id, 1, .78, .4)).toBe(true);
+    expect(board.place(blight.id, 1, .39, .58)).toBe(true);
     board.unlockSecondFloor();
-    expect(board.floors[2]).toHaveLength(2);
-    expect(board.floors[2].some(part => part.type === 'BUMPER')).toBe(true);
+    expect(board.floors[2]).toHaveLength(6);
+    expect(board.floors[2]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'SPEED_KICK', kind: 'BOON', floor: 2, placed: false }),
+      expect.objectContaining({ type: 'DRAIN', kind: 'BLIGHT', floor: 2, placed: false }),
+    ]));
     expect(board.getAttachmentPoints(2)).toEqual([]);
-    const socketPart = board.floors[2].find(part => part.sourcePartId === socketBoon.id)!;
-    expect(board.place(socketPart.id, 2, .44, .31)).toBe(true);
-    expect(board.getAttachmentPoints(2)).toHaveLength(1);
-    expect(board.getAttachmentPoints(1)).toHaveLength(11);
-    const floorTwoBumper = board.floors[2].find(part => part.sourcePartId === bumper.id)!;
-    expect(board.movePlacedPart(floorTwoBumper.id, 2, .44, .31)).toBe(true);
-    expect(floorTwoBumper.attachmentPointId).toBe(socketPart.generatedAttachmentPointId);
+    expect(board.getRemovedAttachmentPoints(2)).toHaveLength(11);
+    expect(board.floors[2].every(part => !part.placed)).toBe(true);
+    expect(board.floors[2].filter(part => part.type === 'BUMPER')).toHaveLength(4);
+    expect(board.floors[2].filter(part => part.type === 'BUMPER').every(part => !part.placed)).toBe(true);
+    const floorTwoSocket = board.getRemovedAttachmentPoints(2)[4]!;
+    expect(board.restoreAttachmentPoint(floorTwoSocket.id, .5, .45, 2)).toMatchObject({ id: floorTwoSocket.id, x: .5, y: .45 });
+    const floorTwoBoon = board.floors[2].find(part => part.type === 'SPEED_KICK')!;
+    const floorTwoBlight = board.floors[2].find(part => part.type === 'DRAIN')!;
+    expect(board.movePlacedPart(floorTwoBoon.id, 2, .5, .45)).toBe(true);
+    expect(board.movePlacedPart(floorTwoBlight.id, 2, .5, .45)).toBe(false); // occupied socket
+    const nextSocket = board.getRemovedAttachmentPoints(2)[3]!;
+    board.restoreAttachmentPoint(nextSocket.id, .39, .58, 2);
+    expect(board.movePlacedPart(floorTwoBlight.id, 2, .39, .58)).toBe(true);
+    expect(floorTwoBoon).toMatchObject({ placed: true, x: .5, y: .45 });
+    expect(floorTwoBlight).toMatchObject({ placed: true, x: .39, y: .58 });
+    const laterFloorOneSocket = board.addAttachmentPoint(.24, .72, 1);
+    expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket.id, x: .24, y: .72 }));
   });
 
   it('preserves x and horizontal acceleration across both floor transitions', () => {

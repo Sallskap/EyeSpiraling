@@ -27,7 +27,7 @@ describe('Pinball board rendering and model persistence', () => {
   it('draws launcher/background layers before board parts, sockets, squid flippers, and the ball', () => {
     const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
     const launcherFill = source.indexOf("ctx.fillStyle='#07131a';ctx.fillRect");
-    const boardParts = source.indexOf('model.board.floors[floor].forEach');
+    const boardParts = source.indexOf('model.board.floors[floor].filter(part=>part.placed).forEach');
     const sockets = source.indexOf('model.board.getAttachmentPoints(floor).forEach');
     const flippers = source.indexOf("drawSquidFlipper(ctx,w,h,'left'");
     const ball = source.indexOf('ctx.translate(bx,by)');
@@ -57,11 +57,12 @@ describe('Pinball board rendering and model persistence', () => {
     expect(board.floors[2]).toContainEqual(expect.objectContaining({ type: 'FLIPPER_LEFT_SMALL', floor: 2, placed: false }));
     expect(board.floors[1].filter(part => part.type === 'BUMPER')).toHaveLength(4);
     expect(board.attachmentPoints).toHaveLength(11);
-    expect(board.floors[2].filter(part => part.type === 'BUMPER')).toHaveLength(0);
+    expect(board.floors[2].filter(part => part.type === 'BUMPER')).toHaveLength(4);
+    expect(board.floors[2].filter(part => part.type === 'BUMPER').every(part => !part.placed)).toBe(true);
     expect(board.getAttachmentPoints(2)).toEqual([]);
   });
 
-  it('preserves socket and part positions, attachments, transforms, and second-floor setup across round widgets', () => {
+  it('preserves independent Floor 1 and Floor 2 socket/part positions and transforms across rounds', () => {
     const firstRound = new PinballWidget();
     const board = firstRound.board;
     board.moveAttachmentPoint(5, .745, .415);
@@ -70,10 +71,12 @@ describe('Pinball board rendering and model persistence', () => {
     board.transform(part.id, 'rotate');
     board.transform(part.id, 'flipY');
     board.unlockSecondFloor();
-    board.addAttachmentPoint(.66, .27, 2);
-    const floorTwoSocketId = board.getAttachmentPoints(2)[0]!.id;
+    const floorTwoSocketId = board.getRemovedAttachmentPoints(2).find(point => point.id === 5)!.id;
+    board.restoreAttachmentPoint(floorTwoSocketId, .66, .27, 2);
     const floorTwoPart = board.floors[2].find(item => item.type === 'GUIDE')!;
     expect(board.movePlacedPart(floorTwoPart.id, 2, .66, .27)).toBe(true);
+    board.transform(floorTwoPart.id, 'rotate', 2);
+    board.transform(floorTwoPart.id, 'flipX', 2);
 
     firstRound.setEnabled(false); // round transition / shop pause
     const nextRound = new PinballWidget(0, board);
@@ -84,7 +87,7 @@ describe('Pinball board rendering and model persistence', () => {
       x: .745, y: .415, attachmentPointId: 5, rotation: 90, flipY: true, placed: true,
     });
     expect(board.floors[2].find(item => item.id === floorTwoPart.id)).toMatchObject({
-      x: .66, y: .27, attachmentPointId: expect.any(Number), placed: true,
+      x: .66, y: .27, attachmentPointId: expect.any(Number), placed: true, rotation: 90, flipX: true,
     });
     expect(board.getAttachmentPoints(2).find(point => point.id === floorTwoSocketId)).toMatchObject({ x: .66, y: .27 });
     expect(board.secondFloor).toBe(true);
@@ -92,6 +95,8 @@ describe('Pinball board rendering and model persistence', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('new PinballWidget(startingScore, board)');
     expect(app).toContain('const board = pinballBoardRef.current ?? (pinballBoardRef.current = new PinballBoard())');
+    expect(app).toContain("pinballRef.current.board.floors[2].filter(part => !part.placed)");
+    expect(app).toContain('FLOOR 2 SOCKET INVENTORY · DRAG TO BOARD');
     expect(app).toContain('appliedPinballModifierCountsRef.current.get(pinball.board)');
     expect(app).toContain('pinballBoardRef.current = null');
   });
@@ -104,7 +109,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('aria-pressed={pinballRef.current.floor === 2}');
     expect(app).toContain('floor={pinballRef.current.floor}');
     expect(app).not.toContain('setPinballFloor(1); setPlacingPinballPart(part.id)');
-    expect(table).toContain('model.board.floors[floor].forEach');
+    expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
   });
 
   it('keeps displayed Pinball score separate from Ritual Souls', () => {
