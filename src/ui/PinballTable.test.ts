@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { PINBALL_PARTS } from '../data/pinballParts';
+import { PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
+import { PinballWidget } from '../minigames/PinballWidget';
+import { pinballFlipperCanvasMetrics } from './PinballTable';
+import { readFileSync } from 'node:fs';
+
+describe('Pinball board rendering and model persistence', () => {
+  it('keeps squid artwork inside each side and size variant instead of expanding strokes across the canvas', () => {
+    const board = new PinballBoard();
+    for (const spec of PINBALL_PARTS.filter(part => part.flipperSide)) {
+      const part = board.addPart(spec.type);
+      const segment = pinballPartFlipperSegment({ ...part, x: spec.flipperSide === 'left' ? .24 : .76, y: .8 }, .7)!;
+      const metrics = pinballFlipperCanvasMetrics(640, 960, segment);
+      expect(metrics.scale).toBeGreaterThan(0);
+      expect(metrics.bodyStrokeWidth * metrics.scale).toBeLessThan(3);
+      expect(metrics.tentacleStrokeWidth * metrics.scale).toBeLessThan(3);
+      expect(metrics.shadowBlur * metrics.scale).toBeLessThan(5);
+      expect(.226 * metrics.scale).toBeLessThan(metrics.length * 1.04);
+    }
+    const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
+    expect(source.match(/drawSquidSilhouette\(ctx,w,h/g)).toHaveLength(2);
+    expect(source).toContain('ctx.lineWidth=metrics.bodyStrokeWidth');
+    expect(source).toContain('ctx.lineWidth=metrics.tentacleStrokeWidth');
+  });
+
+  it('draws launcher/background layers before board parts, sockets, squid flippers, and the ball', () => {
+    const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
+    const launcherFill = source.indexOf("ctx.fillStyle='#07131a';ctx.fillRect");
+    const boardParts = source.indexOf('model.board.floors[model.floor].forEach');
+    const sockets = source.indexOf('model.board.attachmentPoints.forEach');
+    const flippers = source.indexOf("drawSquidFlipper(ctx,w,h,'left'");
+    const ball = source.indexOf('ctx.translate(bx,by)');
+    expect(launcherFill).toBeGreaterThan(-1);
+    expect(launcherFill).toBeLessThan(boardParts);
+    expect(boardParts).toBeLessThan(sockets);
+    expect(sockets).toBeLessThan(flippers);
+    expect(flippers).toBeLessThan(ball);
+    expect(source.lastIndexOf('ctx.fillRect')).toBeLessThan(boardParts);
+  });
+
+  it('retains board parts and sockets as the same Pinball instance is paused and moved between floors', () => {
+    const game = new PinballWidget();
+    const board = game.board;
+    expect(board.floors[1].filter(part => part.type === 'BUMPER')).toHaveLength(4);
+    expect(board.attachmentPoints).toHaveLength(11);
+    const flipper = board.addPart('FLIPPER_LEFT_SMALL');
+    expect(board.place(flipper.id, 1, .78, .4)).toBe(true);
+    board.unlockSecondFloor();
+    game.setEnabled(false); // shop pause
+    game.setEnabled(true); // resume
+    const ball = { ...game.ball };
+    expect(board.transitionFloor(ball, 1)).toBe(2);
+    expect(board.transitionFloor(ball, 2)).toBe(1);
+    expect(game.board).toBe(board);
+    expect(board.floors[1]).toContainEqual(expect.objectContaining({ id: flipper.id, placed: true, attachmentPointId: 5 }));
+    expect(board.floors[2]).toContainEqual(expect.objectContaining({ type: 'FLIPPER_LEFT_SMALL', floor: 2, placed: false }));
+    expect(board.floors[1].filter(part => part.type === 'BUMPER')).toHaveLength(4);
+    expect(board.attachmentPoints).toHaveLength(11);
+  });
+
+  it('keeps displayed Pinball score separate from Ritual Souls', () => {
+    const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('score: pinball.score');
+    expect(source).toContain('pinball.consumeSoulMilestones()');
+    expect(source).toContain('setRound(current => ({ ...current, souls: soulWalletRef.current.balance }))');
+  });
+});
