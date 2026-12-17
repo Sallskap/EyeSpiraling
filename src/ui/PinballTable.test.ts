@@ -36,7 +36,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(boardParts).toBeLessThan(sockets);
     expect(sockets).toBeLessThan(flippers);
     expect(flippers).toBeLessThan(ball);
-    expect(source.lastIndexOf('ctx.fillRect')).toBeLessThan(boardParts);
+    expect(source.indexOf("ctx.fillStyle='#07151b';ctx.fillRect")).toBeLessThan(boardParts);
   });
 
   it('retains board parts and sockets as the same Pinball instance is paused and moved between floors', () => {

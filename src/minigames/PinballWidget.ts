@@ -155,7 +155,7 @@ export class PinballWidget implements IMinigameDrain {
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.leftGuide[0], ...PINBALL_GEOMETRY.leftGuide[1]);
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.rightGuide[0], ...PINBALL_GEOMETRY.rightGuide[1]);
 
-      this.board.floors[this.floor].filter(part => part.placed && part.type === 'BUMPER').forEach(part => this.resolveBumper({ x: part.x, y: part.y, radius: .029 }, part.id, part.points === null ? GAME_CONFIG.pinball.bumperPoints : part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points));
+      this.board.floors[this.floor].filter(part => part.placed && (part.type === 'BUMPER' || part.type === 'NEGATIVE_BUMPER')).forEach(part => this.resolveBumper({ x: part.x, y: part.y, radius: .029 }, part.id, part.points === null ? GAME_CONFIG.pinball.bumperPoints : part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points));
       this.resolveBoardParts(leftBefore, rightBefore, dt, previousBallX, previousBallY);
       this.resolveFlipper('left', this.leftFlipperProgress, leftOmega);
       this.resolveFlipper('right', this.rightFlipperProgress, rightOmega);
@@ -199,7 +199,7 @@ export class PinballWidget implements IMinigameDrain {
   private resolveBoardParts(leftBefore: number, rightBefore: number, dt: number, previousBallX: number, previousBallY: number): void {
     for (const part of this.board.floors[this.floor]) {
       if (!part.placed) continue;
-      if (part.type === 'BUMPER') continue;
+      if (part.type === 'BUMPER' || part.type === 'NEGATIVE_BUMPER') continue;
       if (part.flipperSide) {
         this.resolveBoardFlipper(part, part.flipperSide === 'left' ? this.leftFlipperProgress : this.rightFlipperProgress, part.flipperSide === 'left' ? leftBefore : rightBefore, dt);
         continue;
@@ -209,7 +209,7 @@ export class PinballWidget implements IMinigameDrain {
       const closest = closestPoint(part.x * 1.5, part.y, previousX, previousY, currentX, currentY);
       let dx = closest.x - part.x * 1.5, dy = closest.y - part.y;
       let distance = Math.hypot(dx, dy);
-      const passThrough = part.type === 'PASS_THROUGH' || part.type === 'SPEED_KICK' || part.type === 'BOOST_RAIL';
+      const passThrough = part.type === 'PASS_THROUGH' || part.type === 'SPEED_KICK' || part.type === 'BOOST_RAIL' || part.type === 'DRAIN_HOLE' || part.type === 'SPEED_DAMPER';
       const partRadius = passThrough ? .04 : .03;
       const contactRadius = partRadius + this.ball.radius;
       if (distance > contactRadius) continue;
@@ -232,8 +232,8 @@ export class PinballWidget implements IMinigameDrain {
         }
       }
       if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
-      if (part.type === 'DRAIN' && part.y > .7) { this.drainBall(); return; }
       if (part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
+      if ((part.type === 'DRAIN' && part.y > .7) || part.type === 'DRAIN_HOLE') { this.drainBall(); return; }
       if (part.type === 'TWO_WAY_PISTON') {
         const kick = part.floor === 2 ? 1.5 : 1;
         this.ball.vx += (nx || (part.x < .5 ? 1 : -1)) * .32 * kick;
@@ -251,6 +251,10 @@ export class PinballWidget implements IMinigameDrain {
         const speed = Math.hypot(this.ball.vx * 1.5, this.ball.vy) + .18 * kick;
         this.ball.vx = direction.x * speed / 1.5;
         this.ball.vy = direction.y * speed;
+      } else if (part.type === 'SPEED_DAMPER') {
+        const slowdown = .45 * (part.floor === 2 ? 1.5 : 1);
+        this.ball.vx *= 1 - slowdown;
+        this.ball.vy *= 1 - slowdown;
       } else if (part.type === 'PASS_THROUGH') {
         const kick = part.floor === 2 ? 1.5 : 1;
         const direction = pinballPartKickVector(part);

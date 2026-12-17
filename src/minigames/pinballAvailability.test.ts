@@ -15,7 +15,7 @@ describe('Pinball activation sources', () => {
   it('tears down the TEST widget on Brotherhood deselection and wires Pinball modifiers into launch and previews', () => {
     expect(app).toContain('if (!keepPinball && pinballRef.current)');
     expect(app).toContain('pinballRef.current = null;');
-    expect(app).toContain("'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'");
+    expect(app).toContain("['PINBALL_DRAIN_BLIGHT', 'DRAIN'], ['PINBALL_PISTON_BLIGHT', 'TWO_WAY_PISTON']");
     expect(app).toContain('pinballBlight: inventory.hazards.some');
     expect(app).toContain("id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'");
   });

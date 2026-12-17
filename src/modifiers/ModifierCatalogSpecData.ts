@@ -1520,7 +1520,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 5,
     "kind": "BLIGHT",
-    "description": "Adds a detrimental Pinball drain part to the in-machine board inventory. Place every Blight part before continuing.",
+    "description": "Adds a detrimental drain trap to Pinball. The in-machine shop also offers a drain hole, cursed bumper, and speed damper for Banked Souls; place every Blight part before continuing.",
     "temporary": false
   },
   {
@@ -1532,7 +1532,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "Adds detrimental two-way piston parts that can knock the ball toward scoring lanes or hazards. Place every Blight part before continuing.",
+    "description": "Adds two-way piston parts that can knock the ball toward scoring lanes or hazards. Additional drain holes, cursed bumpers, and speed dampers are available in the in-machine shop. Place every Blight part before continuing.",
     "temporary": false
   },
   {

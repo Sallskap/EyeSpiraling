@@ -28,6 +28,13 @@ describe('GameStateMachine', () => {
     expect(machine.state).toBe('TRUE_GOOD_END');
   });
 
+  it('returns a failed ritual directly to Cult Select', () => {
+    const machine = new GameStateMachine('ROUND_ACTIVE');
+    machine.transition('BAD_END');
+    machine.returnToCultSelect();
+    expect(machine.state).toBe('CULT_SELECT');
+  });
+
   it('allows unlocked gauntlet and Azathoth shop/reset loops', () => {
     const gauntlet = new GameStateMachine('CULT_SELECT');
     gauntlet.transition('GAUNTLET_ROUND');

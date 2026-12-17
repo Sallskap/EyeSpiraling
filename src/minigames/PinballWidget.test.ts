@@ -229,6 +229,35 @@ describe('PinballWidget', () => {
     expect(Math.hypot(railGame.ball.vx * 1.5, railGame.ball.vy)).toBeCloseTo(.48, 1);
   });
 
+  it('runs the added Blight hazards as drain, negative bumper and pass-through speed reduction', () => {
+    const drainBoard = new PinballBoard(), drainHole = drainBoard.addPart('DRAIN_HOLE');
+    expect(drainBoard.place(drainHole.id, 1, .78, .4)).toBe(true);
+    const drainGame = new PinballWidget(500, drainBoard);
+    drainGame.ballMode = 'PLAYFIELD';
+    drainGame.ball = { x: .78, y: .4, vx: 0, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    drainGame.tick(3);
+    expect(drainGame.score).toBe(100);
+    expect(drainGame.consumeHeartLosses()).toBe(1);
+
+    const bumperBoard = new PinballBoard(), cursedBumper = bumperBoard.addPart('NEGATIVE_BUMPER');
+    expect(bumperBoard.place(cursedBumper.id, 1, .78, .4)).toBe(true);
+    const bumperGame = new PinballWidget(1_000, bumperBoard);
+    bumperGame.ballMode = 'PLAYFIELD';
+    bumperGame.ball = { x: .78, y: .437, vx: .1, vy: -.2, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    bumperGame.tick(3);
+    expect(bumperGame.score).toBe(650);
+
+    const damperBoard = new PinballBoard(), damper = damperBoard.addPart('SPEED_DAMPER');
+    expect(damperBoard.place(damper.id, 1, .78, .4)).toBe(true);
+    const damperGame = new PinballWidget(500, damperBoard);
+    damperGame.ballMode = 'PLAYFIELD';
+    damperGame.ball = { x: .78, y: .4, vx: .4, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    damperGame.tick(3);
+    expect(damperGame.score).toBe(400);
+    expect(damperGame.ball.vx).toBeCloseTo(.22);
+    expect(damperGame.ball.x).toBeGreaterThan(.78);
+  });
+
   it('keeps solid hazard collisions active and detects a fast pass-through crossing', () => {
     for (const type of ['DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON'] as const) {
       const board = new PinballBoard(), part = board.addPart(type);

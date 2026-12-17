@@ -40,6 +40,9 @@ export function pinballPartPointLabel(part: Pick<PinballPart, 'floor' | 'kind' |
   const label = `${points >= 0 ? '+' : ''}${points}`;
   return part.floor === 2 && part.kind === 'BOON' ? `${label} ×2` : label;
 }
+export function pinballPartCenterLabel(part: Pick<PinballPart, 'floor' | 'kind' | 'points' | 'tag'>): { value: string; tag: string } {
+  return { value: part.points === null ? '' : pinballPartPointLabel(part), tag: part.tag };
+}
 export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'>): { x: number; y: number } {
   const angle = part.rotation * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };

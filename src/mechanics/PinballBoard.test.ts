@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
-import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import type { PinballPartType } from '../data/pinballParts';
+import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('offers five customization Boons and Blights across the main modifier catalog', () => {
@@ -11,7 +12,39 @@ describe('Pinball board shop and editor', () => {
     const catalogIds = [...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => item.id);
     expect(pinballIds.every(id => catalogIds.includes(id))).toBe(true);
     expect(pinballIds).toHaveLength(5);
-    expect(PINBALL_PARTS).toHaveLength(12);
+    expect(PINBALL_PARTS).toHaveLength(15);
+  });
+
+  it('provides centered signed values and concise movement or hazard tags for every part', () => {
+    expect(PINBALL_PARTS.every(part => part.tag.length > 0)).toBe(true);
+    for (const part of PINBALL_PARTS) {
+      const label = pinballPartCenterLabel({ ...part, floor: 2 });
+      expect(label.tag).toBe(part.tag);
+      if (part.points === null) expect(label.value).toBe('');
+      else expect(label.value).toMatch(/^[+-]\d+/);
+    }
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('pinball-part-center-badge');
+    expect(table).toContain('drawPinballPartCenterLabel(ctx, part, x, y, h)');
+    expect(table).toContain('ctx.translate(x, y)');
+  });
+
+  it('adds purchasable detrimental parts to both floor tiers with placed-only Blight gating', () => {
+    const board = new PinballBoard(), wallet = new SoulWallet(100), purchases = new Map<PinballPartType, number>();
+    const hazards = ['DRAIN_HOLE', 'NEGATIVE_BUMPER', 'SPEED_DAMPER'] as const;
+    for (const type of hazards) {
+      const part = purchasePinballPart(board, wallet, purchases, type)!;
+      expect(part.kind).toBe('BLIGHT');
+      expect(board.inventory).toContain(part);
+    }
+    expect(purchasePinballPart(board, wallet, purchases, 'DRAIN_HOLE')?.type).toBe('DRAIN_HOLE');
+    expect(wallet.balance).toBe(82); // 4 Souls per first part of a type, then +2 for the repeat.
+    expect(board.getEditorState(1).inventoryBlights).toBe(4);
+    expect(board.canContinue).toBe(false);
+    board.unlockSecondFloor();
+    expect(board.secondFloorRequirement).toBe(4);
+    for (const type of hazards) expect(board.floors[2]).toContainEqual(expect.objectContaining({ type, kind: 'BLIGHT', floor: 2, placed: false }));
   });
 
   it('defines separate A-left and D-right small/large squid flippers with unique visual signatures', () => {
@@ -50,7 +83,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.attachmentPoints[11]).toMatchObject({ icon: '◆', label: '+1' });
     const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
-    for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'BOOST_RAIL', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON']) expect(table).toContain(`case '${type}'`);
+    for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'BOOST_RAIL', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON', 'DRAIN_HOLE', 'NEGATIVE_BUMPER', 'SPEED_DAMPER']) expect(table).toContain(`case '${type}'`);
     expect(table).toContain('model.board.getAttachmentPoints(floor).forEach');
     expect(table).toContain("icon==='◆'");
     expect(app).toContain('part.color }}>{part.icon}');
@@ -263,7 +296,7 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain('board.getEditorState(pinballRef.current.floor)');
     expect(app).toContain('pinballEditorState.placedParts.map');
     expect(app).toContain('pinballEditorState.inventoryParts.map');
-    expect(app).toContain('pinballPartPointLabel(part)');
+    expect(app).toContain('pinballPartCenterLabel(part)');
     expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
     expect(table).toContain('model.board.floors[2].find(item => !item.placed');
   });

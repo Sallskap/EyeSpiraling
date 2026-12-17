@@ -74,4 +74,8 @@ export class GameStateMachine implements IGameStateMachine {
     this.currentState = next;
     this.timerManager?.setGlobalFreeze(stateFreezesTimers(next));
   }
+
+  returnToCultSelect(): void {
+    this.transition('CULT_SELECT');
+  }
 }

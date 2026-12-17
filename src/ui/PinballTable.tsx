@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
-import { pinballPartFlipperSegment, pinballPartPointLabel, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { pinballPartCenterLabel, pinballPartFlipperSegment, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
 export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
@@ -101,23 +101,44 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
     const segment = pinballPartFlipperSegment(part, flipperProgress)!;
     const squid = pinballSquidFlipperAppearance(part)!;
     drawSquidSilhouette(ctx,w,h,squid.side,segment,part.color,flipperProgress);
-    ctx.fillStyle='#fff'; ctx.font='bold 10px monospace';ctx.textAlign='center';ctx.fillText(squid.side==='left'?'A':'D',x,y-h*.02);
   } else {
     ctx.save(); ctx.translate(x, y); ctx.rotate(part.rotation * Math.PI / 180); ctx.scale(part.flipX ? -1 : 1, part.flipY ? -1 : 1);
     const r = h * .028;
     switch (part.type) {
-      case 'BUMPER': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#30164b'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * .52, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); break;
+      case 'BUMPER': case 'NEGATIVE_BUMPER': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = part.type === 'NEGATIVE_BUMPER' ? '#4b101d' : '#30164b'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * .52, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); break;
       case 'PASS_THROUGH': ctx.beginPath(); ctx.moveTo(-r, r); ctx.lineTo(-r, -r * .6); ctx.quadraticCurveTo(0, -r * 1.45, r, -r * .6); ctx.lineTo(r, r); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -r * .35); ctx.lineTo(0, r); ctx.stroke(); break;
       case 'SPEED_KICK': ctx.beginPath(); ctx.moveTo(-r, r * .55); ctx.lineTo(r * .2, -r * .65); ctx.lineTo(r * .2, 0); ctx.lineTo(r, 0); ctx.lineTo(-r * .35, r); ctx.lineTo(-r * .2, r * .25); ctx.closePath(); ctx.fill(); break;
       case 'BOOST_RAIL': ctx.beginPath(); ctx.moveTo(-r, -r * .45); ctx.lineTo(r * .75, -r * .45); ctx.moveTo(-r, r * .45); ctx.lineTo(r * .75, r * .45); ctx.moveTo(r * .15, -r * .8); ctx.lineTo(r, 0); ctx.lineTo(r * .15, r * .8); ctx.stroke(); break;
       case 'DRAIN': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#160b12'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r * .45, -r * .25); ctx.lineTo(0, r * .55); ctx.lineTo(r * .45, -r * .25); ctx.stroke(); break;
+      case 'DRAIN_HOLE': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#050308'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * .56, 0, Math.PI * 2); ctx.stroke(); break;
+      case 'SPEED_DAMPER': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#321014'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r * .5, -r * .35); ctx.lineTo(r * .5, -r * .35); ctx.moveTo(-r * .35, 0); ctx.lineTo(r * .35, 0); ctx.moveTo(-r * .2, r * .35); ctx.lineTo(r * .2, r * .35); ctx.stroke(); break;
       case 'POINT_REDUCER': ctx.beginPath(); for (let i = 0; i < 6; i++) { const angle = i * Math.PI / 3; const px = Math.cos(angle) * r, py = Math.sin(angle) * r; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = '#481627'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r * .45, 0); ctx.lineTo(r * .45, 0); ctx.stroke(); break;
       case 'TWO_WAY_PISTON': ctx.strokeRect(-r, -r * .55, r * 2, r * 1.1); ctx.beginPath(); ctx.moveTo(-r * .55, 0); ctx.lineTo(r * .55, 0); ctx.moveTo(-r * .55, 0); ctx.lineTo(-r * .22, -r * .25); ctx.moveTo(-r * .55, 0); ctx.lineTo(-r * .22, r * .25); ctx.moveTo(r * .55, 0); ctx.lineTo(r * .22, -r * .25); ctx.moveTo(r * .55, 0); ctx.lineTo(r * .22, r * .25); ctx.stroke(); break;
       default: ctx.beginPath(); ctx.arc(0, 0, r * .6, 0, Math.PI * 2); ctx.stroke();
     }
-    if (part.points !== null) { ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pinballPartPointLabel(part), 0, r * 1.35); }
     ctx.restore();
   }
+  drawPinballPartCenterLabel(ctx, part, x, y, h);
   if (editMode) { ctx.beginPath(); ctx.arc(x, y, h * .038, 0, Math.PI * 2); ctx.strokeStyle = '#fde68a99'; ctx.lineWidth = 1; ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawPinballPartCenterLabel(ctx: CanvasRenderingContext2D, part: PinballPart, x: number, y: number, h: number) {
+  const { value, tag } = pinballPartCenterLabel(part);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.font = 'bold 8px monospace';
+  const valueWidth = value ? ctx.measureText(value).width : 0;
+  ctx.font = 'bold 6px monospace';
+  const tagWidth = ctx.measureText(tag).width;
+  const width = Math.max(valueWidth, tagWidth) + 7;
+  const lines = value ? 2 : 1;
+  const height = lines === 2 ? h * .026 : h * .018;
+  ctx.fillStyle = '#05080ee8';
+  ctx.fillRect(-width / 2, -height / 2, width, height);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+  if (value) { ctx.font = 'bold 8px monospace'; ctx.fillText(value, 0, -height * .22); }
+  ctx.font = 'bold 6px monospace'; ctx.fillStyle = part.kind === 'BLIGHT' ? '#fecdd3' : '#cffafe';
+  ctx.fillText(tag, 0, value ? height * .25 : 0);
   ctx.restore();
 }
