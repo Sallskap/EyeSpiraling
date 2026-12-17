@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
-import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('offers five customization Boons and Blights across the main modifier catalog', () => {
@@ -168,6 +168,7 @@ describe('Pinball board shop and editor', () => {
     expect(secondFloorPlacementRequirement(5)).toBe(3);
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'BUMPER')!)).toEqual({ points: 1000, movementKick: 1.5 });
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'GUIDE')!)).toEqual({ points: null, movementKick: 1.5 });
+    expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'DRAIN')!)).toEqual({ points: -250, movementKick: 1.5 });
     const newPart = board.addPart('PASS_THROUGH');
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: newPart.id, type: 'PASS_THROUGH' }));
     const secondFloorCopy = board.floors[2].find(item => item.sourcePartId === newPart.id)!;
@@ -221,6 +222,50 @@ describe('Pinball board shop and editor', () => {
     expect(floorTwoBlight).toMatchObject({ placed: true, x: .39, y: .58 });
     const laterFloorOneSocket = board.addAttachmentPoint(.24, .72, 1);
     expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket.id, x: .24, y: .72 }));
+  });
+
+  it('keeps each floor editor summary, inventory, placed rows, scaling labels, and canvas parts in sync', () => {
+    const board = new PinballBoard();
+    board.setRequiredBlights(1);
+    const boon = board.addPart('BUMPER'), blight = board.addPart('DRAIN');
+    expect(board.place(boon.id, 1, .78, .4)).toBe(true);
+    expect(board.place(blight.id, 1, .39, .58)).toBe(true);
+    const floorOne = board.getEditorState(1);
+    expect(floorOne).toMatchObject({ floor: 1, inventoryParts: [], inventoryBlights: 0, requiredBlights: 1, requiredBlightsRemaining: 0 });
+    expect(floorOne.placedParts.map(part => part.id)).toEqual(expect.arrayContaining([boon.id, blight.id]));
+    expect(pinballPartPointLabel(board.floors[1].find(part => part.id === boon.id)!)).toBe('+500');
+
+    board.unlockSecondFloor();
+    const floorTwo = board.getEditorState(2);
+    expect(floorTwo).toMatchObject({ floor: 2, inventoryParts: expect.any(Array), inventoryBlights: 1, requiredBlights: 0, requiredBlightsRemaining: 0, placedParts: [], sockets: [], floorTwoPlaced: 0, floorTwoRequired: 3 });
+    expect(floorTwo.inventoryParts).toHaveLength(6); // four preset bumpers plus the acquired Boon and Blight
+    expect(floorTwo.inventoryParts.some(part => part.sourcePartId === blight.id && part.kind === 'BLIGHT')).toBe(true);
+    const floorTwoBoon = floorTwo.inventoryParts.find(part => part.sourcePartId === boon.id)!;
+    expect(pinballPartPointLabel(floorTwoBoon)).toBe('+1000 ×2');
+
+    const socket = floorTwo.socketInventory.find(point => point.id === 5)!;
+    expect(board.restoreAttachmentPoint(socket.id, .78, .4, 2)).not.toBeNull();
+    expect(board.place(floorTwoBoon.id, 2, .78, .4)).toBe(true);
+    board.transform(floorTwoBoon.id, 'rotate', 2);
+    board.transform(floorTwoBoon.id, 'flipY', 2);
+    const placedFloorTwo = board.getEditorState(2);
+    expect(placedFloorTwo.inventoryParts).toHaveLength(5);
+    expect(placedFloorTwo.placedParts).toContainEqual(expect.objectContaining({ id: floorTwoBoon.id, placed: true, rotation: 90, flipY: true }));
+    expect(placedFloorTwo.floorTwoPlaced).toBe(1);
+
+    expect(board.pickupPlacedPart(floorTwoBoon.id, 2)).toMatchObject({ placed: false });
+    const removedFloorTwo = board.getEditorState(2);
+    expect(removedFloorTwo.inventoryParts).toHaveLength(6);
+    expect(removedFloorTwo.placedParts).toHaveLength(0);
+    expect(board.getEditorState(1).placedParts).toEqual(floorOne.placedParts);
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('board.getEditorState(pinballRef.current.floor)');
+    expect(app).toContain('pinballEditorState.placedParts.map');
+    expect(app).toContain('pinballEditorState.inventoryParts.map');
+    expect(app).toContain('pinballPartPointLabel(part)');
+    expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
+    expect(table).toContain('model.board.floors[2].find(item => !item.placed');
   });
 
   it('preserves x and horizontal acceleration across both floor transitions', () => {
@@ -358,6 +403,6 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain('setPinballEditMode(editing => !editing)');
     expect(app).toContain("round.status === 'READY'");
     expect(app).toContain('event.stopPropagation(); togglePinballEditor();');
-    expect(app).toContain('{pinballEditMode && pinballEditorAllowed && <div class="pinball-editor"');
+    expect(app).toContain('{pinballEditMode && pinballEditorAllowed && pinballEditorState && <div class="pinball-editor"');
   });
 });

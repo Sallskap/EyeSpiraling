@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
-import { pinballPartFlipperSegment, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { pinballPartFlipperSegment, pinballPartPointLabel, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
 export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
@@ -43,7 +43,7 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
             const socket = model.board.getRemovedAttachmentPoints(floor).find(point => point.id === preview.id);
             if (socket) { ctx.save(); ctx.globalAlpha=.8; ctx.translate(sx(preview.x),sy(preview.y)); ctx.strokeStyle=socket.color; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(0,0,h*.018,0,Math.PI*2); ctx.stroke(); ctx.fillStyle=socket.color; ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(socket.icon,0,0); ctx.restore(); }
           } else {
-            const part = model.board.inventory.find(item => item.id === preview.id);
+            const part = floor === 1 ? model.board.inventory.find(item => item.id === preview.id) : model.board.floors[2].find(item => !item.placed && (item.id === preview.id || item.sourcePartId === preview.id));
             if (part && part.type !== 'ATTACHMENT_POINT') drawPinballPart(ctx,{...part,x:preview.x,y:preview.y,placed:false,attachmentPointId:undefined},w,h,true,0);
           }
         }
@@ -65,7 +65,7 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
     window.addEventListener('pointermove',follow);window.addEventListener('pointerup',placeOnRelease);
     return()=>{window.removeEventListener('pointermove',follow);window.removeEventListener('pointerup',placeOnRelease);};
   },[editMode,interactionAllowed,placingPartId,placingSocketId,onPlacePart,onRestoreSocket]);
-  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode||!interactionAllowed)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;if(placingSocketId!==undefined&&placingSocketId!==null){dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};return;}if(placingPartId!==undefined&&placingPartId!==null){dragPreview.current={id:placingPartId,x:point.x,y:point.y};return;}const socket=model.board.getAttachmentPoints(floor).map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.022){draggingPoint.current=socket.item.id;return;}const nearest=model.board.floors[floor].map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;dragPreview.current={id:nearest.part.id,x:point.x,y:point.y};onPickupPart?.(nearest.part.id);return;}if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
+  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode||!interactionAllowed)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;if(placingSocketId!==undefined&&placingSocketId!==null){dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};return;}if(placingPartId!==undefined&&placingPartId!==null){dragPreview.current={id:placingPartId,x:point.x,y:point.y};return;}const socket=model.board.getAttachmentPoints(floor).map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.022){draggingPoint.current=socket.item.id;return;}const nearest=model.board.floors[floor].filter(part=>part.placed).map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;dragPreview.current={id:nearest.part.id,x:point.x,y:point.y};onPickupPart?.(nearest.part.id);return;}if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
   const pointerMove=(event:PointerEvent)=>{if(!editMode||!interactionAllowed)return;const point=position(event);if(!point)return;if(draggingPoint.current!==null)onMoveAttachmentPoint?.(draggingPoint.current,point.x,point.y);else if(draggingPart.current!==null)dragPreview.current={id:draggingPart.current,x:point.x,y:point.y};else if(placingSocketId!==undefined&&placingSocketId!==null)dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};else if(placingPartId!==undefined&&placingPartId!==null)dragPreview.current={id:placingPartId,x:point.x,y:point.y};};
   const resetPointerSelection=()=>{draggingPart.current=null;draggingPoint.current=null;dragPreview.current=null;};
   const pointerUp=(event:PointerEvent)=>{event.stopPropagation();const picked=draggingPart.current, point=position(event);try{if(!editMode||!interactionAllowed||!point)return;if(draggingPoint.current!==null)return;if(picked!==null)onPlacePart?.(picked,point.x,point.y);else if(placingSocketId!==undefined&&placingSocketId!==null)onRestoreSocket?.(placingSocketId,point.x,point.y);else if(placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);}finally{resetPointerSelection();}};
@@ -115,7 +115,7 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
       case 'TWO_WAY_PISTON': ctx.strokeRect(-r, -r * .55, r * 2, r * 1.1); ctx.beginPath(); ctx.moveTo(-r * .55, 0); ctx.lineTo(r * .55, 0); ctx.moveTo(-r * .55, 0); ctx.lineTo(-r * .22, -r * .25); ctx.moveTo(-r * .55, 0); ctx.lineTo(-r * .22, r * .25); ctx.moveTo(r * .55, 0); ctx.lineTo(r * .22, -r * .25); ctx.moveTo(r * .55, 0); ctx.lineTo(r * .22, r * .25); ctx.stroke(); break;
       default: ctx.beginPath(); ctx.arc(0, 0, r * .6, 0, Math.PI * 2); ctx.stroke();
     }
-    if (part.points !== null) { ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`${part.points >= 0 ? '+' : ''}${part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points}`, 0, r * 1.35); }
+    if (part.points !== null) { ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pinballPartPointLabel(part), 0, r * 1.35); }
     ctx.restore();
   }
   if (editMode) { ctx.beginPath(); ctx.arc(x, y, h * .038, 0, Math.PI * 2); ctx.strokeStyle = '#fde68a99'; ctx.lineWidth = 1; ctx.stroke(); }

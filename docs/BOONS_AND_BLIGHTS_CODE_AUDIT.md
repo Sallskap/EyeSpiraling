@@ -52,6 +52,8 @@ All 53 requested modifier behaviors are marked wired in the behavior checklist. 
 
 ## HUD and Pinball follow-up
 
+- `PinballBoard.getEditorState(floor)` is the source for editor summaries, the selected floor's unplaced part/socket inventories, placed-part controls, and Floor 2 placement progress. Floor 2 `INVENTORY` counts all unplaced copies (with Blights broken out separately); action rows and the canvas include placed parts only. `pinballPartPointLabel` applies Floor 2 Boon score doubling consistently to trays, placed controls, and canvas labels.
+
 - `PinballBoard.unlockSecondFloor()` keeps the Floor 2 canvas empty, copies Floor 1's four default bumpers and acquired Boon/Blight part instances into its unplaced tier, and copies Floor 1 active/removed sockets into the Floor 2 socket inventory. The editor switches its part tray and socket tray to the selected floor; restoring a Floor 2 socket moves it from inventory to the Floor 2 board. Added Floor 1 sockets are copied to Floor 2 inventory after unlock. The `ceil(N / 2)` quota counts all part copies, including the preset bumpers, but excludes sockets. Placements are independent per floor and remain on the shared board object across round widgets.
 
 - Every docked HUD panel uses a stable storage key and dedicated drag grip. Release snaps within 12 CSS pixels of an edge (including a pushed-past edge); interior releases remain at their dropped anchor after clamping.

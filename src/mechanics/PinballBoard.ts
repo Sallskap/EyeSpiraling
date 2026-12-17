@@ -4,6 +4,19 @@ export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
 export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
+export interface PinballBoardEditorState {
+  floor: 1 | 2;
+  inventoryParts: PinballPart[];
+  placedParts: PinballPart[];
+  sockets: PinballAttachmentPoint[];
+  socketInventory: PinballAttachmentPoint[];
+  inventoryBlights: number;
+  requiredBlights: number;
+  requiredBlightsRemaining: number;
+  placedBlights: number;
+  floorTwoPlaced: number;
+  floorTwoRequired: number;
+}
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
 const BASE_ATTACHMENT_POINTS = [[.34,.25,'A'],[.66,.27,'B'],[.5,.43,'C'],[.27,.52,'D'],[.78,.4,'E'],[.39,.58,'F'],[.61,.57,'G'],[.49,.18,'H'],[.28,.43,'I'],[.72,.49,'J'],[.5,.64,'K']] as const;
@@ -17,7 +30,14 @@ export function clampPinballPoint(x: number, y: number): { x: number; y: number 
   return { x: Math.max(MIN, Math.min(MAX, x)), y: Math.max(TOP, Math.min(BOTTOM, y)) };
 }
 export function secondFloorPlacementRequirement(count: number): number { return Math.ceil(Math.max(0, count) / 2); }
-export function secondFloorPartValue(part: PinballPartSpec): { points: number | null; movementKick: number } { return { points: part.points === null ? null : part.points * 2, movementKick: part.movement === null ? 0 : 1.5 }; }
+export function secondFloorPartValue(part: PinballPartSpec): { points: number | null; movementKick: number } { return { points: part.points === null ? null : part.kind === 'BOON' ? part.points * 2 : part.points, movementKick: part.movement === null ? 0 : 1.5 }; }
+export function pinballPartPointValue(part: Pick<PinballPart, 'floor' | 'kind' | 'points'>): number | null { return part.floor === 2 && part.kind === 'BOON' && part.points !== null ? part.points * 2 : part.points; }
+export function pinballPartPointLabel(part: Pick<PinballPart, 'floor' | 'kind' | 'points'>): string {
+  const points = pinballPartPointValue(part);
+  if (points === null) return 'MOVEMENT ONLY';
+  const label = `${points >= 0 ? '+' : ''}${points}`;
+  return part.floor === 2 && part.kind === 'BOON' ? `${label} ×2` : label;
+}
 export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'>): { x: number; y: number } {
   const angle = part.rotation * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };
@@ -75,6 +95,25 @@ export class PinballBoard {
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
   getAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[floor]; }
   getRemovedAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[floor]; }
+  getEditorState(floor: 1 | 2): PinballBoardEditorState {
+    const inventoryParts = floor === 1 ? this.inventory : this.floors[2].filter(part => !part.placed);
+    const placedParts = this.floors[floor].filter(part => part.placed);
+    const placedBlights = placedParts.filter(part => part.kind === 'BLIGHT').length;
+    const requiredBlights = floor === 1 ? this.requiredBlights : 0;
+    return {
+      floor,
+      inventoryParts,
+      placedParts,
+      sockets: this.attachmentPointsByFloor[floor],
+      socketInventory: this.removedAttachmentPointsByFloor[floor],
+      inventoryBlights: inventoryParts.filter(part => part.kind === 'BLIGHT').length,
+      requiredBlights,
+      requiredBlightsRemaining: Math.max(0, requiredBlights - placedBlights),
+      placedBlights,
+      floorTwoPlaced: this.placedSecondFloorCount,
+      floorTwoRequired: this.secondFloorRequirement,
+    };
+  }
   addAttachmentPoint(x: number, y: number, floor: 1 | 2 = 1): PinballAttachmentPoint {
     const position = clampPinballPoint(x, y), sequence = this.nextPointId - 11;
     const point = { id: this.nextPointId++, ...position, label: `+${sequence}`, icon: '◆', color: `hsl(${(sequence * 47) % 360} 85% 65%)` };

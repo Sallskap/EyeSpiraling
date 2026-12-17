@@ -95,7 +95,9 @@ describe('Pinball board rendering and model persistence', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('new PinballWidget(startingScore, board)');
     expect(app).toContain('const board = pinballBoardRef.current ?? (pinballBoardRef.current = new PinballBoard())');
-    expect(app).toContain("pinballRef.current.board.floors[2].filter(part => !part.placed)");
+    expect(app).toContain('board.getEditorState(pinballRef.current.floor)');
+    expect(app).toContain('pinballEditorState.placedParts.map');
+    expect(app).toContain('pinballEditorState.inventoryParts.map');
     expect(app).toContain('FLOOR 2 SOCKET INVENTORY · DRAG TO BOARD');
     expect(app).toContain('appliedPinballModifierCountsRef.current.get(pinball.board)');
     expect(app).toContain('pinballBoardRef.current = null');
@@ -106,7 +108,7 @@ describe('Pinball board rendering and model persistence', () => {
     const table = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
     expect(app).toContain('pinball.floor = floor; setMinigameVersion');
     expect(app).toContain("onClick={() => setPinballFloor(2)}>FLOOR 2");
-    expect(app).toContain('aria-pressed={pinballRef.current.floor === 2}');
+    expect(app).toContain('aria-pressed={pinballEditorState.floor === 2}');
     expect(app).toContain('floor={pinballRef.current.floor}');
     expect(app).not.toContain('setPinballFloor(1); setPlacingPinballPart(part.id)');
     expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
@@ -130,7 +132,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(table).toContain('onPlacePart?.(placingPartId,point.x,point.y)');
     expect(table).not.toContain('x: .5, y: .5');
     expect(table).toContain('pinballCanvasPoint(event.clientX,event.clientY,rect)');
-    expect(app).toContain('board.getRemovedAttachmentPoints(pinballRef.current.floor).map');
+    expect(app).toContain('pinballEditorState.socketInventory.map');
     expect(app).toContain('onRestoreSocket={restorePinballSocket}');
   });
 

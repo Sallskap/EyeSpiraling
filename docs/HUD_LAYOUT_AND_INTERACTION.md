@@ -10,6 +10,8 @@
 
 Floor 2's part tray shows its unplaced copies of Floor 1's four default bumpers and acquired Boons and Blights; its socket tray offers Floor 1 socket copies. The canvas remains blank until the player places them. Once placed, Floor 2 sockets and parts have independent positions/transforms and persist across rounds. New parts and Floor 1 sockets added after the unlock also enter Floor 2's matching inventory.
 
+The Pinball editor derives its header, part/socket trays, placed-part controls, and Floor 2 quota from one selected-floor board snapshot. Inventory counts include all unplaced parts with Blight count shown separately; transform/Remove rows and canvas parts list only placed parts. Point labels use the same Floor 2 double-score value in the tray, controls, and canvas.
+
 ## Dragging, snapping, and collisions
 
 - Dragging starts only on the panel's grip. Pointer movement for page panels is converted to document coordinates (`client + scroll`); scanner and menu movement stays in viewport coordinates. The active panel's actual `left` and `top` anchor is updated on every move, with no transient translate/transform layer.

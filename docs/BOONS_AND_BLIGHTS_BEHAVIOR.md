@@ -409,6 +409,8 @@ Relevant regression files include `src/core/RoundEngine.test.ts`, `src/modifiers
 
 ## Pinball Second Floor inventory
 
+The editor's selected-floor snapshot drives its counters, inventory/socket trays, and placed-part controls. Its part inventory count includes all unplaced items, with Blights counted separately; only placed items appear in transform/Remove rows or on the canvas. Floor 2 Boon point labels consistently show their doubled value in the inventory, controls, and canvas.
+
 Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and placed parts are not mounted there. Floor 1's four default bumpers and all acquired Boon and Blight parts appear as unplaced Floor 2 part copies; its active or removed sockets appear in Floor 2's socket inventory. Restore/place those copies onto Floor 2 to build its independent layout; newly acquired parts and newly added Floor 1 sockets are also added to the corresponding Floor 2 inventory. The `ceil(N / 2)` quota counts all part copies, including the four default bumpers, and excludes sockets.
 
 ## TEST cult and experimental rules
