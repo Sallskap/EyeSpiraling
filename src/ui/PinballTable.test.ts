@@ -27,7 +27,7 @@ describe('Pinball board rendering and model persistence', () => {
   it('draws launcher/background layers before board parts, sockets, squid flippers, and the ball', () => {
     const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
     const launcherFill = source.indexOf("ctx.fillStyle='#07131a';ctx.fillRect");
-    const boardParts = source.indexOf('model.board.floors[model.floor].forEach');
+    const boardParts = source.indexOf('model.board.floors[floor].forEach');
     const sockets = source.indexOf('model.board.attachmentPoints.forEach');
     const flippers = source.indexOf("drawSquidFlipper(ctx,w,h,'left'");
     const ball = source.indexOf('ctx.translate(bx,by)');
@@ -97,8 +97,9 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('pinball.floor = floor; setMinigameVersion');
     expect(app).toContain("onClick={() => setPinballFloor(2)}>FLOOR 2");
     expect(app).toContain('aria-pressed={pinballRef.current.floor === 2}');
+    expect(app).toContain('floor={pinballRef.current.floor}');
     expect(app).not.toContain('setPinballFloor(1); setPlacingPinballPart(part.id)');
-    expect(table).toContain('model.board.floors[model.floor].forEach');
+    expect(table).toContain('model.board.floors[floor].forEach');
   });
 
   it('keeps displayed Pinball score separate from Ritual Souls', () => {
