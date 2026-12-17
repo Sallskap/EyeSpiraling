@@ -415,6 +415,7 @@ export function App() {
     else bossRef.current = null;
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(entry.modifier.id)), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? createPinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
+    pinball?.beginRound();
     if (pinball) pinball.board.setRequiredBlights(requiredPinballBlights(chosen));
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);

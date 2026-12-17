@@ -46,3 +46,5 @@ During normal shop phases, an active Pinball panel exposes its in-machine parts 
 Hovering or keyboard-focusing a Pinball part in the shop, inventory, or placed-part list uses the shared preview path to show its catalog effect description in Scanner 1. Touching Floor 1's ceiling enters Floor 2 through its bottom hole and launches the ball upward at a minimum speed of `0.9`; the Floor 2 drain returns it at the top of Floor 1. Solid part collision remains active while score/effect cooldowns run, while pass-through gates use swept crossing detection and do not block the ball.
 
 With Floor 2 unlocked, touching the Floor 1 ceiling sends the ball through Floor 2's bottom hole and launches it upward at a minimum speed of `0.9`; stronger incoming speed, horizontal position, and acceleration carry into the transition.
+
+Starting a ritual returns the active Pinball view to Floor 1 without resetting saved floor layouts. If the ball gets outside a side wall or underneath/beyond a yellow guide line, it is recentered horizontally while its vertical position and velocity are kept.

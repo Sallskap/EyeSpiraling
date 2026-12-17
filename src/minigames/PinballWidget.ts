@@ -7,6 +7,7 @@ export type PinballBallMode = 'LAUNCHER' | 'PLAYFIELD';
 export type PinballSide = 'left' | 'right';
 export const PINBALL_GEOMETRY = {
   leftWall: .09, rightWall: .89, topWall: .055, lowerWallY: .59,
+  playfieldCenterX: .49,
   launcherLeft: .91, launcherRight: .985, launcherX: .9475, launcherStartY: .86, launcherReleaseY: .105,
   leftGuide: [[.09, .59], [.24, .80]] as const,
   rightGuide: [[.89, .59], [.76, .80]] as const,
@@ -26,6 +27,15 @@ const LAUNCHER_RISE_SPEED = .9;
 const FLIPPER_SWING_RATE = 14;
 const FLIPPER_LENGTH = .22;
 const FLIPPER_COLLISION_RADIUS = .010;
+
+export function pinballNeedsCenterRescue(x: number, y: number): boolean {
+  if (x < PINBALL_GEOMETRY.leftWall || x > PINBALL_GEOMETRY.rightWall) return true;
+  if (y < PINBALL_GEOMETRY.lowerWallY) return false;
+  const guideProgress = clamp((y - PINBALL_GEOMETRY.lowerWallY) / (PINBALL_GEOMETRY.leftGuide[1][1] - PINBALL_GEOMETRY.leftGuide[0][1]), 0, 1);
+  const leftRailX = PINBALL_GEOMETRY.leftGuide[0][0] + (PINBALL_GEOMETRY.leftGuide[1][0] - PINBALL_GEOMETRY.leftGuide[0][0]) * guideProgress;
+  const rightRailX = PINBALL_GEOMETRY.rightGuide[0][0] + (PINBALL_GEOMETRY.rightGuide[1][0] - PINBALL_GEOMETRY.rightGuide[0][0]) * guideProgress;
+  return x < leftRailX || x > rightRailX;
+}
 
 /** Deterministic pinball score and physics model used by the Brotherhood HUD. */
 export class PinballWidget implements IMinigameDrain {
@@ -51,6 +61,9 @@ export class PinballWidget implements IMinigameDrain {
   private readonly partCooldowns = new Map<number, number>();
 
   constructor(startingScore = 0, board = new PinballBoard()) { this.score = startingScore; this.board = board; this.launch(); }
+
+  /** Begin a new ritual on Floor 1 without changing either saved board layout. */
+  beginRound(): void { this.floor = 1; this.launch(); }
 
   tick(deltaMs: number): void {
     if (!this.enabled || deltaMs <= 0) return;
@@ -116,6 +129,13 @@ export class PinballWidget implements IMinigameDrain {
       this.ball.y += this.ball.vy * dt;
       this.ball.angle += (Math.hypot(this.ball.vx, this.ball.vy) / this.ball.radius) * dt + this.ball.spin * dt;
       this.ball.spin *= Math.pow(.995, dt * 60);
+
+      if (pinballNeedsCenterRescue(this.ball.x, this.ball.y)) {
+        this.ball.x = PINBALL_GEOMETRY.playfieldCenterX;
+        // Treat the rescue as a teleport rather than a swept table crossing.
+        previousBallX = this.ball.x;
+        previousBallY = this.ball.y;
+      }
 
       // Touching Floor 1's ceiling routes through the Floor 2 bottom hole.
       // The board helper launches the ball upward while preserving x and acceleration.

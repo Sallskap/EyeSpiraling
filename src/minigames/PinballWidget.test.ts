@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { GAME_CONFIG } from '../config/GameConfig';
-import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
+import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity, pinballNeedsCenterRescue } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { PinballBoard } from '../mechanics/PinballBoard';
@@ -170,6 +170,38 @@ describe('PinballWidget', () => {
     slow.ball = { x: .4, y: PINBALL_GEOMETRY.topWall + .021 + .001, vx: 0, vy: -.8, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
     slow.tick(3);
     expect(slow.floor).toBe(1);
+  });
+
+  it('starts each ritual on Floor 1 without resetting saved floor layouts', () => {
+    const board = new PinballBoard(); board.unlockSecondFloor();
+    const savedPart = board.floors[2].find(part => !part.placed)!;
+    board.addAttachmentPoint(.72, .42, 2);
+    expect(board.place(savedPart.id, 2, .72, .42)).toBe(true);
+    const pinball = new PinballWidget(0, board);
+    pinball.floor = 2;
+    pinball.beginRound();
+    expect(pinball.floor).toBe(1);
+    expect(pinball.ballMode).toBe('LAUNCHER');
+    expect(pinball.board.floors[2]).toContainEqual(expect.objectContaining({ id: savedPart.id, placed: true, x: .72, y: .42 }));
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('pinball?.beginRound()');
+  });
+
+  it('rescues balls outside either wall or below the yellow guide rails to center x, preserving y', () => {
+    expect(pinballNeedsCenterRescue(PINBALL_GEOMETRY.leftWall - .001, .4)).toBe(true);
+    expect(pinballNeedsCenterRescue(PINBALL_GEOMETRY.rightWall + .001, .4)).toBe(true);
+    expect(pinballNeedsCenterRescue(.12, .7)).toBe(true);
+    expect(pinballNeedsCenterRescue(.49, .7)).toBe(false);
+
+    for (const x of [PINBALL_GEOMETRY.leftWall - .001, PINBALL_GEOMETRY.rightWall + .001, .12]) {
+      const pinball = new PinballWidget();
+      pinball.ballMode = 'PLAYFIELD';
+      pinball.ball = { x, y: x === .12 ? .7 : .3, vx: 0, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+      const y = pinball.ball.y;
+      pinball.tick(3);
+      expect(pinball.ball.x).toBe(PINBALL_GEOMETRY.playfieldCenterX);
+      expect(pinball.ball.y).toBe(y);
+    }
   });
 
   it('keeps solid part collisions active and detects a fast pass-through crossing', () => {
