@@ -65,4 +65,17 @@ describe('Pinball board rendering and model persistence', () => {
     expect(source).toContain('pinball.consumeSoulMilestones()');
     expect(source).toContain('setRound(current => ({ ...current, souls: soulWalletRef.current.balance }))');
   });
+
+  it('supports free socket restoration and cursor-follow previews, while parts resolve only on release', () => {
+    const table = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(table).toContain('placingSocketId');
+    expect(table).toContain("window.addEventListener('pointermove',follow)");
+    expect(table).toContain('dragPreview.current={id,x:point.x,y:point.y,socket:placingSocketId!==undefined&&placingSocketId!==null}');
+    expect(table).toContain('onRestoreSocket?.(placingSocketId,point.x,point.y)');
+    expect(table).toContain('onPlacePart?.(picked,point.x,point.y)');
+    expect(table).toContain('onPlacePart?.(placingPartId,point.x,point.y)');
+    expect(app).toContain('board.removedAttachmentPoints.map');
+    expect(app).toContain('onRestoreSocket={restorePinballSocket}');
+  });
 });

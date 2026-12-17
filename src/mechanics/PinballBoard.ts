@@ -13,6 +13,9 @@ export function snapPinballPoint(x: number, y: number, threshold = SNAP_DISTANCE
   const top = Math.abs(clampedY - TOP) <= threshold, bottom = Math.abs(clampedY - BOTTOM) <= threshold;
   return { x: left ? MIN : right ? MAX : clampedX, y: top ? TOP : bottom ? BOTTOM : clampedY, snappedX: left || right, snappedY: top || bottom };
 }
+export function clampPinballPoint(x: number, y: number): { x: number; y: number } {
+  return { x: Math.max(MIN, Math.min(MAX, x)), y: Math.max(TOP, Math.min(BOTTOM, y)) };
+}
 export function secondFloorPlacementRequirement(count: number): number { return Math.ceil(Math.max(0, count) / 2); }
 export function secondFloorPartValue(part: PinballPartSpec): { points: number | null; movementKick: number } { return { points: part.points === null ? null : part.points * 2, movementKick: part.movement === null ? 0 : 1.5 }; }
 export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'>): { x: number; y: number } {
@@ -48,6 +51,7 @@ export class PinballBoard {
   readonly inventory: PinballPart[] = [];
   readonly floors: Record<1 | 2, PinballPart[]> = { 1: [], 2: [] };
   readonly attachmentPoints: PinballAttachmentPoint[] = BASE_ATTACHMENT_POINTS.map(([x,y,label],index)=>({id:index+1,x,y,label,icon:String.fromCharCode(65+index),color:['#22d3ee','#a78bfa','#34d399','#fbbf24','#fb7185','#60a5fa','#e879f9','#4ade80','#f97316','#e879f9','#38bdf8'][index]!}));
+  readonly removedAttachmentPoints: PinballAttachmentPoint[] = [];
   secondFloor = false;
   editing = false;
   requiredBlights = 0;
@@ -62,14 +66,14 @@ export class PinballBoard {
   }
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
   addAttachmentPoint(x: number, y: number): PinballAttachmentPoint {
-    const snapped = snapPinballPoint(x, y), sequence = this.nextPointId - 11;
-    const point = { id: this.nextPointId++, x: snapped.x, y: snapped.y, label: `+${sequence}`, icon: '◆', color: `hsl(${(sequence * 47) % 360} 85% 65%)` };
+    const position = clampPinballPoint(x, y), sequence = this.nextPointId - 11;
+    const point = { id: this.nextPointId++, ...position, label: `+${sequence}`, icon: '◆', color: `hsl(${(sequence * 47) % 360} 85% 65%)` };
     this.attachmentPoints.push(point); return point;
   }
   moveAttachmentPoint(id: number, x: number, y: number): boolean {
     const point = this.attachmentPoints.find(item => item.id === id);
     if (!point) return false;
-    const snapped = snapPinballPoint(x, y); point.x = snapped.x; point.y = snapped.y;
+    const position = clampPinballPoint(x, y); point.x = position.x; point.y = position.y;
     for (const part of [...this.floors[1], ...this.floors[2]]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
     return true;
   }
@@ -79,8 +83,18 @@ export class PinballBoard {
     for (const part of [...this.floors[1], ...this.floors[2]]) {
       if (part.attachmentPointId === id) delete part.attachmentPointId;
     }
-    this.attachmentPoints.splice(index, 1);
+    const [removed] = this.attachmentPoints.splice(index, 1);
+    if (removed) this.removedAttachmentPoints.push(removed);
     return true;
+  }
+  restoreAttachmentPoint(id: number, x: number, y: number): PinballAttachmentPoint | null {
+    const index = this.removedAttachmentPoints.findIndex(point => point.id === id);
+    if (index < 0) return null;
+    const [point] = this.removedAttachmentPoints.splice(index, 1);
+    if (!point) return null;
+    Object.assign(point, clampPinballPoint(x, y));
+    this.attachmentPoints.push(point);
+    return point;
   }
   addPart(type: PinballPartType): PinballPart {
     const spec = PINBALL_PARTS.find(part => part.type === type);
@@ -108,8 +122,7 @@ export class PinballBoard {
     const part = this.inventory[index]!;
     if (part.kind === 'BLIGHT' && floor !== 1) return false;
     if (part.type === 'ATTACHMENT_POINT') {
-      const snapped = snapPinballPoint(x, y);
-      this.addAttachmentPoint(snapped.x, snapped.y);
+      this.addAttachmentPoint(x, y);
       this.inventory.splice(index, 1);
       return true;
     }
