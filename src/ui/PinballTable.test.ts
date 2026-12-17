@@ -59,6 +59,38 @@ describe('Pinball board rendering and model persistence', () => {
     expect(board.attachmentPoints).toHaveLength(11);
   });
 
+  it('preserves socket and part positions, attachments, transforms, and second-floor setup across round widgets', () => {
+    const firstRound = new PinballWidget();
+    const board = firstRound.board;
+    board.moveAttachmentPoint(5, .745, .415);
+    const part = board.addPart('GUIDE');
+    expect(board.place(part.id, 1, .745, .415)).toBe(true);
+    board.transform(part.id, 'rotate');
+    board.transform(part.id, 'flipY');
+    board.unlockSecondFloor();
+    const floorTwoPart = board.floors[2].find(item => item.type === 'GUIDE')!;
+    expect(board.movePlacedPart(floorTwoPart.id, 2, .66, .27)).toBe(true);
+
+    firstRound.setEnabled(false); // round transition / shop pause
+    const nextRound = new PinballWidget(0, board);
+    nextRound.setEnabled(true);
+    expect(nextRound.board).toBe(board);
+    expect(board.attachmentPoints.find(point => point.id === 5)).toMatchObject({ x: .745, y: .415 });
+    expect(board.floors[1].find(item => item.id === part.id)).toMatchObject({
+      x: .745, y: .415, attachmentPointId: 5, rotation: 90, flipY: true, placed: true,
+    });
+    expect(board.floors[2].find(item => item.id === floorTwoPart.id)).toMatchObject({
+      x: .66, y: .27, attachmentPointId: 2, placed: true,
+    });
+    expect(board.secondFloor).toBe(true);
+
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('new PinballWidget(startingScore, board)');
+    expect(app).toContain('const board = pinballBoardRef.current ?? (pinballBoardRef.current = new PinballBoard())');
+    expect(app).toContain('appliedPinballModifierCountsRef.current.get(pinball.board)');
+    expect(app).toContain('pinballBoardRef.current = null');
+  });
+
   it('keeps displayed Pinball score separate from Ritual Souls', () => {
     const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('score: pinball.score');

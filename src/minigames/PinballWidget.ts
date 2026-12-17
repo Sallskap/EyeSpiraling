@@ -45,12 +45,12 @@ export class PinballWidget implements IMinigameDrain {
   rightFlipper = false;
   leftFlipperProgress = 0;
   rightFlipperProgress = 0;
-  readonly board = new PinballBoard();
+  readonly board: PinballBoard;
   floor: 1 | 2 = 1;
   private scoreThresholdReached = false;
   private readonly partCooldowns = new Map<number, number>();
 
-  constructor(startingScore = 0) { this.score = startingScore; this.launch(); }
+  constructor(startingScore = 0, board = new PinballBoard()) { this.score = startingScore; this.board = board; this.launch(); }
 
   tick(deltaMs: number): void {
     if (!this.enabled || deltaMs <= 0) return;
