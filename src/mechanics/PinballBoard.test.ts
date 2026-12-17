@@ -307,7 +307,7 @@ describe('Pinball board shop and editor', () => {
     expect(table).toContain('onPointerCancel={pointerCancel}');
   });
 
-  it('removes bumpers and placed parts back into inventory, while socket removal detaches mounted parts safely', () => {
+  it('returns socket-mounted parts to that floor inventory and updates placement counts independently', () => {
     const board = new PinballBoard();
     const bumper = board.floors[1].find(part => part.type === 'BUMPER')!;
     expect(board.pickupPlacedPart(bumper.id)).toMatchObject({ type: 'BUMPER', placed: false });
@@ -328,15 +328,25 @@ describe('Pinball board shop and editor', () => {
     const countBefore = board.attachmentPoints.length;
     expect(board.removeAttachmentPoint(attachedSocketId)).toBe(true);
     expect(board.attachmentPoints).toHaveLength(countBefore - 1);
-    expect(attached).toMatchObject({ placed: true, x: .39, y: .58 });
-    expect(attached.attachmentPointId).toBeUndefined();
+    expect(board.floors[1]).not.toContain(attached);
+    expect(board.inventory).toContainEqual(expect.objectContaining({ id: placed.id, placed: false }));
+    expect(board.placedSecondFloorCount).toBe(0);
+    expect(mirrored).toMatchObject({ placed: false });
     expect(mirrored.attachmentPointId).toBeUndefined();
-    expect(board.movePlacedPart(attached.id, 1, .61, .57)).toBe(true);
-    expect(attached.attachmentPointId).toBeDefined();
+    expect(board.place(attached.id, 1, .61, .57)).toBe(true);
+    expect(board.floors[1].find(part => part.id === attached.id)?.attachmentPointId).toBeDefined();
     expect(board.removeAttachmentPoint(attachedSocketId)).toBe(false);
     expect(board.removedAttachmentPoints).toContainEqual(expect.objectContaining({ id: attachedSocketId }));
     expect(board.restoreAttachmentPoint(attachedSocketId, .31, .72)).toMatchObject({ id: attachedSocketId, x: .31, y: .72 });
     expect(board.removedAttachmentPoints.some(point => point.id === attachedSocketId)).toBe(false);
+    expect(board.restoreAttachmentPoint(attachedSocketId, .31, .72, 2)).toMatchObject({ id: attachedSocketId, x: .31, y: .72 });
+    expect(board.movePlacedPart(mirrored.id, 2, .31, .72)).toBe(true);
+    expect(board.placedSecondFloorCount).toBe(1);
+    expect(board.removeAttachmentPoint(attachedSocketId, 2)).toBe(true);
+    expect(board.floors[2]).toContain(mirrored);
+    expect(mirrored.placed).toBe(false);
+    expect(board.placedSecondFloorCount).toBe(0);
+    expect(board.getEditorState(2).inventoryParts).toContain(mirrored);
   });
 
   it('moves sockets freely without snapping, keeps mounted parts aligned, and clamps to board bounds', () => {

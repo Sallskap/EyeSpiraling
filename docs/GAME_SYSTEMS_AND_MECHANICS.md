@@ -179,4 +179,7 @@ Chester's chess board gives the player White by default and White makes the open
 
 ### Title screen
 
-The app opens on a black title screen with replaceable title-art and background placeholders. The title art steps from 25% opacity at launch to 50% at one second and 100% at two seconds. Menu buttons then fade in sequentially at 1% per 10 ms tick in Play, Settings, Randall’s Pinball Dungeon!, and Exit order. Play opens the existing cult selection / ritual initiation flow. Settings and Randall’s Pinball Dungeon! are disabled placeholders. Exit calls `window.close()` and shows a browser-close fallback message if the tab remains open.
+The app opens on a black title screen with replaceable title-art and background placeholders. The title art steps from 25% opacity at launch to 50% at one second and 100% at two seconds. Menu buttons then fade in sequentially at 1% per 10 ms tick in Play, Settings, Randall’s Pinball Dungeon!, and Exit order. Play opens the three-slot save-file flow, then enters the cult selection / ritual initiation flow. Settings and Randall’s Pinball Dungeon! are disabled placeholders. Exit calls `window.close()` and shows a browser-close fallback message if the tab remains open.
+
+
+Save files use the `eyespiraling.save-files.v1` local-storage record. Three slots support create with immediate naming, rename, and delete. Each slot tracks its name, creation/open times, one-time identity choice, and ritual progress (ritual count, last cult, round, and Souls). A new file prompts once with the Yahir/Nahia circle; Flip changes which name is selected and the checkmark confirms it. The choice is saved before the bright expanding-circle transition enters ritual setup, so reopening the same file skips the prompt.

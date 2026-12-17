@@ -1,0 +1,82 @@
+export const SAVE_FILES_STORAGE_KEY = 'eyespiraling.save-files.v1';
+export const SAVE_FILE_COUNT = 3;
+export const IDENTITY_TRANSITION_MS = 1_200;
+export interface SaveProgress {
+  ritualsStarted: number;
+  lastCult: string | null;
+  lastRound: number;
+  souls: number;
+}
+export interface SaveFile {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastOpenedAt: number | null;
+  promptCompleted: boolean;
+  playerName: 'Yahir' | 'Nahia' | null;
+  progress: SaveProgress;
+}
+export type SaveFileSlots = (SaveFile | null)[];
+export interface SaveStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, souls: 0 });
+export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
+export function parseSaveSlots(raw: string | null): SaveFileSlots {
+  if (!raw) return emptySaveSlots();
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return emptySaveSlots();
+    return Array.from({ length: SAVE_FILE_COUNT }, (_, index) => {
+      const candidate = value[index] as Partial<SaveFile> | null | undefined;
+      if (!candidate || typeof candidate.id !== 'string' || typeof candidate.name !== 'string') return null;
+      const progress = candidate.progress;
+      return {
+        id: candidate.id,
+        name: candidate.name,
+        createdAt: Number(candidate.createdAt) || 0,
+        lastOpenedAt: typeof candidate.lastOpenedAt === 'number' ? candidate.lastOpenedAt : null,
+        promptCompleted: candidate.promptCompleted === true,
+        playerName: candidate.playerName === 'Yahir' || candidate.playerName === 'Nahia' ? candidate.playerName : null,
+        progress: {
+          ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
+          lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
+          lastRound: Math.max(0, Number(progress?.lastRound) || 0),
+          souls: Math.max(0, Number(progress?.souls) || 0),
+        },
+      };
+    });
+  } catch { return emptySaveSlots(); }
+}
+export function loadSaveSlots(storage: Pick<SaveStorage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): SaveFileSlots {
+  try { return parseSaveSlots(storage?.getItem(SAVE_FILES_STORAGE_KEY) ?? null); } catch { return emptySaveSlots(); }
+}
+export function persistSaveSlots(slots: SaveFileSlots, storage: Pick<SaveStorage, 'setItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try { storage?.setItem(SAVE_FILES_STORAGE_KEY, JSON.stringify(slots)); } catch { /* Storage can be disabled or full. */ }
+}
+export function createSaveFile(slots: SaveFileSlots, now = Date.now(), id = `save-${now}`): { slots: SaveFileSlots; slot: SaveFile | null; index: number } {
+  const index = slots.findIndex(slot => slot === null);
+  if (index < 0) return { slots, slot: null, index: -1 };
+  const slot: SaveFile = { id, name: `Save ${index + 1}`, createdAt: now, lastOpenedAt: null, promptCompleted: false, playerName: null, progress: EMPTY_PROGRESS() };
+  const next = [...slots]; next[index] = slot;
+  return { slots: next, slot, index };
+}
+export function renameSaveFile(slots: SaveFileSlots, id: string, name: string): SaveFileSlots {
+  const normalized = name.trim();
+  if (!normalized) return slots;
+  return slots.map(slot => slot?.id === id ? { ...slot, name: normalized } : slot);
+}
+export function deleteSaveFile(slots: SaveFileSlots, id: string): SaveFileSlots { return slots.map(slot => slot?.id === id ? null : slot); }
+export function updateSaveFile(slots: SaveFileSlots, id: string, update: Partial<Pick<SaveFile, 'lastOpenedAt' | 'promptCompleted' | 'playerName'>> & { progress?: Partial<SaveProgress> }): SaveFileSlots {
+  return slots.map(slot => slot?.id === id ? { ...slot, ...update, progress: { ...slot.progress, ...update.progress } } : slot);
+}
+export function saveIdentityName(nahiaFirst: boolean): 'Yahir' | 'Nahia' { return nahiaFirst ? 'Nahia' : 'Yahir'; }
+export function saveNeedsIdentityPrompt(slot: SaveFile): boolean { return !slot.promptCompleted; }
+export function confirmSaveIdentity(slots: SaveFileSlots, id: string, nahiaFirst: boolean, openedAt = Date.now()): SaveFileSlots {
+  return updateSaveFile(slots, id, { promptCompleted: true, playerName: saveIdentityName(nahiaFirst), lastOpenedAt: openedAt });
+}
+export function updateStoredSaveFile(id: string, update: Parameters<typeof updateSaveFile>[2], storage: SaveStorage | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  const slots = loadSaveSlots(storage);
+  persistSaveSlots(updateSaveFile(slots, id, update), storage);
+}

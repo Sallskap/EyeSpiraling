@@ -26,6 +26,8 @@ import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
+import { SaveFileFlow } from './SaveFileFlow';
+import { loadSaveSlots, updateStoredSaveFile, type SaveFile } from './saveFiles';
 import { PINBALL_PARTS, PinballBoard, pinballPartPointLabel, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
@@ -73,6 +75,8 @@ export function App() {
   const [homecomingTimePercent, setHomecomingTimePercent] = useState(0);
   const [homecomingSetupError, setHomecomingSetupError] = useState('');
   const [gamePhase, setGamePhase] = useState<GameState>('TITLE');
+  const [showSaveFiles, setShowSaveFiles] = useState(false);
+  const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
   const [pinballView, setPinballView] = useState({ score: 0, active: false, cooldownMs: 0 });
   const [inventory, setInventory] = useState<{ boons: readonly string[]; hazards: readonly string[] }>({ boons: [], hazards: [] });
@@ -398,6 +402,7 @@ export function App() {
   };
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, souls } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -673,6 +678,10 @@ export function App() {
     const manager = new CampaignManager();
     campaignRef.current = manager;
     const started = manager.start(chosen, GAME_CONFIG.shop.initialSouls);
+    if (activeSaveId) {
+      const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
+      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, souls: started.souls } });
+    }
     soulWalletRef.current.set(started.souls);
     setCampaign(started);
     shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
@@ -1146,10 +1155,14 @@ export function App() {
   const previewPinballPart = (part: PinballPartSpec) => setModifierPreview(modifierPreviewState({ name: part.label, description: part.description }));
   const pinballEditorState = pinballRef.current?.board.getEditorState(pinballRef.current.floor) ?? null;
   useEffect(() => { let current = true; void fieldBackgroundFromAssets(arenaTheme, entities.map((entity) => entity.emoji), monochromeField).then((value) => { if (current) setPixelBackground(value); }); return () => { current = false; }; }, [arenaTheme, entities.map((entity) => entity.emoji.hexcode).join(','), monochromeField]);
+  useEffect(() => {
+    if (activeSaveId && round.status !== 'READY') updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: round.roundNumber, souls: round.souls } });
+  }, [activeSaveId, round.status, round.cult, round.roundNumber, round.souls]);
 
   return (
     <main class="game-shell">
-      {gamePhase === 'TITLE' && <TitleScreen onPlay={() => transitionTo('CULT_SELECT')} />}
+      {gamePhase === 'TITLE' && <TitleScreen onPlay={() => setShowSaveFiles(true)} />}
+      {gamePhase === 'TITLE' && showSaveFiles && <SaveFileFlow onClose={() => setShowSaveFiles(false)} onEnterRitual={(slot: SaveFile) => { setActiveSaveId(slot.id); setShowSaveFiles(false); transitionTo('CULT_SELECT'); }} />}
       {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
       {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
       <header ref={topbarDock.panelRef} class="topbar dockable-panel">

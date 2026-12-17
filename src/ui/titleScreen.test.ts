@@ -20,7 +20,7 @@ describe('phased title screen', () => {
   });
   it('routes Play to ritual setup, leaves placeholder actions inert and handles blocked Exit', () => {
     const close = vi.fn();
-    expect(activateTitleAction('play', close)).toBe('CULT_SELECT');
+    expect(activateTitleAction('play', close)).toBe('SAVE_FILES');
     expect(activateTitleAction('settings', close)).toBe('INERT');
     expect(activateTitleAction('randall', close)).toBe('INERT');
     expect(activateTitleAction('exit', close)).toBe('CLOSE_BLOCKED');

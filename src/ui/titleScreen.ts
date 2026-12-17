@@ -8,8 +8,8 @@ export function titleMenuOpacity(elapsedMs: number, index: number): number {
   const ticks = Math.max(0, Math.floor((elapsedMs - 2_000) / 10) - Math.max(0, index) * 100);
   return Math.min(1, ticks / 100);
 }
-export function activateTitleAction(action: 'play' | 'settings' | 'randall' | 'exit', closeWindow: () => void): 'CULT_SELECT' | 'INERT' | 'CLOSE_BLOCKED' {
-  if (action === 'play') return 'CULT_SELECT';
+export function activateTitleAction(action: 'play' | 'settings' | 'randall' | 'exit', closeWindow: () => void): 'SAVE_FILES' | 'INERT' | 'CLOSE_BLOCKED' {
+  if (action === 'play') return 'SAVE_FILES';
   if (action === 'settings' || action === 'randall') return 'INERT';
   closeWindow();
   return 'CLOSE_BLOCKED';

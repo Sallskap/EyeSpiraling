@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
+
+class MemoryStorage implements SaveStorage {
+  private values = new Map<string, string>();
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+}
+
+describe('three-slot save files and one-time identity prompt', () => {
+  it('creates three named-on-create slots, supports rename/delete, and persists progress', () => {
+    const storage = new MemoryStorage();
+    let slots = loadSaveSlots(storage);
+    for (let index = 0; index < 3; index++) {
+      const created = createSaveFile(slots, 1_000 + index, `id-${index}`);
+      expect(created.slot?.name).toBe(`Save ${index + 1}`);
+      slots = renameSaveFile(created.slots, created.slot!.id, `Ritual ${index + 1}`);
+    }
+    expect(createSaveFile(slots, 2_000, 'fourth').slot).toBeNull();
+    slots = updateSaveFile(slots, 'id-1', { progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, souls: 54 } });
+    slots = deleteSaveFile(slots, 'id-0');
+    expect(slots).toHaveLength(3);
+    expect(slots[0]).toBeNull();
+    expect(slots[1]).toMatchObject({ name: 'Ritual 2', progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, souls: 54 } });
+    storage.setItem(SAVE_FILES_STORAGE_KEY, JSON.stringify(slots));
+    expect(loadSaveSlots(storage)).toEqual(slots);
+    expect(parseSaveSlots('{broken')).toHaveLength(3);
+  });
+
+  it('flips between Yahir and Nahia, confirms the matching name, and skips the prompt next time', () => {
+    let slots = createSaveFile([null, null, null], 100, 'one').slots;
+    expect(saveNeedsIdentityPrompt(slots[0]!)).toBe(true);
+    expect(saveIdentityName(false)).toBe('Yahir');
+    expect(saveIdentityName(true)).toBe('Nahia');
+    slots = confirmSaveIdentity(slots, 'one', true, 200);
+    expect(slots[0]).toMatchObject({ promptCompleted: true, playerName: 'Nahia', lastOpenedAt: 200 });
+    expect(saveNeedsIdentityPrompt(slots[0]!)).toBe(false);
+    expect(IDENTITY_TRANSITION_MS).toBeGreaterThan(0);
+  });
+
+  it('wires create naming, Flip/checkmark, bright screen fill and ritual entry into the UI', () => {
+    const flow = readFileSync(new URL('./SaveFileFlow.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(flow).toContain("setNamingPurpose('CREATE')");
+    expect(flow).toContain('>Flip</button>');
+    expect(flow).toContain('>✓</button>');
+    expect(flow).toContain('onEnterRitual(selected)');
+    expect(styles).toContain('identity-circle-expand');
+    expect(styles).toContain('identity-screen-glow');
+    expect(styles).toContain('scale(18)');
+    expect(app).toContain('<SaveFileFlow');
+    expect(app).toContain("transitionTo('CULT_SELECT')");
+  });
+});

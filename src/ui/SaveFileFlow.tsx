@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
+
+export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
+  const [slots, setSlots] = useState<SaveFileSlots>(() => loadSaveSlots());
+  const [namingId, setNamingId] = useState<string | null>(null);
+  const [namingPurpose, setNamingPurpose] = useState<'CREATE' | 'RENAME' | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [selected, setSelected] = useState<SaveFile | null>(null);
+  const [nahiaFirst, setNahiaFirst] = useState(false);
+  const [view, setView] = useState<'SLOTS' | 'IDENTITY' | 'TRANSITION'>('SLOTS');
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { persistSaveSlots(slots); }, [slots]);
+  useEffect(() => { if (namingId) nameInput.current?.focus(); }, [namingId]);
+  useEffect(() => {
+    if (view !== 'TRANSITION' || !selected) return;
+    const timer = window.setTimeout(() => onEnterRitual(selected), IDENTITY_TRANSITION_MS);
+    return () => window.clearTimeout(timer);
+  }, [view, selected?.id]);
+  const update = (next: SaveFileSlots) => { setSlots(next); persistSaveSlots(next); };
+  const openSlot = (slot: SaveFile, currentSlots: SaveFileSlots = slots) => {
+    setSelected(slot);
+    if (saveNeedsIdentityPrompt(slot)) { setNahiaFirst(false); setView('IDENTITY'); return; }
+    const opened = updateSaveFile(currentSlots, slot.id, { lastOpenedAt: Date.now() });
+    update(opened);
+    const saved = opened.find(item => item?.id === slot.id);
+    if (saved) onEnterRitual(saved);
+  };
+  const create = () => {
+    const result = createSaveFile(slots, Date.now(), globalThis.crypto?.randomUUID?.() ?? `save-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    if (!result.slot) return;
+    update(result.slots);
+    setNameDraft(result.slot.name);
+    setNamingId(result.slot.id);
+    setNamingPurpose('CREATE');
+  };
+  const submitName = (event: Event) => {
+    event.preventDefault();
+    if (!namingId || !nameDraft.trim()) return;
+    const id = namingId;
+    const isNew = namingPurpose === 'CREATE';
+    const next = renameSaveFile(slots, id, nameDraft);
+    update(next);
+    setNamingId(null);
+    setNamingPurpose(null);
+    setNameDraft('');
+    const slot = next.find(item => item?.id === id);
+    if (isNew && slot) openSlot(slot, next);
+  };
+  const confirmIdentity = () => {
+    if (!selected) return;
+    const next = confirmSaveIdentity(slots, selected.id, nahiaFirst);
+    update(next);
+    const saved = next.find(slot => slot?.id === selected.id);
+    if (saved) setSelected(saved);
+    setView('TRANSITION');
+  };
+  if (view === 'IDENTITY' && selected) return <section class="save-flow identity-flow" role="dialog" aria-modal="true" aria-labelledby="identity-title">
+    <div class="identity-circle"><h2 id="identity-title">{nahiaFirst ? 'N/Y' : 'Y/N'}</h2><p>Y = Yahir&nbsp; · &nbsp;N = Nahia</p></div>
+    <p class="identity-question">Are you <strong>{saveIdentityName(nahiaFirst)}</strong>?</p>
+    <button type="button" class="identity-flip" onClick={() => setNahiaFirst(value => !value)}>Flip</button>
+    <button type="button" class="identity-confirm" aria-label={`Confirm my name is ${saveIdentityName(nahiaFirst)}`} onClick={confirmIdentity}>✓</button>
+    <button type="button" class="save-back identity-back" onClick={() => { setView('SLOTS'); setSelected(null); }}>Back to saves</button>
+  </section>;
+  if (view === 'TRANSITION') return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle">{selected?.playerName}</div></section>;
+  return <section class="save-flow save-slots-flow" role="dialog" aria-modal="true" aria-labelledby="save-slots-title">
+    <header><h2 id="save-slots-title">SAVE FILES</h2><p>Choose a file or create a new ritual record.</p></header>
+    <div class="save-slot-list">{slots.map((slot, index) => <article class="save-slot" key={slot?.id ?? `empty-${index}`}>
+      {slot ? <><button type="button" class="save-slot-open" onClick={() => openSlot(slot)} disabled={!!namingId}><span>{slot.name}</span><small>{slot.progress.ritualsStarted ? `Rituals ${slot.progress.ritualsStarted} · ${slot.progress.lastCult ?? 'No patron'} · Round ${slot.progress.lastRound}` : 'New save'}</small></button>
+        {namingId === slot.id ? <form class="save-name-form" onSubmit={submitName}><input ref={nameInput} aria-label={`Name save slot ${index + 1}`} value={nameDraft} onInput={event => setNameDraft((event.currentTarget as HTMLInputElement).value)} maxLength={32} /><button type="submit" disabled={!nameDraft.trim()}>Save name</button></form> : <div class="save-slot-actions"><button type="button" onClick={() => { setNameDraft(slot.name); setNamingId(slot.id); setNamingPurpose('RENAME'); }}>Rename</button><button type="button" onClick={() => update(deleteSaveFile(slots, slot.id))}>Delete</button></div>}
+      </> : <div class="save-slot-empty"><strong>EMPTY SLOT {index + 1}</strong><span>Ready for a new save.</span></div>}
+    </article>)}</div>
+    <div class="save-flow-footer"><button type="button" class="save-back" onClick={onClose}>Back</button><button type="button" class="save-create" disabled={slots.every(Boolean) || !!namingId} onClick={create}>Create new save</button></div>
+  </section>;
+}

@@ -134,8 +134,11 @@ export class PinballBoard {
     const points = this.attachmentPointsByFloor[floor];
     const index = points.findIndex(point => point.id === id);
     if (index < 0) return false;
-    for (const part of this.floors[floor]) {
-      if (part.attachmentPointId === id) delete part.attachmentPointId;
+    const attached = this.floors[floor].filter(part => part.placed && part.attachmentPointId === id);
+    for (const part of attached) {
+      // Treat socket removal as a pickup: the board no longer counts the part,
+      // but the player retains it in that floor's placement inventory.
+      this.pickupPlacedPart(part.id, floor);
     }
     const [removed] = points.splice(index, 1);
     if (removed) this.removedAttachmentPointsByFloor[floor].push(removed);
