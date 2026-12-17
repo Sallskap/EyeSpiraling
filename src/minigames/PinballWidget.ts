@@ -103,6 +103,8 @@ export class PinballWidget implements IMinigameDrain {
 
       const leftBefore = this.leftFlipperProgress;
       const rightBefore = this.rightFlipperProgress;
+      let previousBallX = this.ball.x;
+      let previousBallY = this.ball.y;
       this.leftFlipperProgress = approach(this.leftFlipperProgress, this.leftFlipper ? 1 : 0, FLIPPER_SWING_RATE * dt);
       this.rightFlipperProgress = approach(this.rightFlipperProgress, this.rightFlipper ? 1 : 0, FLIPPER_SWING_RATE * dt);
       const leftOmega = (flipperAngle('left', this.leftFlipperProgress) - flipperAngle('left', leftBefore)) / dt;
@@ -115,6 +117,14 @@ export class PinballWidget implements IMinigameDrain {
       this.ball.angle += (Math.hypot(this.ball.vx, this.ball.vy) / this.ball.radius) * dt + this.ball.spin * dt;
       this.ball.spin *= Math.pow(.995, dt * 60);
 
+      // A fast upward hit crosses from Floor 1 into Floor 2. The floor helper
+      // changes only y, so horizontal position, velocity, and acceleration carry through.
+      if (this.floor === 1 && this.board.secondFloor && this.ball.vy < 0 && Math.hypot(this.ball.vx, this.ball.vy) > 1 && this.ball.y - this.ball.radius <= PINBALL_GEOMETRY.topWall) {
+        this.floor = this.board.transitionFloor(this.ball, 1);
+        previousBallX = this.ball.x;
+        previousBallY = this.ball.y;
+      }
+
       const left = PINBALL_GEOMETRY.leftWall, right = PINBALL_GEOMETRY.rightWall;
       const top = PINBALL_GEOMETRY.topWall, lower = PINBALL_GEOMETRY.lowerWallY;
       if (this.ball.y < lower) {
@@ -125,18 +135,21 @@ export class PinballWidget implements IMinigameDrain {
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.leftGuide[0], ...PINBALL_GEOMETRY.leftGuide[1]);
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.rightGuide[0], ...PINBALL_GEOMETRY.rightGuide[1]);
 
-      this.board.floors[this.floor].filter(part => part.placed && part.type === 'BUMPER').forEach(part => this.resolveBumper({ x: part.x, y: part.y, radius: .029 }, part.id));
-      this.resolveBoardParts(leftBefore, rightBefore, dt);
+      this.board.floors[this.floor].filter(part => part.placed && part.type === 'BUMPER').forEach(part => this.resolveBumper({ x: part.x, y: part.y, radius: .029 }, part.id, part.points === null ? GAME_CONFIG.pinball.bumperPoints : part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points));
+      this.resolveBoardParts(leftBefore, rightBefore, dt, previousBallX, previousBallY);
       this.resolveFlipper('left', this.leftFlipperProgress, leftOmega);
       this.resolveFlipper('right', this.rightFlipperProgress, rightOmega);
 
-      if (this.ball.y > PINBALL_GEOMETRY.drainY) { this.drainBall(); return; }
+      if (this.ball.y > PINBALL_GEOMETRY.drainY) {
+        if (this.floor === 2 && this.board.secondFloor) this.floor = this.board.transitionFloor(this.ball, 2);
+        else { this.drainBall(); return; }
+      }
       this.ball.vx = clamp(this.ball.vx, -1.2, 1.2);
       this.ball.vy = clamp(this.ball.vy, -1.5, 1.5);
     }
   }
 
-  private resolveBumper(bumper: { x: number; y: number; radius: number }, id: number): void {
+  private resolveBumper(bumper: { x: number; y: number; radius: number }, id: number, points: number): void {
     const px = this.ball.x * 1.5;
     const bx = bumper.x * 1.5;
     let dx = px - bx;
@@ -158,24 +171,47 @@ export class PinballWidget implements IMinigameDrain {
     this.ball.x = bumper.x + nx * resolvedDistance / 1.5;
     this.ball.y = bumper.y + ny * resolvedDistance;
     if ((this.partCooldowns.get(id) ?? 0) === 0) {
-      this.addScore(GAME_CONFIG.pinball.bumperPoints);
+      this.addScore(points);
       this.partCooldowns.set(id, .18);
     }
   }
 
-  private resolveBoardParts(leftBefore: number, rightBefore: number, dt: number): void {
+  private resolveBoardParts(leftBefore: number, rightBefore: number, dt: number, previousBallX: number, previousBallY: number): void {
     for (const part of this.board.floors[this.floor]) {
       if (!part.placed) continue;
       if (part.type === 'BUMPER') continue;
-      if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
       if (part.flipperSide) {
         this.resolveBoardFlipper(part, part.flipperSide === 'left' ? this.leftFlipperProgress : this.rightFlipperProgress, part.flipperSide === 'left' ? leftBefore : rightBefore, dt);
         continue;
       }
-      const dx = (this.ball.x - part.x) * 1.5, dy = this.ball.y - part.y;
-      const radius = part.type === 'PASS_THROUGH' ? .04 : .035;
-      if (dx * dx + dy * dy > radius * radius) continue;
-      const nx = dx / (Math.hypot(dx, dy) || 1), ny = dy / (Math.hypot(dx, dy) || 1);
+      const currentX = this.ball.x * 1.5, currentY = this.ball.y;
+      const previousX = previousBallX * 1.5, previousY = previousBallY;
+      const closest = closestPoint(part.x * 1.5, part.y, previousX, previousY, currentX, currentY);
+      let dx = closest.x - part.x * 1.5, dy = closest.y - part.y;
+      let distance = Math.hypot(dx, dy);
+      const passThrough = part.type === 'PASS_THROUGH';
+      const partRadius = passThrough ? .04 : .03;
+      const contactRadius = partRadius + this.ball.radius;
+      if (distance > contactRadius) continue;
+      if (distance < 1e-8) {
+        const travelX = currentX - previousX, travelY = currentY - previousY;
+        const travel = Math.hypot(travelX, travelY) || 1;
+        dx = -travelX / travel; dy = -travelY / travel; distance = 1;
+      }
+      const nx = dx / distance, ny = dy / distance;
+      // Cooldowns suppress repeated effects, never the physical collision.
+      if (!passThrough) {
+        this.ball.x = (part.x * 1.5 + nx * contactRadius) / 1.5;
+        this.ball.y = part.y + ny * contactRadius;
+        const normalVelocity = this.ball.vx * 1.5 * nx + this.ball.vy * ny;
+        if (normalVelocity < 0) {
+          const restitution = part.type === 'TWO_WAY_PISTON' || part.type === 'SPEED_KICK' ? .45 : .15;
+          const impulse = -(1 + restitution) * normalVelocity;
+          this.ball.vx += impulse * nx / 1.5;
+          this.ball.vy += impulse * ny;
+        }
+      }
+      if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
       if (part.type === 'DRAIN' && part.y > .7) { this.drainBall(); return; }
       if (part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
       if (part.type === 'TWO_WAY_PISTON') {

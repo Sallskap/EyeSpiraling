@@ -4,6 +4,7 @@ import { GAME_CONFIG } from '../config/GameConfig';
 import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 import { PINBALL_PARTS } from '../data/pinballParts';
+import { PinballBoard } from '../mechanics/PinballBoard';
 
 describe('PinballWidget', () => {
   it('does not expose a manual drain button or Space-to-drain control', () => {
@@ -132,5 +133,71 @@ describe('PinballWidget', () => {
     pinball.tick(32);
     expect(pinball.ball.spin).not.toBe(0);
     expect(pinball.ball.angle).not.toBe(0);
+  });
+
+  it('routes a Floor 2 bottom drain to the top of Floor 1 without a Heart loss', () => {
+    const board = new PinballBoard(); board.unlockSecondFloor();
+    const pinball = new PinballWidget(0, board);
+    pinball.floor = 2;
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.ball = { x: .4, y: PINBALL_GEOMETRY.drainY - .001, vx: .2, vy: .5, ax: .03, ay: .2, radius: .021, angle: 0, spin: 0 };
+    pinball.tick(3);
+    expect(pinball.floor).toBe(1);
+    expect(pinball.ball).toMatchObject({ x: expect.closeTo(.4006, 4), y: expect.closeTo(PINBALL_GEOMETRY.topWall + .025, 4), vx: expect.closeTo(.20009, 4), vy: expect.closeTo(.5006, 4), ax: .03, ay: .2 });
+    expect(pinball.consumeHeartLosses()).toBe(0);
+  });
+
+  it('transitions a fast Floor 1 top hit into Floor 2 at the bottom, preserving motion', () => {
+    const board = new PinballBoard(); board.unlockSecondFloor();
+    const pinball = new PinballWidget(0, board);
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.ball = { x: .4, y: PINBALL_GEOMETRY.topWall + .021 + .001, vx: .2, vy: -1.2, ax: .03, ay: 0, radius: .021, angle: 0, spin: 0 };
+    pinball.tick(3);
+    expect(pinball.floor).toBe(2);
+    expect(pinball.ball).toMatchObject({ x: expect.closeTo(.4006, 4), y: expect.closeTo(.915, 4), vx: expect.closeTo(.20009, 4), vy: -1.2, ax: .03, ay: 0 });
+
+    const slow = new PinballWidget(0, new PinballBoard());
+    slow.ballMode = 'PLAYFIELD';
+    slow.ball = { x: .4, y: PINBALL_GEOMETRY.topWall + .021 + .001, vx: 0, vy: -.8, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    slow.tick(3);
+    expect(slow.floor).toBe(1);
+  });
+
+  it('keeps solid part collisions active and detects a fast pass-through crossing', () => {
+    for (const type of ['SPEED_KICK', 'GUIDE', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON'] as const) {
+      const board = new PinballBoard(), part = board.addPart(type);
+      expect(board.place(part.id, 1, .78, .4)).toBe(true);
+      const pinball = new PinballWidget(0, board);
+      pinball.ballMode = 'PLAYFIELD';
+      pinball.ball = { x: .78 + .045 / 1.5, y: .4, vx: -.4, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+      pinball.tick(3);
+      expect(pinball.ball.x, `${type} should resolve solid contact`).toBeGreaterThan(.78);
+      if (type === 'SPEED_KICK') {
+        // Its effect cooldown is still active; the physical rail must nevertheless stop a new approach.
+        pinball.ball = { x: .7, y: .4, vx: 1.2, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+        pinball.tick(80);
+        expect(pinball.ball.x, 'solid collision must remain enabled during effect cooldown').toBeLessThan(.78);
+      }
+    }
+
+    const board = new PinballBoard(), gate = board.addPart('PASS_THROUGH');
+    expect(board.place(gate.id, 1, .78, .4)).toBe(true);
+    board.unlockSecondFloor();
+    const pinball = new PinballWidget(0, board);
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.ball = { x: .72, y: .4, vx: 20, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    pinball.tick(3);
+    expect(pinball.score).toBe(250);
+    expect(pinball.floor).toBe(2);
+  });
+
+  it('provides readable effect descriptions for every Pinball part and routes hover previews to Scanner 1', () => {
+    expect(PINBALL_PARTS.every(part => part.description.trim().length > 20)).toBe(true);
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    const scanner = readFileSync(new URL('../ui/BottomScanner.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('const previewPinballPart = (part: PinballPartSpec)');
+    expect(app).toContain('onMouseEnter={() => previewPinballPart(part)}');
+    expect(app).toContain('title={part.description}');
+    expect(scanner).toContain('{modifierPreview && <div class="scanner-modifier-description"');
   });
 });
