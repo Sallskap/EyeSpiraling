@@ -51,7 +51,9 @@ describe('RoundEngine', () => {
   it('heals one Heart per Home Ward stack on separate below-half damage events, up to the per-round stack cap', () => {
     const events = new EventBus();
     const restored: number[] = [];
+    const damageHearts: number[] = [];
     events.on('HEART_RESTORED', event => restored.push(event.remaining));
+    events.on('HEART_LOST', event => damageHearts.push(event.remaining));
     const homeWard = MODIFIER_REGISTRY.getBoon('HOME_WARD')!;
     const feveredWhispers = MODIFIER_REGISTRY.getHazard('FEVERED_WHISPERS')!;
     const engine = new RoundEngine(catalog, 'home-ward-per-damage', {
@@ -67,6 +69,7 @@ describe('RoundEngine', () => {
     engine.loseExternalHearts(1);
     expect(engine.snapshot().hearts).toBe(3); // clamps at maximum; one damage event heals at most two missing Hearts
     expect(restored).toEqual([2, 3]);
+    expect(damageHearts.slice(0, 2)).toEqual([2, 1]); // damage is emitted before its same-event Home Ward restores
     expect(engine.snapshot().corruption).toBe(0);
 
     engine.loseExternalHearts(1);

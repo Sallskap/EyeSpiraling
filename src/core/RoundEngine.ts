@@ -2489,16 +2489,15 @@ export class RoundEngine {
     this.soulLedgerProgress = 0;
     this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
     this.hearts = Math.max(0, this.hearts - 1);
-    if (this.hearts < Math.ceil(this.maximumHearts / 2)) {
+    this.events.emit('HEART_LOST', { remaining: this.hearts, amount: 1 });
+    if (this.hearts * 2 < this.maximumHearts) {
       this.homeWardBelowHalf = true;
       const homeWardStacks = this.modifierRuntime.count('HOME_WARD');
-      const remainingRoundHeals = Math.max(0, homeWardStacks - this.homeWardHealsUsed);
-      for (let healed = 0; healed < Math.min(homeWardStacks, remainingRoundHeals); healed += 1) {
-        if (!this.restoreHeart()) break;
+      for (let healed = 0; healed < homeWardStacks && this.homeWardHealsUsed < homeWardStacks; healed += 1) {
         this.homeWardHealsUsed += 1;
+        if (!this.restoreHeart()) { this.homeWardHealsUsed -= 1; break; }
       }
     }
-    this.events.emit('HEART_LOST', { remaining: this.hearts, amount: 1 });
     const transfusion = this.modifierRuntime.count('TRANSFUSION_PACT');
     if (transfusion) {
       const souls = 2 * transfusion;

@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import type { IMinigameDrain } from './IMinigameDrain';
-import { PinballBoard, pinballPartKickVector } from '../mechanics/PinballBoard';
+import { PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, type PinballPart } from '../mechanics/PinballBoard';
 
 export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; ax?: number; ay?: number; }
 export type PinballBallMode = 'LAUNCHER' | 'PLAYFIELD';
@@ -128,7 +128,7 @@ export class PinballWidget implements IMinigameDrain {
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.rightGuide[0], ...PINBALL_GEOMETRY.rightGuide[1]);
 
       PINBALL_BUMPERS.forEach((bumper, index) => this.resolveBumper(bumper, index));
-      this.resolveBoardParts();
+      this.resolveBoardParts(leftBefore, rightBefore, dt);
       this.resolveFlipper('left', this.leftFlipperProgress, leftOmega);
       this.resolveFlipper('right', this.rightFlipperProgress, rightOmega);
 
@@ -165,17 +165,21 @@ export class PinballWidget implements IMinigameDrain {
     }
   }
 
-  private resolveBoardParts(): void {
+  private resolveBoardParts(leftBefore: number, rightBefore: number, dt: number): void {
     for (const part of this.board.floors[this.floor]) {
+      if (!part.placed) continue;
       if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
-      if (part.type === 'EXTRA_FLIPPER' && !this.leftFlipper && !this.rightFlipper) continue;
+      if (part.flipperSide) {
+        this.resolveBoardFlipper(part, part.flipperSide === 'left' ? this.leftFlipperProgress : this.rightFlipperProgress, part.flipperSide === 'left' ? leftBefore : rightBefore, dt);
+        continue;
+      }
       const dx = (this.ball.x - part.x) * 1.5, dy = this.ball.y - part.y;
-      const radius = part.type === 'BUMPER' ? .055 : .035;
+      const radius = part.type === 'BUMPER' ? .055 : part.type === 'PASS_THROUGH' ? .04 : .035;
       if (dx * dx + dy * dy > radius * radius) continue;
       const nx = dx / (Math.hypot(dx, dy) || 1), ny = dy / (Math.hypot(dx, dy) || 1);
       if (part.type === 'DRAIN' && part.y > .7) { this.drainBall(); return; }
       if (part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
-      if (part.type === 'BUMPER' || part.type === 'EXTRA_FLIPPER' || part.type === 'TWO_WAY_PISTON') {
+      if (part.type === 'BUMPER' || part.type === 'TWO_WAY_PISTON') {
         const kick = part.floor === 2 ? 1.5 : 1;
         this.ball.vx += (nx || (part.x < .5 ? 1 : -1)) * .32 * kick;
         this.ball.vy -= Math.abs(ny || 1) * .24 * kick;
@@ -194,6 +198,28 @@ export class PinballWidget implements IMinigameDrain {
       }
       this.partCooldowns.set(part.id, .2);
     }
+  }
+
+  private resolveBoardFlipper(part: PinballPart, progress: number, previousProgress: number, dt: number): void {
+    const segment = pinballPartFlipperSegment(part, progress), priorSegment = pinballPartFlipperSegment(part, previousProgress);
+    if (!segment || !priorSegment) return;
+    const closest = closestPoint(this.ball.x * 1.5, this.ball.y, segment[0] * 1.5, segment[1], segment[2] * 1.5, segment[3]);
+    let nx = this.ball.x * 1.5 - closest.x, ny = this.ball.y - closest.y, distance = Math.hypot(nx, ny);
+    const contactRadius = this.ball.radius + (part.flipperSize === 'large' ? .014 : .009);
+    if (distance >= contactRadius) return;
+    if (distance < 1e-8) { nx = 0; ny = -1; distance = 1; }
+    nx /= distance; ny /= distance;
+    const surfaceVx = ((segment[0] - priorSegment[0]) + ((segment[2] - segment[0]) - (priorSegment[2] - priorSegment[0])) * closest.t) * 1.5 / dt;
+    const surfaceVy = ((segment[1] - priorSegment[1]) + ((segment[3] - segment[1]) - (priorSegment[3] - priorSegment[1])) * closest.t) / dt;
+    const relativeNormalVelocity = (this.ball.vx * 1.5 - surfaceVx) * nx + (this.ball.vy - surfaceVy) * ny;
+    if (relativeNormalVelocity < 0) {
+      const impulse = -relativeNormalVelocity;
+      this.ball.vx += impulse * nx / 1.5; this.ball.vy += impulse * ny;
+      this.ball.spin += (nx * (this.ball.vy - surfaceVy) - ny * (this.ball.vx * 1.5 - surfaceVx)) * 1.5;
+      if ((this.partCooldowns.get(part.id) ?? 0) === 0 && part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
+      this.partCooldowns.set(part.id, .18);
+    }
+    this.ball.x = (closest.x + nx * contactRadius) / 1.5; this.ball.y = closest.y + ny * contactRadius;
   }
 
   private resolveFlipper(side: PinballSide, progress: number, angularVelocity: number): void {

@@ -26,7 +26,8 @@ import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
 import { PINBALL_PARTS, type PinballPartType } from '../mechanics/PinballBoard';
-import { pinballPartPrice, purchasePinballPart } from '../mechanics/PinballBoard';
+import { pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
+import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
 import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
 import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
 import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
@@ -79,7 +80,7 @@ export function App() {
   const [pixelBackground, setPixelBackground] = useState<{color:string;light:boolean}|null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [hudCollision, setHudCollision] = useState(initializeHudCollisionSetting);
-  const [hideAllScanners, setHideAllScanners] = useState(() => { try { return localStorage.getItem('eyespiraling-hide-scanners:v1') === 'true'; } catch { return false; } });
+  const [hideAllScanners, setHideAllScanners] = useState(readScannersHidden);
   const [paused, setPaused] = useState(false);
   const [shopOverlayOpen, setShopOverlayOpen] = useState(false);
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
@@ -151,7 +152,7 @@ export function App() {
     if (saved) persistTestInventory(saved.boons, saved.hazards);
   }, [inventory.boons, inventory.hazards, testCultStack]);
 
-  useEffect(() => { try { localStorage.setItem('eyespiraling-hide-scanners:v1', String(hideAllScanners)); } catch { /* Visibility remains available in memory. */ } }, [hideAllScanners]);
+  useEffect(() => { persistScannersHidden(hideAllScanners); }, [hideAllScanners]);
 
   useEffect(() => {
     const pinball = pinballRef.current;
@@ -407,6 +408,7 @@ export function App() {
     else bossRef.current = null;
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(entry.modifier.id)), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? new PinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
+    if (pinball) pinball.board.setRequiredBlights(requiredPinballBlights(chosen));
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
       setReselectionBoonsRemaining(Math.max(1, inventory.boons.length));
@@ -891,7 +893,7 @@ export function App() {
     const pinball = pinballRef.current;
     if (!pinball || !(gamePhase === 'SHOP' || shopOverlayOpen)) return;
     const count = pinballPartPurchasesRef.current.get(type) ?? 0;
-    const cost = pinballPartPrice(count);
+    const cost = pinballPartCost(type, count);
     const part = purchasePinballPart(pinball.board, soulWalletRef.current, pinballPartPurchasesRef.current, type);
     if (!part) { setMessage(`Pinball part requires ${cost} Souls.`); return; }
     setPlacingPinballPart(part.id);
@@ -909,6 +911,10 @@ export function App() {
   const movePinballPart = (id: number, x: number, y: number) => {
     const pinball = pinballRef.current;
     if (pinball?.board.movePlacedPart(id, pinball.floor, x, y)) setMinigameVersion(version => version + 1);
+  };
+  const movePinballAttachmentPoint = (id: number, x: number, y: number) => {
+    const pinball = pinballRef.current;
+    if (pinball?.board.moveAttachmentPoint(id, x, y)) setMinigameVersion(version => version + 1);
   };
   const transformPinballPart = (id: number, action: 'rotate' | 'flipX' | 'flipY') => {
     const pinball = pinballRef.current;
@@ -1223,12 +1229,12 @@ export function App() {
             <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
           </section>
           {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />RANDALL'S FAVORITE GAME <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong>
-            <PinballTable model={pinballRef.current} editMode={pinballEditMode} placingPartId={placingPinballPart} onPlacePart={placePinballPart} onMovePart={movePinballPart} />
-            {pinballShopOpen && <div class="pinball-machine-shop"><strong>IN-MACHINE PARTS SHOP</strong><small>Banked Souls · prices increase by 2 Souls per purchase of each part</small><div>{PINBALL_PARTS.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartPrice(count); return <button type="button" key={part.type} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span>{part.label}</span><small>{cost} SOULS · {part.kind}</small></button>; })}</div><button type="button" onClick={togglePinballEditor} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button></div>}
-            {pinballEditMode && <div class="pinball-editor"><strong>BOARD EDITOR · {pinballRef.current.board.blightsRemaining} BLIGHT PARTS TO PLACE</strong>{pinballRef.current.board.secondFloor && <div class="pinball-floor-switch"><button type="button" onClick={() => setPinballFloor(1)}>FLOOR 1</button><button type="button" onClick={() => setPinballFloor(2)}>FLOOR 2 · {pinballRef.current.board.placedSecondFloorCount}/{pinballRef.current.board.secondFloorRequirement}</button></div>}
-              {pinballRef.current.board.inventory.length > 0 && <div class="pinball-part-inventory"><span>INVENTORY</span>{pinballRef.current.board.inventory.map(part => <button type="button" key={part.id} onClick={() => { setPinballFloor(1); setPlacingPinballPart(part.id); }} class={placingPinballPart === part.id ? 'selected' : ''}>{part.kind} · {part.label} · {part.points === null ? 'MOVEMENT ONLY' : `${part.points >= 0 ? '+' : ''}${part.points}`}</button>)}</div>}
-              {pinballRef.current.board.floors[pinballRef.current.floor].map(part => <div class="pinball-part-tools" key={part.id}><span>{part.label} · {part.points === null ? part.movement : `${part.floor === 2 && part.kind === 'BOON' ? '+' : part.points >= 0 ? '+' : ''}${part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points}`} {part.floor === 2 && part.kind === 'BOON' ? '×2' : ''}</span><button onClick={() => transformPinballPart(part.id,'rotate')}>ROTATE</button><button onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button></div>)}
-              {!pinballRef.current.board.canContinue && <p>Place all Blight parts; floor two also needs {pinballRef.current.board.secondFloorRequirement} placements.</p>}
+            <PinballTable model={pinballRef.current} editMode={pinballEditMode} placingPartId={placingPinballPart} onPlacePart={placePinballPart} onMovePart={movePinballPart} onMoveAttachmentPoint={movePinballAttachmentPoint} />
+            {pinballShopOpen && <div class="pinball-machine-shop"><strong>IN-MACHINE PARTS SHOP</strong><small>Banked Souls · prices increase by 2 Souls per part; mounting sockets cost 2 Souls</small><div>{PINBALL_PARTS.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartCost(part.type, count); return <button type="button" key={part.type} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><small>{cost} SOULS · {part.kind}</small></button>; })}</div><button type="button" onClick={togglePinballEditor} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button></div>}
+            {pinballEditMode && <div class="pinball-editor"><strong>BOARD EDITOR · REQUIRED BLIGHTS {pinballRef.current.board.requiredBlights} · REMAINING {pinballRef.current.board.requiredBlightsRemaining} · INVENTORY {pinballRef.current.board.blightsRemaining}</strong>{pinballRef.current.board.secondFloor && <div class="pinball-floor-switch"><button type="button" onClick={() => setPinballFloor(1)}>FLOOR 1</button><button type="button" onClick={() => setPinballFloor(2)}>FLOOR 2 · {pinballRef.current.board.placedSecondFloorCount}/{pinballRef.current.board.secondFloorRequirement}</button></div>}
+              {pinballRef.current.board.inventory.length > 0 && <div class="pinball-part-inventory"><span>INVENTORY</span>{pinballRef.current.board.inventory.map(part => <button type="button" key={part.id} onClick={() => { setPinballFloor(1); setPlacingPinballPart(part.id); }} class={placingPinballPart === part.id ? 'selected' : ''}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.kind} · {part.label} · {part.points === null ? 'MOVEMENT ONLY' : `${part.points >= 0 ? '+' : ''}${part.points}`}</button>)}</div>}
+              {pinballRef.current.board.floors[pinballRef.current.floor].map(part => <div class="pinball-part-tools" key={part.id}><span><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label} · {part.points === null ? part.movement : `${part.floor === 2 && part.kind === 'BOON' ? '+' : part.points >= 0 ? '+' : ''}${part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points}`} {part.floor === 2 && part.kind === 'BOON' ? '×2' : ''}</span><button onClick={() => transformPinballPart(part.id,'rotate')}>ROTATE</button><button onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button></div>)}
+              {!pinballRef.current.board.canContinue && <p>Place all inventory Blights and {pinballRef.current.board.requiredBlightsRemaining} required Blight parts; floor two also needs {pinballRef.current.board.secondFloorRequirement} placements.</p>}
             </div>}
             <div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
           {chessRef.current && <ChessWidget game={chessRef.current} panelRef={chessDock.panelRef} handleRef={chessDock.handleRef} onChange={handleChessChange} />}

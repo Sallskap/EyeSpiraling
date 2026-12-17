@@ -2,34 +2,59 @@ import type { ISoulWallet } from '../core/SoulWallet';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; }
+export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
+const BASE_ATTACHMENT_POINTS = [[.22,.36,'A'],[.78,.4,'B'],[.39,.58,'C'],[.61,.57,'D'],[.49,.18,'E'],[.28,.43,'F'],[.72,.49,'G'],[.5,.64,'H']] as const;
 export function snapPinballPoint(x: number, y: number, threshold = SNAP_DISTANCE): { x: number; y: number; snappedX: boolean; snappedY: boolean } {
-  const clampedX = Math.max(MIN, Math.min(MAX, x));
-  const clampedY = Math.max(TOP, Math.min(BOTTOM, y));
-  const left = Math.abs(clampedX - MIN) <= threshold;
-  const right = Math.abs(clampedX - MAX) <= threshold;
-  const top = Math.abs(clampedY - TOP) <= threshold;
-  const bottom = Math.abs(clampedY - BOTTOM) <= threshold;
+  const clampedX = Math.max(MIN, Math.min(MAX, x)), clampedY = Math.max(TOP, Math.min(BOTTOM, y));
+  const left = Math.abs(clampedX - MIN) <= threshold, right = Math.abs(clampedX - MAX) <= threshold;
+  const top = Math.abs(clampedY - TOP) <= threshold, bottom = Math.abs(clampedY - BOTTOM) <= threshold;
   return { x: left ? MIN : right ? MAX : clampedX, y: top ? TOP : bottom ? BOTTOM : clampedY, snappedX: left || right, snappedY: top || bottom };
 }
 export function secondFloorPlacementRequirement(count: number): number { return Math.ceil(Math.max(0, count) / 2); }
 export function secondFloorPartValue(part: PinballPartSpec): { points: number | null; movementKick: number } { return { points: part.points === null ? null : part.points * 2, movementKick: part.movement === null ? 0 : 1.5 }; }
 export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'>): { x: number; y: number } {
-  const angle = part.rotation * Math.PI / 180;
-  const x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
+  const angle = part.rotation * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };
 }
 export function pinballPartPrice(previousPurchases: number): number { return 4 + Math.max(0, Math.floor(previousPurchases)) * 2; }
+export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 : pinballPartPrice(previousPurchases); }
+export function requiredPinballBlights(cult: string): number { return cult === 'TEST' ? 0 : 1; }
+export function pinballPartFlipperSegment(part: PinballPart, progress: number): [number, number, number, number] | null {
+  if (!part.flipperSide || !part.flipperSize) return null;
+  const length = part.flipperSize === 'large' ? .19 : .115;
+  const localAngle = part.flipperSide === 'left' ? -.08 - .46 * Math.max(0, Math.min(1, progress)) : Math.PI + .08 + .46 * Math.max(0, Math.min(1, progress));
+  const localX = Math.cos(localAngle) * (part.flipX ? -1 : 1) * length;
+  const localY = Math.sin(localAngle) * (part.flipY ? -1 : 1) * length;
+  const cosine = Math.cos(part.rotation * Math.PI / 180), sine = Math.sin(part.rotation * Math.PI / 180);
+  return [part.x, part.y, part.x + localX * cosine - localY * sine, part.y + localX * sine + localY * cosine];
+}
 
-/** Owns board editor state, loose inventory, and the mirrored second-floor tier. */
+/** Owns board editor state, loose inventory, attachment sockets, and the mirrored second-floor tier. */
 export class PinballBoard {
   readonly inventory: PinballPart[] = [];
   readonly floors: Record<1 | 2, PinballPart[]> = { 1: [], 2: [] };
+  readonly attachmentPoints: PinballAttachmentPoint[] = BASE_ATTACHMENT_POINTS.map(([x,y,label],index)=>({id:index+1,x,y,label,icon:String.fromCharCode(65+index),color:['#22d3ee','#a78bfa','#34d399','#fbbf24','#fb7185','#60a5fa','#e879f9','#4ade80'][index]!}));
   secondFloor = false;
   editing = false;
+  requiredBlights = 0;
   private nextId = 1;
+  private nextPointId = 9;
+  setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
+  addAttachmentPoint(x: number, y: number): PinballAttachmentPoint {
+    const snapped = snapPinballPoint(x, y), sequence = this.nextPointId - 8;
+    const point = { id: this.nextPointId++, x: snapped.x, y: snapped.y, label: `+${sequence}`, icon: '◆', color: '#f472b6' };
+    this.attachmentPoints.push(point); return point;
+  }
+  moveAttachmentPoint(id: number, x: number, y: number): boolean {
+    const point = this.attachmentPoints.find(item => item.id === id);
+    if (!point) return false;
+    const snapped = snapPinballPoint(x, y); point.x = snapped.x; point.y = snapped.y;
+    for (const part of [...this.floors[1], ...this.floors[2]]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
+    return true;
+  }
   addPart(type: PinballPartType): PinballPart {
     const spec = PINBALL_PARTS.find(part => part.type === type);
     if (!spec) throw new Error(`Unknown pinball part: ${type}`);
@@ -43,16 +68,21 @@ export class PinballBoard {
     this.secondFloor = true;
     for (const part of [...this.inventory, ...this.floors[1]]) this.floors[2].push({ ...part, id: this.nextId++, floor: 2, x: .5, y: .5, placed: false });
   }
+  private snapToAttachmentPoint(x: number, y: number): { x: number; y: number; attachmentPointId?: number } {
+    const candidates = this.attachmentPoints.map(point => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).filter(({ distance }) => distance <= SNAP_DISTANCE).sort((a,b)=>a.distance-b.distance);
+    if (candidates.length) return { x: candidates[0]!.point.x, y: candidates[0]!.point.y, attachmentPointId: candidates[0]!.point.id };
+    return snapPinballPoint(x, y);
+  }
   place(id: number, floor: 1 | 2, x: number, y: number): boolean {
     if (floor === 2) return this.movePlacedPart(id, 2, x, y);
     const index = this.inventory.findIndex(part => part.id === id);
     if (index < 0) return false;
     const part = this.inventory[index]!;
     if (part.kind === 'BLIGHT' && floor !== 1) return false;
-    const snapped = snapPinballPoint(x, y);
-    this.floors[floor].push({ ...part, floor, x: snapped.x, y: snapped.y, placed: true });
-    this.inventory.splice(index, 1);
-    return true;
+    const snapped = this.snapToAttachmentPoint(x, y);
+    if (part.type === 'ATTACHMENT_POINT') this.addAttachmentPoint(snapped.x, snapped.y);
+    else this.floors[floor].push({ ...part, floor, x: snapped.x, y: snapped.y, placed: true, attachmentPointId: snapped.attachmentPointId });
+    this.inventory.splice(index, 1); return true;
   }
   placeSecondFloorPool(ids: readonly number[], points: Readonly<Record<number, { x: number; y: number }>> = {}): number {
     if (!this.secondFloor) return 0;
@@ -60,8 +90,8 @@ export class PinballBoard {
     for (const id of ids) {
       const template = this.floors[2].find(part => part.id === id);
       if (!template) continue;
-      const snapped = snapPinballPoint(points[id]?.x ?? template.x, points[id]?.y ?? template.y);
-      this.floors[2] = this.floors[2].map(part => part.id === id ? { ...part, x: snapped.x, y: snapped.y, placed: true } : part);
+      const snapped = this.snapToAttachmentPoint(points[id]?.x ?? template.x, points[id]?.y ?? template.y);
+      this.floors[2] = this.floors[2].map(part => part.id === id ? { ...part, x: snapped.x, y: snapped.y, attachmentPointId: snapped.attachmentPointId, placed: true } : part);
       placed++;
     }
     return placed;
@@ -69,13 +99,15 @@ export class PinballBoard {
   movePlacedPart(id: number, floor: 1 | 2, x: number, y: number): boolean {
     const part = this.floors[floor].find(item => item.id === id);
     if (!part) return false;
-    const snapped = snapPinballPoint(x, y);
-    part.x = snapped.x; part.y = snapped.y; part.placed = true;
+    const snapped = this.snapToAttachmentPoint(x, y);
+    part.x = snapped.x; part.y = snapped.y; part.placed = true; part.attachmentPointId = snapped.attachmentPointId;
     return true;
   }
   get blightsRemaining(): number { return this.inventory.filter(part => part.kind === 'BLIGHT').length; }
+  get requiredBlightsPlaced(): number { return this.floors[1].filter(part => part.kind === 'BLIGHT').length; }
+  get requiredBlightsRemaining(): number { return Math.max(0, this.requiredBlights - this.requiredBlightsPlaced); }
   toggleEditMode(): boolean { this.editing = !this.editing; return this.editing; }
-  get canContinue(): boolean { return this.blightsRemaining === 0 && (!this.secondFloor || this.placedSecondFloorCount >= this.secondFloorRequirement); }
+  get canContinue(): boolean { return this.blightsRemaining === 0 && this.requiredBlightsRemaining === 0 && (!this.secondFloor || this.placedSecondFloorCount >= this.secondFloorRequirement); }
   get secondFloorRequirement(): number { return secondFloorPlacementRequirement(this.floors[2].length); }
   get placedSecondFloorCount(): number { return this.floors[2].filter(part => part.placed).length; }
   transform(id: number, action: 'rotate' | 'flipX' | 'flipY', floor: 1 | 2 = 1): boolean {
@@ -87,13 +119,11 @@ export class PinballBoard {
     return true;
   }
   transitionFloor(ball: { x: number; y: number; vx: number; vy: number; ax?: number; ay?: number }, from: 1 | 2): 1 | 2 {
-    const target = from === 1 ? 2 : 1;
-    ball.y = from === 1 ? BOTTOM - .025 : TOP + .025;
-    return target;
+    const target = from === 1 ? 2 : 1; ball.y = from === 1 ? BOTTOM - .025 : TOP + .025; return target;
   }
 }
 export function purchasePinballPart(board: PinballBoard, wallet: ISoulWallet, purchases: Map<PinballPartType, number>, type: PinballPartType): PinballPart | null {
-  const cost = pinballPartPrice(purchases.get(type) ?? 0);
+  const cost = pinballPartCost(type, purchases.get(type) ?? 0);
   if (!wallet.spend(cost)) return null;
   purchases.set(type, (purchases.get(type) ?? 0) + 1);
   return board.addPart(type);

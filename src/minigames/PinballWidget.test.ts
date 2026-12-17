@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { GAME_CONFIG } from '../config/GameConfig';
 import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
+import { PINBALL_PARTS } from '../data/pinballParts';
 
 describe('PinballWidget', () => {
   it('does not expose a manual drain button or Space-to-drain control', () => {
@@ -79,6 +80,23 @@ describe('PinballWidget', () => {
     expect(right[0]).toBeCloseTo(.76);
     expect(right[2]).toBeLessThan(right[0]);
     expect(right[3]).toBeLessThan(right[1]);
+  });
+
+  it('binds small and large left/right flipper parts to the matching A/D swing controls', () => {
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    expect(PINBALL_PARTS.filter(part => part.flipperSide === 'left').map(part => part.flipperSize)).toEqual(['small', 'large']);
+    expect(PINBALL_PARTS.filter(part => part.flipperSide === 'right').map(part => part.flipperSize)).toEqual(['small', 'large']);
+    expect(PINBALL_PARTS.filter(part => part.flipperSide === 'left').every(part => part.movement?.includes('A / left'))).toBe(true);
+    expect(PINBALL_PARTS.filter(part => part.flipperSide === 'right').every(part => part.movement?.includes('D / right'))).toBe(true);
+    expect(app).toContain("['a', 'A'].includes(event.key)");
+    expect(app).toContain("pinball.pressFlipper('left')");
+    expect(app).toContain("['d', 'D'].includes(event.key)");
+    expect(app).toContain("pinball.pressFlipper('right')");
+    const pinball = new PinballWidget();
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.pressFlipper('left'); pinball.pressFlipper('right'); pinball.tick(30);
+    expect(pinball.leftFlipperProgress).toBeGreaterThan(0);
+    expect(pinball.rightFlipperProgress).toBeGreaterThan(0);
   });
 
   it('raises the ball inside the separate side launcher before releasing it into play', () => {

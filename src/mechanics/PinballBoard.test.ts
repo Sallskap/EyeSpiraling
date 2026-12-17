@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
-import { PINBALL_PARTS, PinballBoard, pinballPartKickVector, pinballPartPrice, purchasePinballPart, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PinballBoard, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPrice, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('offers five customization Boons and Blights across the main modifier catalog', () => {
@@ -10,7 +11,42 @@ describe('Pinball board shop and editor', () => {
     const catalogIds = [...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => item.id);
     expect(pinballIds.every(id => catalogIds.includes(id))).toBe(true);
     expect(pinballIds).toHaveLength(5);
-    expect(PINBALL_PARTS).toHaveLength(8);
+    expect(PINBALL_PARTS).toHaveLength(12);
+  });
+
+  it('defines separate A-left and D-right small/large squid flippers with unique visual signatures', () => {
+    const flippers = PINBALL_PARTS.filter(part => part.flipperSide);
+    expect(flippers.map(part => [part.type, part.flipperSide, part.flipperSize])).toEqual([
+      ['FLIPPER_LEFT_SMALL', 'left', 'small'], ['FLIPPER_LEFT_LARGE', 'left', 'large'],
+      ['FLIPPER_RIGHT_SMALL', 'right', 'small'], ['FLIPPER_RIGHT_LARGE', 'right', 'large'],
+    ]);
+    expect(new Set(PINBALL_PARTS.map(part => `${part.icon}:${part.color}`)).size).toBe(PINBALL_PARTS.length);
+    const board = new PinballBoard();
+    const small = board.addPart('FLIPPER_LEFT_SMALL'), large = board.addPart('FLIPPER_RIGHT_LARGE');
+    board.place(small.id, 1, .4, .4); board.place(large.id, 1, .7, .6);
+    const smallSegment = pinballPartFlipperSegment(board.floors[1][0]!, 0)!;
+    const swingSegment = pinballPartFlipperSegment(board.floors[1][0]!, 1)!;
+    const largeSegment = pinballPartFlipperSegment(board.floors[1][1]!, 0)!;
+    const length = (segment: number[]) => Math.hypot(segment[2]! - segment[0]!, segment[3]! - segment[1]!);
+    expect(length(smallSegment)).toBeCloseTo(.115);
+    expect(length(largeSegment)).toBeCloseTo(.19);
+    expect(swingSegment).not.toEqual(smallSegment);
+    expect(board.transform(large.id, 'rotate')).toBe(true);
+    expect(pinballPartFlipperSegment(board.floors[1][1]!, 0)).not.toEqual(largeSegment);
+  });
+
+  it('gives each base and added socket an unmistakable badge and color', () => {
+    const board = new PinballBoard();
+    board.addAttachmentPoint(.4, .4);
+    expect(new Set(board.attachmentPoints.map(point => `${point.icon}:${point.color}`)).size).toBe(board.attachmentPoints.length);
+    expect(board.attachmentPoints.slice(0, 8).map(point => point.icon)).toEqual(['A','B','C','D','E','F','G','H']);
+    expect(board.attachmentPoints[8]).toMatchObject({ icon: '◆', label: '+1' });
+    const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'GUIDE', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON']) expect(table).toContain(`case '${type}'`);
+    expect(table).toContain('model.board.attachmentPoints.forEach');
+    expect(table).toContain("icon==='◆'");
+    expect(app).toContain('part.color }}>{part.icon}');
   });
 
   it('uses the shared Soul wallet and incremental part prices', () => {
@@ -24,6 +60,45 @@ describe('Pinball board shop and editor', () => {
     expect(board.canContinue).toBe(false);
     expect(board.place(board.inventory.find(part => part.type === 'DRAIN')!.id, 1, .49, .5)).toBe(true);
     expect(board.canContinue).toBe(true);
+  });
+
+  it('requires one placed Blight in normal cult and boss encounters while TEST is exempt', () => {
+    expect(requiredPinballBlights('BROTHERHOOD')).toBe(1);
+    expect(requiredPinballBlights('NYARLATHOTEP')).toBe(1);
+    expect(requiredPinballBlights('TEST')).toBe(0);
+    const board = new PinballBoard(); board.setRequiredBlights(requiredPinballBlights('BROTHERHOOD'));
+    expect(board.canContinue).toBe(false);
+    const acquired = board.addPart('DRAIN');
+    expect(board.canContinue).toBe(false);
+    board.place(acquired.id, 1, .22, .36);
+    expect(board.requiredBlightsPlaced).toBe(1);
+    expect(board.canContinue).toBe(true);
+    const testBoard = new PinballBoard(); testBoard.setRequiredBlights(requiredPinballBlights('TEST'));
+    expect(testBoard.canContinue).toBe(true);
+  });
+
+  it('snaps placements to board attachment points and keeps attached parts aligned when a point moves', () => {
+    const board = new PinballBoard(), part = board.addPart('BUMPER');
+    expect(board.attachmentPoints).toHaveLength(8);
+    board.place(part.id, 1, .223, .362);
+    const placed = board.floors[1][0]!;
+    expect(placed).toMatchObject({ x: .22, y: .36, attachmentPointId: 1 });
+    board.moveAttachmentPoint(1, .15, .40);
+    expect(placed).toMatchObject({ x: .15, y: .40, attachmentPointId: 1 });
+    expect(board.movePlacedPart(placed.id, 1, .1, .5)).toBe(true);
+    expect(placed.attachmentPointId).toBeUndefined();
+  });
+
+  it('purchases and places the two-Soul mounting socket Boon', () => {
+    const wallet = new SoulWallet(2), board = new PinballBoard(), purchases = new Map();
+    expect(pinballPartCost('ATTACHMENT_POINT', 6)).toBe(2);
+    const socket = purchasePinballPart(board, wallet, purchases, 'ATTACHMENT_POINT')!;
+    expect(wallet.balance).toBe(0);
+    expect(board.attachmentPoints).toHaveLength(8);
+    expect(board.place(socket.id, 1, .10, .50)).toBe(true);
+    expect(board.attachmentPoints).toHaveLength(9);
+    expect(board.attachmentPoints[8]).toMatchObject({ x: .09, y: .5 });
+    expect(board.inventory).toHaveLength(0);
   });
 
   it('keeps Boons loose, locks Continue on Blights, and snaps dragged parts to the rails', () => {

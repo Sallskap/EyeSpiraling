@@ -80,7 +80,7 @@ describe('TEST inventory persistence', () => {
   it('wires the menu checkmark to hide and restore scanner panels while keeping them mounted', () => {
     const scannerSource = readFileSync(new URL('./BottomScanner.tsx', import.meta.url), 'utf8');
     expect(appSource).toContain('checked={!hideAllScanners}');
-    expect(appSource).toContain("localStorage.setItem('eyespiraling-hide-scanners:v1'");
+    expect(appSource).toContain('persistScannersHidden(hideAllScanners)');
     expect(appSource).toContain('hideAllScanners={hideAllScanners}');
     expect(scannerSource).toContain("hideAllScanners ? { display: 'none' } : {}");
   });
