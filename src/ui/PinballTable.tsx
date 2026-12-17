@@ -3,6 +3,11 @@ import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
 import { pinballPartFlipperSegment, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
+export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const x = (clientX - rect.left) / rect.width, y = (clientY - rect.top) / rect.height;
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
+}
 export function PinballTable({ model, editMode = false, interactionAllowed = true, placingPartId, placingSocketId, onPlacePart, onPickupPart, onMoveAttachmentPoint, onRestoreSocket }: { model: PinballWidget; editMode?: boolean; interactionAllowed?: boolean; placingPartId?: number | null; placingSocketId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onPickupPart?: (id: number) => void; onMoveAttachmentPoint?: (id: number, x: number, y: number) => void; onRestoreSocket?: (id: number, x: number, y: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const draggingPart = useRef<number | null>(null);
@@ -32,8 +37,8 @@ export function PinballTable({ model, editMode = false, interactionAllowed = tru
         model.board.floors[model.floor].forEach(part=>drawPinballPart(ctx,part,w,h,editMode,part.flipperSide === 'left' ? model.leftFlipperProgress : part.flipperSide === 'right' ? model.rightFlipperProgress : 0));
         // Each socket has its own badge color and glyph; added sockets use a diamond badge.
         model.board.attachmentPoints.forEach(({x,y,label,icon,color})=>{ctx.save();ctx.translate(sx(x),sy(y));ctx.fillStyle='#07151b';ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();if(icon==='◆'){ctx.moveTo(0,-h*.018);ctx.lineTo(h*.018,0);ctx.lineTo(0,h*.018);ctx.lineTo(-h*.018,0);ctx.closePath();}else ctx.arc(0,0,h*.017,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=color;ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(icon,0,0);ctx.fillStyle='#e2e8f0';ctx.fillText(label,0,-h*.03);ctx.restore();});
-        if (editMode && (dragPreview.current || placingSocketId != null || placingPartId != null)) {
-          const preview = dragPreview.current ?? { id: placingSocketId ?? placingPartId!, x: .5, y: .5, socket: placingSocketId != null };
+        if (editMode && dragPreview.current) {
+          const preview = dragPreview.current;
           if (preview.socket) {
             const socket = model.board.removedAttachmentPoints.find(point => point.id === preview.id);
             if (socket) { ctx.save(); ctx.globalAlpha=.8; ctx.translate(sx(preview.x),sy(preview.y)); ctx.strokeStyle=socket.color; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(0,0,h*.018,0,Math.PI*2); ctx.stroke(); ctx.fillStyle=socket.color; ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(socket.icon,0,0); ctx.restore(); }
@@ -52,7 +57,7 @@ export function PinballTable({ model, editMode = false, interactionAllowed = tru
     };
     frame=requestAnimationFrame(draw);return()=>cancelAnimationFrame(frame);
   },[model,editMode,placingPartId,placingSocketId]);
-  const position=(event:PointerEvent)=>{const rect=canvasRef.current?.getBoundingClientRect();if(!rect)return null;const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;return x<0||x>1||y<0||y>1?null:{x,y};};
+  const position=(event:PointerEvent)=>{const rect=canvasRef.current?.getBoundingClientRect();return rect?pinballCanvasPoint(event.clientX,event.clientY,rect):null;};
   useEffect(()=>{
     if(!editMode||!interactionAllowed)return;
     const follow=(event:PointerEvent)=>{const point=position(event);if(point){const id=placingSocketId??placingPartId;if(id!==undefined&&id!==null)dragPreview.current={id,x:point.x,y:point.y,socket:placingSocketId!==undefined&&placingSocketId!==null};}};

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
 import { PinballWidget } from '../minigames/PinballWidget';
-import { pinballFlipperCanvasMetrics } from './PinballTable';
+import { pinballCanvasPoint, pinballFlipperCanvasMetrics } from './PinballTable';
 import { readFileSync } from 'node:fs';
 
 describe('Pinball board rendering and model persistence', () => {
@@ -107,8 +107,18 @@ describe('Pinball board rendering and model persistence', () => {
     expect(table).toContain('onRestoreSocket?.(placingSocketId,point.x,point.y)');
     expect(table).toContain('onPlacePart?.(picked,point.x,point.y)');
     expect(table).toContain('onPlacePart?.(placingPartId,point.x,point.y)');
+    expect(table).not.toContain('x: .5, y: .5');
+    expect(table).toContain('pinballCanvasPoint(event.clientX,event.clientY,rect)');
     expect(app).toContain('board.removedAttachmentPoints.map');
     expect(app).toContain('onRestoreSocket={restorePinballSocket}');
+  });
+
+  it('maps releases to actual canvas coordinates and rejects events outside its bounds', () => {
+    const rect = { left: 120, top: 60, width: 640, height: 960 };
+    expect(pinballCanvasPoint(440, 540, rect)).toEqual({ x: .5, y: .5 });
+    expect(pinballCanvasPoint(120 + 640 * .78, 60 + 960 * .4, rect)).toMatchObject({ x: .78, y: .4 });
+    expect(pinballCanvasPoint(119, 540, rect)).toBeNull();
+    expect(pinballCanvasPoint(120, 60, { ...rect, width: 0 })).toBeNull();
   });
 
   it('keeps the Pinball shop header and Edit Board available while its dropdown body collapses', () => {

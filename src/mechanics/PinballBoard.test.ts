@@ -270,6 +270,25 @@ describe('Pinball board shop and editor', () => {
     expect(board.inventory.some(item => item.id === part.id)).toBe(true);
   });
 
+  it('uses the closest open socket for a click-release and never falls back to board center', () => {
+    const board = new PinballBoard(), first = board.addPart('GUIDE');
+    // A click without drag at this point is within range of open socket E.
+    expect(board.place(first.id, 1, .785, .402)).toBe(true);
+    expect(board.floors[1].find(item => item.id === first.id)).toMatchObject({ x: .78, y: .4, attachmentPointId: 5 });
+
+    for (const socket of board.attachmentPoints) {
+      const occupied = board.floors[1].some(part => part.placed && part.attachmentPointId === socket.id);
+      if (!occupied) {
+        const filler = board.addPart('BUMPER');
+        expect(board.place(filler.id, 1, socket.x, socket.y)).toBe(true);
+      }
+    }
+    const blocked = board.addPart('SPEED_KICK');
+    expect(board.place(blocked.id, 1, .5, .5)).toBe(false);
+    expect(board.inventory.some(item => item.id === blocked.id)).toBe(true);
+    expect(board.floors[1].some(item => item.id === blocked.id && item.x === .5 && item.y === .5)).toBe(false);
+  });
+
   it('allows board edits in preparation and shops, but blocks a live unpaused ritual', () => {
     expect(canEditPinballBoard(true, 'CULT_SELECT', 'READY')).toBe(true);
     expect(canEditPinballBoard(true, 'SHOP', 'ACTIVE')).toBe(true);
