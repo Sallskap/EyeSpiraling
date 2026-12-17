@@ -297,7 +297,7 @@ export class RoundEngine {
   private cornerTendrilExpiresAtMs = 0;
   private humanMachineLearningCooldownUntilMs = 0;
   private homeWardBelowHalf = false;
-  private homeWardHealsUsed = 0;
+  private homeWardTriggersUsed = 0;
   private resolvingEchoClicks = false;
   private heldTargetId: string | null = null;
   private heldEchoTargetIds: string[] = [];
@@ -356,7 +356,7 @@ export class RoundEngine {
     this.homecoming = options.homecoming ?? false;
     this.hearts = Math.max(0, Math.min(this.config.hearts.max + this.modifierRuntime.value('maxHearts'), options.initialHearts ?? this.config.hearts.max + this.modifierRuntime.value('maxHearts')));
     this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
-    this.homeWardHealsUsed = 0;
+    this.homeWardTriggersUsed = 0;
     this.soulWallet = options.soulWallet ?? new SoulWallet(options.initialSouls ?? this.config.shop.initialSouls);
     this.deck = this.deckRng.shuffle(catalog);
   }
@@ -535,7 +535,7 @@ export class RoundEngine {
     this.cornerTendrilPendingPositions.clear();
     this.cornerTendrilExpiresAtMs = 0;
     this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
-    this.homeWardHealsUsed = 0;
+    this.homeWardTriggersUsed = 0;
     this.status = 'ACTIVE';
     const auxiliaryCadence = Math.max(1_000, this.shrinkDurationMs);
     this.intrudingSpawnRemainingMs = this.modifierRuntime.active('INTRUDING_INTRUDERS') ? auxiliaryCadence : 0;
@@ -2488,14 +2488,17 @@ export class RoundEngine {
     this.heartTentacled = false;
     this.soulLedgerProgress = 0;
     this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
+    const wasBelowHalf = this.hearts * 2 < this.maximumHearts;
     this.hearts = Math.max(0, this.hearts - 1);
+    const isBelowHalf = this.hearts * 2 < this.maximumHearts;
+    const homeWardStacks = this.modifierRuntime.count('HOME_WARD');
+    const triggersHomeWard = isBelowHalf && !wasBelowHalf && homeWardStacks > 0 && this.homeWardTriggersUsed < homeWardStacks;
+    if (isBelowHalf) this.homeWardBelowHalf = true;
+    if (triggersHomeWard) this.homeWardTriggersUsed += 1;
     this.events.emit('HEART_LOST', { remaining: this.hearts, amount: 1 });
-    if (this.hearts * 2 < this.maximumHearts) {
-      this.homeWardBelowHalf = true;
-      const homeWardStacks = this.modifierRuntime.count('HOME_WARD');
-      for (let healed = 0; healed < homeWardStacks && this.homeWardHealsUsed < homeWardStacks; healed += 1) {
-        this.homeWardHealsUsed += 1;
-        if (!this.restoreHeart()) { this.homeWardHealsUsed -= 1; break; }
+    if (triggersHomeWard) {
+      for (let healed = 0; healed < homeWardStacks; healed += 1) {
+        if (!this.restoreHeart()) break;
       }
     }
     const transfusion = this.modifierRuntime.count('TRANSFUSION_PACT');

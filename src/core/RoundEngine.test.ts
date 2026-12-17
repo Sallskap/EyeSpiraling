@@ -48,7 +48,7 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
-  it('heals one Heart per Home Ward stack on separate below-half damage events, up to the per-round stack cap', () => {
+  it('heals up to one Heart per Home Ward stack on separate half-health crossings, up to the per-round trigger cap', () => {
     const events = new EventBus();
     const restored: number[] = [];
     const damageHearts: number[] = [];
@@ -75,12 +75,54 @@ describe('RoundEngine', () => {
     engine.loseExternalHearts(1);
     expect(engine.snapshot().hearts).toBe(2);
     engine.loseExternalHearts(1);
-    expect(engine.snapshot().hearts).toBe(2); // the second below-half event uses only the one remaining heal
-    expect(restored).toEqual([2, 3, 2]);
+    expect(engine.snapshot().hearts).toBe(3); // one threshold crossing consumes one trigger and heals up to stack Hearts
+    expect(restored).toEqual([2, 3, 2, 3]);
     engine.loseExternalHearts(1);
-    expect(engine.snapshot().hearts).toBe(1); // the round's three-Heart healing budget is exhausted
+    expect(engine.snapshot().hearts).toBe(2);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(3);
+    expect(restored).toEqual([2, 3, 2, 3, 2, 3]);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(1); // the round's three qualifying-trigger budget is exhausted
     engine.completeMinigame(0);
     expect(engine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls);
+  });
+
+  it('keeps Home Ward x20 charges across distinct threshold crossings instead of spending them on one hit', () => {
+    const config = { ...GAME_CONFIG, hearts: { max: 40 } } as unknown as GameConfig;
+    const events = new EventBus();
+    const restored: number[] = [];
+    events.on('HEART_RESTORED', event => restored.push(event.remaining));
+    const homeWard = MODIFIER_REGISTRY.getBoon('HOME_WARD')!;
+    const volatileDeck = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
+    const engine = new RoundEngine(catalog, 'home-ward-high-stack-pacing', {
+      config,
+      initialHearts: 40,
+      eventBus: events,
+      modifiers: [{ modifier: homeWard, stacks: 20 }, { modifier: volatileDeck, stacks: 1 }],
+    });
+    engine.startRound(800, 600, 'LILITH');
+
+    engine.loseExternalHearts(20);
+    expect(engine.snapshot().hearts).toBe(20); // half health is not below half
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(39);
+    expect(restored).toHaveLength(20);
+
+    for (let trigger = 1; trigger < 20; trigger += 1) {
+      engine.loseExternalHearts(20); // one new down-crossing per batch
+      expect(engine.snapshot().hearts).toBe(39);
+      expect(restored).toHaveLength((trigger + 1) * 20);
+    }
+
+    engine.loseExternalHearts(20);
+    expect(engine.snapshot().hearts).toBe(19); // all twenty event uses have now been consumed
+    expect(restored).toHaveLength(400);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(18); // remaining below half does not re-trigger or consume more uses
+    expect(restored).toHaveLength(400);
   });
 
   it('awards 50 Souls per Home Ward stack when the round never drops below half health', () => {

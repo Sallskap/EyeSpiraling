@@ -288,7 +288,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Main",
     "roster": "Hastur",
     "stackLimit": 3,
-    "description": "- **Main — `[🏠 Home Ward]`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Cost: 12 Souls` | `Max Stack: x3`):\n  - Whenever damage leaves your Hearts below half their maximum, immediately restores `1 Heart per stack`, consuming from a cap of `stack` Hearts restored per round. Restored Hearts respect the maximum and clear corruption. If Hearts never fall below half during the round, gain `+50` Banked Souls per stack at round end.\n  - **What Stacks:** Hearts restored on a qualifying damage event (`1` per stack) and the per-round restore cap (`1 / 2 / 3` Hearts).\n  - **What Does Not Stack:** The below-half threshold or `+50` Souls per stack round-end reward.",
+    "description": "- **Main — `[🏠 Home Ward]`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Cost: 12 Souls` | `Max Stack: x3`):\n  - When damage crosses Hearts from at/above half their maximum to below half, immediately restores up to `1 Heart per stack`. Each crossing consumes one trigger, up to `stack` triggers per round; more damage while already below half does not retrigger or consume another trigger. Restored Hearts respect the maximum and clear corruption. If Hearts never fall below half during the round, gain `+50` Banked Souls per stack at round end.\n  - **What Stacks:** Hearts restored on a qualifying threshold crossing (`1` per stack) and the per-round trigger budget (`1 / 2 / 3` crossings).\n  - **What Does Not Stack:** The below-half threshold or `+50` Souls per stack round-end reward.",
     "cost": 12
   },
   {

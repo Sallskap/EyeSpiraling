@@ -20,7 +20,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   CALIBRATION_FLASH: 'The scanner’s brief highlight lasts longer after a target appears.',
   MONOCHROME_LENS: 'Each copy reduces the monochrome lookalike penalty by 0.05 seconds. With three copies, similar-looking emojis are penalized in color rounds too, instead of using the usual ambient-miss penalty.',
   QUADRANT_LOCK: 'While Spot the Difference is active, highlights each half or quadrant that contains a target.',
-  HOME_WARD: 'Each damage event that leaves your Hearts strictly below half maximum immediately restores 1 Heart per stack, up to stack Hearts restored per round. Restored Hearts respect your maximum and clear corruption. If your Hearts never fall below half during the round, gain 50 Souls per stack at round end.',
+  HOME_WARD: 'When damage crosses your Hearts from at/above half maximum to below half, immediately restore up to 1 Heart per stack. Each crossing uses one charge, up to stack crossings per round; damage while already below half does not retrigger it. Restored Hearts respect your maximum and clear corruption. If your Hearts never fall below half during the round, gain 50 Souls per stack at round end.',
   DIVISION: 'Usually divides OddOut groups by one plus the number of copies. Each group also has a 25% chance per copy to grow by 15% per copy instead.',
   CHAIN_LIGHTNING: 'Each connection independently has a 20% / 35% / 50% chance to extend the lightning chain, up to 3 / 5 / 7 active targets. Linked targets are excised in unison.',
   OUTLIER_INTUITION: 'Briefly highlights a number of OddOut group emojis equal to your copies when a group appears; each highlight lasts half a second per copy.',
