@@ -204,8 +204,33 @@ describe('PinballWidget', () => {
     }
   });
 
-  it('keeps solid part collisions active and detects a fast pass-through crossing', () => {
-    for (const type of ['SPEED_KICK', 'GUIDE', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON'] as const) {
+  it('boosts pass-through Speed Kick along current travel and redirects through rotated rails', () => {
+    const speedBoard = new PinballBoard(), speedPart = speedBoard.addPart('SPEED_KICK');
+    expect(speedBoard.place(speedPart.id, 1, .78, .4)).toBe(true);
+    const speedGame = new PinballWidget(0, speedBoard);
+    speedGame.ballMode = 'PLAYFIELD';
+    speedGame.ball = { x: .80, y: .4, vx: -.4, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    speedGame.tick(3);
+    expect(speedGame.ball.x).toBeLessThan(.80);
+    expect(speedGame.ball.vx).toBeLessThan(-.4);
+    expect(speedGame.ball.vy).toBeCloseTo(0);
+
+    const railBoard = new PinballBoard(), rail = railBoard.addPart('BOOST_RAIL');
+    expect(railBoard.place(rail.id, 1, .78, .4)).toBe(true);
+    const placedRail = railBoard.floors[1].find(part => part.id === rail.id)!;
+    placedRail.rotation = 90;
+    const railGame = new PinballWidget(0, railBoard);
+    railGame.ballMode = 'PLAYFIELD';
+    railGame.ball = { x: .78, y: .4, vx: -.2, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    railGame.tick(3);
+    expect(railGame.ball.x).toBeCloseTo(.78);
+    expect(railGame.ball.vx).toBeCloseTo(0);
+    expect(railGame.ball.vy).toBeGreaterThan(.2);
+    expect(Math.hypot(railGame.ball.vx * 1.5, railGame.ball.vy)).toBeCloseTo(.48, 1);
+  });
+
+  it('keeps solid hazard collisions active and detects a fast pass-through crossing', () => {
+    for (const type of ['DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON'] as const) {
       const board = new PinballBoard(), part = board.addPart(type);
       expect(board.place(part.id, 1, .78, .4)).toBe(true);
       const pinball = new PinballWidget(0, board);
@@ -213,12 +238,6 @@ describe('PinballWidget', () => {
       pinball.ball = { x: .78 + .045 / 1.5, y: .4, vx: -.4, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
       pinball.tick(3);
       expect(pinball.ball.x, `${type} should resolve solid contact`).toBeGreaterThan(.78);
-      if (type === 'SPEED_KICK') {
-        // Its effect cooldown is still active; the physical rail must nevertheless stop a new approach.
-        pinball.ball = { x: .7, y: .4, vx: 1.2, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
-        pinball.tick(80);
-        expect(pinball.ball.x, 'solid collision must remain enabled during effect cooldown').toBeLessThan(.78);
-      }
     }
 
     const board = new PinballBoard(), gate = board.addPart('PASS_THROUGH');

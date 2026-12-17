@@ -25,6 +25,7 @@ import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewStat
 import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
+import { TitleScreen } from './TitleScreen';
 import { PINBALL_PARTS, PinballBoard, pinballPartPointLabel, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
@@ -1148,6 +1149,7 @@ export function App() {
 
   return (
     <main class="game-shell">
+      {gamePhase === 'TITLE' && <TitleScreen onPlay={() => transitionTo('CULT_SELECT')} />}
       {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
       {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
       <header ref={topbarDock.panelRef} class="topbar dockable-panel">

@@ -66,14 +66,14 @@ describe('Pinball board rendering and model persistence', () => {
     const firstRound = new PinballWidget();
     const board = firstRound.board;
     board.moveAttachmentPoint(5, .745, .415);
-    const part = board.addPart('GUIDE');
+    const part = board.addPart('BOOST_RAIL');
     expect(board.place(part.id, 1, .745, .415)).toBe(true);
     board.transform(part.id, 'rotate');
     board.transform(part.id, 'flipY');
     board.unlockSecondFloor();
     const floorTwoSocketId = board.getRemovedAttachmentPoints(2).find(point => point.id === 5)!.id;
     board.restoreAttachmentPoint(floorTwoSocketId, .66, .27, 2);
-    const floorTwoPart = board.floors[2].find(item => item.type === 'GUIDE')!;
+    const floorTwoPart = board.floors[2].find(item => item.type === 'BOOST_RAIL')!;
     expect(board.movePlacedPart(floorTwoPart.id, 2, .66, .27)).toBe(true);
     board.transform(floorTwoPart.id, 'rotate', 2);
     board.transform(floorTwoPart.id, 'flipX', 2);

@@ -209,7 +209,7 @@ export class PinballWidget implements IMinigameDrain {
       const closest = closestPoint(part.x * 1.5, part.y, previousX, previousY, currentX, currentY);
       let dx = closest.x - part.x * 1.5, dy = closest.y - part.y;
       let distance = Math.hypot(dx, dy);
-      const passThrough = part.type === 'PASS_THROUGH';
+      const passThrough = part.type === 'PASS_THROUGH' || part.type === 'SPEED_KICK' || part.type === 'BOOST_RAIL';
       const partRadius = passThrough ? .04 : .03;
       const contactRadius = partRadius + this.ball.radius;
       if (distance > contactRadius) continue;
@@ -225,7 +225,7 @@ export class PinballWidget implements IMinigameDrain {
         this.ball.y = part.y + ny * contactRadius;
         const normalVelocity = this.ball.vx * 1.5 * nx + this.ball.vy * ny;
         if (normalVelocity < 0) {
-          const restitution = part.type === 'TWO_WAY_PISTON' || part.type === 'SPEED_KICK' ? .45 : .15;
+          const restitution = part.type === 'TWO_WAY_PISTON' ? .45 : .15;
           const impulse = -(1 + restitution) * normalVelocity;
           this.ball.vx += impulse * nx / 1.5;
           this.ball.vy += impulse * ny;
@@ -238,7 +238,20 @@ export class PinballWidget implements IMinigameDrain {
         const kick = part.floor === 2 ? 1.5 : 1;
         this.ball.vx += (nx || (part.x < .5 ? 1 : -1)) * .32 * kick;
         this.ball.vy -= Math.abs(ny || 1) * .24 * kick;
-      } else if (part.type === 'SPEED_KICK' || part.type === 'GUIDE' || part.type === 'PASS_THROUGH') {
+      } else if (part.type === 'SPEED_KICK') {
+        const kick = part.floor === 2 ? 1.5 : 1;
+        const speed = Math.hypot(this.ball.vx * 1.5, this.ball.vy);
+        const directionX = speed > 1e-8 ? this.ball.vx * 1.5 / speed : 0;
+        const directionY = speed > 1e-8 ? this.ball.vy / speed : -1;
+        this.ball.vx += directionX * .18 * kick / 1.5;
+        this.ball.vy += directionY * .18 * kick;
+      } else if (part.type === 'BOOST_RAIL') {
+        const kick = part.floor === 2 ? 1.5 : 1;
+        const direction = pinballPartKickVector(part);
+        const speed = Math.hypot(this.ball.vx * 1.5, this.ball.vy) + .18 * kick;
+        this.ball.vx = direction.x * speed / 1.5;
+        this.ball.vy = direction.y * speed;
+      } else if (part.type === 'PASS_THROUGH') {
         const kick = part.floor === 2 ? 1.5 : 1;
         const direction = pinballPartKickVector(part);
         this.ball.vx += direction.x * .18 * kick;

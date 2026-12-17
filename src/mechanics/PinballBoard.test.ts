@@ -50,7 +50,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.attachmentPoints[11]).toMatchObject({ icon: '◆', label: '+1' });
     const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
-    for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'GUIDE', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON']) expect(table).toContain(`case '${type}'`);
+    for (const type of ['BUMPER', 'PASS_THROUGH', 'SPEED_KICK', 'BOOST_RAIL', 'DRAIN', 'POINT_REDUCER', 'TWO_WAY_PISTON']) expect(table).toContain(`case '${type}'`);
     expect(table).toContain('model.board.getAttachmentPoints(floor).forEach');
     expect(table).toContain("icon==='◆'");
     expect(app).toContain('part.color }}>{part.icon}');
@@ -148,7 +148,7 @@ describe('Pinball board shop and editor', () => {
 
   it('mirrors the purchased/acquired part pool to floor two and enforces ceil(N/2) placement', () => {
     const board = new PinballBoard();
-    board.addPart('BUMPER'); board.addPart('DRAIN'); board.addPart('GUIDE');
+    board.addPart('BUMPER'); board.addPart('DRAIN'); board.addPart('BOOST_RAIL');
     board.unlockSecondFloor();
     expect(board.floors[2]).toHaveLength(7);
     expect(board.secondFloorRequirement).toBe(4);
@@ -167,7 +167,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.canContinue).toBe(true);
     expect(secondFloorPlacementRequirement(5)).toBe(3);
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'BUMPER')!)).toEqual({ points: 1000, movementKick: 1.5 });
-    expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'GUIDE')!)).toEqual({ points: null, movementKick: 1.5 });
+    expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'BOOST_RAIL')!)).toEqual({ points: null, movementKick: 1.5 });
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'DRAIN')!)).toEqual({ points: -250, movementKick: 1.5 });
     const newPart = board.addPart('PASS_THROUGH');
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: newPart.id, type: 'PASS_THROUGH' }));
@@ -313,7 +313,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.pickupPlacedPart(bumper.id)).toMatchObject({ type: 'BUMPER', placed: false });
     expect(board.inventory).toContainEqual(expect.objectContaining({ id: bumper.id, type: 'BUMPER' }));
 
-    const purchased = board.addPart('GUIDE');
+    const purchased = board.addPart('BOOST_RAIL');
     expect(board.place(purchased.id, 1, .78, .4)).toBe(true);
     const placed = board.floors[1].find(part => part.id === purchased.id)!;
     expect(board.pickupPlacedPart(placed.id)).toBe(placed);
@@ -324,7 +324,7 @@ describe('Pinball board shop and editor', () => {
     const attached = board.floors[1].find(part => part.id === placed.id)!;
     const attachedSocketId = attached.attachmentPointId!;
     board.unlockSecondFloor();
-    const mirrored = board.floors[2].find(part => part.type === 'GUIDE' && part.sourcePartId === placed.id)!;
+    const mirrored = board.floors[2].find(part => part.type === 'BOOST_RAIL' && part.sourcePartId === placed.id)!;
     const countBefore = board.attachmentPoints.length;
     expect(board.removeAttachmentPoint(attachedSocketId)).toBe(true);
     expect(board.attachmentPoints).toHaveLength(countBefore - 1);
@@ -360,7 +360,7 @@ describe('Pinball board shop and editor', () => {
   });
 
   it('snaps only into an open socket within range and leaves an invalid drop in inventory', () => {
-    const board = new PinballBoard(), part = board.addPart('GUIDE');
+    const board = new PinballBoard(), part = board.addPart('BOOST_RAIL');
     expect(board.place(part.id, 1, .34, .25)).toBe(false); // occupied by default bumper
     expect(board.inventory.some(item => item.id === part.id)).toBe(true);
     expect(board.place(part.id, 1, .78, .4)).toBe(true);
@@ -371,7 +371,7 @@ describe('Pinball board shop and editor', () => {
   });
 
   it('uses the closest open socket for a click-release and never falls back to board center', () => {
-    const board = new PinballBoard(), first = board.addPart('GUIDE');
+    const board = new PinballBoard(), first = board.addPart('BOOST_RAIL');
     // A click without drag at this point is within range of open socket E.
     expect(board.place(first.id, 1, .785, .402)).toBe(true);
     expect(board.floors[1].find(item => item.id === first.id)).toMatchObject({ x: .78, y: .4, attachmentPointId: 5 });
