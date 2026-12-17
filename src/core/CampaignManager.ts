@@ -16,6 +16,14 @@ export class CampaignManager {
     this.cult = cult; this.round = 1; this.step = 'ROUND'; this.souls = souls;
     return this.snapshot();
   }
+  resumeBeforeRound(cult: CultId, round: number, souls: number): CampaignSnapshot {
+    const targetRound = Math.max(2, Math.floor(round));
+    this.cult = cult;
+    this.round = Math.min(GAME_CONFIG.standardRound.count, targetRound - 1);
+    this.step = 'SHOP';
+    this.souls = Math.max(0, souls);
+    return this.snapshot();
+  }
   finishRound(souls: number): CampaignSnapshot {
     if (this.step !== 'ROUND') throw new Error(`Cannot finish campaign round while in ${this.step}`);
     this.souls = souls;

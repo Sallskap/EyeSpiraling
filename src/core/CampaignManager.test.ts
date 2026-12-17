@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CampaignManager } from './CampaignManager';
 
 describe('CampaignManager', () => {
+  it('resumes in the shop immediately before a saved Round 2+ and continues into that round', () => {
+    const campaign = new CampaignManager();
+    expect(campaign.resumeBeforeRound('HASTUR', 3, 42)).toMatchObject({ cult: 'HASTUR', round: 2, step: 'SHOP', souls: 42 });
+    expect(campaign.finishShop(42)).toMatchObject({ cult: 'HASTUR', round: 3, step: 'ROUND', souls: 42 });
+  });
   it('runs five rounds through shops, preserves Souls, and ends with the cult boss', () => {
     const campaign = new CampaignManager();
     expect(campaign.start('HASTUR', 7)).toMatchObject({ round: 1, step: 'ROUND', souls: 7 });

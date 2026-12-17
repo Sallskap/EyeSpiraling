@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
+import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, saveResumeDestination, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
 
 class MemoryStorage implements SaveStorage {
   private values = new Map<string, string>();
@@ -18,11 +18,11 @@ describe('three-slot save files and one-time identity prompt', () => {
       slots = renameSaveFile(created.slots, created.slot!.id, `Ritual ${index + 1}`);
     }
     expect(createSaveFile(slots, 2_000, 'fourth').slot).toBeNull();
-    slots = updateSaveFile(slots, 'id-1', { progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, souls: 54 } });
+    slots = updateSaveFile(slots, 'id-1', { progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, round: 3, souls: 54, boons: ['CHAIN_LIGHTNING'], blights: ['CHESTER_S_FAVORITE_GAME'], pinballFloor: 2 } });
     slots = deleteSaveFile(slots, 'id-0');
     expect(slots).toHaveLength(3);
     expect(slots[0]).toBeNull();
-    expect(slots[1]).toMatchObject({ name: 'Ritual 2', progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, souls: 54 } });
+    expect(slots[1]).toMatchObject({ name: 'Ritual 2', progress: { ritualsStarted: 2, lastCult: 'HASTUR', lastRound: 3, round: 3, souls: 54, boons: ['CHAIN_LIGHTNING'], blights: ['CHESTER_S_FAVORITE_GAME'], pinballFloor: 2 } });
     storage.setItem(SAVE_FILES_STORAGE_KEY, JSON.stringify(slots));
     expect(loadSaveSlots(storage)).toEqual(slots);
     expect(parseSaveSlots('{broken')).toHaveLength(3);
@@ -39,6 +39,12 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(IDENTITY_TRANSITION_MS).toBeGreaterThan(0);
   });
 
+  it('routes Round 1 saves to Cult Select and Round 2+ saves to their pre-round shop', () => {
+    expect(saveResumeDestination({ round: 1, lastRound: 1 })).toBe('CULT_SELECT');
+    expect(saveResumeDestination({ round: 2, lastRound: 2 })).toBe('SHOP');
+    expect(saveResumeDestination({ round: 5, lastRound: 5 })).toBe('SHOP');
+  });
+
   it('wires create naming, Flip/checkmark, bright screen fill and ritual entry into the UI', () => {
     const flow = readFileSync(new URL('./SaveFileFlow.tsx', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
@@ -51,6 +57,7 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(styles).toContain('identity-screen-glow');
     expect(styles).toContain('scale(18)');
     expect(app).toContain('<SaveFileFlow');
-    expect(app).toContain("transitionTo('CULT_SELECT')");
+    expect(app).toContain('resumeBeforeRound(chosen, savedRound, progress.souls)');
+    expect(app).toContain("saveResumeDestination(progress) === 'CULT_SELECT'");
   });
 });

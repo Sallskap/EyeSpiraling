@@ -47,6 +47,10 @@ The scanner's target window is the current `target-shrink` remainder. Target exp
 
 The campaign manager runs five standard rounds for the selected patron. Round completion opens a shop/intermission. Continuing from the fifth shop launches that patron's boss encounter. Boss victory enters `GOOD_END`; boss failure enters `BAD_END`. The good-end UI offers a return to selection and Homecoming.
 
+Each of the three local save slots stores the current target round, last cult, Souls, persistent Boon and Blight IDs, identity-prompt completion, and Pinball board snapshot including both floors and socket inventories. Opening a completed identity prompt resumes Round 1 at Cult Select; Round 2 or later resumes in that round's pre-round shop. Continuing that shop launches the saved round on Floor 1. Existing saves without the expanded fields load with empty modifier/board data and use `lastRound` as their round number.
+
+Chess Boons remain out of the shop pool until Chester's Favorite Game is held; Pool Boons remain out until Paul's Favorite Game is held. Chess and Pool Blight purchases also grant the matching favorite-game Blight once, enabling the associated minigame and unlocking its Boons.
+
 `GameConfig` declares total-active-after-round values `[0, 1, 3, 6, 10]` and a per-shop draft curve `[0, 1, 2, 3, 4]`. The current `CampaignManager` reads the latter: shops after rounds 1–4 require 1, 2, 3, and 4 Hazard picks respectively; the round-5 shop has no required picks before the boss. The total-active-after-round array is not consumed by current runtime code. The app blocks campaign continuation until required picks are taken.
 
 Souls are fungible integer balances in `SoulWallet`. The starting balance is zero. `RoundEngine` adds Souls on target hits/excisions and Pinball milestones; modifier prices and the canonical Boon and Blight definitions are maintained in `attached_assets/docs/eyespiraling_boons_and_blights_spec_v3.md`. Souls persist through normal campaign progression.

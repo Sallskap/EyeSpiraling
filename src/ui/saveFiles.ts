@@ -5,7 +5,12 @@ export interface SaveProgress {
   ritualsStarted: number;
   lastCult: string | null;
   lastRound: number;
+  round: number;
   souls: number;
+  boons: string[];
+  blights: string[];
+  pinballBoard: unknown | null;
+  pinballFloor: 1 | 2;
 }
 export interface SaveFile {
   id: string;
@@ -21,7 +26,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, souls: 0 });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1 });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -43,7 +48,12 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
           ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
           lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
           lastRound: Math.max(0, Number(progress?.lastRound) || 0),
+          round: Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1),
           souls: Math.max(0, Number(progress?.souls) || 0),
+          boons: Array.isArray(progress?.boons) ? progress.boons.filter((id): id is string => typeof id === 'string') : [],
+          blights: Array.isArray(progress?.blights) ? progress.blights.filter((id): id is string => typeof id === 'string') : [],
+          pinballBoard: progress?.pinballBoard && typeof progress.pinballBoard === 'object' ? progress.pinballBoard : null,
+          pinballFloor: progress?.pinballFloor === 2 ? 2 : 1,
         },
       };
     });
@@ -73,6 +83,9 @@ export function updateSaveFile(slots: SaveFileSlots, id: string, update: Partial
 }
 export function saveIdentityName(nahiaFirst: boolean): 'Yahir' | 'Nahia' { return nahiaFirst ? 'Nahia' : 'Yahir'; }
 export function saveNeedsIdentityPrompt(slot: SaveFile): boolean { return !slot.promptCompleted; }
+export function saveResumeDestination(progress: Pick<SaveProgress, 'round' | 'lastRound'>): 'CULT_SELECT' | 'SHOP' {
+  return Math.max(1, progress.round || progress.lastRound || 1) >= 2 ? 'SHOP' : 'CULT_SELECT';
+}
 export function confirmSaveIdentity(slots: SaveFileSlots, id: string, nahiaFirst: boolean, openedAt = Date.now()): SaveFileSlots {
   return updateSaveFile(slots, id, { promptCompleted: true, playerName: saveIdentityName(nahiaFirst), lastOpenedAt: openedAt });
 }

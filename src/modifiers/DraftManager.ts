@@ -10,6 +10,21 @@ const PAIRED_CHESS_BLIGHT_BY_BOON: Readonly<Record<string, string>> = {
   CHESTER_BACKLINE_BOON: 'CHESTER_BACKLINE_BLIGHT',
   CHESTER_PAWN_BOON: 'CHESTER_PAWN_BLIGHT',
 };
+const FAVORITE_GAME_BLIGHT_BY_BLIGHT: Readonly<Record<string, string>> = {
+  CHESTER_S_FAVORITE_GAME: 'CHESTER_S_FAVORITE_GAME',
+  CHESTER_BACKLINE_BLIGHT: 'CHESTER_S_FAVORITE_GAME',
+  CHESTER_PAWN_BLIGHT: 'CHESTER_S_FAVORITE_GAME',
+  PAUL_S_FAVORITE_GAME: 'PAUL_S_FAVORITE_GAME',
+  EIGHT_BALL_BLIGHT: 'PAUL_S_FAVORITE_GAME',
+  OPPONENT_WHITE_BLIGHT: 'PAUL_S_FAVORITE_GAME',
+  POOL_POCKET_REMOVAL: 'PAUL_S_FAVORITE_GAME',
+  POOL_OPPONENT: 'PAUL_S_FAVORITE_GAME',
+};
+export function isFavoriteGameBoonUnlocked(id: string, heldBlights: readonly string[]): boolean {
+  if (id.startsWith('CHESTER_') && id.endsWith('_BOON')) return heldBlights.includes('CHESTER_S_FAVORITE_GAME');
+  if (id.startsWith('POOL_')) return heldBlights.includes('PAUL_S_FAVORITE_GAME');
+  return true;
+}
 
 export class DraftManager implements IShopDraftStub {
   offeredBoons: IBoonModifier[] = [];
@@ -282,7 +297,14 @@ export class DraftManager implements IShopDraftStub {
     if (this.testCult) return this.testAddModifier('hazard', id);
     if (this.nyaRcolepticShopOpen || !item || this.forcedHazardPicksRemaining <= 0) return false;
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
-    this.recordHazard(item); this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return true;
+    this.recordHazard(item);
+    const favorite = FAVORITE_GAME_BLIGHT_BY_BLIGHT[id];
+    let unlockedFavorite = false;
+    if (favorite && favorite !== id && !this.hazardInventory.some(active => active.id === favorite)) {
+      const paired = this.registry.getHazard(favorite);
+      if (paired) { this.recordHazard(paired); unlockedFavorite = true; }
+    }
+    this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); if (unlockedFavorite) this.refreshBoonOffers(); return true;
   }
   setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = this.testCult ? 0 : count; }
   addHazardToInventory(id: string): void { const item = this.registry.getHazard(id); if (item) this.recordHazard(item); }
@@ -312,6 +334,16 @@ export class DraftManager implements IShopDraftStub {
       if (!item) continue;
       this.boonInventory.push(item);
       this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);
+      this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), 0]);
+    }
+    this.refreshAllOffers();
+  }
+  restoreInventory(inventory: { readonly boons: readonly string[]; readonly hazards: readonly string[] }): void {
+    this.clearInventory();
+    for (const id of inventory.hazards) { const item = this.registry.getHazard(id); if (item) this.hazardInventory.push(item); }
+    for (const id of inventory.boons) {
+      const item = this.registry.getBoon(id); if (!item) continue;
+      this.boonInventory.push(item); this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);
       this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), 0]);
     }
     this.refreshAllOffers();
@@ -540,6 +572,7 @@ export class DraftManager implements IShopDraftStub {
     this.frozenNyaPricedBoonSlots.clear();
   }
   private boonPool(): IBoonModifier[] { return BOON_CATALOG.filter(x => (this.testCult || this.allowedTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext()))
+    && isFavoriteGameBoonUnlocked(x.id, this.hazardInventory.map(item => item.id))
     && (this.hazardInventory.some(item => item.id === 'VOLATILE_DECK') || (this.boonCounts.get(x.id) ?? 0) < x.stackLimit)); }
   private blightPool(): IHazardModifier[] { return BLIGHT_CATALOG.filter(x => (this.testCult || this.allowedHazardTiers.includes(x.tier) && isModifierEligible(x, this.modifierEligibilityContext()))
     && (this.hazardInventory.some(item => item.id === 'VOLATILE_DECK') || this.hazardInventory.filter(active => active.id === x.id).length < this.hazardStackLimit(x.id))); }

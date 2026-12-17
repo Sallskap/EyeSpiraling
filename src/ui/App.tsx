@@ -27,8 +27,8 @@ import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
 import { SaveFileFlow } from './SaveFileFlow';
-import { loadSaveSlots, updateStoredSaveFile, type SaveFile } from './saveFiles';
-import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
+import { loadSaveSlots, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
+import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, type PinballBoardSave, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
 import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
@@ -96,7 +96,7 @@ export function App() {
   const [testModifierId, setTestModifierId] = useState('');
   const [testCultStack, setTestCultStack] = useState<CultId[]>(() => { try { return parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)).cultStack as CultId[] ?? []; } catch { return []; } });
   const [testShopActive, setTestShopActive] = useState(false);
-  const [, setMinigameVersion] = useState(0);
+  const [minigameVersion, setMinigameVersion] = useState(0);
   const [abilityView, setAbilityView] = useState({ activeMs: 0, cooldownMs: 0 });
   const [pinballEditMode, setPinballEditMode] = useState(false);
   const [pinballShopExpanded, setPinballShopExpanded] = useState(true);
@@ -112,6 +112,7 @@ export function App() {
   const gauntletRef = useRef<GauntletManager | null>(null);
   const pinballRef = useRef<PinballWidget | null>(null);
   const pinballBoardRef = useRef<PinballBoard | null>(null);
+  const savedPinballFloorRef = useRef<1 | 2>(1);
   const chessRef = useRef<ChesterChessGame | null>(null);
   const poolRef = useRef<PaulPoolGame | null>(null);
   const poolRoundRef = useRef(-1);
@@ -208,6 +209,7 @@ export function App() {
     });
     if (pinballActive && !pinballRef.current) {
       pinballRef.current = createPinballWidget(0);
+      pinballRef.current.floor = savedPinballFloorRef.current;
       applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
     }
@@ -220,6 +222,7 @@ export function App() {
     const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)), pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
     if (previewPinball && !pinballRef.current) {
       pinballRef.current = createPinballWidget(0);
+      pinballRef.current.floor = savedPinballFloorRef.current;
       applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
       setMinigameVersion(version => version + 1);
@@ -402,7 +405,7 @@ export function App() {
   };
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, souls } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -675,17 +678,26 @@ export function App() {
 
   const startRound = (chosen: CultId) => {
     if (!catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
+    const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
+    const savedProgress = savedFile?.progress;
     const manager = new CampaignManager();
     campaignRef.current = manager;
-    const started = manager.start(chosen, GAME_CONFIG.shop.initialSouls);
+    const startingSouls = savedProgress?.ritualsStarted ? savedProgress.souls : GAME_CONFIG.shop.initialSouls;
+    const started = manager.start(chosen, startingSouls);
     if (activeSaveId) {
       const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
-      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, souls: started.souls } });
+      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, round: 1, souls: started.souls } });
     }
     soulWalletRef.current.set(started.souls);
     setCampaign(started);
     shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
-    if (chosen !== 'TEST') { setInventory({ boons: [], hazards: [] }); setTemporaryHazardIds([]); }
+    if (savedProgress?.ritualsStarted) {
+      shopRef.current.restoreInventory({ boons: savedProgress.boons ?? [], hazards: savedProgress.blights ?? [] });
+      setInventory({ boons: [...(savedProgress.boons ?? [])], hazards: [...(savedProgress.blights ?? [])] });
+    } else if (chosen !== 'TEST') setInventory({ boons: [], hazards: [] });
+    setTemporaryHazardIds([]);
+    savedPinballFloorRef.current = 1;
+    if (pinballRef.current) pinballRef.current.floor = 1;
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     if (chosen === 'TEST') {
       shopRef.current.setTestCult(true);
@@ -842,6 +854,8 @@ export function App() {
     const next = manager.finishShop(soulWalletRef.current.balance);
     setCampaign(next);
     engineRef.current = null;
+    savedPinballFloorRef.current = 1;
+    if (pinballRef.current) { pinballRef.current.floor = 1; setMinigameVersion(version => version + 1); }
     if (next.step === 'BOSS') {
       transitionTo('BOSS_ACTIVE');
       launchRound(cult, GAME_CONFIG.standardRound.count + 1, next.souls, true);
@@ -1159,13 +1173,80 @@ export function App() {
   const pinballEditorState = pinballRef.current?.board.getEditorState(pinballRef.current.floor) ?? null;
   useEffect(() => { let current = true; void fieldBackgroundFromAssets(arenaTheme, entities.map((entity) => entity.emoji), monochromeField).then((value) => { if (current) setPixelBackground(value); }); return () => { current = false; }; }, [arenaTheme, entities.map((entity) => entity.emoji.hexcode).join(','), monochromeField]);
   useEffect(() => {
-    if (activeSaveId && round.status !== 'READY') updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: round.roundNumber, souls: round.souls } });
-  }, [activeSaveId, round.status, round.cult, round.roundNumber, round.souls]);
+    if (activeSaveId && round.status !== 'READY') {
+      const targetRound = campaign?.step === 'SHOP' ? Math.min(GAME_CONFIG.standardRound.count + 1, campaign.round + 1) : round.roundNumber;
+      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance } });
+    }
+  }, [activeSaveId, campaign?.step, campaign?.round, round.status, round.cult, round.roundNumber, round.souls]);
+
+  const enterSave = (slot: SaveFile) => {
+    setActiveSaveId(slot.id);
+    setShowSaveFiles(false);
+    const progress = slot.progress;
+    const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
+    const chosen = (progress.lastCult as CultId | null) ?? 'LILITH';
+    soulWalletRef.current.set(progress.souls);
+    setInventory({ boons: [...(progress.boons ?? [])], hazards: [...(progress.blights ?? [])] });
+    setTemporaryHazardIds([]);
+    if (progress.pinballBoard) {
+      const board = new PinballBoard();
+      try {
+        board.restore(progress.pinballBoard as PinballBoardSave);
+        pinballBoardRef.current = board;
+        pinballPartPurchasesRef.current.clear();
+        for (const part of board.acquiredParts) pinballPartPurchasesRef.current.set(part.type, (pinballPartPurchasesRef.current.get(part.type) ?? 0) + 1);
+        const applied = new Map<string, number>();
+        [...(progress.boons ?? []), ...(progress.blights ?? [])].forEach(id => applied.set(id, (applied.get(id) ?? 0) + 1));
+        appliedPinballModifierCountsRef.current.set(board, applied);
+      } catch { pinballBoardRef.current = new PinballBoard(); }
+    } else pinballBoardRef.current = null;
+    savedPinballFloorRef.current = progress.pinballFloor === 2 ? 2 : 1;
+    pinballRef.current = null;
+    if (saveResumeDestination(progress) === 'CULT_SELECT') {
+      setCult(chosen);
+      transitionTo('CULT_SELECT');
+      return;
+    }
+    const manager = new CampaignManager();
+    const resumedCampaign = manager.resumeBeforeRound(chosen, savedRound, progress.souls);
+    campaignRef.current = manager;
+    setCampaign(resumedCampaign);
+    soulWalletRef.current.set(progress.souls);
+    const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+    shop.restoreInventory({ boons: progress.boons ?? [], hazards: progress.blights ?? [] });
+    shop.configureDraft(Math.max(1, savedRound - 1), false, { cult: chosen });
+    shop.setForcedHazardPicks(resumedCampaign.draftPicks);
+    shopRef.current = shop;
+    setInventory({ boons: [...(progress.boons ?? [])], hazards: [...(progress.blights ?? [])] });
+    setTemporaryHazardIds([]);
+    setCult(chosen);
+    setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: savedRound, souls: progress.souls });
+    if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+    transitionTo('SHOP');
+    pausedRef.current = true;
+    setPaused(true);
+    setMessage(`Round ${savedRound} shop. Spend Souls, prepare the board, then continue to Floor 1.`);
+  };
+
+  useEffect(() => {
+    if (!activeSaveId) return;
+    const board = pinballRef.current?.board ?? pinballBoardRef.current;
+    updateStoredSaveFile(activeSaveId, { progress: {
+      lastCult: cult,
+      lastRound: campaign?.step === 'SHOP' ? Math.min(GAME_CONFIG.standardRound.count + 1, campaign.round + 1) : round.roundNumber,
+      round: campaign?.step === 'SHOP' ? Math.min(GAME_CONFIG.standardRound.count + 1, campaign.round + 1) : round.roundNumber,
+      souls: soulWalletRef.current.balance,
+      boons: [...inventory.boons],
+      blights: [...inventory.hazards],
+      pinballBoard: board?.serialize() ?? null,
+      pinballFloor: pinballRef.current?.floor ?? savedPinballFloorRef.current,
+    } });
+  }, [activeSaveId, cult, campaign?.step, campaign?.round, round.status, round.roundNumber, round.souls, inventory.boons, inventory.hazards, pinballView, pinballEditMode, minigameVersion]);
 
   return (
     <main class="game-shell">
       {gamePhase === 'TITLE' && <TitleScreen onPlay={() => setShowSaveFiles(true)} />}
-      {gamePhase === 'TITLE' && showSaveFiles && <SaveFileFlow onClose={() => setShowSaveFiles(false)} onEnterRitual={(slot: SaveFile) => { setActiveSaveId(slot.id); setShowSaveFiles(false); transitionTo('CULT_SELECT'); }} />}
+      {gamePhase === 'TITLE' && showSaveFiles && <SaveFileFlow onClose={() => setShowSaveFiles(false)} onEnterRitual={enterSave} />}
       {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
       {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
       <header ref={topbarDock.panelRef} class="topbar dockable-panel">

@@ -17,6 +17,7 @@ export interface PinballBoardEditorState {
   floorTwoPlaced: number;
   floorTwoRequired: number;
 }
+export interface PinballBoardSave { inventory: PinballPart[]; acquiredParts: PinballPart[]; floors: Record<1 | 2, PinballPart[]>; attachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; removedAttachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; secondFloor: boolean; requiredBlights: number; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
 const FLOOR_TWO_BOTTOM_HOLE_Y = .985;
@@ -98,6 +99,29 @@ export class PinballBoard {
     }
   }
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
+  serialize(): PinballBoardSave {
+    const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
+    const clonePoints = (points: PinballAttachmentPoint[]) => points.map(point => ({ ...point }));
+    return { inventory: cloneParts(this.inventory), acquiredParts: cloneParts(this.acquiredParts), floors: { 1: cloneParts(this.floors[1]), 2: cloneParts(this.floors[2]) }, attachmentPointsByFloor: { 1: clonePoints(this.attachmentPointsByFloor[1]), 2: clonePoints(this.attachmentPointsByFloor[2]) }, removedAttachmentPointsByFloor: { 1: clonePoints(this.removedAttachmentPointsByFloor[1]), 2: clonePoints(this.removedAttachmentPointsByFloor[2]) }, secondFloor: this.secondFloor, requiredBlights: this.requiredBlights };
+  }
+  restore(saved: PinballBoardSave): void {
+    const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
+    const clonePoints = (points: PinballAttachmentPoint[]) => points.map(point => ({ ...point }));
+    const defaultFloorOnePoints = clonePoints(this.attachmentPointsByFloor[1]);
+    this.inventory.splice(0, this.inventory.length, ...cloneParts(saved.inventory ?? []));
+    this.acquiredParts.splice(0, this.acquiredParts.length, ...cloneParts(saved.acquiredParts ?? []));
+    for (const floor of [1, 2] as const) {
+      this.floors[floor].splice(0, this.floors[floor].length, ...cloneParts(saved.floors?.[floor] ?? []));
+      this.attachmentPointsByFloor[floor].splice(0, this.attachmentPointsByFloor[floor].length, ...clonePoints(saved.attachmentPointsByFloor?.[floor] ?? (floor === 1 ? defaultFloorOnePoints : [])));
+      this.removedAttachmentPointsByFloor[floor].splice(0, this.removedAttachmentPointsByFloor[floor].length, ...clonePoints(saved.removedAttachmentPointsByFloor?.[floor] ?? []));
+    }
+    this.secondFloor = saved.secondFloor === true;
+    this.requiredBlights = Math.max(0, Math.floor(saved.requiredBlights ?? 0));
+    const ids = [...this.inventory, ...this.acquiredParts, ...this.floors[1], ...this.floors[2]].map(part => part.id);
+    this.nextId = Math.max(1, ...ids) + 1;
+    const pointIds = [...this.attachmentPointsByFloor[1], ...this.attachmentPointsByFloor[2], ...this.removedAttachmentPointsByFloor[1], ...this.removedAttachmentPointsByFloor[2]].map(point => point.id);
+    this.nextPointId = Math.max(11, ...pointIds) + 1;
+  }
   getAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[floor]; }
   getRemovedAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[floor]; }
   getEditorState(floor: 1 | 2): PinballBoardEditorState {

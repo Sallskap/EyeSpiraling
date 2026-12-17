@@ -7,6 +7,19 @@ import type { PinballPartType } from '../data/pinballParts';
 import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
+  it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
+    const board = new PinballBoard();
+    board.unlockSecondFloor();
+    const part = board.addPart('SPEED_KICK');
+    board.place(part.id, 1, .52, .61);
+    board.setRequiredBlights(2);
+    const saved = board.serialize();
+    const resumed = new PinballBoard();
+    resumed.restore(saved);
+    expect(resumed.serialize()).toEqual(saved);
+    expect(resumed.secondFloor).toBe(true);
+    expect(resumed.getEditorState(2).floorTwoRequired).toBe(board.getEditorState(2).floorTwoRequired);
+  });
   it('offers five customization Boons and Blights across the main modifier catalog', () => {
     const pinballIds = ['PINBALL_BLIGHT', 'PINBALL_PARTS_BOON', 'PINBALL_SECOND_FLOOR_BOON', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'];
     const catalogIds = [...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => item.id);

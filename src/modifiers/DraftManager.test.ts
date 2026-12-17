@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DraftManager, bundlePrice, nyarlathotepBracketFloor } from './DraftManager';
+import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
 import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
@@ -73,6 +73,22 @@ describe('modifier catalog and draft lifecycle', () => {
     blightOnly.configureDraft(1, false, { cult: 'TEST' });
     expect(blightOnly.testAddModifier('hazard', 'CHESTER_BACKLINE_BLIGHT')).toBe(true);
     expect(blightOnly.inventory().boons.some(item => item.id === 'CHESTER_BACKLINE_BOON')).toBe(false);
+  });
+  it('gates Chess and Pool Boons behind favorite-game Blights and grants the favorite on Blight purchase', () => {
+    expect(isFavoriteGameBoonUnlocked('CHESTER_BACKLINE_BOON', [])).toBe(false);
+    expect(isFavoriteGameBoonUnlocked('POOL_DRAG_REDUCTION', [])).toBe(false);
+    expect(isFavoriteGameBoonUnlocked('CHESTER_BACKLINE_BOON', ['CHESTER_S_FAVORITE_GAME'])).toBe(true);
+    expect(isFavoriteGameBoonUnlocked('POOL_DRAG_REDUCTION', ['PAUL_S_FAVORITE_GAME'])).toBe(true);
+    const chester = new DraftManager('chess-blight-purchase', new SoulWallet(100));
+    chester.configureDraft(5, false, { cult: 'LILITH' });
+    chester.setForcedHazardPicks(1);
+    expect(chester.buyHazard('CHESTER_BACKLINE_BLIGHT')).toBe(true);
+    expect(chester.inventory().hazards.map(item => item.id)).toEqual(expect.arrayContaining(['CHESTER_BACKLINE_BLIGHT', 'CHESTER_S_FAVORITE_GAME']));
+    const paul = new DraftManager('pool-blight-purchase', new SoulWallet(100));
+    paul.configureDraft(5, false, { cult: 'LILITH' });
+    paul.setForcedHazardPicks(1);
+    expect(paul.buyHazard('POOL_POCKET_REMOVAL')).toBe(true);
+    expect(paul.inventory().hazards.map(item => item.id)).toEqual(expect.arrayContaining(['POOL_POCKET_REMOVAL', 'PAUL_S_FAVORITE_GAME']));
   });
   it('provides clear in-game copy for every Boon and Blight and describes key stack-scaled behaviors', () => {
     for (const item of [...BOON_CATALOG, ...BLIGHT_CATALOG]) {
