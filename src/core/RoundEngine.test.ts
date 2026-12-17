@@ -9,6 +9,7 @@ import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import type { ISeededRng } from './Rng';
 import { SoulWallet } from './SoulWallet';
+import { EventBus } from './EventBus';
 
 const catalog: EmojiEntity[] = Array.from({ length: 20 }, (_, index) => ({
   hexcode: (0x1f600 + index).toString(16).toUpperCase(), character: String.fromCodePoint(0x1f600 + index),
@@ -47,6 +48,56 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
+  it('heals one Heart per Home Ward stack on separate below-half damage events, up to the per-round stack cap', () => {
+    const events = new EventBus();
+    const restored: number[] = [];
+    events.on('HEART_RESTORED', event => restored.push(event.remaining));
+    const homeWard = MODIFIER_REGISTRY.getBoon('HOME_WARD')!;
+    const feveredWhispers = MODIFIER_REGISTRY.getHazard('FEVERED_WHISPERS')!;
+    const engine = new RoundEngine(catalog, 'home-ward-per-damage', {
+      eventBus: events,
+      modifiers: [{ modifier: homeWard, stacks: 3 }, { modifier: feveredWhispers, stacks: 1 }],
+    });
+    engine.startRound(800, 600, 'LILITH');
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2); // exactly half is not below half
+    expect(restored).toHaveLength(0);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(3); // clamps at maximum; one damage event heals at most two missing Hearts
+    expect(restored).toEqual([2, 3]);
+    expect(engine.snapshot().corruption).toBe(0);
+
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2); // the second below-half event uses only the one remaining heal
+    expect(restored).toEqual([2, 3, 2]);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(1); // the round's three-Heart healing budget is exhausted
+    engine.completeMinigame(0);
+    expect(engine.snapshot().souls).toBe(GAME_CONFIG.shop.initialSouls);
+  });
+
+  it('awards 50 Souls per Home Ward stack when the round never drops below half health', () => {
+    const events = new EventBus();
+    const awards: { amount: number; awardGroupId?: string }[] = [];
+    events.on('SOUL_AWARDED', event => awards.push(event));
+    const homeWard = MODIFIER_REGISTRY.getBoon('HOME_WARD')!;
+    const engine = new RoundEngine(catalog, 'home-ward-soul-payout', {
+      eventBus: events,
+      initialSouls: 7,
+      modifiers: [{ modifier: homeWard, stacks: 2 }],
+    });
+    engine.startRound(800, 600, 'LILITH');
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2);
+    engine.completeMinigame(0);
+    expect(engine.snapshot().souls).toBe(107);
+    expect(awards).toContainEqual({ amount: 100, awardGroupId: 'HOME_WARD' });
+  });
+
   it('requires Please Hold time on the final layer and retains progress after leaving', () => {
     const pleaseHold = MODIFIER_REGISTRY.getHazard('PLEASE_HOLD')!;
     const engine = new RoundEngine(catalog, 'please-hold-interaction', { modifiers: [{ modifier: pleaseHold, stacks: 1 }] });

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import { PINBALL_BUMPERS, PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
-export function PinballTable({ model }: { model: PinballWidget }) {
+export function PinballTable({ model, editMode = false, placingPartId, onPlacePart, onMovePart }: { model: PinballWidget; editMode?: boolean; placingPartId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onMovePart?: (id: number, x: number, y: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const draggingPart = useRef<number | null>(null);
   useEffect(() => {
     let frame = 0;
     const draw = () => {
@@ -23,6 +24,7 @@ export function PinballTable({ model }: { model: PinballWidget }) {
         ctx.shadowBlur=5;ctx.shadowColor='#fb923c';ctx.strokeStyle='#fb923c';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(sx(g.leftGuide[0][0]),sy(g.leftGuide[0][1]));ctx.lineTo(sx(g.leftGuide[1][0]),sy(g.leftGuide[1][1]));ctx.moveTo(sx(g.rightGuide[0][0]),sy(g.rightGuide[0][1]));ctx.lineTo(sx(g.rightGuide[1][0]),sy(g.rightGuide[1][1]));ctx.stroke();ctx.shadowBlur=0;
         // Bumper rings.
         PINBALL_BUMPERS.forEach(({x,y,radius},i)=>{ctx.beginPath();ctx.arc(sx(x),sy(y),h*radius,0,Math.PI*2);ctx.fillStyle='#341c50';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=i%2?'#d946ef':'#a78bfa';ctx.stroke();ctx.beginPath();ctx.arc(sx(x),sy(y),h*radius*.63,0,Math.PI*2);ctx.strokeStyle='#f0abfc88';ctx.lineWidth=2;ctx.stroke();});
+        model.board.floors[model.floor].forEach(part=>{ctx.save();ctx.translate(sx(part.x),sy(part.y));ctx.rotate(part.rotation*Math.PI/180);ctx.scale(part.flipX?-1:1,part.flipY?-1:1);ctx.fillStyle=part.kind==='BLIGHT'?'#7f1d1d':'#164e63';ctx.strokeStyle=part.kind==='BLIGHT'?'#fb7185':'#67e8f9';ctx.lineWidth=3;ctx.beginPath();if(part.type==='BUMPER')ctx.arc(0,0,h*.027,0,Math.PI*2);else ctx.roundRect(-h*.033,-h*.009,h*.066,h*.018,h*.006);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(part.points===null?'↗':`${part.points>=0?'+':''}${part.floor===2&&part.kind==='BOON'?part.points*2:part.points}`,0,0);ctx.restore();if(editMode){ctx.beginPath();ctx.arc(sx(part.x),sy(part.y),h*.038,0,Math.PI*2);ctx.strokeStyle='#fde68a88';ctx.lineWidth=1;ctx.stroke();}});
         // Marked attachment zones reserve room for future table upgrades.
         const sockets=[[.22,.36,'A'],[.78,.4,'B'],[.39,.58,'C'],[.61,.57,'D'],[.49,.18,'E'],[.28,.43,'F'],[.72,.49,'G'],[.5,.64,'H']] as const;
         sockets.forEach(([x,y,label])=>{ctx.beginPath();ctx.arc(sx(x),sy(y),h*.018,0,Math.PI*2);ctx.fillStyle='#07151b';ctx.fill();ctx.strokeStyle='#38bdf899';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(sx(x),sy(y),h*.009,0,Math.PI*2);ctx.strokeStyle='#67e8f977';ctx.stroke();ctx.fillStyle='#67e8f9';ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.fillText(label,sx(x),sy(y)-h*.024);});
@@ -33,13 +35,17 @@ export function PinballTable({ model }: { model: PinballWidget }) {
         const bx=sx(model.ball.x),by=sy(model.ball.y),r=h*model.ball.radius;
         ctx.save();ctx.globalAlpha=.2;for(let i=3;i>0;i--){ctx.beginPath();ctx.arc(bx-model.ball.vx*i*7,by-model.ball.vy*i*7,r*(1-i*.13),0,Math.PI*2);ctx.fillStyle='#67e8f9';ctx.fill();}ctx.restore();
         ctx.save();ctx.translate(bx,by);ctx.rotate(model.ball.angle);ctx.shadowColor='#fff7a8';ctx.shadowBlur=13;ctx.beginPath();ctx.arc(0,0,r*1.04,0,Math.PI*2);ctx.fillStyle='#fde68a';ctx.fill();ctx.shadowBlur=0;ctx.font=`${Math.round(r*1.8)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🤔',0,1);ctx.restore();
-        ctx.fillStyle='#67e8f9';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText('ABYSSAL CIRCUIT · UPGRADE SOCKETS A–H',sx(.5),sy(.965));
+        ctx.fillStyle='#67e8f9';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(`ABYSSAL CIRCUIT · FLOOR ${model.floor}${editMode?' · EDIT MODE':''}`,sx(.5),sy(.965));
       }
       frame=requestAnimationFrame(draw);
     };
     frame=requestAnimationFrame(draw);return()=>cancelAnimationFrame(frame);
-  },[model]);
-  return <canvas ref={canvasRef} class="pinball-table" width={640} height={960} aria-label="Playable pinball table" onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} />;
+  },[model,editMode]);
+  const position=(event:PointerEvent)=>{const rect=canvasRef.current?.getBoundingClientRect();if(!rect)return null;return {x:(event.clientX-rect.left)/rect.width,y:(event.clientY-rect.top)/rect.height};};
+  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;const nearest=model.board.floors[model.floor].map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06)draggingPart.current=nearest.part.id;};
+  const pointerMove=(event:PointerEvent)=>{if(!editMode||draggingPart.current===null)return;const point=position(event);if(point)onMovePart?.(draggingPart.current,point.x,point.y);};
+  const pointerUp=(event:PointerEvent)=>{event.stopPropagation();const point=position(event);if(!point)return;if(placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);draggingPart.current=null;};
+  return <canvas ref={canvasRef} class={`pinball-table${editMode?' editing':''}`} width={640} height={960} aria-label="Playable pinball table" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onClick={event=>event.stopPropagation()} />;
 }
 
 function drawSquidFlipper(ctx:CanvasRenderingContext2D,w:number,h:number,side:'left'|'right',progress:number){

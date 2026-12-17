@@ -6,10 +6,11 @@ export function canPinballAdvance(paused: boolean, hearts: number, status: strin
 export interface PinballActivationSources {
   readonly brotherhoodCult: boolean;
   readonly pinballBlight: boolean;
+  readonly pinballBoon?: boolean;
   readonly homecomingRound: number;
   readonly azathoth: boolean;
 }
 
 export function shouldActivatePinball(sources: PinballActivationSources): boolean {
-  return sources.brotherhoodCult || sources.pinballBlight || sources.azathoth || sources.homecomingRound >= 5;
+  return sources.brotherhoodCult || sources.pinballBlight || sources.pinballBoon === true || sources.azathoth || sources.homecomingRound >= 5;
 }

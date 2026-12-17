@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { GAME_CONFIG } from '../config/GameConfig';
-import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
+import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 
 describe('PinballWidget', () => {
@@ -17,6 +17,13 @@ describe('PinballWidget', () => {
     expect(pinball.consumeSoulMilestones()).toBe(0);
     pinball.addScore(GAME_CONFIG.pinball.pointsPerSoul);
     expect(pinball.consumeSoulMilestones()).toBe(1);
+  });
+  it('clears immediately at 99,999 points and resets its score to 45,454 exactly once', () => {
+    const pinball = new PinballWidget(PINBALL_SCORE_CLEAR_THRESHOLD - 500);
+    pinball.addScore(500);
+    expect(pinball.score).toBe(PINBALL_SCORE_AFTER_CLEAR);
+    expect(pinball.consumeScoreThreshold()).toBe(true);
+    expect(pinball.consumeScoreThreshold()).toBe(false);
   });
   it('charges a Heart when drained, cools down for three seconds, and buffers 400 points at zero', () => {
     const pinball = new PinballWidget();

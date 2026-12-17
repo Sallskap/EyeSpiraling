@@ -297,6 +297,7 @@ export class RoundEngine {
   private cornerTendrilExpiresAtMs = 0;
   private humanMachineLearningCooldownUntilMs = 0;
   private homeWardBelowHalf = false;
+  private homeWardHealsUsed = 0;
   private resolvingEchoClicks = false;
   private heldTargetId: string | null = null;
   private heldEchoTargetIds: string[] = [];
@@ -354,7 +355,8 @@ export class RoundEngine {
     this.hasturBossEncounter = options.hasturBossEncounter ?? false;
     this.homecoming = options.homecoming ?? false;
     this.hearts = Math.max(0, Math.min(this.config.hearts.max + this.modifierRuntime.value('maxHearts'), options.initialHearts ?? this.config.hearts.max + this.modifierRuntime.value('maxHearts')));
-    this.homeWardBelowHalf = false;
+    this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
+    this.homeWardHealsUsed = 0;
     this.soulWallet = options.soulWallet ?? new SoulWallet(options.initialSouls ?? this.config.shop.initialSouls);
     this.deck = this.deckRng.shuffle(catalog);
   }
@@ -532,6 +534,8 @@ export class RoundEngine {
     this.cornerTendrilWarningUntilMs = 0;
     this.cornerTendrilPendingPositions.clear();
     this.cornerTendrilExpiresAtMs = 0;
+    this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
+    this.homeWardHealsUsed = 0;
     this.status = 'ACTIVE';
     const auxiliaryCadence = Math.max(1_000, this.shrinkDurationMs);
     this.intrudingSpawnRemainingMs = this.modifierRuntime.active('INTRUDING_INTRUDERS') ? auxiliaryCadence : 0;
@@ -2485,7 +2489,15 @@ export class RoundEngine {
     this.soulLedgerProgress = 0;
     this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
     this.hearts = Math.max(0, this.hearts - 1);
-    if (this.hearts < Math.ceil(this.maximumHearts / 2)) this.homeWardBelowHalf = true;
+    if (this.hearts < Math.ceil(this.maximumHearts / 2)) {
+      this.homeWardBelowHalf = true;
+      const homeWardStacks = this.modifierRuntime.count('HOME_WARD');
+      const remainingRoundHeals = Math.max(0, homeWardStacks - this.homeWardHealsUsed);
+      for (let healed = 0; healed < Math.min(homeWardStacks, remainingRoundHeals); healed += 1) {
+        if (!this.restoreHeart()) break;
+        this.homeWardHealsUsed += 1;
+      }
+    }
     this.events.emit('HEART_LOST', { remaining: this.hearts, amount: 1 });
     const transfusion = this.modifierRuntime.count('TRANSFUSION_PACT');
     if (transfusion) {
@@ -2505,10 +2517,7 @@ export class RoundEngine {
     }
     const homeWard = this.modifierRuntime.count('HOME_WARD');
     if (homeWard) {
-      if (this.homeWardBelowHalf) {
-        this.hearts = Math.min(this.maximumHearts, this.hearts + homeWard);
-        this.events.emit('HEART_RESTORED', { remaining: this.hearts, amount: homeWard });
-      } else {
+      if (!this.homeWardBelowHalf) {
         const souls = homeWard * 50;
         this.soulWallet.add(souls);
         this.events.emit('SOUL_AWARDED', { amount: souls, awardGroupId: 'HOME_WARD' });

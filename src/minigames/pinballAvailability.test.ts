@@ -8,13 +8,15 @@ describe('Pinball activation sources', () => {
   it('keeps the minigame when Brotherhood or the Pinball Blight is active and removes it otherwise', () => {
     expect(shouldActivatePinball({ brotherhoodCult: true, pinballBlight: false, homecomingRound: 1, azathoth: false })).toBe(true);
     expect(shouldActivatePinball({ brotherhoodCult: false, pinballBlight: true, homecomingRound: 1, azathoth: false })).toBe(true);
+    expect(shouldActivatePinball({ brotherhoodCult: false, pinballBlight: false, pinballBoon: true, homecomingRound: 1, azathoth: false })).toBe(true);
     expect(shouldActivatePinball({ brotherhoodCult: false, pinballBlight: false, homecomingRound: 4, azathoth: false })).toBe(false);
     expect(shouldActivatePinball({ brotherhoodCult: false, pinballBlight: false, homecomingRound: 5, azathoth: false })).toBe(true);
   });
-  it('tears down the TEST widget on Brotherhood deselection and wires the Blight into launch and previews', () => {
+  it('tears down the TEST widget on Brotherhood deselection and wires Pinball modifiers into launch and previews', () => {
     expect(app).toContain('if (!keepPinball && pinballRef.current)');
     expect(app).toContain('pinballRef.current = null;');
-    expect(app).toContain("entry.modifier.id === 'PINBALL_BLIGHT'");
-    expect(app).toContain("pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT')");
+    expect(app).toContain("'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'");
+    expect(app).toContain('pinballBlight: inventory.hazards.some');
+    expect(app).toContain("id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'");
   });
 });

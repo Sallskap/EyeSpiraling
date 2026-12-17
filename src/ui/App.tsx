@@ -25,6 +25,9 @@ import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewStat
 import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
+import { PINBALL_PARTS, type PinballPartType } from '../mechanics/PinballBoard';
+import { pinballPartPrice, purchasePinballPart } from '../mechanics/PinballBoard';
+import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
 import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
 import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
@@ -89,6 +92,8 @@ export function App() {
   const [testShopActive, setTestShopActive] = useState(false);
   const [, setMinigameVersion] = useState(0);
   const [abilityView, setAbilityView] = useState({ activeMs: 0, cooldownMs: 0 });
+  const [pinballEditMode, setPinballEditMode] = useState(false);
+  const [placingPinballPart, setPlacingPinballPart] = useState<number | null>(null);
   const minigameAbilityRef = useRef(new ActiveMinigameAbility());
   const engineRef = useRef<RoundEngine | null>(null);
   const machineRef = useRef(new GameStateMachine());
@@ -102,6 +107,10 @@ export function App() {
   const poolRef = useRef<PaulPoolGame | null>(null);
   const poolRoundRef = useRef(-1);
   const handledPoolOutcomesRef = useRef(new WeakSet<object>());
+  const firstTriggerGateRef = useRef(new FirstTriggerGate());
+  const bossPhaseTriggerResetPendingRef = useRef(false);
+  const pinballPartPurchasesRef = useRef(new Map<PinballPartType, number>());
+  const appliedPinballModifierCountsRef = useRef(new WeakMap<PinballWidget, Map<string, number>>());
   const fieldSizeRef = useRef({ width: 0, height: 0 });
   const topbarDock = useDraggableDock('topbar');
   const fieldDock = useDraggableDock('field');
@@ -120,6 +129,18 @@ export function App() {
     setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
     setTemporaryHazardIds(manager.temporaryHazards().map((item) => item.id));
   };
+  const applyPinballBoardModifiers = (pinball: PinballWidget, boons: readonly string[], hazards: readonly string[]) => {
+    let applied = appliedPinballModifierCountsRef.current.get(pinball);
+    if (!applied) { applied = new Map(); appliedPinballModifierCountsRef.current.set(pinball, applied); }
+    const counts = new Map<string, number>();
+    [...boons, ...hazards].forEach(id => counts.set(id, (counts.get(id) ?? 0) + 1));
+    if ((counts.get('PINBALL_SECOND_FLOOR_BOON') ?? 0) > 0) pinball.board.unlockSecondFloor();
+    for (const [id, type] of [['PINBALL_DRAIN_BLIGHT', 'DRAIN'], ['PINBALL_PISTON_BLIGHT', 'TWO_WAY_PISTON']] as const) {
+      const additional = Math.max(0, (counts.get(id) ?? 0) - (applied.get(id) ?? 0));
+      for (let i = 0; i < additional; i++) pinball.board.addPart(type);
+    }
+    applied.clear(); counts.forEach((count, id) => applied!.set(id, count));
+  };
   const persistTestInventory = (boons: readonly string[], hazards: readonly string[], cultStack = testCultStack) => {
     try { localStorage.setItem(TEST_INVENTORY_STORAGE_KEY, serializeTestInventory({ boons, hazards, cultStack })); }
     catch { /* TEST inventory remains available in memory if storage is unavailable. */ }
@@ -133,6 +154,8 @@ export function App() {
   useEffect(() => { try { localStorage.setItem('eyespiraling-hide-scanners:v1', String(hideAllScanners)); } catch { /* Visibility remains available in memory. */ } }, [hideAllScanners]);
 
   useEffect(() => {
+    const pinball = pinballRef.current;
+    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons, inventory.hazards);
     const chessStacks = inventory.hazards.filter(id => id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = inventory.hazards.filter(id => id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = inventory.hazards.filter(id => id === 'CHESTER_PAWN_BLIGHT').length;
@@ -154,19 +177,25 @@ export function App() {
     }
     if (!poolStacks) poolRef.current = null;
     else if (poolRef.current?.stacks !== poolStacks || poolRef.current.eightBallBlight !== eight || poolRef.current.opponentBlight !== poolOpponent || poolRef.current.pockets.length !== Math.max(1, 6 - Math.min(5, pocketRemovalStacks)) || poolRef.current.physics.dragStacks !== dragStacks || poolRef.current.physics.ballBounceStacks !== ballBounceStacks || poolRef.current.physics.wallBounceStacks !== wallBounceStacks || round.roundNumber !== poolRoundRef.current) {
-      poolRef.current = new PaulPoolGame(poolStacks, eight, () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks, ballBounceStacks, wallBounceStacks }, poolOpponent, pocketRemovalStacks);
+      poolRef.current = new PaulPoolGame(poolStacks, eight, () => {
+        if (firstTriggerGateRef.current.trigger === null) engineRef.current?.loseExternalHearts(1);
+      }, amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => {
+        if (firstTriggerGateRef.current.claim('POOL_LOSS')) restartCurrentRound(engineRef.current?.snapshot().hearts);
+      }, { dragStacks, ballBounceStacks, wallBounceStacks }, poolOpponent, pocketRemovalStacks);
     }
     poolRoundRef.current = round.roundNumber;
     if (chessRef.current) engineRef.current?.setChamberClockPaused(chessRef.current.chamberClockPaused);
     const run = runSetupRef.current;
     const pinballActive = shouldActivatePinball({
       brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
-      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
+      pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)),
+      pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'),
       homecomingRound: run?.isGauntlet ? run.round : gauntletRef.current?.snapshot().round ?? 0,
       azathoth: run?.isAzathoth === true,
     });
     if (pinballActive && !pinballRef.current) {
       pinballRef.current = new PinballWidget(0);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
     }
     else if (!pinballActive && pinballRef.current) { pinballRef.current.setEnabled(false); pinballRef.current = null; setPinballView({ score: 0, active: false, cooldownMs: 0 }); }
@@ -175,16 +204,17 @@ export function App() {
   useEffect(() => {
     const homecomingPinball = ['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'SHOP'].includes(gamePhase)
       && (gauntletRef.current?.snapshot().round ?? 0) >= 5;
-    const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
+    const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)), pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
     if (previewPinball && !pinballRef.current) {
       pinballRef.current = new PinballWidget(0);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
       setMinigameVersion(version => version + 1);
     } else if (!previewPinball && round.status === 'READY' && pinballRef.current) {
       pinballRef.current = null;
       setMinigameVersion(version => version + 1);
     }
-  }, [cult, testCultStack, gamePhase, round.status, inventory.hazards]);
+  }, [cult, testCultStack, gamePhase, round.status, inventory.hazards, inventory.boons]);
   const currentModifierEntries = () => {
     const items = shopRef.current?.inventory();
     return items ? [...items.boons, ...items.hazards].map(modifier => ({ modifier })) : [];
@@ -254,6 +284,10 @@ export function App() {
           const elapsed = now - previous;
           if (Number.isFinite(elapsed) && elapsed > 0) carry += Math.min(elapsed, 100);
           while (carry >= fixedStep && !pausedRef.current) {
+            if (bossPhaseTriggerResetPendingRef.current) {
+              firstTriggerGateRef.current.reset();
+              bossPhaseTriggerResetPendingRef.current = false;
+            }
             const ability = minigameAbilityRef.current;
             const minigameDelta = fixedStep * (ability.active ? minigameSlowFactor(currentModifierEntries().filter(entry => entry.modifier.id === 'MINIGAME_TIME_DILATION').length) : 1);
             engineRef.current.tick(fixedStep);
@@ -261,9 +295,9 @@ export function App() {
             const pool = poolRef.current;
             if (pool && engineRef.current.snapshot().status === 'ACTIVE') {
               pool.tick(minigameDelta);
-              if (pool.outcome === 'CLEAR' && !handledPoolOutcomesRef.current.has(pool)) {
+              if (pool.outcome === 'CLEAR' && !handledPoolOutcomesRef.current.has(pool) && firstTriggerGateRef.current.trigger === null) {
                 handledPoolOutcomesRef.current.add(pool);
-                engineRef.current.completeMinigame(0);
+                resolveFirstMinigameTrigger(0, 'POOL_WIN');
               }
             }
             const shopManager = shopRef.current;
@@ -321,6 +355,7 @@ export function App() {
               const boss = bossRef.current?.snapshot();
               if (boss?.boss === 'DAGON') pinball.baseDrainRatePerSecond = boss.passiveDrainPerSecond;
               pinball.tick(minigameDelta);
+              if (pinball.consumeScoreThreshold()) resolveFirstMinigameTrigger(0);
               const soulMilestones = pinball.consumeSoulMilestones();
               if (soulMilestones) engineRef.current.awardSouls(soulMilestones, 'PINBALL');
               const heartLosses = pinball.consumeHeartLosses();
@@ -354,6 +389,8 @@ export function App() {
   };
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
+    firstTriggerGateRef.current.reset();
+    bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
     const activeCults = isGauntlet || isAzathoth ? GAUNTLET_CULTS.slice(0, isAzathoth ? GAME_CONFIG.gauntlet.roundCount : roundNumber) : chosen === 'TEST' ? selectedTestCults : [chosen];
     const mechanicPool = [
@@ -368,7 +405,7 @@ export function App() {
     const initialRemainingMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : undefined;
     if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
-    const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
+    const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(entry.modifier.id)), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? new PinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
@@ -393,6 +430,7 @@ export function App() {
       setMessage('Nyarlathotep refunds your inventory. Re-draft Boons and Hazards before the encounter ends.');
     }
     pinballRef.current = pinball;
+    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons, inventory.hazards);
     const chesterStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
@@ -409,8 +447,9 @@ export function App() {
     const poolOpponent = currentModifierEntries().some(entry => entry.modifier.id === 'POOL_OPPONENT');
     chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks, opponentWhite ? 'black' : 'white', boonBacklineStacks, boonPawnStacks, promotionStacks) : null;
     poolRef.current = paulStacks ? new PaulPoolGame(paulStacks, eightBallPenalty,
-      () => engineRef.current?.loseExternalHearts(1), amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
-      () => restartCurrentRound(engineRef.current?.snapshot().hearts), { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }, poolOpponent, pocketRemovalStacks) : null;
+      () => { if (firstTriggerGateRef.current.trigger === null) engineRef.current?.loseExternalHearts(1); },
+      amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
+      () => { if (firstTriggerGateRef.current.claim('POOL_LOSS')) restartCurrentRound(engineRef.current?.snapshot().hearts); }, { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }, poolOpponent, pocketRemovalStacks) : null;
     setPinballView({ score: pinball?.score ?? 0, active: pinball?.isActive ?? false, cooldownMs: 0 });
     const hazyBlightStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'HALIA_S_HAZY_BLIGHTS').length;
     if (hazyBlightStacks) {
@@ -427,6 +466,7 @@ export function App() {
       ...(bossEngine ? { advanceBossPhase: () => {
         const remainingMs = bossEngine.advancePhaseForInstantClear();
         if (remainingMs !== null) {
+          bossPhaseTriggerResetPendingRef.current = true;
           const chess = chessRef.current; chess?.reset(); if (chess) handledChessOutcomes.delete(chess);
           const pool = poolRef.current; pool?.resetRack(); if (pool) handledPoolOutcomesRef.current.delete(pool);
         }
@@ -499,14 +539,17 @@ export function App() {
       },
       onTargetExcised: () => {
         bossEngine?.onIntruderCleared();
-        if (bossEngine?.snapshot().boss === 'DAGON' && bossEngine.snapshot().phase === 1) pinball?.addScore(GAME_CONFIG.dagon.p1ExciseBonusPoints);
+        if (bossEngine?.snapshot().boss === 'DAGON' && bossEngine.snapshot().phase === 1) {
+          pinball?.addScore(GAME_CONFIG.dagon.p1ExciseBonusPoints);
+          if (pinball?.consumeScoreThreshold()) resolveFirstMinigameTrigger(0);
+        }
         const chess = chessRef.current;
         if (chess) {
           const slowStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'MINIGAME_TIME_DILATION').length;
           const result = chess.validTargetCleared(minigameAbilityRef.current.active ? minigameSlowFactor(slowStacks) : 1);
           engineRef.current?.setChamberClockPaused(chess.chamberClockPaused);
-          if (!handledChessOutcomes.has(chess) && result === 'CHECKMATE_WIN') { handledChessOutcomes.add(chess); engineRef.current?.completeMinigame(chess.rewardSouls); }
-          else if (!handledChessOutcomes.has(chess) && result === 'CHECKMATE_LOSS') {
+          if (!handledChessOutcomes.has(chess) && result === 'CHECKMATE_WIN') { handledChessOutcomes.add(chess); resolveFirstMinigameTrigger(chess.rewardSouls, 'CHESS_WIN'); }
+          else if (!handledChessOutcomes.has(chess) && result === 'CHECKMATE_LOSS' && firstTriggerGateRef.current.claim('CHESS_LOSS')) {
             handledChessOutcomes.add(chess);
             const losingEngine = engineRef.current;
             losingEngine?.loseExternalHearts(1);
@@ -667,7 +710,7 @@ export function App() {
     if (machineRef.current.state === 'ROUND_ENDING') transitionTo('SHOP');
     else if (['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state)) { setShopOverlayOpen(true); pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); }
   };
-  const closeShopOverlay = () => { shopRef.current?.closeNyaRcolepticShop(); setShopOverlayOpen(false); setModifierPreview(null); pausedRef.current = false; setPaused(false); };
+  const closeShopOverlay = () => { if (pinballRef.current && !pinballRef.current.board.canContinue) return; shopRef.current?.closeNyaRcolepticShop(); setShopOverlayOpen(false); setModifierPreview(null); pausedRef.current = false; setPaused(false); };
   const confirmVaultProtection = () => {
     shopRef.current?.setProtectedBoons(vaultProtectionSelection, shopRef.current.protectedBoonCapacity());
     setVaultProtectionOpen(false);
@@ -714,7 +757,8 @@ export function App() {
     const run = runSetupRef.current;
     const keepPinball = shouldActivatePinball({
       brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && next.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
-      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
+      pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)),
+      pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'),
       homecomingRound: run?.isGauntlet ? run.round : 0,
       azathoth: run?.isAzathoth === true,
     });
@@ -724,6 +768,7 @@ export function App() {
       setPinballView({ score: 0, active: false, cooldownMs: 0 });
     } else if (keepPinball && !pinballRef.current) {
       pinballRef.current = new PinballWidget(0);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
     }
     setMinigameVersion(version => version + 1);
@@ -769,6 +814,7 @@ export function App() {
     const manager = campaignRef.current;
     const shop = shopRef.current;
     if (!manager || !shop || machineRef.current.state !== 'SHOP') return;
+    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
     if (shop.hazardsRemainingToTake > 0) {
       setMessage(`You must take ${shop.hazardsRemainingToTake} more Hazard pick${shop.hazardsRemainingToTake === 1 ? '' : 's'} before continuing.`);
       return;
@@ -815,6 +861,7 @@ export function App() {
 
   const continueGauntlet = () => {
     const manager = gauntletRef.current;
+    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
     if (!manager || (gamePhase !== 'GAUNTLET_TRANSITION' && gamePhase !== 'SHOP')) return;
     if ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0) { setMessage(`Take ${shopRef.current?.hazardsRemainingToTake} required Hazard picks.`); return; }
     if (gamePhase === 'SHOP') transitionTo('GAUNTLET_TRANSITION');
@@ -840,6 +887,59 @@ export function App() {
     setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
   };
 
+  const buyPinballPart = (type: PinballPartType) => {
+    const pinball = pinballRef.current;
+    if (!pinball || !(gamePhase === 'SHOP' || shopOverlayOpen)) return;
+    const count = pinballPartPurchasesRef.current.get(type) ?? 0;
+    const cost = pinballPartPrice(count);
+    const part = purchasePinballPart(pinball.board, soulWalletRef.current, pinballPartPurchasesRef.current, type);
+    if (!part) { setMessage(`Pinball part requires ${cost} Souls.`); return; }
+    setPlacingPinballPart(part.id);
+    setPinballEditMode(true);
+    setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
+    setMessage(`${part.label} purchased for ${cost} Souls. Place it on the Pinball board.`);
+    setMinigameVersion(version => version + 1);
+  };
+  const placePinballPart = (id: number, x: number, y: number) => {
+    const pinball = pinballRef.current;
+    if (!pinball || !pinball.board.place(id, pinball.floor, x, y)) return;
+    setPlacingPinballPart(current => current === id ? null : current);
+    setMinigameVersion(version => version + 1);
+  };
+  const movePinballPart = (id: number, x: number, y: number) => {
+    const pinball = pinballRef.current;
+    if (pinball?.board.movePlacedPart(id, pinball.floor, x, y)) setMinigameVersion(version => version + 1);
+  };
+  const transformPinballPart = (id: number, action: 'rotate' | 'flipX' | 'flipY') => {
+    const pinball = pinballRef.current;
+    if (pinball?.board.transform(id, action, pinball.floor)) setMinigameVersion(version => version + 1);
+  };
+  const setPinballFloor = (floor: 1 | 2) => {
+    const pinball = pinballRef.current;
+    if (pinball?.board.secondFloor) { pinball.floor = floor; setMinigameVersion(version => version + 1); }
+  };
+  const togglePinballEditor = () => {
+    const pinball = pinballRef.current;
+    if (!pinball) return;
+    setPinballEditMode(pinball.board.toggleEditMode());
+  };
+  const resolveFirstMinigameTrigger = (souls = 0, trigger: MinigameTrigger = 'PINBALL_SCORE'): boolean => {
+    if (!firstTriggerGateRef.current.claim(trigger)) return false;
+    engineRef.current?.completeMinigame(souls);
+    return true;
+  };
+  const handleChessChange = () => {
+    const game = chessRef.current, engine = engineRef.current;
+    if (!game || !engine) return;
+    engine.setChamberClockPaused(game.chamberClockPaused);
+    if (game.outcome === 'CHECKMATE_WIN') resolveFirstMinigameTrigger(game.rewardSouls);
+    else if (game.outcome === 'CHECKMATE_LOSS' && firstTriggerGateRef.current.claim('CHESS_LOSS')) {
+      engine.loseExternalHearts(1);
+      restartCurrentRound(engine.snapshot().hearts);
+    }
+    setMinigameVersion(version => version + 1);
+  };
+
   const startAgain = () => {
     engineRef.current = null;
     bossRef.current = null;
@@ -847,6 +947,9 @@ export function App() {
     shopRef.current = null;
     gauntletRef.current = null;
     pinballRef.current = null;
+    firstTriggerGateRef.current.reset();
+    bossPhaseTriggerResetPendingRef.current = false;
+    pinballPartPurchasesRef.current.clear();
     runSetupRef.current = null;
     setTestShopActive(false);
     pausedRef.current = false;
@@ -937,6 +1040,8 @@ export function App() {
   const ready = round.status === 'READY';
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
+  const pinballShopOpen = !!pinballRef.current && (inShop || shopOverlayOpen);
+  const pinballContinueBlocked = !!pinballRef.current && !pinballRef.current.board.canContinue;
   const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
   const nyarlathotepShopActive = usesPricedBoonBundleShop(!!shopRef.current?.isNyaRcolepticShopOpen, nyarlathotepBossDraft, shopOverlayOpen);
   const canOpenShopMidRound = canOpenMidRoundShop(gamePhase, {
@@ -1108,7 +1213,7 @@ export function App() {
               })}</div>}
               {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map(item => <button key={item.id} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
               {shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid heart-recovery-options" aria-label="Heart recovery options">{shopRef.current.heartRecoveryOffers.map(offer => <button key={`heart-recovery-${offer.slot}`} type="button" onClick={() => buyNyaHeartRecovery(offer.slot)} disabled={!shopRef.current?.canBuyHeartRecovery(offer.slot) || round.hearts >= (engineRef.current?.maximumHearts ?? GAME_CONFIG.hearts.max)}><strong>+1 HEART</strong><small>{offer.cost} SOULS</small></button>)}</div>}
-              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0}>RESUME RITUAL <span>→</span></button>}</div>}
+              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
           </section>
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
@@ -1117,8 +1222,16 @@ export function App() {
             <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!ready || !catalog.length} onClick={() => setCult('TEST')} aria-pressed={cult === 'TEST'}>TEST</button>
             <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
           </section>
-          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />RANDALL'S FAVORITE GAME <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong><PinballTable model={pinballRef.current} /><div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
-          {chessRef.current && <ChessWidget game={chessRef.current} panelRef={chessDock.panelRef} handleRef={chessDock.handleRef} onChange={() => { const game = chessRef.current; const engine = engineRef.current; if (!game || !engine) return; engine.setChamberClockPaused(game.chamberClockPaused); if (game.outcome === 'CHECKMATE_WIN') engine.completeMinigame(game.rewardSouls); else if (game.outcome === 'CHECKMATE_LOSS') { engine.loseExternalHearts(1); restartCurrentRound(engine.snapshot().hearts); } setMinigameVersion(version => version + 1); }} />}
+          {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />RANDALL'S FAVORITE GAME <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong>
+            <PinballTable model={pinballRef.current} editMode={pinballEditMode} placingPartId={placingPinballPart} onPlacePart={placePinballPart} onMovePart={movePinballPart} />
+            {pinballShopOpen && <div class="pinball-machine-shop"><strong>IN-MACHINE PARTS SHOP</strong><small>Banked Souls · prices increase by 2 Souls per purchase of each part</small><div>{PINBALL_PARTS.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartPrice(count); return <button type="button" key={part.type} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span>{part.label}</span><small>{cost} SOULS · {part.kind}</small></button>; })}</div><button type="button" onClick={togglePinballEditor} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button></div>}
+            {pinballEditMode && <div class="pinball-editor"><strong>BOARD EDITOR · {pinballRef.current.board.blightsRemaining} BLIGHT PARTS TO PLACE</strong>{pinballRef.current.board.secondFloor && <div class="pinball-floor-switch"><button type="button" onClick={() => setPinballFloor(1)}>FLOOR 1</button><button type="button" onClick={() => setPinballFloor(2)}>FLOOR 2 · {pinballRef.current.board.placedSecondFloorCount}/{pinballRef.current.board.secondFloorRequirement}</button></div>}
+              {pinballRef.current.board.inventory.length > 0 && <div class="pinball-part-inventory"><span>INVENTORY</span>{pinballRef.current.board.inventory.map(part => <button type="button" key={part.id} onClick={() => { setPinballFloor(1); setPlacingPinballPart(part.id); }} class={placingPinballPart === part.id ? 'selected' : ''}>{part.kind} · {part.label} · {part.points === null ? 'MOVEMENT ONLY' : `${part.points >= 0 ? '+' : ''}${part.points}`}</button>)}</div>}
+              {pinballRef.current.board.floors[pinballRef.current.floor].map(part => <div class="pinball-part-tools" key={part.id}><span>{part.label} · {part.points === null ? part.movement : `${part.floor === 2 && part.kind === 'BOON' ? '+' : part.points >= 0 ? '+' : ''}${part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points}`} {part.floor === 2 && part.kind === 'BOON' ? '×2' : ''}</span><button onClick={() => transformPinballPart(part.id,'rotate')}>ROTATE</button><button onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button></div>)}
+              {!pinballRef.current.board.canContinue && <p>Place all Blight parts; floor two also needs {pinballRef.current.board.secondFloorRequirement} placements.</p>}
+            </div>}
+            <div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
+          {chessRef.current && <ChessWidget game={chessRef.current} panelRef={chessDock.panelRef} handleRef={chessDock.handleRef} onChange={handleChessChange} />}
           {poolRef.current && <PoolWidget game={poolRef.current} panelRef={poolDock.panelRef} handleRef={poolDock.handleRef} onChange={() => setMinigameVersion(version => version + 1)} />}
         </aside>
       </section>

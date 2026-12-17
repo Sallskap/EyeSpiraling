@@ -1,7 +1,8 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import type { IMinigameDrain } from './IMinigameDrain';
+import { PinballBoard, pinballPartKickVector } from '../mechanics/PinballBoard';
 
-export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; }
+export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; ax?: number; ay?: number; }
 export type PinballBallMode = 'LAUNCHER' | 'PLAYFIELD';
 export type PinballSide = 'left' | 'right';
 export const PINBALL_GEOMETRY = {
@@ -12,6 +13,8 @@ export const PINBALL_GEOMETRY = {
   leftHinge: [.24, .80] as const, rightHinge: [.76, .80] as const,
   drainY: 1.02,
 } as const;
+export const PINBALL_SCORE_CLEAR_THRESHOLD = 99_999;
+export const PINBALL_SCORE_AFTER_CLEAR = 45_454;
 /** Radius is only about 1.4 times the ball radius, keeping bumpers compact. */
 export const PINBALL_BUMPERS = [
   { x: .34, y: .25, radius: .029 }, { x: .66, y: .27, radius: .029 },
@@ -37,12 +40,16 @@ export class PinballWidget implements IMinigameDrain {
   private soulRemainder = 0;
   private cooldownMs = 0;
   private heartLosses = 0;
-  ball: PinballBall = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0 };
+  ball: PinballBall = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0, ax: 0, ay: 1.05 };
   leftFlipper = false;
   rightFlipper = false;
   leftFlipperProgress = 0;
   rightFlipperProgress = 0;
+  readonly board = new PinballBoard();
+  floor: 1 | 2 = 1;
+  private scoreThresholdReached = false;
   private bumperCooldowns = PINBALL_BUMPERS.map(() => 0);
+  private readonly partCooldowns = new Map<number, number>();
 
   constructor(startingScore = 0) { this.score = startingScore; this.launch(); }
 
@@ -73,7 +80,7 @@ export class PinballWidget implements IMinigameDrain {
     this.ballMode = 'LAUNCHER';
     this.leftFlipperProgress = 0;
     this.rightFlipperProgress = 0;
-    this.ball = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0 };
+    this.ball = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0, ax: 0, ay: 1.05 };
   }
 
   private stepPhysics(seconds: number): void {
@@ -81,6 +88,7 @@ export class PinballWidget implements IMinigameDrain {
     const dt = seconds / substeps;
     for (let i = 0; i < substeps; i += 1) {
       this.bumperCooldowns = this.bumperCooldowns.map(cooldown => Math.max(0, cooldown - dt));
+      for (const [id, cooldown] of this.partCooldowns) this.partCooldowns.set(id, Math.max(0, cooldown - dt));
       if (this.ballMode === 'LAUNCHER') {
         this.ball.x = PINBALL_GEOMETRY.launcherX;
         this.ball.y -= LAUNCHER_RISE_SPEED * dt;
@@ -102,7 +110,8 @@ export class PinballWidget implements IMinigameDrain {
       const leftOmega = (flipperAngle('left', this.leftFlipperProgress) - flipperAngle('left', leftBefore)) / dt;
       const rightOmega = (flipperAngle('right', this.rightFlipperProgress) - flipperAngle('right', rightBefore)) / dt;
 
-      this.ball.vy += 1.05 * dt;
+      this.ball.vx += (this.ball.ax ?? 0) * dt;
+      this.ball.vy += (this.ball.ay ?? 1.05) * dt;
       this.ball.x += this.ball.vx * dt;
       this.ball.y += this.ball.vy * dt;
       this.ball.angle += (Math.hypot(this.ball.vx, this.ball.vy) / this.ball.radius) * dt + this.ball.spin * dt;
@@ -119,6 +128,7 @@ export class PinballWidget implements IMinigameDrain {
       resolveStaticSegment(this.ball, ...PINBALL_GEOMETRY.rightGuide[0], ...PINBALL_GEOMETRY.rightGuide[1]);
 
       PINBALL_BUMPERS.forEach((bumper, index) => this.resolveBumper(bumper, index));
+      this.resolveBoardParts();
       this.resolveFlipper('left', this.leftFlipperProgress, leftOmega);
       this.resolveFlipper('right', this.rightFlipperProgress, rightOmega);
 
@@ -152,6 +162,37 @@ export class PinballWidget implements IMinigameDrain {
     if (this.bumperCooldowns[index] === 0) {
       this.addScore(GAME_CONFIG.pinball.bumperPoints);
       this.bumperCooldowns[index] = .18;
+    }
+  }
+
+  private resolveBoardParts(): void {
+    for (const part of this.board.floors[this.floor]) {
+      if ((this.partCooldowns.get(part.id) ?? 0) > 0) continue;
+      if (part.type === 'EXTRA_FLIPPER' && !this.leftFlipper && !this.rightFlipper) continue;
+      const dx = (this.ball.x - part.x) * 1.5, dy = this.ball.y - part.y;
+      const radius = part.type === 'BUMPER' ? .055 : .035;
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const nx = dx / (Math.hypot(dx, dy) || 1), ny = dy / (Math.hypot(dx, dy) || 1);
+      if (part.type === 'DRAIN' && part.y > .7) { this.drainBall(); return; }
+      if (part.points !== null) this.addScore(part.floor === 2 && part.kind === 'BOON' ? part.points * 2 : part.points);
+      if (part.type === 'BUMPER' || part.type === 'EXTRA_FLIPPER' || part.type === 'TWO_WAY_PISTON') {
+        const kick = part.floor === 2 ? 1.5 : 1;
+        this.ball.vx += (nx || (part.x < .5 ? 1 : -1)) * .32 * kick;
+        this.ball.vy -= Math.abs(ny || 1) * .24 * kick;
+      } else if (part.type === 'SPEED_KICK' || part.type === 'GUIDE' || part.type === 'PASS_THROUGH') {
+        const kick = part.floor === 2 ? 1.5 : 1;
+        const direction = pinballPartKickVector(part);
+        this.ball.vx += direction.x * .18 * kick;
+        this.ball.vy += direction.y * .18 * kick - .24 * kick;
+      } else if (part.type === 'DRAIN') {
+        this.ball.vx += (part.x < .5 ? 1 : -1) * .12;
+        this.ball.vy += .18;
+      }
+      if (part.type === 'PASS_THROUGH' && this.board.secondFloor) {
+        this.floor = this.board.transitionFloor(this.ball, this.floor);
+        this.ball.vy = this.floor === 2 ? -Math.abs(this.ball.vy) : Math.abs(this.ball.vy);
+      }
+      this.partCooldowns.set(part.id, .2);
     }
   }
 
@@ -195,7 +236,12 @@ export class PinballWidget implements IMinigameDrain {
   addScore(points: number): void {
     this.score = Math.max(0, this.score + points);
     this.soulRemainder += Math.max(0, points);
+    if (this.score >= PINBALL_SCORE_CLEAR_THRESHOLD) {
+      this.score = PINBALL_SCORE_AFTER_CLEAR;
+      this.scoreThresholdReached = true;
+    }
   }
+  consumeScoreThreshold(): boolean { const reached = this.scoreThresholdReached; this.scoreThresholdReached = false; return reached; }
   flip(): boolean {
     if (!this.enabled || !this.isActive || this.cooldownMs > 0) return false;
     this.addScore(GAME_CONFIG.pinball.bumperPoints);

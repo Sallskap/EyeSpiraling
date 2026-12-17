@@ -288,7 +288,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Main",
     "roster": "Hastur",
     "stackLimit": 3,
-    "description": "- **Main — `[🏠 Home Ward]`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Cost: 12 Souls` | `Max Stack: x3`):\n  - Ending/keeping `> 2` Hearts in a round grants `+50` Banked Souls for the shop; dropping below `1` Heart immediately grants an extra emergency Heart (`1 / 2 / 3` wards per run) and disables the `+50` Soul payout for that round.\n  - **What Stacks:** Low-Heart emergency ward charges (`+1` per stack: `1 / 2 / 3` per run).\n  - **What Does Not Stack:** `> 2` Hearts / `< 1` Heart threshold logic and `+50` Soul payout amount.",
+    "description": "- **Main — `[🏠 Home Ward]`** (`Scope: GOD_SPECIFIC` | `Tier: Rare` | `Cost: 12 Souls` | `Max Stack: x3`):\n  - Whenever damage leaves your Hearts below half their maximum, immediately restores `1 Heart per stack`, consuming from a cap of `stack` Hearts restored per round. Restored Hearts respect the maximum and clear corruption. If Hearts never fall below half during the round, gain `+50` Banked Souls per stack at round end.\n  - **What Stacks:** Hearts restored on a qualifying damage event (`1` per stack) and the per-round restore cap (`1 / 2 / 3` Hearts).\n  - **What Does Not Stack:** The below-half threshold or `+50` Souls per stack round-end reward.",
     "cost": 12
   },
   {
@@ -645,6 +645,28 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "stackLimit": 1,
     "description": "In Chester's Favorite Game, randomly promote one of your pawns to a Queen, Rook, Bishop, or Knight at the start of each board. If you have no pawns, this has no effect.",
     "cost": 14
+  },
+  {
+    "id": "PINBALL_PARTS_BOON",
+    "name": "Circuitwright",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "description": "Unlocks the Pinball in-machine shop and board editor. Boon parts can be held freely and placed during the shop.",
+    "cost": 9
+  },
+  {
+    "id": "PINBALL_SECOND_FLOOR_BOON",
+    "name": "Second Floor",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 1,
+    "description": "Adds a second pinball floor with a mirrored pool of owned parts. Place at least half, rounded up, of its parts to continue. Score parts double and movement kicks gain 50%.",
+    "cost": 15
   },
   {
     "id": "POOL_DRAG_REDUCTION",
@@ -1487,6 +1509,30 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 1,
     "kind": "BLIGHT",
     "description": "Enable the Brotherhood pinball mini-game for this ritual, even when Brotherhood is not an active cult.",
+    "temporary": false
+  },
+  {
+    "id": "PINBALL_DRAIN_BLIGHT",
+    "name": "Drain Trap",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Adds a detrimental Pinball drain part to the in-machine board inventory. Place every Blight part before continuing.",
+    "temporary": false
+  },
+  {
+    "id": "PINBALL_PISTON_BLIGHT",
+    "name": "Two-Way Pistons",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "kind": "BLIGHT",
+    "description": "Adds detrimental two-way piston parts that can knock the ball toward scoring lanes or hazards. Place every Blight part before continuing.",
     "temporary": false
   },
   {
