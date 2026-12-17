@@ -19,6 +19,8 @@ export interface PinballBoardEditorState {
 }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
+const FLOOR_TWO_BOTTOM_HOLE_Y = .985;
+const FLOOR_TWO_HOLE_LAUNCH_SPEED = .9;
 const BASE_ATTACHMENT_POINTS = [[.34,.25,'A'],[.66,.27,'B'],[.5,.43,'C'],[.27,.52,'D'],[.78,.4,'E'],[.39,.58,'F'],[.61,.57,'G'],[.49,.18,'H'],[.28,.43,'I'],[.72,.49,'J'],[.5,.64,'K']] as const;
 export function snapPinballPoint(x: number, y: number, threshold = SNAP_DISTANCE): { x: number; y: number; snappedX: boolean; snappedY: boolean } {
   const clampedX = Math.max(MIN, Math.min(MAX, x)), clampedY = Math.max(TOP, Math.min(BOTTOM, y));
@@ -250,7 +252,16 @@ export class PinballBoard {
     return true;
   }
   transitionFloor(ball: { x: number; y: number; vx: number; vy: number; ax?: number; ay?: number }, from: 1 | 2): 1 | 2 {
-    const target = from === 1 ? 2 : 1; ball.y = from === 1 ? BOTTOM - .025 : TOP + .025; return target;
+    const target = from === 1 ? 2 : 1;
+    if (from === 1) {
+      // Floor 1 feeds the Floor 2 bottom hole. Give the ball a clear upward
+      // launch so even a gentle ceiling touch cannot immediately drain again.
+      ball.y = FLOOR_TWO_BOTTOM_HOLE_Y;
+      ball.vy = -Math.max(Math.abs(ball.vy), FLOOR_TWO_HOLE_LAUNCH_SPEED);
+    } else {
+      ball.y = TOP + .025;
+    }
+    return target;
   }
 }
 export function purchasePinballPart(board: PinballBoard, wallet: ISoulWallet, purchases: Map<PinballPartType, number>, type: PinballPartType): PinballPart | null {

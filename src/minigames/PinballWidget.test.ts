@@ -147,14 +147,23 @@ describe('PinballWidget', () => {
     expect(pinball.consumeHeartLosses()).toBe(0);
   });
 
-  it('transitions a fast Floor 1 top hit into Floor 2 at the bottom, preserving motion', () => {
+  it('launches from the Floor 2 bottom hole when Floor 1 ceiling is touched', () => {
     const board = new PinballBoard(); board.unlockSecondFloor();
     const pinball = new PinballWidget(0, board);
     pinball.ballMode = 'PLAYFIELD';
     pinball.ball = { x: .4, y: PINBALL_GEOMETRY.topWall + .021 + .001, vx: .2, vy: -1.2, ax: .03, ay: 0, radius: .021, angle: 0, spin: 0 };
     pinball.tick(3);
     expect(pinball.floor).toBe(2);
-    expect(pinball.ball).toMatchObject({ x: expect.closeTo(.4006, 4), y: expect.closeTo(.915, 4), vx: expect.closeTo(.20009, 4), vy: -1.2, ax: .03, ay: 0 });
+    expect(pinball.ball).toMatchObject({ x: expect.closeTo(.4006, 4), y: expect.closeTo(.985, 4), vx: expect.closeTo(.20009, 4), vy: -1.2, ax: .03, ay: 0 });
+
+    const gentleBoard = new PinballBoard(); gentleBoard.unlockSecondFloor();
+    const gentle = new PinballWidget(0, gentleBoard);
+    gentle.ballMode = 'PLAYFIELD';
+    gentle.ball = { x: .6, y: PINBALL_GEOMETRY.topWall + .021 + .0005, vx: 0, vy: -.3, ax: -.02, ay: .1, radius: .021, angle: 0, spin: 0 };
+    gentle.tick(3);
+    expect(gentle.floor).toBe(2);
+    expect(gentle.ball).toMatchObject({ x: expect.closeTo(.6, 4), y: expect.closeTo(.985, 4), vx: expect.closeTo(0, 3), vy: -0.9, ax: -.02, ay: .1 });
+    expect(gentle.ball.y).toBeLessThan(PINBALL_GEOMETRY.drainY);
 
     const slow = new PinballWidget(0, new PinballBoard());
     slow.ballMode = 'PLAYFIELD';

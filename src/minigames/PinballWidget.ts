@@ -117,9 +117,9 @@ export class PinballWidget implements IMinigameDrain {
       this.ball.angle += (Math.hypot(this.ball.vx, this.ball.vy) / this.ball.radius) * dt + this.ball.spin * dt;
       this.ball.spin *= Math.pow(.995, dt * 60);
 
-      // A fast upward hit crosses from Floor 1 into Floor 2. The floor helper
-      // changes only y, so horizontal position, velocity, and acceleration carry through.
-      if (this.floor === 1 && this.board.secondFloor && this.ball.vy < 0 && Math.hypot(this.ball.vx, this.ball.vy) > 1 && this.ball.y - this.ball.radius <= PINBALL_GEOMETRY.topWall) {
+      // Touching Floor 1's ceiling routes through the Floor 2 bottom hole.
+      // The board helper launches the ball upward while preserving x and acceleration.
+      if (this.floor === 1 && this.board.secondFloor && this.ball.vy < 0 && this.ball.y - this.ball.radius <= PINBALL_GEOMETRY.topWall) {
         this.floor = this.board.transitionFloor(this.ball, 1);
         previousBallX = this.ball.x;
         previousBallY = this.ball.y;

@@ -272,9 +272,9 @@ describe('Pinball board shop and editor', () => {
     const board = new PinballBoard(); board.unlockSecondFloor();
     const ball = { x: .37, y: .5, vx: .8, vy: -.2, ax: .03, ay: 1.05 };
     expect(board.transitionFloor(ball, 1)).toBe(2);
-    expect(ball).toMatchObject({ x: .37, vx: .8, vy: -.2, ax: .03, ay: 1.05 }); expect(ball.y).toBeCloseTo(.915);
+    expect(ball).toMatchObject({ x: .37, vx: .8, vy: -.9, ax: .03, ay: 1.05 }); expect(ball.y).toBeCloseTo(.985);
     expect(board.transitionFloor(ball, 2)).toBe(1);
-    expect(ball).toMatchObject({ x: .37, vx: .8, vy: -.2, ax: .03, ay: 1.05 }); expect(ball.y).toBeCloseTo(.08);
+    expect(ball).toMatchObject({ x: .37, vx: .8, vy: -.9, ax: .03, ay: 1.05 }); expect(ball.y).toBeCloseTo(.08);
   });
 
   it('allows exactly the first terminal minigame trigger to resolve', () => {
