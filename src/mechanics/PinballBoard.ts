@@ -67,6 +67,15 @@ export class PinballBoard {
     for (const part of [...this.floors[1], ...this.floors[2]]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
     return true;
   }
+  removeAttachmentPoint(id: number): boolean {
+    const index = this.attachmentPoints.findIndex(point => point.id === id);
+    if (index < 0) return false;
+    for (const part of [...this.floors[1], ...this.floors[2]]) {
+      if (part.attachmentPointId === id) delete part.attachmentPointId;
+    }
+    this.attachmentPoints.splice(index, 1);
+    return true;
+  }
   addPart(type: PinballPartType): PinballPart {
     const spec = PINBALL_PARTS.find(part => part.type === type);
     if (!spec) throw new Error(`Unknown pinball part: ${type}`);
@@ -92,10 +101,15 @@ export class PinballBoard {
     if (index < 0) return false;
     const part = this.inventory[index]!;
     if (part.kind === 'BLIGHT' && floor !== 1) return false;
+    if (part.type === 'ATTACHMENT_POINT') {
+      const snapped = snapPinballPoint(x, y);
+      this.addAttachmentPoint(snapped.x, snapped.y);
+      this.inventory.splice(index, 1);
+      return true;
+    }
     const snapped = this.snapToAttachmentPoint(x, y, floor);
     if (snapped.attachmentPointId === undefined) return false;
-    if (part.type === 'ATTACHMENT_POINT') this.addAttachmentPoint(snapped.x, snapped.y);
-    else this.floors[floor].push({ ...part, floor, x: snapped.x, y: snapped.y, placed: true, attachmentPointId: snapped.attachmentPointId });
+    this.floors[floor].push({ ...part, floor, x: snapped.x, y: snapped.y, placed: true, attachmentPointId: snapped.attachmentPointId });
     this.inventory.splice(index, 1); return true;
   }
   placeSecondFloorPool(ids: readonly number[], points: Readonly<Record<number, { x: number; y: number }>> = {}): number {

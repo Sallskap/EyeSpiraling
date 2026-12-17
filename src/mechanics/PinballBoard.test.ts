@@ -108,6 +108,15 @@ describe('Pinball board shop and editor', () => {
     expect(board.inventory).toHaveLength(0);
   });
 
+  it('places a new mounting socket at its drop position with board bounds and rail snapping', () => {
+    const board = new PinballBoard(), socket = board.addPart('ATTACHMENT_POINT');
+    expect(board.place(socket.id, 1, .5, .5)).toBe(true);
+    expect(board.attachmentPoints.at(-1)).toMatchObject({ x: .5, y: .5 });
+    const railSocket = board.addPart('ATTACHMENT_POINT');
+    expect(board.place(railSocket.id, 1, .091, .52)).toBe(true);
+    expect(board.attachmentPoints.at(-1)).toMatchObject({ x: .09, y: .52 });
+  });
+
   it('keeps Boons loose, locks Continue on Blights, and snaps dragged parts to the rails', () => {
     const board = new PinballBoard();
     const boon = board.addPart('BUMPER'), blight = board.addPart('POINT_REDUCER');
@@ -187,11 +196,55 @@ describe('Pinball board shop and editor', () => {
     expect(board.floors[1]).toHaveLength(3);
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).toContain("onClick={() => removePinballPart(part.id)}>REMOVE</button>");
+    expect(app).toContain('onClick={() => removePinballSocket(point.id)}>REMOVE</button>');
     expect(app).toContain('onPickupPart={pickupPinballPart}');
     expect(app).toContain('onPointerDown={() => { if (pinballEditorAllowed)');
     const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
     expect(table).toContain("window.addEventListener('pointerup',placeOnRelease)");
     expect(table).toContain('if(point)onPlacePart?.(placingPartId,point.x,point.y)');
+    expect(table.indexOf('if(socket&&socket.distance<.022)')).toBeLessThan(table.indexOf('if(nearest&&nearest.distance<.06)'));
+    expect(table).toContain('finally{resetPointerSelection();}');
+    expect(table).toContain('onPointerCancel={pointerCancel}');
+  });
+
+  it('removes bumpers and placed parts back into inventory, while socket removal detaches mounted parts safely', () => {
+    const board = new PinballBoard();
+    const bumper = board.floors[1].find(part => part.type === 'BUMPER')!;
+    expect(board.pickupPlacedPart(bumper.id)).toMatchObject({ type: 'BUMPER', placed: false });
+    expect(board.inventory).toContainEqual(expect.objectContaining({ id: bumper.id, type: 'BUMPER' }));
+
+    const purchased = board.addPart('GUIDE');
+    expect(board.place(purchased.id, 1, .78, .4)).toBe(true);
+    const placed = board.floors[1].find(part => part.id === purchased.id)!;
+    expect(board.pickupPlacedPart(placed.id)).toBe(placed);
+    expect(board.floors[1]).not.toContain(placed);
+    expect(board.inventory).toContain(placed);
+
+    expect(board.place(placed.id, 1, .39, .58)).toBe(true);
+    const attached = board.floors[1].find(part => part.id === placed.id)!;
+    const attachedSocketId = attached.attachmentPointId!;
+    board.unlockSecondFloor();
+    const mirrored = board.floors[2].find(part => part.type === 'GUIDE' && part.attachmentPointId === attachedSocketId)!;
+    const countBefore = board.attachmentPoints.length;
+    expect(board.removeAttachmentPoint(attachedSocketId)).toBe(true);
+    expect(board.attachmentPoints).toHaveLength(countBefore - 1);
+    expect(attached).toMatchObject({ placed: true, x: .39, y: .58 });
+    expect(attached.attachmentPointId).toBeUndefined();
+    expect(mirrored.attachmentPointId).toBeUndefined();
+    expect(board.movePlacedPart(attached.id, 1, .61, .57)).toBe(true);
+    expect(attached.attachmentPointId).toBeDefined();
+    expect(board.removeAttachmentPoint(attachedSocketId)).toBe(false);
+  });
+
+  it('moves sockets with mounted parts, clamps to board bounds, and snaps to rails', () => {
+    const board = new PinballBoard(), part = board.addPart('SPEED_KICK');
+    expect(board.place(part.id, 1, .78, .4)).toBe(true);
+    const socketId = board.floors[1].find(item => item.id === part.id)!.attachmentPointId!;
+    expect(board.moveAttachmentPoint(socketId, .091, .5)).toBe(true);
+    expect(board.attachmentPoints.find(point => point.id === socketId)).toMatchObject({ x: .09, y: .5 });
+    expect(board.floors[1].find(item => item.id === part.id)).toMatchObject({ x: .09, y: .5, attachmentPointId: socketId });
+    expect(board.moveAttachmentPoint(socketId, -1, 5)).toBe(true);
+    expect(board.attachmentPoints.find(point => point.id === socketId)).toMatchObject({ x: .09, y: .94 });
   });
 
   it('snaps only into an open socket within range and leaves an invalid drop in inventory', () => {
