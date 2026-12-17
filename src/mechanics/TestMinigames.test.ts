@@ -116,7 +116,7 @@ describe("Paul's Favorite Game", () => {
     expect(capped.pockets).toHaveLength(1);
   });
 
-  it('tracks both Pool pocket scores, awards the winning player score, and restarts with one Heart lost on a loss or tie', () => {
+  it('tracks both Pool pocket scores, awards player wins, restarts on opponent wins, and resets tied racks without a Heart loss', () => {
     const awardSouls = vi.fn();
     const win = new PaulPoolGame(1, false, undefined, awardSouls, undefined, {}, true);
     win.score = 23; win.opponentScore = 15; win.resolveRack();
@@ -131,11 +131,14 @@ describe("Paul's Favorite Game", () => {
     expect(loseHeart).toHaveBeenCalledTimes(1);
     expect(restart).toHaveBeenCalledTimes(1);
 
-    const tiedHeartLoss = vi.fn();
-    const tie = new PaulPoolGame(1, false, tiedHeartLoss, undefined, undefined, {}, true);
+    const tiedHeartLoss = vi.fn(); const tiedRoundRestart = vi.fn();
+    const tie = new PaulPoolGame(1, false, tiedHeartLoss, undefined, tiedRoundRestart, {}, true);
     tie.score = 18; tie.opponentScore = 18; tie.resolveRack();
-    expect(tie.outcome).toBe('OPPONENT_WIN');
-    expect(tiedHeartLoss).toHaveBeenCalledOnce();
+    expect(tie.outcome).toBe('PLAYING');
+    expect(tie.scoreboard).toMatchObject({ playerScore: 0, opponentScore: 0, playerPocketCount: 0, opponentPocketCount: 0 });
+    expect(tie.balls.every(ball => !ball.pocketed)).toBe(true);
+    expect(tiedHeartLoss).not.toHaveBeenCalled();
+    expect(tiedRoundRestart).not.toHaveBeenCalled();
   });
 
   it('lets the opponent pocket a ball after a player shot and records the scoreboard count', () => {

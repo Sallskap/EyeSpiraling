@@ -334,10 +334,12 @@ export class PaulPoolGame {
   }
   private resolveOpponentRack(): void {
     if (this.outcome !== 'PLAYING') return;
-    if (this.opponentScore > this.score || this.opponentScore === this.score) {
+    if (this.opponentScore > this.score) {
       this.outcome = 'OPPONENT_WIN';
       this.onHeartLoss();
       this.onRoundReset();
+    } else if (this.opponentScore === this.score) {
+      this.resetRack();
     } else { this.outcome = 'CLEAR'; this.onAwardSouls(this.score); }
   }
   resolveRack(): void { this.resolveOpponentRack(); }
