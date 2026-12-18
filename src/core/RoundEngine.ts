@@ -21,6 +21,14 @@ export function isChamberEdgeClick(x: number, y: number, width: number, height: 
   if (x < 0 || y < 0 || x > width || y > height) return false;
   return x <= tolerance || y <= tolerance || x >= width - tolerance || y >= height - tolerance;
 }
+export function scannerClueDisplayDurationMs(targetDurationMs: number, baseTargetDurationMs: number, fleetingStacks: number, fractionalStacks: number): number {
+  const safe = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
+  const targetDuration = safe(targetDurationMs), baseDuration = safe(baseTargetDurationMs);
+  const fleeting = safe(fleetingStacks), fractional = safe(fractionalStacks);
+  const fractionDuration = targetDuration / (1 + fractional);
+  const fleetingCap = fleeting > 0 ? baseDuration / (fleeting + 1) : Number.POSITIVE_INFINITY;
+  return Math.max(500, Math.min(fractionDuration, fleetingCap));
+}
 export function machineLearningClickKind(hitKind: 'TARGET' | 'AMBIENT' | 'ABSORBED' | 'MISS', edgeHit: boolean): LearningClickKind {
   if (hitKind === 'TARGET') return 'CLICK';
   if (hitKind === 'AMBIENT' || hitKind === 'MISS' && edgeHit) return 'MISS';
@@ -1247,11 +1255,9 @@ export class RoundEngine {
     const targetDurationUncappedMs = this.shrinkDurationMs
       + (this.activeCultIds.includes('LILITH') ? this.modifierRuntime.value('duplicateExpirySeconds') * extraCopyCount * 1_000 : 0);
     const fleetingStacks = this.modifierRuntime.count('FLEETING_OMEN');
-    const targetDurationMs = fleetingStacks
-      ? Math.min(targetDurationUncappedMs, this.baseShrinkDurationMs / (fleetingStacks + 1))
-      : targetDurationUncappedMs;
+    const targetDurationMs = targetDurationUncappedMs;
     const clueWindowStacks = Math.max(0, this.modifierRuntime.count('CLUE_WINDOW_FRACTION'));
-    this.clueVisibleUntilMs = this.simulationTimeMs + targetDurationMs / (1 + clueWindowStacks);
+    this.clueVisibleUntilMs = this.simulationTimeMs + scannerClueDisplayDurationMs(targetDurationMs, this.baseShrinkDurationMs, fleetingStacks, clueWindowStacks);
     if (volatileStacks > 0) {
       for (const [index, entity] of this.activeTargetEntities().entries()) {
         const channelId = index === 0 ? 'target-shrink' : this.volatileTargetTimerId(entity.id);

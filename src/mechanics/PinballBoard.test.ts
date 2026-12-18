@@ -4,7 +4,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_PARTS, PinballBoard, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
@@ -445,10 +445,15 @@ describe('Pinball board shop and editor', () => {
     expect(board.floors[1].some(item => item.id === blocked.id && item.x === .5 && item.y === .5)).toBe(false);
   });
 
-  it('allows board edits in preparation and shops, but blocks a live unpaused ritual', () => {
+  it('keeps shop and editor access free outside live rounds and gates live-round editing behind Circuitwright', () => {
+    expect(canAccessPinballShop(true, true, false, 'CULT_SELECT', 'READY')).toBe(true);
+    expect(canAccessPinballShop(true, false, false, 'ROUND_ACTIVE', 'ACTIVE')).toBe(false);
+    expect(canAccessPinballShop(true, false, true, 'ROUND_ACTIVE', 'ACTIVE')).toBe(true);
+    expect(canAccessPinballShop(false, true, false, 'CULT_SELECT', 'READY')).toBe(false);
     expect(canEditPinballBoard(true, 'CULT_SELECT', 'READY')).toBe(true);
     expect(canEditPinballBoard(true, 'SHOP', 'ACTIVE')).toBe(true);
     expect(canEditPinballBoard(true, 'ROUND_ACTIVE', 'ACTIVE')).toBe(false);
+    expect(canEditPinballBoard(true, 'ROUND_ACTIVE', 'ACTIVE', false, false, true)).toBe(true);
     expect(canEditPinballBoard(true, 'ROUND_ACTIVE', 'ACTIVE', true)).toBe(true);
     expect(canEditPinballBoard(true, 'ROUND_ACTIVE', 'ACTIVE', false, true)).toBe(true);
     expect(canEditPinballBoard(false, 'CULT_SELECT', 'READY')).toBe(false);
@@ -457,6 +462,9 @@ describe('Pinball board shop and editor', () => {
 
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('setPinballEditMode(editing => !editing)');
+    expect(app).toContain('canAccessPinballShop');
+    expect(app).toContain('canEditPinballBoard(!!pinballRef.current, gamePhase, round.status, paused, shopOverlayOpen, circuitwrightOwned)');
+    expect(app).toContain('outsideLiveShop, circuitwrightOwned, gamePhase, round.status, paused');
     expect(app).toContain("round.status === 'READY'");
     expect(app).toContain('event.stopPropagation(); togglePinballEditor();');
     expect(app).toContain('{pinballEditMode && pinballEditorAllowed && pinballEditorState && <div class="pinball-editor"');

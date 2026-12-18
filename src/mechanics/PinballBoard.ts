@@ -55,8 +55,11 @@ const LIVE_PINBALL_PHASES = new Set(['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_RO
 export function isPinballRunLive(phase: string, roundStatus: string, paused: boolean, shopOverlayOpen: boolean): boolean {
   return !paused && !shopOverlayOpen && roundStatus === 'ACTIVE' && LIVE_PINBALL_PHASES.has(phase);
 }
-export function canEditPinballBoard(hasPinball: boolean, phase: string, roundStatus: string, paused = false, shopOverlayOpen = false): boolean {
-  return hasPinball && !isPinballRunLive(phase, roundStatus, paused, shopOverlayOpen);
+export function canEditPinballBoard(hasPinball: boolean, phase: string, roundStatus: string, paused = false, shopOverlayOpen = false, circuitwright = false): boolean {
+  return hasPinball && (!isPinballRunLive(phase, roundStatus, paused, shopOverlayOpen) || circuitwright);
+}
+export function canAccessPinballShop(hasPinball: boolean, availableOutsideLiveRound: boolean, circuitwright: boolean, phase: string, roundStatus: string, paused = false): boolean {
+  return hasPinball && (availableOutsideLiveRound || circuitwright && isPinballRunLive(phase, roundStatus, paused, false));
 }
 export function pinballPartFlipperSegment(part: PinballPart, progress: number): [number, number, number, number] | null {
   if (!part.flipperSide || !part.flipperSize) return null;

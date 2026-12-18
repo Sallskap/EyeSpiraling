@@ -29,7 +29,7 @@ import { TitleScreen } from './TitleScreen';
 import { SaveFileFlow } from './SaveFileFlow';
 import { loadSaveSlots, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
 import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, type PinballBoardSave, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
-import { canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
+import { canAccessPinballShop, canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
 import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
 import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
@@ -921,10 +921,12 @@ export function App() {
     setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
   };
 
-  const pinballEditorAllowed = canEditPinballBoard(!!pinballRef.current, gamePhase, round.status, paused, shopOverlayOpen);
+  const circuitwrightOwned = inventory.boons.includes('PINBALL_PARTS_BOON');
+  const pinballEditorAllowed = canEditPinballBoard(!!pinballRef.current, gamePhase, round.status, paused, shopOverlayOpen, circuitwrightOwned);
   const buyPinballPart = (type: PinballPartType) => {
     const pinball = pinballRef.current;
-    if (!pinball || !(gamePhase === 'SHOP' || shopOverlayOpen)) return;
+    const outsideLiveShop = gamePhase === 'SHOP' || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase);
+    if (!pinball || !canAccessPinballShop(!!pinball, outsideLiveShop, circuitwrightOwned, gamePhase, round.status, paused)) return;
     const count = pinballPartPurchasesRef.current.get(type) ?? 0;
     const cost = pinballPartCost(type, count);
     const part = purchasePinballPart(pinball.board, soulWalletRef.current, pinballPartPurchasesRef.current, type);
@@ -1101,7 +1103,7 @@ export function App() {
   const ready = round.status === 'READY';
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
-  const pinballShopOpen = !!pinballRef.current && (inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase));
+  const pinballShopOpen = canAccessPinballShop(!!pinballRef.current, inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase), circuitwrightOwned, gamePhase, round.status, paused);
   const pinballContinueBlocked = !!pinballRef.current && !pinballRef.current.board.canContinue;
   const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
   const nyarlathotepShopActive = usesPricedBoonBundleShop(!!shopRef.current?.isNyaRcolepticShopOpen, nyarlathotepBossDraft, shopOverlayOpen);

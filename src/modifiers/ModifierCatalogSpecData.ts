@@ -654,7 +654,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 1,
-    "description": "Unlocks the Pinball in-machine shop and board editor. Boon parts can be held freely and placed during the shop.",
+    "description": "Circuitwright allows access to the Pinball parts shop and board editor while a round is actively running. The shop and editor are available outside live rounds without this Boon.",
     "cost": 9
   },
   {

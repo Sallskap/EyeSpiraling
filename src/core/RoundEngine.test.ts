@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { isChamberEdgeClick, machineLearningClickKind, RoundEngine } from './RoundEngine';
+import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs } from './RoundEngine';
 import { GameStateMachine } from './GameStateMachine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
@@ -48,6 +48,23 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
+  it('caps Fleeting Omen clue visibility using stack plus one without shortening target expiry', () => {
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 1, 0)).toBe(3_000);
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 3, 0)).toBe(1_500);
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 1, 1)).toBe(3_000);
+    expect(scannerClueDisplayDurationMs(Number.NaN, Number.NaN, Number.NaN, -1)).toBe(500);
+    expect(scannerClueDisplayDurationMs(500, 6_000, 3, 0)).toBe(500);
+
+    const fleeting = MODIFIER_REGISTRY.getHazard('FLEETING_OMEN')!;
+    const engine = new RoundEngine(catalog, 'fleeting-is-clue-only', { shrinkDurationMs: 6_000, modifiers: [{ modifier: fleeting, stacks: 1 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().targetRemainingMs).toBe(6_000);
+    expect(engine.snapshot().scannerVisible).toBe(true);
+    engine.tick(3_001);
+    expect(engine.snapshot().targetRemainingMs).toBeLessThan(3_000);
+    expect(engine.snapshot().scannerVisible).toBe(false);
+  });
+
   it('heals up to one Heart per Home Ward stack on separate half-health crossings, up to the per-round trigger cap', () => {
     const events = new EventBus();
     const restored: number[] = [];
