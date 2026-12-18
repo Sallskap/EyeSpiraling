@@ -120,8 +120,6 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   PINBALL_BLIGHT: 'Enables Randall’s Favorite Game (the Brotherhood pinball mini-game) for this ritual, independent of active cult selection.',
   PINBALL_PARTS_BOON: 'Circuitwright lets you open the Pinball parts shop and edit its board while a round is actively running. The shop and editor are available outside live rounds without this Boon.',
   PINBALL_SECOND_FLOOR_BOON: 'Adds a second floor with a mirrored set of all purchased Boon parts and acquired Blight parts. Place at least half, rounded up, of its parts before continuing. Scoring Boons double and movement kicks gain 50% on floor two.',
-  PINBALL_DRAIN_BLIGHT: 'Adds a detrimental drain trap to Pinball. The in-machine shop also offers a drain hole, cursed bumper, and speed damper for Banked Souls; place every Blight part before continuing.',
-  PINBALL_PISTON_BLIGHT: 'Adds two-way pistons that can knock the ball toward scoring lanes or hazards. Additional drain holes, cursed bumpers, and speed dampers are available in the in-machine shop. Place every Blight part before continuing.',
   PAUL_S_FAVORITE_GAME: 'Play solo pool with a max(4, 10 − stacks) second shot timer. Scratches cost a Heart, object balls award their face values, and pocketing all object balls clears the ritual for 30 Souls per copy.',
   POOL_DRAG_REDUCTION: 'In Paul’s Favorite Game, reduces ball and table drag by 10% per stack, up to 50%.',
   POOL_BALL_BOUNCE: 'In Paul’s Favorite Game, increases ball-to-ball bounciness by 5% per stack, up to 25%.',

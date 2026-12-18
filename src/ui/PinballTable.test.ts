@@ -99,7 +99,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('pinballEditorState.placedParts.map');
     expect(app).toContain('pinballEditorState.inventoryParts.map');
     expect(app).toContain('FLOOR 2 SOCKET INVENTORY · DRAG TO BOARD');
-    expect(app).toContain('appliedPinballModifierCountsRef.current.get(pinball.board)');
+    expect(app).toContain("if (boons.includes('PINBALL_SECOND_FLOOR_BOON')) pinball.board.unlockSecondFloor()");
     expect(app).toContain('pinballBoardRef.current = null');
   });
 

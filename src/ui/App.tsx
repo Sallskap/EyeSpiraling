@@ -52,6 +52,13 @@ const CULTS: readonly { id: CultId; name: string; description: string }[] = [
 ];
 const GAUNTLET_CULTS: readonly CultId[] = ['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP'];
 
+function validModifierInventory(boons: readonly string[], blights: readonly string[]) {
+  return {
+    boons: boons.filter(id => !!MODIFIER_REGISTRY.getBoon(id)),
+    hazards: blights.filter(id => !!MODIFIER_REGISTRY.getHazard(id)),
+  };
+}
+
 const emptyRound: RoundSnapshot = {
   status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max,
   souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, roundDurationMs: GAME_CONFIG.standardRound.durationMs, targetRemainingMs: 0, intrudingSpawnRemainingMs: 0, oddOutSpawnRemainingMs: 0, doubleAgentSpawnRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
@@ -120,7 +127,6 @@ export function App() {
   const firstTriggerGateRef = useRef(new FirstTriggerGate());
   const bossPhaseTriggerResetPendingRef = useRef(false);
   const pinballPartPurchasesRef = useRef(new Map<PinballPartType, number>());
-  const appliedPinballModifierCountsRef = useRef(new WeakMap<PinballBoard, Map<string, number>>());
   const fieldSizeRef = useRef({ width: 0, height: 0 });
   const topbarDock = useDraggableDock('topbar');
   const fieldDock = useDraggableDock('field');
@@ -143,17 +149,8 @@ export function App() {
     setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
     setTemporaryHazardIds(manager.temporaryHazards().map((item) => item.id));
   };
-  const applyPinballBoardModifiers = (pinball: PinballWidget, boons: readonly string[], hazards: readonly string[]) => {
-    let applied = appliedPinballModifierCountsRef.current.get(pinball.board);
-    if (!applied) { applied = new Map(); appliedPinballModifierCountsRef.current.set(pinball.board, applied); }
-    const counts = new Map<string, number>();
-    [...boons, ...hazards].forEach(id => counts.set(id, (counts.get(id) ?? 0) + 1));
-    if ((counts.get('PINBALL_SECOND_FLOOR_BOON') ?? 0) > 0) pinball.board.unlockSecondFloor();
-    for (const [id, type] of [['PINBALL_DRAIN_BLIGHT', 'DRAIN'], ['PINBALL_PISTON_BLIGHT', 'TWO_WAY_PISTON']] as const) {
-      const additional = Math.max(0, (counts.get(id) ?? 0) - (applied.get(id) ?? 0));
-      for (let i = 0; i < additional; i++) pinball.board.addPart(type);
-    }
-    applied.clear(); counts.forEach((count, id) => applied!.set(id, count));
+  const applyPinballBoardModifiers = (pinball: PinballWidget, boons: readonly string[]) => {
+    if (boons.includes('PINBALL_SECOND_FLOOR_BOON')) pinball.board.unlockSecondFloor();
   };
   const persistTestInventory = (boons: readonly string[], hazards: readonly string[], cultStack = testCultStack) => {
     try { localStorage.setItem(TEST_INVENTORY_STORAGE_KEY, serializeTestInventory({ boons, hazards, cultStack })); }
@@ -169,7 +166,7 @@ export function App() {
 
   useEffect(() => {
     const pinball = pinballRef.current;
-    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons, inventory.hazards);
+    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons);
     const chessStacks = inventory.hazards.filter(id => id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = inventory.hazards.filter(id => id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = inventory.hazards.filter(id => id === 'CHESTER_PAWN_BLIGHT').length;
@@ -202,7 +199,7 @@ export function App() {
     const run = runSetupRef.current;
     const pinballActive = shouldActivatePinball({
       brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
-      pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)),
+      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
       pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'),
       homecomingRound: run?.isGauntlet ? run.round : gauntletRef.current?.snapshot().round ?? 0,
       azathoth: run?.isAzathoth === true,
@@ -210,7 +207,7 @@ export function App() {
     if (pinballActive && !pinballRef.current) {
       pinballRef.current = createPinballWidget(0);
       pinballRef.current.floor = savedPinballFloorRef.current;
-      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
     }
     else if (!pinballActive && pinballRef.current) { pinballRef.current.setEnabled(false); pinballRef.current = null; setPinballView({ score: 0, active: false, cooldownMs: 0 }); }
@@ -219,11 +216,11 @@ export function App() {
   useEffect(() => {
     const homecomingPinball = ['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'SHOP'].includes(gamePhase)
       && (gauntletRef.current?.snapshot().round ?? 0) >= 5;
-    const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)), pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
+    const previewPinball = shouldActivatePinball({ brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && testCultStack.includes('BROTHERHOOD')), pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'), pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: homecomingPinball ? gauntletRef.current?.snapshot().round ?? 5 : 0, azathoth: gamePhase === 'AZATHOTH' });
     if (previewPinball && !pinballRef.current) {
       pinballRef.current = createPinballWidget(0);
       pinballRef.current.floor = savedPinballFloorRef.current;
-      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
       setMinigameVersion(version => version + 1);
     } else if (!previewPinball && round.status === 'READY' && pinballRef.current) {
@@ -427,7 +424,7 @@ export function App() {
     const initialRemainingMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : undefined;
     if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
-    const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(entry.modifier.id)), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
+    const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? createPinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     pinball?.beginRound();
     if (pinball) pinball.board.setRequiredBlights(requiredPinballBlights(chosen));
@@ -454,7 +451,7 @@ export function App() {
       setMessage('Nyarlathotep refunds your inventory. Re-draft Boons and Hazards before the encounter ends.');
     }
     pinballRef.current = pinball;
-    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons, inventory.hazards);
+    if (pinball) applyPinballBoardModifiers(pinball, inventory.boons);
     const chesterStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
@@ -698,7 +695,7 @@ export function App() {
     shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
     if (savedProgress?.ritualsStarted) {
       shopRef.current.restoreInventory({ boons: savedProgress.boons ?? [], hazards: savedProgress.blights ?? [] });
-      setInventory({ boons: [...(savedProgress.boons ?? [])], hazards: [...(savedProgress.blights ?? [])] });
+      setInventory(validModifierInventory(savedProgress.boons ?? [], savedProgress.blights ?? []));
     } else if (chosen !== 'TEST') setInventory({ boons: [], hazards: [] });
     setTemporaryHazardIds([]);
     savedPinballFloorRef.current = 1;
@@ -794,7 +791,7 @@ export function App() {
     const run = runSetupRef.current;
     const keepPinball = shouldActivatePinball({
       brotherhoodCult: cult === 'BROTHERHOOD' || (cult === 'TEST' && next.includes('BROTHERHOOD')) || (run?.isGauntlet === true && (run.round >= 5 || GAUNTLET_CULTS.slice(0, run.round).includes('BROTHERHOOD'))),
-      pinballBlight: inventory.hazards.some(id => ['PINBALL_BLIGHT', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(id)),
+      pinballBlight: inventory.hazards.includes('PINBALL_BLIGHT'),
       pinballBoon: inventory.boons.some(id => id === 'PINBALL_PARTS_BOON' || id === 'PINBALL_SECOND_FLOOR_BOON'),
       homecomingRound: run?.isGauntlet ? run.round : 0,
       azathoth: run?.isAzathoth === true,
@@ -805,7 +802,7 @@ export function App() {
       setPinballView({ score: 0, active: false, cooldownMs: 0 });
     } else if (keepPinball && !pinballRef.current) {
       pinballRef.current = createPinballWidget(0);
-      applyPinballBoardModifiers(pinballRef.current, inventory.boons, inventory.hazards);
+      applyPinballBoardModifiers(pinballRef.current, inventory.boons);
       setPinballView({ score: 0, active: pinballRef.current.isActive, cooldownMs: pinballRef.current.cooldownRemainingMs });
     }
     setMinigameVersion(version => version + 1);
@@ -1012,7 +1009,6 @@ export function App() {
     gauntletRef.current = null;
     pinballRef.current = null;
     pinballBoardRef.current = null;
-    appliedPinballModifierCountsRef.current = new WeakMap();
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     pinballPartPurchasesRef.current.clear();
@@ -1195,7 +1191,7 @@ export function App() {
     const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
     const chosen = (progress.lastCult as CultId | null) ?? 'LILITH';
     soulWalletRef.current.set(progress.souls);
-    setInventory({ boons: [...(progress.boons ?? [])], hazards: [...(progress.blights ?? [])] });
+    setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
     setTemporaryHazardIds([]);
     if (progress.pinballBoard) {
       const board = new PinballBoard();
@@ -1204,9 +1200,6 @@ export function App() {
         pinballBoardRef.current = board;
         pinballPartPurchasesRef.current.clear();
         for (const part of board.acquiredParts) pinballPartPurchasesRef.current.set(part.type, (pinballPartPurchasesRef.current.get(part.type) ?? 0) + 1);
-        const applied = new Map<string, number>();
-        [...(progress.boons ?? []), ...(progress.blights ?? [])].forEach(id => applied.set(id, (applied.get(id) ?? 0) + 1));
-        appliedPinballModifierCountsRef.current.set(board, applied);
       } catch { pinballBoardRef.current = new PinballBoard(); }
     } else pinballBoardRef.current = null;
     savedPinballFloorRef.current = progress.pinballFloor === 2 ? 2 : 1;
@@ -1226,7 +1219,7 @@ export function App() {
     shop.configureDraft(Math.max(1, savedRound - 1), false, { cult: chosen });
     shop.setForcedHazardPicks(resumedCampaign.draftPicks);
     shopRef.current = shop;
-    setInventory({ boons: [...(progress.boons ?? [])], hazards: [...(progress.blights ?? [])] });
+    setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
     setTemporaryHazardIds([]);
     setCult(chosen);
     setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: savedRound, souls: progress.souls });

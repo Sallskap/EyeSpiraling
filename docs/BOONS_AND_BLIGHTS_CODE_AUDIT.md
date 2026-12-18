@@ -10,7 +10,7 @@
 - `LINE_NOISE` now feeds its additive blur delta through the RoundSnapshot to `RitualCanvas`; a CSS custom property composes it with existing shop and boss-phase blur instead of replacing either effect.
 - New-save identity selection omits the Yahir/Nahia caption while retaining the Y/N mark, Flip, question, and checkmark. Confirmation persists the identity once per save; an expanding circle interpolates to `#ffffff`, and its `animationend` event enters ritual at the fill animation endpoint.
 
-The active catalog contains 63 Boons and 66 Blights (129 regular modifiers total); all 66 Blights are itemized in the behavior reference across the roster and TEST/minigame/Pinball follow-up sections, and the six Common–Ancient tiers are represented. The prompting-tab Blight category counts sum to 61; the five additional catalog entries are Fading Clue (`CLUE_WINDOW_FRACTION`), Sub-Tag Scramble (`SUB_TAG_SCRAMBLE`), Please Hold (`PLEASE_HOLD`), Drain Trap (`PINBALL_DRAIN_BLIGHT`), and Two-Way Pistons (`PINBALL_PISTON_BLIGHT`). These remain regular tiered Blights; Pinball board parts in `src/data/pinballParts.ts` are the separate tier-exempt data. Catalog data lives in `src/modifiers/ModifierCatalogSpecData.ts` and is normalized by `ModifierCatalog.ts`; stack aggregation is in `ModifierRuntime.ts`; offers/inventory are handled by `DraftManager.ts` and `ShopEngine.ts`; round effects are handled by `RoundEngine.ts` and `CultMechanics.ts`; scanner/field/Heart rendering is in `BottomScanner.tsx`, `RitualCanvas.tsx`, and `App.tsx`.
+The active modifier catalog contains 63 Boons and 64 Blights (127 regular modifiers total), all assigned one of the six Common–Ancient tiers. The prompting-tab Blight category counts sum to 61; the three additional regular Blights are Fading Clue (`CLUE_WINDOW_FRACTION`), Sub-Tag Scramble (`SUB_TAG_SCRAMBLE`), and Please Hold (`PLEASE_HOLD`). Drain Trap (`DRAIN`) and Two-Way Piston (`TWO_WAY_PISTON`) are Pinball board-part types in `src/data/pinballParts.ts`, not regular modifier Blights; their `kind: BLIGHT` describes board-part behavior and does not give them modifier tiers. Catalog data lives in `src/modifiers/ModifierCatalogSpecData.ts` and is normalized by `ModifierCatalog.ts`; stack aggregation is in `ModifierRuntime.ts`; offers/inventory are handled by `DraftManager.ts` and `ShopEngine.ts`; round effects are handled by `RoundEngine.ts` and `CultMechanics.ts`; scanner/field/Heart rendering is in `BottomScanner.tsx`, `RitualCanvas.tsx`, and `App.tsx`.
 
 ## Behavior audit
 
@@ -18,7 +18,7 @@ Recent mechanics: Fading Clue (`CLUE_WINDOW_FRACTION`) gates clue visibility to 
 
 The numbered status list in [BOONS_AND_BLIGHTS_BEHAVIOR.md](BOONS_AND_BLIGHTS_BEHAVIOR.md) is the item-by-item audit, with status labels tied to concrete consumers. Key additions in this pass:
 
-The regression suite asserts the exact 63/66 catalog counts, one-sided Boon/Blight classification, explicit nonzero stack caps, valid tiers, no Dud IDs, and separate tierless Pinball board parts. The timer parity check covers each Blight declaring an expiry bonus; stat-delta tests and runtime snapshot tests check additive consumers. A count of source references is not used as a proxy for catalog coverage.
+The regression suite asserts the exact 63/64 catalog counts, one-sided Boon/Blight classification, explicit nonzero stack caps, valid tiers, no Dud IDs, and tierless Pinball board parts. It also verifies Drain Trap and Two-Way Piston exist only as Pinball parts and cannot enter regular Blight offers. The timer parity check covers each Blight declaring an expiry bonus; stat-delta tests and runtime snapshot tests check additive consumers. A count of source references is not used as a proxy for catalog coverage.
 
 - `EARLY_WARNING_RING`: `RoundEngine` publishes per-entity warning pulse state; `RitualCanvas` renders yellow target and blue ambient rings.
 - `THESPIAN_S_GRACE`: successful target excisions roll the refresh chance; `App` calls the DraftManager scanner-Blight reroll hook and refreshes active modifiers.
@@ -48,7 +48,7 @@ The regression suite asserts the exact 63/66 catalog counts, one-sided Boon/Blig
 
 ## Completion status
 
-All 129 regular catalog entries are accounted for in the current behavior reference and classified on the correct side of the Boon/Blight catalogs. Homecoming encounter updates, hazard telegraphs, clue-only Fleeting Omen capping, additive Line Noise blur/timer deltas, Nyarlcoleptic run cadence, mode-specific Loki/Fecundity target copies, progressive Omniscient Lens reveal, and base-15 ambient scaling have focused regressions. Special-case tests verify that Volatile Deck does not change offer counts or acquired-stack thresholds.
+All 127 regular catalog entries are accounted for in the current behavior reference and classified on the correct side of the Boon/Blight catalogs. Homecoming encounter updates, hazard telegraphs, clue-only Fleeting Omen capping, additive Line Noise blur/timer deltas, Nyarlcoleptic run cadence, mode-specific Loki/Fecundity target copies, progressive Omniscient Lens reveal, and base-15 ambient scaling have focused regressions. Special-case tests verify that Volatile Deck does not change offer counts or acquired-stack thresholds.
 
 `vercel.json` is present and rewrites non-asset paths to `/index.html` for Vite SPA routing.
 

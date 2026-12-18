@@ -1512,30 +1512,6 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "temporary": false
   },
   {
-    "id": "PINBALL_DRAIN_BLIGHT",
-    "name": "Drain Trap",
-    "scope": "GLOBAL",
-    "tier": "Uncommon",
-    "group": "Other",
-    "roster": "GLOBAL",
-    "stackLimit": 5,
-    "kind": "BLIGHT",
-    "description": "Adds a detrimental drain trap to Pinball. The in-machine shop also offers a drain hole, cursed bumper, and speed damper for Banked Souls; place every Blight part before continuing.",
-    "temporary": false
-  },
-  {
-    "id": "PINBALL_PISTON_BLIGHT",
-    "name": "Two-Way Pistons",
-    "scope": "GLOBAL",
-    "tier": "Rare",
-    "group": "Other",
-    "roster": "GLOBAL",
-    "stackLimit": 3,
-    "kind": "BLIGHT",
-    "description": "Adds two-way piston parts that can knock the ball toward scoring lanes or hazards. Additional drain holes, cursed bumpers, and speed dampers are available in the in-machine shop. Place every Blight part before continuing.",
-    "temporary": false
-  },
-  {
     "id": "OPPONENT_WHITE_BLIGHT",
     "name": "♟️ White King's Gambit",
     "scope": "GLOBAL",

@@ -20,11 +20,13 @@ describe('Pinball board shop and editor', () => {
     expect(resumed.secondFloor).toBe(true);
     expect(resumed.getEditorState(2).floorTwoRequired).toBe(board.getEditorState(2).floorTwoRequired);
   });
-  it('offers five customization Boons and Blights across the main modifier catalog', () => {
-    const pinballIds = ['PINBALL_BLIGHT', 'PINBALL_PARTS_BOON', 'PINBALL_SECOND_FLOOR_BOON', 'PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'];
+  it('keeps Pinball unlock modifiers separate from editor Blight parts', () => {
+    const pinballIds = ['PINBALL_BLIGHT', 'PINBALL_PARTS_BOON', 'PINBALL_SECOND_FLOOR_BOON'];
     const catalogIds = [...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => item.id);
     expect(pinballIds.every(id => catalogIds.includes(id))).toBe(true);
-    expect(pinballIds).toHaveLength(5);
+    expect(BLIGHT_CATALOG.some(item => ['PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(item.id))).toBe(false);
+    expect(PINBALL_PARTS.find(part => part.type === 'DRAIN')).toMatchObject({ kind: 'BLIGHT' });
+    expect(PINBALL_PARTS.find(part => part.type === 'TWO_WAY_PISTON')).toMatchObject({ kind: 'BLIGHT' });
     expect(PINBALL_PARTS).toHaveLength(15);
   });
 
