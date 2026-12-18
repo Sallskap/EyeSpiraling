@@ -47,7 +47,7 @@ Hovering or keyboard-focusing a Pinball part in the shop, inventory, or placed-p
 
 With Floor 2 unlocked, touching the Floor 1 ceiling sends the ball through Floor 2's bottom hole and launches it upward at a minimum speed of `0.9`; stronger incoming speed, horizontal position, and acceleration carry into the transition.
 
-Starting a ritual returns the active Pinball view to Floor 1 without resetting saved floor layouts. If the ball gets outside a side wall or underneath/beyond a yellow guide line, it is recentered horizontally while its vertical position and velocity are kept.
+Starting a ritual returns the active Pinball view to Floor 1 without resetting saved floor layouts. If the ball gets outside a side wall or underneath/beyond a yellow guide line, it is recentered horizontally while its vertical position and velocity are kept. While active on the playfield, a rolling eight-second watchdog tracks traveled distance and displacement; if both remain at or below `.035` normalized units, the ball teleports to a seeded-random open spot clear of walls, bumpers, placed parts, and sockets, with safe velocity and fresh stuck tracking.
 
 
-The Please Unlock Ritual overlay draws a directional swipe bar with an arrow handle at its start. Pressing away from the handle does not start an attempt; the pointer must travel to the far end, with no more than 24 CSS pixels of perpendicular drift. A stray cancels that attempt. Two stacks with `w4y` retain the up/down directions and faster cadence.
+The Please Unlock Ritual overlay draws a directional swipe bar with a draggable arrow handle and green progress fill. Pressing outside its circular handle hitbox does not start an attempt. The hit radius is `36 / sqrt(stacks)` CSS pixels with a 14 px minimum; dragging outside the lesser of that radius or 24 CSS pixels perpendicular to the bar snaps progress back and cancels the attempt. Two stacks with `w4y` retain the up/down directions and faster cadence.

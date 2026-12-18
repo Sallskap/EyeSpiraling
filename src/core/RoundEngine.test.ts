@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs, unlockSliderPositions } from './RoundEngine';
+import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs, unlockSliderHitboxRadius, unlockSliderPositions } from './RoundEngine';
 import { GameStateMachine } from './GameStateMachine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
@@ -1060,7 +1060,28 @@ describe('RoundEngine', () => {
     expect(engine.pointerUp(shortSwipe.x, shortSwipe.y)).toBe(false);
     engine.pointerDown(handle.x, handle.y);
     engine.pointerMove(target.x, target.y);
+    expect(engine.snapshot().unlockProgress).toBe(1);
     expect(engine.pointerUp(target.x, target.y)).toBe(true);
+  });
+  it('fills unlock swipe progress while dragging and scales the circular handle hitbox down with stacks', () => {
+    expect(unlockSliderHitboxRadius(2)).toBeLessThan(unlockSliderHitboxRadius(1));
+    expect(unlockSliderHitboxRadius(100)).toBe(14);
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const engine = new RoundEngine(catalog, 'unlock-stack-scaled-handle', { modifiers: [{ modifier: unlock, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    for (let attempt = 0; attempt < 7 && !engine.snapshot().unlockDirection; attempt += 1) engine.tick(1_000);
+    const direction = engine.snapshot().unlockDirection!;
+    const { start, target } = unlockSliderPositions(direction, 800, 600);
+    engine.pointerDown(start.x + unlockSliderHitboxRadius(2) + 1, start.y);
+    expect(engine.snapshot().unlockProgress).toBe(0);
+    engine.pointerDown(start.x, start.y);
+    const midpoint = { x: (start.x + target.x) / 2, y: (start.y + target.y) / 2 };
+    engine.pointerMove(midpoint.x, midpoint.y);
+    expect(engine.snapshot().unlockProgress).toBeCloseTo(.5);
+    expect(engine.snapshot().unlockHandleRadiusPx).toBe(unlockSliderHitboxRadius(2));
+    engine.pointerMove(midpoint.x, midpoint.y + unlockSliderHitboxRadius(2) + 1);
+    expect(engine.snapshot().unlockProgress).toBe(0);
+    expect(engine.pointerUp(target.x, target.y)).toBe(false);
   });
   it('cancels an unlock swipe that drifts outside the strict vertical band, then allows a clean retry', () => {
     const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;

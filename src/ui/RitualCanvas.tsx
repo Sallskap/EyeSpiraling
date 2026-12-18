@@ -27,6 +27,8 @@ export interface RitualCanvasProps {
   readonly laserX?: number | null;
   readonly laserTelegraphing?: boolean;
   readonly unlockDirection?: UnlockDirection | null;
+  readonly unlockProgress?: number;
+  readonly unlockHandleRadiusPx?: number;
   readonly omniscientStacks?: number;
   readonly onPointerDown?: (x: number, y: number) => void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
@@ -96,7 +98,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const entitiesRef = useRef(entities);
   const drawRef = useRef<() => void>(() => {});
@@ -117,6 +119,8 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   const laserXRef = useRef(laserX);
   const laserTelegraphRef = useRef(laserTelegraphing);
   const unlockDirectionRef = useRef(unlockDirection);
+  const unlockProgressRef = useRef(unlockProgress);
+  const unlockHandleRadiusRef = useRef(unlockHandleRadiusPx);
   const consumedSliderClickRef = useRef(false);
   entitiesRef.current = entities;
   clickRef.current = onFieldClick;
@@ -135,6 +139,8 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
   laserXRef.current = laserX;
   laserTelegraphRef.current = laserTelegraphing;
   unlockDirectionRef.current = unlockDirection;
+  unlockProgressRef.current = unlockProgress;
+  unlockHandleRadiusRef.current = unlockHandleRadiusPx;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -430,7 +436,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
       if (unlockDirectionRef.current) {
         const direction = unlockDirectionRef.current;
         const horizontal = direction === 'LEFT' || direction === 'RIGHT';
-        const { handle } = unlockSliderPositions(direction, bounds.width, bounds.height);
+        const { start, handle } = unlockSliderPositions(direction, bounds.width, bounds.height, unlockProgressRef.current);
         context.save();
         context.fillStyle = 'rgba(8, 7, 12, .88)';
         context.fillRect(0, 0, bounds.width, bounds.height);
@@ -445,8 +451,10 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         context.stroke();
         const arrow = ({ LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓' } as const)[direction];
         context.shadowBlur = 0;
-        context.beginPath(); context.arc(handle.x, handle.y, 34, 0, Math.PI * 2);
-        context.fillStyle = '#7e22ce'; context.fill(); context.strokeStyle = '#f5d0fe'; context.lineWidth = 3; context.stroke();
+        context.beginPath(); context.moveTo(start.x, start.y); context.lineTo(handle.x, handle.y);
+        context.strokeStyle = 'rgba(34,197,94,.58)'; context.lineWidth = unlockHandleRadiusRef.current * 2; context.lineCap = 'round'; context.stroke();
+        context.beginPath(); context.arc(handle.x, handle.y, unlockHandleRadiusRef.current, 0, Math.PI * 2);
+        context.fillStyle = '#7e22ce'; context.fill(); context.strokeStyle = '#86efac'; context.lineWidth = 3; context.stroke();
         context.fillStyle = '#fff'; context.font = 'bold 42px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'middle';
         context.fillText(arrow, handle.x, handle.y);
         context.font = 'bold 13px ui-monospace, monospace'; context.fillStyle = '#f5d0fe';
@@ -489,7 +497,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx]);
 
   return (
     <canvas

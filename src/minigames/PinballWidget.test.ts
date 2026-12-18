@@ -1,12 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { GAME_CONFIG } from '../config/GameConfig';
-import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity, pinballNeedsCenterRescue } from './PinballWidget';
+import { PINBALL_BUMPERS, PINBALL_GEOMETRY, PINBALL_SCORE_AFTER_CLEAR, PINBALL_SCORE_CLEAR_THRESHOLD, PINBALL_STUCK_WINDOW_MS, PinballWidget, pinballFlipperSegment, pinballFlipperSurfaceVelocity, pinballNeedsCenterRescue } from './PinballWidget';
 import { canPinballAdvance } from './pinballAvailability';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { PinballBoard } from '../mechanics/PinballBoard';
+import { SeededRng } from '../core/Rng';
 
 describe('PinballWidget', () => {
+  it('teleports a nearly stationary playfield ball after the stuck window and resets its tracking', () => {
+    const pinball = new PinballWidget(0, new PinballBoard(), new SeededRng('stuck-ball-test'));
+    pinball.ballMode = 'PLAYFIELD';
+    pinball.ball = { x: .50, y: .12, vx: 0, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
+    pinball.tick(PINBALL_STUCK_WINDOW_MS - 1);
+    expect(pinball.stuckTeleportCount).toBe(0);
+    pinball.tick(1);
+    expect(pinball.stuckTeleportCount).toBe(1);
+    expect(pinball.ball.x).not.toBe(.50);
+    expect(pinball.ball.y).not.toBe(.12);
+    expect(pinball.ball.x).toBeGreaterThan(PINBALL_GEOMETRY.leftWall + pinball.ball.radius);
+    expect(pinball.ball.x).toBeLessThan(PINBALL_GEOMETRY.rightWall - pinball.ball.radius);
+    expect(pinball.ball.y).toBeGreaterThan(PINBALL_GEOMETRY.topWall + pinball.ball.radius);
+    expect(pinball.ball.y).toBeLessThan(PINBALL_GEOMETRY.lowerWallY);
+    expect(Number.isFinite(pinball.ball.vx) && Number.isFinite(pinball.ball.vy)).toBe(true);
+    expect(Math.hypot(pinball.ball.vx, pinball.ball.vy)).toBeGreaterThan(0);
+    expect(pinball.stuckTrackingElapsedMs).toBe(0);
+    pinball.tick(100);
+    expect(pinball.stuckTeleportCount).toBe(1);
+  });
+
   it('does not expose a manual drain button or Space-to-drain control', () => {
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).not.toMatch(/DRAIN BALL|Space drains|Space.*drain/i);

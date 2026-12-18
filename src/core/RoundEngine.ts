@@ -18,13 +18,23 @@ export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
 export type LearningClickKind = 'CLICK' | 'MISS' | null;
 export const UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX = 24;
 export const UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX = 36;
-export function unlockSliderPositions(direction: UnlockDirection, width: number, height: number): { handle: { x: number; y: number }; target: { x: number; y: number } } {
+export function unlockSliderHitboxRadius(stacks: number): number {
+  const safeStacks = Number.isFinite(stacks) ? Math.max(1, stacks) : 1;
+  return Math.max(14, UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX / Math.sqrt(safeStacks));
+}
+export function unlockSliderPositions(direction: UnlockDirection, width: number, height: number, progress = 0): { start: { x: number; y: number }; handle: { x: number; y: number }; target: { x: number; y: number } } {
+  let start: { x: number; y: number }, target: { x: number; y: number };
   if (direction === 'LEFT' || direction === 'RIGHT') {
     const y = height / 2;
-    return { handle: { x: width * (direction === 'LEFT' ? .8 : .2), y }, target: { x: width * (direction === 'LEFT' ? .2 : .8), y } };
+    start = { x: width * (direction === 'LEFT' ? .8 : .2), y };
+    target = { x: width * (direction === 'LEFT' ? .2 : .8), y };
+  } else {
+    const x = width / 2;
+    start = { x, y: height * (direction === 'UP' ? .8 : .2) };
+    target = { x, y: height * (direction === 'UP' ? .2 : .8) };
   }
-  const x = width / 2;
-  return { handle: { x, y: height * (direction === 'UP' ? .8 : .2) }, target: { x, y: height * (direction === 'UP' ? .2 : .8) } };
+  const fraction = clamp(Number.isFinite(progress) ? progress : 0, 0, 1);
+  return { start, target, handle: { x: start.x + (target.x - start.x) * fraction, y: start.y + (target.y - start.y) * fraction } };
 }
 export function unlockSliderSwipeCompletes(direction: UnlockDirection, end: { x: number; y: number }, width: number, height: number): boolean {
   const { target } = unlockSliderPositions(direction, width, height);
@@ -123,6 +133,8 @@ export interface RoundSnapshot {
   readonly laserX: number | null;
   readonly laserTelegraphing: boolean;
   readonly unlockDirection: UnlockDirection | null;
+  readonly unlockProgress: number;
+  readonly unlockHandleRadiusPx: number;
   readonly heartTentacled: boolean;
   readonly coralLineY: number | null;
   readonly coralLine: CoralLineSnapshot | null;
@@ -260,7 +272,8 @@ export class RoundEngine {
   private lastMachineLaserX: number | null = null;
   private nextUnlockAtMs = 0;
   private unlockDirection: UnlockDirection | null = null;
-  private unlockDragStart: { x: number; y: number } | null = null;
+  private unlockDragActive = false;
+  private unlockProgress = 0;
   private unlockDragInvalid = false;
   private chamberClockPaused = false;
   private graceBufferMs: number;
@@ -415,7 +428,7 @@ export class RoundEngine {
       else if (!previousDoubleAgent) this.doubleAgentSpawnRemainingMs = spawnCadence;
     }
     if (this.status === 'ACTIVE' && next.active('PLEASE_UNLOCK_RITUAL') && !hadUnlockSlider) this.nextUnlockAtMs = this.simulationTimeMs + this.nextUnlockIntervalMs();
-    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.unlockDragInvalid = false; this.nextUnlockAtMs = 0; this.syncChamberClockFreeze(); }
+    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragActive = false; this.unlockProgress = 0; this.unlockDragInvalid = false; this.nextUnlockAtMs = 0; this.syncChamberClockFreeze(); }
     if (this.status === 'ACTIVE' && next.active('HARPOON') && (!hadPrideFlag || previousPrideFlagStacks !== next.count('HARPOON'))) {
       this.nextPrideFlagAtMs = this.simulationTimeMs + this.prideFlagIntervalMs(next.count('HARPOON'));
     } else if (!next.active('HARPOON')) {
@@ -499,6 +512,8 @@ export class RoundEngine {
       laserX: this.machineLaserX(),
       laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
       unlockDirection: this.unlockDirection,
+      unlockProgress: this.unlockProgress,
+      unlockHandleRadiusPx: unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')),
       heartTentacled: this.status === 'ACTIVE' && this.heartTentacled,
       coralLineY: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs && this.coralLine.orientation === 'HORIZONTAL' ? this.coralLine.y1 : null,
       coralLine: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs ? {
@@ -576,7 +591,8 @@ export class RoundEngine {
     if (this.modifierRuntime.active('CURSOR_PIN')) this.nextCursorPinAtMs = this.simulationTimeMs + 5_000;
     this.nextMachineLaserAtMs = this.modifierRuntime.active('THE_MACHINE_IS_A_DEADLY_LASER') ? this.simulationTimeMs + this.machineLaserIntervalMs() : 0;
     this.unlockDirection = null;
-    this.unlockDragStart = null;
+    this.unlockDragActive = false;
+    this.unlockProgress = 0;
     this.unlockDragInvalid = false;
     this.chamberClockPaused = false;
     this.nextUnlockAtMs = this.modifierRuntime.active('PLEASE_UNLOCK_RITUAL') ? this.simulationTimeMs + this.nextUnlockIntervalMs() : 0;
@@ -969,11 +985,7 @@ export class RoundEngine {
       this.checkMachineLaserMouseContact();
     }
     if (this.unlockDirection) {
-      if (this.unlockDragStart) {
-        const horizontal = this.unlockDirection === 'LEFT' || this.unlockDirection === 'RIGHT';
-        const stray = horizontal ? Math.abs(y - this.unlockDragStart.y) : Math.abs(x - this.unlockDragStart.x);
-        if (stray > UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX) { this.unlockDragStart = null; this.unlockDragInvalid = true; }
-      }
+      this.updateUnlockDrag(x, y);
       return;
     }
     if (this.simulationTimeMs < this.cursorPinLockUntilMs) return;
@@ -990,6 +1002,26 @@ export class RoundEngine {
     }
   }
 
+  private updateUnlockDrag(x: number, y: number): void {
+    const direction = this.unlockDirection;
+    if (!direction || !this.unlockDragActive) return;
+    const radius = Math.min(UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX, unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')));
+    const { start, target } = unlockSliderPositions(direction, this.fieldWidth, this.fieldHeight);
+    const horizontal = direction === 'LEFT' || direction === 'RIGHT';
+    const perpendicularDrift = horizontal ? Math.abs(y - start.y) : Math.abs(x - start.x);
+    if (perpendicularDrift > radius) {
+      this.unlockProgress = 0;
+      this.unlockDragActive = false;
+      this.unlockDragInvalid = true;
+      this.notify();
+      return;
+    }
+    const span = horizontal ? target.x - start.x : target.y - start.y;
+    const travelled = horizontal ? x - start.x : y - start.y;
+    this.unlockProgress = clamp(span === 0 ? 0 : travelled / span, 0, 1);
+    this.notify();
+  }
+
   pointerLeave(pointerType: string = 'mouse'): void {
     if (pointerType === 'mouse') this.heldTargetId = null;
     if (pointerType === 'mouse') { this.mousePosition = null; this.lastMachineLaserX = null; }
@@ -997,9 +1029,12 @@ export class RoundEngine {
 
   pointerDown(x: number, y: number): void {
     if (this.status === 'ACTIVE' && this.unlockDirection) {
-      const { handle } = unlockSliderPositions(this.unlockDirection, this.fieldWidth, this.fieldHeight);
-      this.unlockDragStart = Math.hypot(x - handle.x, y - handle.y) <= UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX ? { x, y } : null;
+      const radius = unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL'));
+      const { start } = unlockSliderPositions(this.unlockDirection, this.fieldWidth, this.fieldHeight);
+      this.unlockDragActive = Math.hypot(x - start.x, y - start.y) <= radius;
+      this.unlockProgress = 0;
       this.unlockDragInvalid = false;
+      this.notify();
     }
     if (this.status === 'ACTIVE' && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
@@ -1036,14 +1071,19 @@ export class RoundEngine {
   pointerUp(x: number, y: number): boolean {
     this.heldTargetId = null;
     const direction = this.unlockDirection;
-    const start = this.unlockDragStart;
+    if (direction && this.unlockDragActive) this.updateUnlockDrag(x, y);
+    const active = this.unlockDragActive;
     const invalid = this.unlockDragInvalid;
-    this.unlockDragStart = null;
+    this.unlockDragActive = false;
     this.unlockDragInvalid = false;
-    if (!direction || !start || invalid) return false;
+    if (!direction || !active || invalid || this.unlockProgress < 1) {
+      if (direction) { this.unlockProgress = 0; this.notify(); }
+      return false;
+    }
     const success = unlockSliderSwipeCompletes(direction, { x, y }, this.fieldWidth, this.fieldHeight);
     if (!success) return false;
     this.unlockDirection = null;
+    this.unlockProgress = 0;
     this.syncChamberClockFreeze();
     const returnedMs = Math.max(1, this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')) * 1_000;
     for (const id of ['target-shrink', 'round']) {
@@ -1947,7 +1987,8 @@ export class RoundEngine {
     const choices: UnlockDirection[] = this.modifierRuntime.baseCount('PLEASE_UNLOCK_RITUAL') >= 2 && this.modifierRuntime.active('W4Y')
       ? ['LEFT', 'RIGHT', 'UP', 'DOWN'] : ['LEFT', 'RIGHT'];
     this.unlockDirection = choices[this.layoutRng.int(0, choices.length)]!;
-    this.unlockDragStart = null;
+    this.unlockDragActive = false;
+    this.unlockProgress = 0;
     this.unlockDragInvalid = false;
     this.syncChamberClockFreeze();
   }

@@ -1,6 +1,7 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import type { IMinigameDrain } from './IMinigameDrain';
 import { PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, type PinballPart } from '../mechanics/PinballBoard';
+import { SeededRng, type ISeededRng } from '../core/Rng';
 
 export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; ax?: number; ay?: number; }
 export type PinballBallMode = 'LAUNCHER' | 'PLAYFIELD';
@@ -16,6 +17,8 @@ export const PINBALL_GEOMETRY = {
 } as const;
 export const PINBALL_SCORE_CLEAR_THRESHOLD = 99_999;
 export const PINBALL_SCORE_AFTER_CLEAR = 45_454;
+export const PINBALL_STUCK_WINDOW_MS = 8_000;
+export const PINBALL_STUCK_MOVEMENT_THRESHOLD = .035;
 /** Radius is only about 1.4 times the ball radius, keeping bumpers compact. */
 export const PINBALL_BUMPERS = [
   { x: .34, y: .25, radius: .029 }, { x: .66, y: .27, radius: .029 },
@@ -27,6 +30,7 @@ const LAUNCHER_RISE_SPEED = .9;
 const FLIPPER_SWING_RATE = 14;
 const FLIPPER_LENGTH = .22;
 const FLIPPER_COLLISION_RADIUS = .010;
+let pinballInstanceSeed = 0;
 
 export function pinballNeedsCenterRescue(x: number, y: number): boolean {
   if (x < PINBALL_GEOMETRY.leftWall || x > PINBALL_GEOMETRY.rightWall) return true;
@@ -59,8 +63,15 @@ export class PinballWidget implements IMinigameDrain {
   floor: 1 | 2 = 1;
   private scoreThresholdReached = false;
   private readonly partCooldowns = new Map<number, number>();
+  private readonly stuckRng: ISeededRng;
+  private stuckElapsedMs = 0;
+  private stuckStartX = 0;
+  private stuckStartY = 0;
+  private stuckPath = 0;
+  private stuckTeleportCountValue = 0;
+  private physicsTravelledThisStep = 0;
 
-  constructor(startingScore = 0, board = new PinballBoard()) { this.score = startingScore; this.board = board; this.launch(); }
+  constructor(startingScore = 0, board = new PinballBoard(), stuckRng: ISeededRng = new SeededRng(`pinball-stuck-${++pinballInstanceSeed}`)) { this.score = startingScore; this.board = board; this.stuckRng = stuckRng; this.launch(); }
 
   /** Begin a new ritual on Floor 1 without changing either saved board layout. */
   beginRound(): void { this.floor = 1; this.launch(); }
@@ -73,7 +84,9 @@ export class PinballWidget implements IMinigameDrain {
       return;
     }
     if (!this.isActive) return;
+    const before = { x: this.ball.x, y: this.ball.y };
     this.stepPhysics(deltaMs / 1000);
+    this.updateStuckBallWatchdog(deltaMs, before);
     this.drainRemainder += this.baseDrainRatePerSecond * this.currentMultiplier * deltaMs / 1_000;
     const drain = Math.floor(this.drainRemainder);
     this.drainRemainder -= drain;
@@ -89,16 +102,73 @@ export class PinballWidget implements IMinigameDrain {
   }
 
   private launch(): void {
+    this.resetStuckTracking();
     this.ballMode = 'LAUNCHER';
     this.leftFlipperProgress = 0;
     this.rightFlipperProgress = 0;
     this.ball = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0, ax: 0, ay: 1.05 };
   }
 
+  private updateStuckBallWatchdog(deltaMs: number, before: { x: number; y: number }): void {
+    if (this.ballMode !== 'PLAYFIELD' || this.cooldownMs > 0 || !this.isActive) {
+      this.resetStuckTracking();
+      return;
+    }
+    if (this.stuckElapsedMs === 0) {
+      this.stuckStartX = before.x;
+      this.stuckStartY = before.y;
+    }
+    this.stuckPath += this.physicsTravelledThisStep;
+    this.stuckElapsedMs += deltaMs;
+    if (this.stuckElapsedMs < PINBALL_STUCK_WINDOW_MS) return;
+    const netMovement = Math.hypot(this.ball.x - this.stuckStartX, this.ball.y - this.stuckStartY);
+    if (this.stuckPath <= PINBALL_STUCK_MOVEMENT_THRESHOLD && netMovement <= PINBALL_STUCK_MOVEMENT_THRESHOLD) {
+      this.teleportStuckBall();
+      this.stuckTeleportCountValue += 1;
+    }
+    this.resetStuckTracking();
+  }
+
+  private teleportStuckBall(): void {
+    const parts = this.board.floors[this.floor].filter(part => part.placed);
+    const sockets = this.board.attachmentPointsByFloor[this.floor];
+    let position: { x: number; y: number } | null = null;
+    for (let attempt = 0; attempt < 96; attempt += 1) {
+      const candidate = { x: .14 + this.stuckRng.next() * .70, y: .12 + this.stuckRng.next() * .44 };
+      if (pinballNeedsCenterRescue(candidate.x, candidate.y)) continue;
+      const clearOfBumpers = PINBALL_BUMPERS.every(item => Math.hypot((candidate.x - item.x) * 1.5, candidate.y - item.y) > item.radius + BALL_RADIUS + .025);
+      const clearOfParts = parts.every(item => Math.hypot((candidate.x - item.x) * 1.5, candidate.y - item.y) > .085);
+      const clearOfSockets = sockets.every(item => Math.hypot((candidate.x - item.x) * 1.5, candidate.y - item.y) > .065);
+      if (clearOfBumpers && clearOfParts && clearOfSockets) { position = candidate; break; }
+    }
+    // The open upper-center area is a safe fallback if an edited board densely covers candidates.
+    position ??= { x: .50, y: .12 };
+    this.ball.x = position.x;
+    this.ball.y = position.y;
+    this.ball.vx = (this.stuckRng.next() - .5) * .12;
+    this.ball.vy = -.24;
+    this.ball.ax = 0;
+    this.ball.ay = 1.05;
+    this.ball.spin = 0;
+  }
+
+  private resetStuckTracking(): void {
+    this.stuckElapsedMs = 0;
+    this.stuckPath = 0;
+    this.stuckStartX = this.ball.x;
+    this.stuckStartY = this.ball.y;
+  }
+
+  get stuckTeleportCount(): number { return this.stuckTeleportCountValue; }
+  get stuckTrackingElapsedMs(): number { return this.stuckElapsedMs; }
+
   private stepPhysics(seconds: number): void {
+    this.physicsTravelledThisStep = 0;
     const substeps = Math.max(1, Math.ceil(seconds / .003));
     const dt = seconds / substeps;
     for (let i = 0; i < substeps; i += 1) {
+      const movementStartX = this.ball.x;
+      const movementStartY = this.ball.y;
       for (const [id, cooldown] of this.partCooldowns) this.partCooldowns.set(id, Math.max(0, cooldown - dt));
       if (this.ballMode === 'LAUNCHER') {
         this.ball.x = PINBALL_GEOMETRY.launcherX;
@@ -111,6 +181,7 @@ export class PinballWidget implements IMinigameDrain {
           this.ball.vx = -.38;
           this.ball.vy = .02;
         }
+        if (this.ballMode === 'PLAYFIELD') this.physicsTravelledThisStep += Math.hypot(this.ball.x - movementStartX, this.ball.y - movementStartY);
         continue;
       }
 
@@ -166,6 +237,7 @@ export class PinballWidget implements IMinigameDrain {
       }
       this.ball.vx = clamp(this.ball.vx, -1.2, 1.2);
       this.ball.vy = clamp(this.ball.vy, -1.5, 1.5);
+      this.physicsTravelledThisStep += Math.hypot(this.ball.x - movementStartX, this.ball.y - movementStartY);
     }
   }
 
