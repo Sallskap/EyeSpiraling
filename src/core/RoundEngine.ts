@@ -1115,7 +1115,7 @@ export class RoundEngine {
   }
 
   private syncChamberClockFreeze(): void {
-    this.timers.setChannelFreeze('round', this.chamberClockPaused);
+    this.timers.setChannelFreeze('round', this.chamberClockPaused || this.unlockDirection !== null);
   }
   completeMinigame(souls: number): void {
     if (this.status !== 'ACTIVE') return;

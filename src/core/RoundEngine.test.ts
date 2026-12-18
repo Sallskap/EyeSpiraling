@@ -1127,7 +1127,7 @@ describe('RoundEngine', () => {
     engine.pointerMove(target.x, target.y);
     expect(engine.pointerUp(target.x, target.y)).toBe(true);
   });
-  it('keeps all timers running during an Unlock Ritual prompt while blocking player input', () => {
+  it('pauses the round clock during an Unlock Ritual prompt while target and spawn timers keep running', () => {
     const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
     const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
     const engine = new RoundEngine(catalog, 'unlock-ritual-clock-split', { modifiers: [{ modifier: unlock, stacks: 1 }, { modifier: intruders, stacks: 1 }] });
@@ -1137,7 +1137,7 @@ describe('RoundEngine', () => {
     const before = engine.snapshot();
     engine.tick(1_000);
     const during = engine.snapshot();
-    expect(during.roundRemainingMs).toBe(before.roundRemainingMs - 1_000);
+    expect(during.roundRemainingMs).toBe(before.roundRemainingMs);
     expect(during.targetRemainingMs).toBeLessThan(before.targetRemainingMs);
     expect(during.intrudingSpawnRemainingMs).toBeLessThan(before.intrudingSpawnRemainingMs);
     const direction = during.unlockDirection;
