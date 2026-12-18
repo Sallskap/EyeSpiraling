@@ -4,6 +4,11 @@ export function shopPausesGameplay(phase: GameState, overlayOpen: boolean): bool
   return overlayOpen || phase === 'SHOP';
 }
 
+export function snapshotShopSouls(balance: number): number {
+  return Number.isFinite(balance) ? Math.max(0, Math.floor(balance)) : 0;
+}
+export function rollbackShopSouls(shopStartBalance: number): number { return snapshotShopSouls(shopStartBalance); }
+
 export function usesPricedBoonBundleShop(nyaRcolepticShopOpen: boolean, nyarlathotepBossDraft: boolean, shopOverlayOpen: boolean): boolean {
   return nyaRcolepticShopOpen || nyarlathotepBossDraft && shopOverlayOpen;
 }

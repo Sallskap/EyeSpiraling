@@ -18,8 +18,8 @@ Circuitwright (`PINBALL_PARTS_BOON`) is an Uncommon, x1 Boon (9 Souls). It does 
 
 | | Boons | Blights | Total |
 |---|---:|---:|---:|
-| Catalog entries | 64 | 65 | 129 |
-| Tiered within Common–Ancient | 64 | 65 | 129 |
+| Catalog entries | 64 | 66 | 130 |
+| Tiered within Common–Ancient | 64 | 66 | 130 |
 
 Audit method: compare catalog fields and every roster entry to stack aggregation, modifier-specific event paths, draft/shop consumers, and renderer/snapshot consumers. “Fully wired” means every declared effect has an executable consumer; it does not certify every old long-form spec sentence. `LINE_NOISE` applies both its flat expiry/round-time bonuses and additive canvas blur. No entry was found wholly unwired. Cost is omitted on Blights by design; temporary=true denotes round-scoped inventory unless a behavior says otherwise. “Pool” is the canonical roster label, separate from scope and mechanic tags.
 
@@ -214,7 +214,7 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 ## Blights
 
-Tier counts: Common: 11 · Uncommon: 14 · Rare: 22 · Mythic: 10 · Legendary: 6 · Ancient: 2 (total 65).
+Tier counts: Common: 11 · Uncommon: 14 · Rare: 23 · Mythic: 10 · Legendary: 6 · Ancient: 2 (total 66).
 
 ### Common (11)
 
@@ -278,7 +278,7 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 22 · Mythic: 10 · Legendary: 
 
 - **🙈 Chromatic Blindness** — `CHROMATIC_BLINDNESS` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one color clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 
-### Rare (22)
+### Rare (23)
 
 #### Lilith pool (1)
 
@@ -329,7 +329,8 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 22 · Mythic: 10 · Legendary: 
 #### SCANNER pool (1)
 
 - **🔀 Sub-Tag Scramble** — `SUB_TAG_SCRAMBLE` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one subcategory clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
-- **🔓 Seal Breaker** — `SEAL_BREAKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x3; temporary=false; one MAIN clue hidden per copy, on scanner panels in order. **In-game behavior:** Hides MAIN clues on up to three scanner panels and overrides Attribute Lock. True Sight Matrix still protects clues until Blindspot reaches x3. **Wiring:** Event-driven scanner rendering. **Code path:** `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+- **🔓 Seal Breaker** — `SEAL_BREAKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x1; temporary=false. **In-game behavior:** Hides the MAIN clue across scanner panels and overrides Attribute Lock. True Sight Matrix still protects clues until Blindspot reaches x3. **Wiring:** Event-driven scanner rendering. **Code path:** `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
+- **🧵 Narrowed Decoy Tuning** — `NARROWED_DECOY_TUNING` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x1; temporary=false; requires OddOut. **In-game behavior:** OddOut ambient emojis match all three scanner categories; each decoy independently matches exactly one randomized scanner category instead of two. The OddOut target remains distinct from all three. **Wiring:** Event-driven cluster construction in `src/mechanics/CultMechanics.ts` and `src/core/RoundEngine.ts`.
 
 ### Mythic (10)
 

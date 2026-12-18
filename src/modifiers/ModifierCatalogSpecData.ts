@@ -1387,9 +1387,22 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "tier": "Rare",
     "group": "Other",
     "roster": "SCANNER",
-    "stackLimit": 3,
+    "stackLimit": 1,
     "kind": "BLIGHT",
-    "description": "- **`🔓 Seal Breaker`** (`Rare` | `Max Stack: x3`): Hides the `[MAIN]` category clue on one scanner panel per copy, up to `x3` panels, overriding Attribute Lock.\n  - **What Stacks:** One additional scanner panel has its main-category clue hidden per copy, in scanner order, up to `x3`.\n  - **What Does Not Stack:** It does not mask SUB or COLOR clues. True Sight Matrix still protects clues; a fully stacked Blindspot overrides that protection.",
+    "description": "- **`🔓 Seal Breaker`** (`Rare` | `Max Stack: x1`): Hides the `[MAIN]` category clue and overrides Attribute Lock.\n  - **What Stacks:** This Blight is unique and cannot stack.\n  - **What Does Not Stack:** It does not mask SUB or COLOR clues. True Sight Matrix still protects clues; a fully stacked Blindspot overrides that protection.",
+    "temporary": false
+  },
+  {
+    "id": "NARROWED_DECOY_TUNING",
+    "name": "🧵 Narrowed Decoy Tuning",
+    "scope": "CULT_SPECIFIC",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "Hastur",
+    "stackLimit": 1,
+    "kind": "BLIGHT",
+    "mechanic": "OddOut",
+    "description": "- **`🧵 Narrowed Decoy Tuning`** (`Rare` | `Max Stack: x1`): In OddOut, each decoy shares exactly one individually randomized category with the scanner instead of two.\n  - **What Stacks:** This Blight is unique and cannot stack.\n  - **What Does Not Stack:** Ambient emojis continue to share all scanner categories; the target remains distinct.",
     "temporary": false
   },
   {

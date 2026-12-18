@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { confirmSaveIdentity, createSaveFile, deleteSaveFile, emptySaveSlots, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, saveResumeDestination, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
+import { ACHIEVEMENT_FLAGS_STORAGE_KEY, confirmSaveIdentity, createSaveFile, deleteSaveFile, emptySaveSlots, IDENTITY_TRANSITION_MS, loadSaveSlots, parseAchievementFlags, parseSaveSlots, recordAchievementFlag, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, saveResumeDestination, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
 
 class MemoryStorage implements SaveStorage {
   private values = new Map<string, string>();
@@ -59,10 +59,18 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(IDENTITY_TRANSITION_MS).toBeGreaterThan(0);
   });
 
-  it('routes Round 1 saves to Cult Select and Round 2+ saves to their pre-round shop', () => {
+  it('routes active Round 1 and later saves to their pre-round shop, while legacy idle Round 1 saves select a cult', () => {
     expect(saveResumeDestination({ round: 1, lastRound: 1 })).toBe('CULT_SELECT');
+    expect(saveResumeDestination({ round: 1, lastRound: 1, runActive: true })).toBe('SHOP');
     expect(saveResumeDestination({ round: 2, lastRound: 2 })).toBe('SHOP');
     expect(saveResumeDestination({ round: 5, lastRound: 5 })).toBe('SHOP');
+  });
+  it('persists the impatient_patient milestone in a separate achievement registry', () => {
+    const storage = new MemoryStorage();
+    recordAchievementFlag('impatient_patient', storage);
+    recordAchievementFlag('impatient_patient', storage);
+    expect(parseAchievementFlags(storage.getItem(ACHIEVEMENT_FLAGS_STORAGE_KEY))).toEqual({ impatient_patient: true });
+    expect(parseAchievementFlags('{broken')).toEqual({});
   });
 
   it('omits the identity caption and enters the ritual only when the white fill animation completes', () => {
@@ -81,7 +89,10 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(styles).toContain('background:#fff');
     expect(styles).toContain('translate(-50%,-50%) scale(1)');
     expect(app).toContain('<SaveFileFlow');
-    expect(app).toContain('resumeBeforeRound(chosen, savedRound, progress.souls)');
+    expect(app).toContain('resumeBeforeRound(chosen, savedRound, resumedSouls)');
     expect(app).toContain("saveResumeDestination(progress) === 'CULT_SELECT'");
+    expect(app).toContain("recordAchievementFlag('impatient_patient')");
+    expect(app).toContain('progress.shopSoulsSnapshot');
+    expect(app).toContain('shopSoulsSnapshot: shopSoulsSnapshotRef.current');
   });
 });

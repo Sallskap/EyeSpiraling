@@ -25,7 +25,11 @@ The Pinball editor derives its header, part/socket trays, placed-part controls, 
 
 ## Title screen menu
 
-The title menu orders **Challenges (Coming Soon)** immediately below **Settings**. Challenges is visibly styled as locked/upcoming, exposes `disabled` and `aria-disabled="true"`, and has no navigation or modal action.
+The title menu orders **Challenges (Coming Soon)** immediately below **Settings**. Challenges is visibly styled as locked/upcoming, exposes `disabled` and `aria-disabled="true"`, and has no navigation or modal action. Clicking non-button title space completes the art and menu fades immediately and records the global `impatient_patient` achievement flag; clicking any button does not activate the skip.
+
+New campaigns open Shop 1 before Round 1. Closing or reloading during a shop preserves its current shop state and the start-of-shop Soul snapshot; closing a mid-round shop restores that balance before the ritual resumes. Active saves reopen directly at their saved shop, while completed or idle saves return to Cult Select. Each newly started run resets Souls to the configured starting balance.
+
+Directional Indication shows category and direction at x1. At x2 it activates Spot the Difference split placement and leaves only direction clues visible. In OddOut, ordinary ambient emojis match all scanner categories; each decoy shares two independently selected scanner categories, or one randomized category with the Rare x1 **Narrowed Decoy Tuning** Blight.
 
 ## Regression coverage
 

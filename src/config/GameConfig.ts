@@ -28,7 +28,7 @@ export const GAME_CONFIG = {
   cthulhu: { tentaclesAnchorToHealthHeart: true, tentaclesCanAppearOnAmbientAndTarget: true, tentacledTargetInterval: 2, tentacledAmbientChance: 0.65, overlayLifetimeMs: 1_000, overlayCooldownMs: 2_000, minimumActiveOverlays: 5 },
   nyarlathotep: { forcedHazardPicks: 10, phaseTwoHomecomingShuffleMs: 10_000, shopLongRogueliteStyleVisit: true, inventoryShownBelowHearts: true },
   shop: {
-    firstRoundStartsImmediately: true,
+    firstRoundStartsImmediately: false,
     initialSouls: 0,
     defaultModifierStackLimit: 3,
     preservesSoulsBetweenRounds: true,

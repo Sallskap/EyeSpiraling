@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'preact/hooks';
-import { activateTitleAction, titleArtOpacity, titleMenuOpacity, TITLE_MENU_ACTIONS, TITLE_MENU_ITEMS } from './titleScreen';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { activateTitleAction, titleArtOpacity, titleBackgroundClickSkipsTransition, titleMenuOpacity, TITLE_MENU_ACTIONS, TITLE_MENU_ITEMS, TITLE_TRANSITION_COMPLETE_MS } from './titleScreen';
 import './titleScreen.css';
 
-export function TitleScreen({ onPlay }: { onPlay: () => void }) {
+export function TitleScreen({ onPlay, onSkip }: { onPlay: () => void; onSkip?: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [exitMessage, setExitMessage] = useState('');
+  const timerRef = useRef<number | null>(null);
+  const skippedRef = useRef(false);
   useEffect(() => {
     const started = performance.now();
-    const timer = window.setInterval(() => setElapsed(performance.now() - started), 10);
-    return () => window.clearInterval(timer);
+    timerRef.current = window.setInterval(() => setElapsed(performance.now() - started), 10);
+    return () => { if (timerRef.current !== null) window.clearInterval(timerRef.current); };
   }, []);
+  const skipTransition = (event: MouseEvent) => {
+    const target = event.target as Element | null;
+    if (!titleBackgroundClickSkipsTransition(!!target?.closest('button'))) return;
+    if (skippedRef.current || elapsed >= TITLE_TRANSITION_COMPLETE_MS) return;
+    skippedRef.current = true;
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    setElapsed(TITLE_TRANSITION_COMPLETE_MS);
+    onSkip?.();
+  };
   const handle = (index: number) => {
     const action = TITLE_MENU_ACTIONS[index]!;
     if (action === 'play') { onPlay(); return; }
@@ -22,7 +33,7 @@ export function TitleScreen({ onPlay }: { onPlay: () => void }) {
       }
     }
   };
-  return <section class="title-screen" aria-label="EyeSpiraling title screen">
+  return <section class="title-screen" aria-label="EyeSpiraling title screen" onClick={skipTransition}>
     <div class="title-background-placeholder" aria-hidden="true" />
     <div class="title-screen-stack">
       <div class="title-art-placeholder" style={{ opacity: titleArtOpacity(elapsed) }} aria-label="Title art placeholder"><span>EyeSpiraling</span><small> TITLE ART · REPLACEABLE IMAGE SLOT</small></div>

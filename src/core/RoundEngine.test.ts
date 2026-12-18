@@ -10,6 +10,7 @@ import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplie
 import type { ISeededRng } from './Rng';
 import { SoulWallet } from './SoulWallet';
 import { EventBus } from './EventBus';
+import { oddOutCategoryOverlapCount } from '../mechanics/CultMechanics';
 
 const catalog: EmojiEntity[] = Array.from({ length: 20 }, (_, index) => ({
   hexcode: (0x1f600 + index).toString(16).toUpperCase(), character: String.fromCodePoint(0x1f600 + index),
@@ -17,11 +18,11 @@ const catalog: EmojiEntity[] = Array.from({ length: 20 }, (_, index) => ({
   primaryCategories: ['Humanity'], subCategories: ['Face / Emotion'], colorCategories: ['Yellow'],
   openmojiGroup: 'smileys-emotion', openmojiSubgroup: 'face-smiling', tags: [],
 }));
-const oddOutCatalog: EmojiEntity[] = Array.from({ length: 24 }, (_, index) => ({
+const oddOutCatalog: EmojiEntity[] = Array.from({ length: 28 }, (_, index) => ({
   hexcode: (0x1f600 + index).toString(16).toUpperCase(), character: String.fromCodePoint(0x1f600 + index),
   annotation: `emoji ${index}`, assetPath: `/assets/openmoji/${index}.svg`,
-  primaryCategories: [index < 12 ? 'Humanity' : 'Food'], subCategories: [index < 12 ? 'Face / Emotion' : 'Plant'],
-  colorCategories: [index < 12 ? 'Yellow' : 'Green'],
+  primaryCategories: [index < 12 || index === 24 || index === 25 ? 'Humanity' : 'Food'], subCategories: [index < 12 || index === 24 || index === 26 ? 'Face / Emotion' : 'Plant'],
+  colorCategories: [index < 12 || index === 27 ? 'Yellow' : index === 24 || index === 26 ? 'Green' : 'Blue'],
   openmojiGroup: 'smileys-emotion', openmojiSubgroup: 'face-smiling', tags: [],
 }));
 const distinctIntruderCatalog: EmojiEntity[] = catalog.map((emoji, index) => ({
@@ -1562,15 +1563,20 @@ describe('RoundEngine', () => {
     expect(standard.snapshot().scannerUsesTaxonomy).toBe(false);
   });
 
-  it('keeps new OddOut ambient entities in the current shared category while old clusters fizzle naturally', () => {
+  it('keeps OddOut ambient entities on all scanner categories and decoys on two randomized categories', () => {
     const engine = new RoundEngine(oddOutCatalog, 'oddout-ambient-seed');
     engine.startRound(800, 600, 'HASTUR');
     const first = engine.snapshot();
     const firstClues = first.scannerOddOutClues!;
     const originalIds = new Set(first.ambient.map((entity) => entity.id));
-    expect(first.ambient.every((entity) => entity.emoji.primaryCategories.includes(firstClues.main)
+    const firstAmbients = first.ambient.filter(entity => !entity.oddOutDecoy);
+    const firstDecoys = first.ambient.filter(entity => entity.oddOutDecoy);
+    expect(firstAmbients.length).toBeGreaterThan(0);
+    expect(firstAmbients.every((entity) => entity.emoji.primaryCategories.includes(firstClues.main)
       && entity.emoji.subCategories.includes(firstClues.sub)
       && entity.emoji.colorCategories.includes(firstClues.color))).toBe(true);
+    expect(firstDecoys.length).toBeGreaterThan(0);
+    expect(firstDecoys.every(entity => oddOutCategoryOverlapCount(entity.emoji, firstClues) === 2)).toBe(true);
 
     engine.clickAt(first.target!.x, first.target!.y);
     const next = engine.snapshot();
@@ -1580,9 +1586,32 @@ describe('RoundEngine', () => {
     const afterSpawn = engine.snapshot();
     const newEntities = afterSpawn.ambient.filter((entity) => !originalIds.has(entity.id));
     expect(newEntities.length).toBeGreaterThan(0);
-    expect(newEntities.every((entity) => entity.emoji.primaryCategories.includes(nextClues.main)
+    expect(newEntities.filter(entity => !entity.oddOutDecoy).every((entity) => entity.emoji.primaryCategories.includes(nextClues.main)
       && entity.emoji.subCategories.includes(nextClues.sub)
       && entity.emoji.colorCategories.includes(nextClues.color))).toBe(true);
+    expect(newEntities.filter(entity => entity.oddOutDecoy).every(entity => oddOutCategoryOverlapCount(entity.emoji, nextClues) === 2)).toBe(true);
+  });
+  it('narrows OddOut decoys to one randomized scanner category with Narrowed Decoy Tuning', () => {
+    const blight = MODIFIER_REGISTRY.getHazard('NARROWED_DECOY_TUNING')!;
+    const engine = new RoundEngine(oddOutCatalog, 'oddout-one-category-decoy', { modifiers: [{ modifier: blight, stacks: 1 }] });
+    engine.startRound(800, 600, 'HASTUR');
+    const state = engine.snapshot();
+    const clues = state.scannerOddOutClues!;
+    const decoys = state.ambient.filter(entity => entity.oddOutDecoy);
+    expect(decoys.length).toBeGreaterThan(0);
+    expect(decoys.every(entity => oddOutCategoryOverlapCount(entity.emoji, clues) === 1)).toBe(true);
+    expect(state.ambient.filter(entity => !entity.oddOutDecoy).every(entity => oddOutCategoryOverlapCount(entity.emoji, clues) === 3)).toBe(true);
+  });
+  it('splits the field for Directional Indication only at x2', () => {
+    const modifier = MODIFIER_REGISTRY.getHazard('DIRECTIONAL_INDICATION')!;
+    const one = new RoundEngine(catalog, 'directional-indication-x1', { modifiers: [{ modifier, stacks: 1 }] });
+    one.startRound(800, 600, 'LILITH');
+    expect(one.snapshot().splitField).toBe(false);
+    expect(one.snapshot().target?.side).toBeUndefined();
+    const two = new RoundEngine(catalog, 'directional-indication-x2', { modifiers: [{ modifier, stacks: 2 }] });
+    two.startRound(800, 600, 'LILITH');
+    expect(two.snapshot().splitField).toBe(true);
+    expect(['LEFT', 'RIGHT']).toContain(two.snapshot().target?.side);
   });
 
   it('charges Hearts for current OddOut decoys and deducts 100ms from the target window for previous categories', () => {
@@ -1599,8 +1628,9 @@ describe('RoundEngine', () => {
     const engine = new RoundEngine(oddOutCatalog, seed);
     engine.startRound(8_000, 6_000, 'HASTUR');
     const first = engine.snapshot();
-    const clusterMember = first.ambient[0]!;
-    const ambient = first.ambient[GAME_CONFIG.oddOut.clusterSize - 1]!;
+    const currentCategoryAmbients = first.ambient.filter(entity => !entity.oddOutDecoy);
+    const clusterMember = currentCategoryAmbients[0]!;
+    const ambient = currentCategoryAmbients[1]!;
     const lingeringAmbient = first.ambient.at(-1)!;
 
     engine.clickAt(clusterMember.x, clusterMember.y);

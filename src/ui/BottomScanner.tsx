@@ -75,16 +75,17 @@ export function applySubTagTether(maskedBadges: readonly ('MAIN' | 'SUB' | 'COLO
 }
 
 export function attributeLockAppliesToScanner(attributeLock: boolean, sealBreakerStacks: number, unitIndex: number): boolean {
+  void unitIndex;
   const breakers = Number.isFinite(sealBreakerStacks) ? Math.max(0, Math.floor(sealBreakerStacks)) : 0;
-  const index = Number.isFinite(unitIndex) ? Math.max(1, Math.floor(unitIndex)) : 1;
-  return attributeLock && index > breakers;
+  return attributeLock && breakers < 1;
 }
 
 export function resolveBlindspotMaskedBadges(stacks: number, attributeLock: boolean, sealBreakerStacks: number, unitIndex: number): ('MAIN' | 'SUB' | 'COLOR')[] {
+  void unitIndex;
   const safeStacks = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
   const count = Math.min(2, Math.max(0, safeStacks - 1));
   const breakers = Number.isFinite(sealBreakerStacks) ? Math.max(0, Math.floor(sealBreakerStacks)) : 0;
-  const sealBreakerActive = breakers >= unitIndex;
+  const sealBreakerActive = breakers > 0;
   const lockActive = attributeLock && !sealBreakerActive && safeStacks < 3;
   const order: ('MAIN' | 'SUB' | 'COLOR')[] = lockActive ? ['SUB', 'COLOR', 'MAIN'] : ['MAIN', 'SUB', 'COLOR'];
   const masked = order.filter(slot => !(lockActive && slot === 'MAIN')).slice(0, count);

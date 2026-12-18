@@ -3,7 +3,7 @@ import { GAME_CONFIG } from '../config/GameConfig';
 import { SeededRng } from '../core/Rng';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import generatedCatalog from '../data/generated/emoji_catalog.json';
-import { CultMechanicRuntime, buildOddOutCluster, shouldShowSpotDifferenceDirection } from './CultMechanics';
+import { CultMechanicRuntime, buildOddOutCluster, directionalIndicationRules, oddOutCategoryOverlapCount, pickOddOutDecoy, shouldShowSpotDifferenceDirection } from './CultMechanics';
 import { EffectStack } from './EffectStack';
 
 const entry = (id: number, primary: string, sub: string): EmojiEntity => ({
@@ -17,6 +17,11 @@ describe('Cult mechanics', () => {
     expect(shouldShowSpotDifferenceDirection(true, 1)).toBe(false);
     expect(shouldShowSpotDifferenceDirection(true, 2)).toBe(true);
     expect(shouldShowSpotDifferenceDirection(false, 2)).toBe(false);
+  });
+  it('enables directional-only scanner clues and Spot the Difference only at Directional Indication x2', () => {
+    expect(directionalIndicationRules(1)).toEqual({ activatesSpotDifference: false, directionalCluesOnly: false });
+    expect(directionalIndicationRules(2)).toEqual({ activatesSpotDifference: true, directionalCluesOnly: true });
+    expect(directionalIndicationRules(Number.NaN)).toEqual({ activatesSpotDifference: false, directionalCluesOnly: false });
   });
   it('applies Girly-Pop two-hit scoring and bubble state independently per target', () => {
     const mechanic = new CultMechanicRuntime('CTHULHU');
@@ -42,7 +47,7 @@ describe('Cult mechanics', () => {
   });
 
   it('builds a taxonomy-verifiable OddOut cluster deterministically', () => {
-    const catalog = [entry(1, 'Humanity', 'Animal'), entry(2, 'Humanity', 'Animal'), entry(3, 'Humanity', 'Animal'), entry(4, 'Food', 'Plant'), { ...entry(5, 'Nature', 'Plant'), colorCategories: ['Green' as const] }];
+    const catalog = [entry(1, 'Humanity', 'Animal'), entry(2, 'Humanity', 'Animal'), entry(3, 'Humanity', 'Animal'), entry(4, 'Food', 'Plant'), { ...entry(5, 'Nature', 'Plant'), colorCategories: ['Green' as const] }, { ...entry(6, 'Humanity', 'Animal'), colorCategories: ['Green' as const] }, { ...entry(7, 'Humanity', 'Plant'), colorCategories: ['Blue' as const] }];
     const first = buildOddOutCluster(catalog, new SeededRng('odd'), 3);
     const second = buildOddOutCluster(catalog, new SeededRng('odd'), 3);
     expect(first).toEqual(second);
@@ -53,6 +58,8 @@ describe('Cult mechanics', () => {
     expect(first.outlier.primaryCategories).not.toContain(first.sharedCategories.main);
     expect(first.outlier.subCategories).not.toContain(first.sharedCategories.sub);
     expect(first.outlier.colorCategories).not.toContain(first.sharedCategories.color);
+    expect(oddOutCategoryOverlapCount(first.decoy, first.sharedCategories)).toBe(2);
+    expect(first.decoySharedAxes).toHaveLength(2);
   });
 
   it('keeps every OddOut cluster emoji main-category disjoint from the intruder', () => {
@@ -61,6 +68,7 @@ describe('Cult mechanics', () => {
       entry(11, 'Humanity', 'Animal'), entry(12, 'Food', 'Animal'),
       entry(13, 'Humanity', 'Plant'), entry(14, 'Nature', 'Plant'),
       { ...entry(15, 'Nature', 'Plant'), colorCategories: ['Green' as const] },
+      { ...entry(16, 'Humanity', 'Animal'), colorCategories: ['Green' as const] },
     ];
     const cluster = buildOddOutCluster(catalog, new SeededRng('oddout-main-category'), 3);
     expect(cluster.members).toHaveLength(2);
@@ -85,6 +93,10 @@ describe('Cult mechanics', () => {
     expect(cluster.outlier.primaryCategories).not.toContain(cluster.sharedCategories.main);
     expect(cluster.outlier.subCategories).not.toContain(cluster.sharedCategories.sub);
     expect(cluster.outlier.colorCategories).not.toContain(cluster.sharedCategories.color);
+    expect(oddOutCategoryOverlapCount(cluster.decoy, cluster.sharedCategories)).toBe(2);
+    const narrowed = pickOddOutDecoy(generatedCatalog as EmojiEntity[], cluster.sharedCategories, new SeededRng('oddout-one-tag'), 1, [cluster.outlier.hexcode]);
+    expect(oddOutCategoryOverlapCount(narrowed.emoji, cluster.sharedCategories)).toBe(1);
+    expect(narrowed.sharedAxes).toHaveLength(1);
   });
 
   it('orders multiple cult hooks deterministically', () => {

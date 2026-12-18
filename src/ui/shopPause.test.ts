@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { stateFreezesTimers } from '../core/GameStateMachine';
-import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, usesPricedBoonBundleShop } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, rollbackShopSouls, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, snapshotShopSouls, usesPricedBoonBundleShop } from './shopPause';
+import { readFileSync } from 'node:fs';
 
 describe('shop pause presentation and simulation', () => {
   it('offers mid-round shop access for Nyarlathotep, boss encounters, and explicit modifier triggers only', () => {
@@ -21,6 +22,19 @@ describe('shop pause presentation and simulation', () => {
     expect(shopPausesGameplay('ROUND_ACTIVE', false)).toBe(false);
     expect(shopCanvasClass(false)).toBe('');
     expect(canPinballAdvance(false, 3, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
+  });
+  it('captures and restores the Soul balance at shop entry on a mid-round close', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    const startBalance = snapshotShopSouls(27);
+    const afterLiveRoundSpending = 4;
+    expect(startBalance).toBe(27);
+    expect(rollbackShopSouls(afterLiveRoundSpending)).toBe(4);
+    expect(rollbackShopSouls(startBalance)).toBe(27);
+    expect(snapshotShopSouls(Number.NaN)).toBe(0);
+    expect(app).toContain('shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance)');
+    expect(app).toContain('soulWalletRef.current.set(restoredSouls)');
+    expect(app).toContain('shopSoulsSnapshot: shopSoulsSnapshotRef.current');
+    expect(app).toContain('campaign?.shopRound');
   });
   it('selects priced bundles only for the open Nya-rcoleptic shop or active Nyarlathotep boss draft', () => {
     expect(usesPricedBoonBundleShop(false, false, true)).toBe(false);

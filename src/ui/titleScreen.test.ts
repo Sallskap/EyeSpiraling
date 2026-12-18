@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { activateTitleAction, titleArtOpacity, titleMenuOpacity, TITLE_MENU_ITEMS } from './titleScreen';
+import { activateTitleAction, titleArtOpacity, titleBackgroundClickSkipsTransition, titleMenuOpacity, TITLE_MENU_ITEMS, TITLE_TRANSITION_COMPLETE_MS } from './titleScreen';
 
 describe('phased title screen', () => {
   it('hits title art opacity milestones at 25%, 50% and 100%', () => {
@@ -27,6 +27,18 @@ describe('phased title screen', () => {
     expect(source).toContain("disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2}");
     expect(source).toContain("aria-disabled={index === 2 ? 'true' : undefined}");
     expect(activateTitleAction('challenges', vi.fn())).toBe('INERT');
+  });
+  it('fast-forwards fades when non-interactive title space is clicked, but ignores buttons', () => {
+    const source = readFileSync(new URL('./TitleScreen.tsx', import.meta.url), 'utf8');
+    expect(titleBackgroundClickSkipsTransition(false)).toBe(true);
+    expect(titleBackgroundClickSkipsTransition(true)).toBe(false);
+    expect(TITLE_TRANSITION_COMPLETE_MS).toBe(7_000);
+    expect(titleArtOpacity(TITLE_TRANSITION_COMPLETE_MS)).toBe(1);
+    expect(TITLE_MENU_ITEMS.every((_, index) => titleMenuOpacity(TITLE_TRANSITION_COMPLETE_MS, index) === 1)).toBe(true);
+    expect(source).toContain('onClick={skipTransition}');
+    expect(source).toContain("target?.closest('button')");
+    expect(source).toContain('setElapsed(TITLE_TRANSITION_COMPLETE_MS)');
+    expect(source).toContain('onSkip?.()');
   });
   it('routes Play to ritual setup, leaves placeholder actions inert and handles blocked Exit', () => {
     const close = vi.fn();

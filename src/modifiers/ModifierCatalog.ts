@@ -67,6 +67,7 @@ const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   DOUBLE_BUBBLE: 'Girly-Pop', FROM_THE_SHALLOWS: 'Girly-Pop', SOAP_NEEDLE: 'Girly-Pop',
   ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
   ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',
+  NARROWED_DECOY_TUNING: 'OddOut',
 };
 /** Mechanics in this registry are introduced by these owned Blights. Modifiers tagged
  * with the mechanic genuinely consume that mechanic; polarity decides gating/grants. */
@@ -119,7 +120,7 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   POOL_DRAG_REDUCTION: '🟣', POOL_BALL_BOUNCE: '🟠', POOL_WALL_BOUNCE: '🟦', MINIGAME_TIME_DILATION: '⏳', OPPONENT_WHITE_BLIGHT: '♟️', PINBALL_BLIGHT: '🎰',
   PINBALL_PARTS_BOON: '🛠️', PINBALL_SECOND_FLOOR_BOON: '🏢',
   HELPING_BUBBLE: '🫧', POP_HELPER: '🫧', KELVINSECOND: '❄️', TRUE_SIGHT_MATRIX: '👁️', STATIC_FLICKER: '📺',
-  SUB_TAG_TETHER: '🔖', SEAL_BREAKER: '🔓',
+  SUB_TAG_TETHER: '🔖', SEAL_BREAKER: '🔓', NARROWED_DECOY_TUNING: '🧵',
   ADDED_AMBIENCE: '🎶', SOUL_TITHE_DEBT: '💸', BLINDSPOT: '🙈', ADDITION: '➕', CLANKER_THINK: '🤖', HATE_SPEECH: '🗯️',
   UNBLINKING_EYE_BLIGHT: '👁️', BAZAAR_EXPANSION: '🛍️', OMEN_VARIETY: '⚖️', SCARCITY_CLAUSE: '🔒', NARROWED_FATE: '🫣',
   CLUE_WINDOW_FRACTION: '⌛',

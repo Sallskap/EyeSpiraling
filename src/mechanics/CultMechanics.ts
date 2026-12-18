@@ -12,12 +12,23 @@ export function scannerFlashWindowMs(imageFlashMs: number, categoryMode: boolean
 export function shouldShowSpotDifferenceDirection(spotDifferenceActive: boolean, encounterPhase: number | undefined): boolean {
   return spotDifferenceActive && encounterPhase === 2;
 }
+export function directionalIndicationRules(stacks: number): { readonly activatesSpotDifference: boolean; readonly directionalCluesOnly: boolean } {
+  const safeStacks = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
+  const enabled = safeStacks >= 2;
+  return { activatesSpotDifference: enabled, directionalCluesOnly: enabled };
+}
 export interface OddOutCategories {
   readonly main: StaticPrimaryCategory;
   readonly sub: SubCategory;
   readonly color: ColorCategory;
 }
-export interface OddOutCluster { sharedCategories: OddOutCategories; members: readonly EmojiEntity[]; outlier: EmojiEntity; }
+export type OddOutCategoryAxis = 'main' | 'sub' | 'color';
+export interface OddOutCluster { sharedCategories: OddOutCategories; members: readonly EmojiEntity[]; outlier: EmojiEntity; decoy: EmojiEntity; decoySharedAxes: readonly OddOutCategoryAxis[]; }
+export function oddOutCategoryOverlapCount(emoji: EmojiEntity, categories: OddOutCategories): number {
+  return Number(emoji.primaryCategories.includes(categories.main))
+    + Number(emoji.subCategories.includes(categories.sub))
+    + Number(emoji.colorCategories.includes(categories.color));
+}
 export interface CultMechanic extends IRoundEffect {
   readonly id: `cult.${CultMechanicId}`;
   scannerClue(): ScannerClue;
@@ -109,7 +120,24 @@ export class CultMechanicRuntime implements CultMechanic {
 function pairGroup(targetId: string): string { return targetId.replace(/-copy-[12]$/, ''); }
 
 /** Selects a verifiable one-tag outlier and cluster from catalog metadata. */
-export function buildOddOutCluster(catalog: readonly EmojiEntity[], rng: ISeededRng, clusterSize: number = GAME_CONFIG.oddOut.clusterSize): OddOutCluster {
+export function pickOddOutDecoy(catalog: readonly EmojiEntity[], categories: OddOutCategories, rng: ISeededRng, matchingAxisCount: 1 | 2 = 2, excludedHexcodes: readonly string[] = []): { emoji: EmojiEntity; sharedAxes: readonly OddOutCategoryAxis[] } {
+  const axes: OddOutCategoryAxis[] = ['main', 'sub', 'color'];
+  for (const sharedAxes of rng.shuffle(axes.map(axis => axis)).flatMap((first, index, shuffled) => {
+    const rest = shuffled.slice(index + 1);
+    if (matchingAxisCount === 1) return [[first], ...rest.map(axis => [axis])];
+    return rest.map(axis => [first, axis]);
+  })) {
+    const candidates = catalog.filter(emoji => {
+      if (excludedHexcodes.includes(emoji.hexcode)) return false;
+      return oddOutCategoryOverlapCount(emoji, categories) === matchingAxisCount
+        && sharedAxes.every(axis => axis === 'main' ? emoji.primaryCategories.includes(categories.main) : axis === 'sub' ? emoji.subCategories.includes(categories.sub) : emoji.colorCategories.includes(categories.color));
+    });
+    if (candidates.length) return { emoji: rng.pick(rng.shuffle(candidates)), sharedAxes };
+  }
+  throw new Error(`Catalog cannot form an OddOut decoy sharing ${matchingAxisCount} scanner categories`);
+}
+
+export function buildOddOutCluster(catalog: readonly EmojiEntity[], rng: ISeededRng, clusterSize: number = GAME_CONFIG.oddOut.clusterSize, decoyCategoryCount: 1 | 2 = 2): OddOutCluster {
   const groups = new Map<string, { sharedCategories: OddOutCategories; members: EmojiEntity[] }>();
   for (const emoji of catalog) {
     for (const main of emoji.primaryCategories) for (const sub of emoji.subCategories) for (const color of emoji.colorCategories) {
@@ -131,7 +159,11 @@ export function buildOddOutCluster(catalog: readonly EmojiEntity[], rng: ISeeded
         || outlier.colorCategories.includes(group.sharedCategories.color)) continue;
       const compatibleMembers = group.members.filter((member) => !member.primaryCategories.some((category) => outlier.primaryCategories.includes(category)));
       if (compatibleMembers.length < clusterSize - 1) continue;
-      return { sharedCategories: group.sharedCategories, members: rng.shuffle(compatibleMembers).slice(0, clusterSize - 1), outlier };
+      const members = rng.shuffle(compatibleMembers).slice(0, clusterSize - 1);
+      try {
+        const decoy = pickOddOutDecoy(catalog, group.sharedCategories, rng, decoyCategoryCount, [...members.map(member => member.hexcode), outlier.hexcode]);
+        return { sharedCategories: group.sharedCategories, members, outlier, decoy: decoy.emoji, decoySharedAxes: decoy.sharedAxes };
+      } catch { /* Try another shared-category tuple if this tuple has no valid decoy. */ }
     }
   }
   throw new Error(`Catalog cannot form an OddOut cluster of ${clusterSize}`);

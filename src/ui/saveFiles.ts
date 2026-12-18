@@ -1,6 +1,8 @@
 export const SAVE_FILES_STORAGE_KEY = 'eyespiraling.save-files.v1';
 export const SAVE_FILE_COUNT = 3;
 export const IDENTITY_TRANSITION_MS = 1_200;
+export const ACHIEVEMENT_FLAGS_STORAGE_KEY = 'eyespiraling.achievement-flags.v1';
+export type AchievementId = 'impatient_patient';
 export interface SaveProgress {
   ritualsStarted: number;
   lastCult: string | null;
@@ -12,6 +14,8 @@ export interface SaveProgress {
   pinballBoard: unknown | null;
   pinballFloor: 1 | 2;
   testSetup: { boons: string[]; hazards: string[]; cultStack: string[]; shopActive: boolean } | null;
+  runActive: boolean;
+  shopSoulsSnapshot: number;
 }
 export interface SaveFile {
   id: string;
@@ -27,7 +31,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0 });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -61,6 +65,10 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
             cultStack: Array.isArray(progress.testSetup.cultStack) ? progress.testSetup.cultStack.filter((id): id is string => typeof id === 'string' && id !== 'TEST') : [],
             shopActive: progress.testSetup.shopActive === true,
           } : null,
+          runActive: typeof progress?.runActive === 'boolean'
+            ? progress.runActive
+            : Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1) >= 2,
+          shopSoulsSnapshot: Math.max(0, Number(progress?.shopSoulsSnapshot) || 0),
         },
       };
     });
@@ -90,8 +98,23 @@ export function updateSaveFile(slots: SaveFileSlots, id: string, update: Partial
 }
 export function saveIdentityName(nahiaFirst: boolean): 'Yahir' | 'Nahia' { return nahiaFirst ? 'Nahia' : 'Yahir'; }
 export function saveNeedsIdentityPrompt(slot: SaveFile): boolean { return !slot.promptCompleted; }
-export function saveResumeDestination(progress: Pick<SaveProgress, 'round' | 'lastRound'>): 'CULT_SELECT' | 'SHOP' {
+export function saveResumeDestination(progress: Pick<SaveProgress, 'round' | 'lastRound'> & Partial<Pick<SaveProgress, 'runActive'>>): 'CULT_SELECT' | 'SHOP' {
+  if (typeof progress.runActive === 'boolean') return progress.runActive ? 'SHOP' : 'CULT_SELECT';
   return Math.max(1, progress.round || progress.lastRound || 1) >= 2 ? 'SHOP' : 'CULT_SELECT';
+}
+export function parseAchievementFlags(raw: string | null): Partial<Record<AchievementId, boolean>> {
+  try {
+    const value: unknown = raw ? JSON.parse(raw) : {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return { impatient_patient: (value as Record<string, unknown>).impatient_patient === true };
+  } catch { return {}; }
+}
+export function recordAchievementFlag(id: AchievementId, storage: SaveStorage | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try {
+    const flags = parseAchievementFlags(storage?.getItem(ACHIEVEMENT_FLAGS_STORAGE_KEY) ?? null);
+    if (flags[id]) return;
+    storage?.setItem(ACHIEVEMENT_FLAGS_STORAGE_KEY, JSON.stringify({ ...flags, [id]: true }));
+  } catch { /* Achievement persistence is best effort when storage is unavailable. */ }
 }
 export function confirmSaveIdentity(slots: SaveFileSlots, id: string, nahiaFirst: boolean, openedAt = Date.now()): SaveFileSlots {
   return updateSaveFile(slots, id, { promptCompleted: true, playerName: saveIdentityName(nahiaFirst), lastOpenedAt: openedAt });

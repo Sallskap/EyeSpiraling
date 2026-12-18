@@ -1,5 +1,7 @@
 export const TITLE_MENU_ITEMS = ['Play Button', 'Settings', 'Challenges (Coming Soon)', "Randall's Pinball Dungeon!", 'Exit'] as const;
 export const TITLE_MENU_ACTIONS = ['play', 'settings', 'challenges', 'randall', 'exit'] as const;
+export const TITLE_TRANSITION_COMPLETE_MS = 7_000;
+export function titleBackgroundClickSkipsTransition(clickedButton: boolean): boolean { return !clickedButton; }
 export function titleArtOpacity(elapsedMs: number): number {
   if (elapsedMs < 1_000) return .25;
   if (elapsedMs < 2_000) return .5;

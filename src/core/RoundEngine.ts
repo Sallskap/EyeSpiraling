@@ -5,7 +5,7 @@ import { HitboxManager, type HitboxRole, type ISpawnHitbox } from './HitboxManag
 import { SeededRng, type ISeededRng } from './Rng';
 import { TimerManager } from './TimerManager';
 import { CultMechanicRuntime } from '../mechanics/CultMechanics';
-import { buildOddOutCluster, type OddOutCategories } from '../mechanics/CultMechanics';
+import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
 import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
@@ -84,7 +84,7 @@ export interface FieldEntity {
   readonly visualScale: number;
   readonly bubble?: boolean;
   readonly bubbleOpacity?: number;
-  readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET';
+  readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   readonly arrowTargetId?: string;
   readonly arrowTargetX?: number;
   readonly arrowTargetY?: number;
@@ -104,6 +104,7 @@ export interface FieldEntity {
   readonly warningPulse?: 'yellow' | 'blue';
   /** Scanner-only mechanics assigned to this target card. */
   readonly scannerMechanics?: readonly ScannerMechanicId[];
+  readonly oddOutDecoy?: boolean;
 }
 
 export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
@@ -197,7 +198,7 @@ interface MutableFieldEntity {
   visualScale: number;
   bubble?: boolean;
   bubbleOpacity?: number;
-  modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET';
+  modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   arrowTargetId?: string;
   arrowTargetX?: number;
   arrowTargetY?: number;
@@ -486,6 +487,7 @@ export class RoundEngine {
       highlightUntilMs: entity.highlightUntilMs && entity.highlightUntilMs > this.simulationTimeMs ? entity.highlightUntilMs : undefined,
       warningPulse: (this.warningPulseIds.get(entity.id)?.until ?? 0) > this.simulationTimeMs ? this.warningPulseIds.get(entity.id)?.color : undefined,
       scannerMechanics: entity.scannerMechanics ?? [],
+      oddOutDecoy: entity.modifierMarker === 'ODDOUT_DECOY',
     }) : null;
     return {
       status: this.status, cult: this.cult, roundNumber: this.roundNumber,
@@ -514,7 +516,7 @@ export class RoundEngine {
       scannerHint: this.activeCultIds.includes('NYARLATHOTEP') ? '' : this.scannerHint,
       scannerUsesTaxonomy: this.activeCultIds.includes('NYARLATHOTEP') || (this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter),
       scannerOddOutClues: this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter ? this.oddOutSharedCategories : null,
-      splitField: this.activeCultIds.includes('TECH') || this.modifierRuntime.value('quadrantSplit') > 0,
+      splitField: this.isSpotDifferenceSplit() || this.modifierRuntime.value('quadrantSplit') > 0,
       quadrantSplit: this.modifierRuntime.value('quadrantSplit') > 0,
       cursorLocked: this.simulationTimeMs < this.cursorPinLockUntilMs,
       laserX: this.machineLaserX(),
@@ -1217,7 +1219,8 @@ export class RoundEngine {
         const clusterSize = Math.max(2, division && this.layoutRng.next() < .25
           ? Math.round(outlierSize * (1 + .15 * division))
           : Math.ceil(outlierSize / (division + 1)));
-        const cluster = buildOddOutCluster(this.catalog, this.layoutRng, clusterSize);
+        const decoyCategoryCount = this.modifierRuntime.active('NARROWED_DECOY_TUNING') ? 1 : 2;
+        const cluster = buildOddOutCluster(this.catalog, this.layoutRng, clusterSize, decoyCategoryCount);
         emoji = cluster.outlier;
         this.oddOutSharedCategories = cluster.sharedCategories;
         if (this.hasturBossEncounter) {
@@ -1234,13 +1237,14 @@ export class RoundEngine {
           this.addAmbient(member);
           if (index < intuition) for (const entity of this.ambientEntities.slice(before)) entity.highlightUntilMs = this.simulationTimeMs + 500 * intuition;
         }
+        this.addOddOutDecoy(cluster.decoy);
       } catch {
         // Small test catalogs may not contain a valid cluster; production data validation guarantees one.
       }
     }
     const elapsed = this.roundDurationMs - (this.timers.getChannel('round')?.remainingMs ?? this.roundDurationMs);
     for (const mechanic of this.mechanics) mechanic.onTargetSpawn(elapsed);
-    const targetSide = this.activeCultIds.includes('TECH') ? this.randomSplitSide() : undefined;
+    const targetSide = this.isSpotDifferenceSplit() ? this.randomSplitSide() : undefined;
     const targetSize = this.variedSize(this.config.spawn.targetSizePx, this.config.spawn.targetSizeVariancePx);
     const target = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
     if (this.cthulhuTentaclesActive?.()) {
@@ -1444,6 +1448,11 @@ export class RoundEngine {
       emoji.primaryCategories.includes(categories.main) && emoji.subCategories.includes(categories.sub)
       && emoji.colorCategories.includes(categories.color) && !this.activeTargetEntities().some(target => target.emoji.hexcode === emoji.hexcode)));
     for (let index = 0; index < stacks && members.length; index += 1) this.addAmbient(members[index % members.length]!);
+    try {
+      const matchingCount = this.modifierRuntime.active('NARROWED_DECOY_TUNING') ? 1 : 2;
+      const decoy = pickOddOutDecoy(this.catalog, categories, this.layoutRng, matchingCount, this.activeTargetEntities().map(target => target.emoji.hexcode));
+      this.addOddOutDecoy(decoy.emoji);
+    } catch { /* Small custom catalogs may not include a partial-overlap decoy. */ }
     const used = this.activeTargetEntities().map(entity => entity.emoji);
     for (let index = 0; index < stacks; index += 1) {
       const emoji = this.drawModeCopyEmoji(used);
@@ -1485,7 +1494,7 @@ export class RoundEngine {
   private spawnVolatileReplacementTarget(): void {
     if (this.status !== 'ACTIVE') return;
     const emoji = this.drawEmoji();
-    const side = this.activeCultIds.includes('TECH') ? this.randomSplitSide() : undefined;
+    const side = this.isSpotDifferenceSplit() ? this.randomSplitSide() : undefined;
     const target = this.createFieldEntity(emoji, 'TARGET', this.variedSize(this.config.spawn.targetSizePx, this.config.spawn.targetSizeVariancePx), side);
     if (!this.currentTarget) this.currentTarget = target;
     else this.intrudingTargets.push(target);
@@ -1576,7 +1585,7 @@ export class RoundEngine {
   }
 
   private isSpotDifferenceSplit(): boolean {
-    return this.activeCultIds.includes('TECH') || this.modifierRuntime.active('W4Y');
+    return this.activeCultIds.includes('TECH') || this.modifierRuntime.active('W4Y') || this.modifierRuntime.count('DIRECTIONAL_INDICATION') >= 2;
   }
 
   private oppositeSide(target: MutableFieldEntity): 0 | 1 {
@@ -1727,7 +1736,7 @@ export class RoundEngine {
   }
 
   private hasAmbientSpace(): boolean {
-    const slots = this.modifierRuntime.active('W4Y') ? 4 : this.activeCultIds.includes('TECH') ? 2 : 1;
+    const slots = this.modifierRuntime.active('W4Y') ? 4 : this.isSpotDifferenceSplit() ? 2 : 1;
     const regularAmbientCount = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
     return regularAmbientCount + slots <= cap;
@@ -1741,9 +1750,17 @@ export class RoundEngine {
     }
   }
 
+  private addOddOutDecoy(emoji: EmojiEntity): void {
+    if (!this.hasAmbientSpace()) return;
+    const decoy = this.createFieldEntity(emoji, 'DECOY', this.config.spawn.ambientSizePx, this.isSpotDifferenceSplit() ? this.randomSplitSide() : undefined, this.ambientLayoutRng);
+    decoy.modifierMarker = 'ODDOUT_DECOY';
+    decoy.ambientLifetimeMs = Math.max(1_000, this.shrinkDurationMs);
+    this.addModifierAmbient(decoy);
+  }
+
   private addAmbientEntity(emoji: EmojiEntity, ambientCopyOfEntityId?: string): MutableFieldEntity | undefined {
     if (!this.hasAmbientSpace()) return undefined;
-    const side = this.activeCultIds.includes('TECH') && !this.modifierRuntime.active('W4Y') ? (this.ambientLayoutRng.int(0, 2) === 0 ? 'LEFT' : 'RIGHT') : undefined;
+    const side = this.isSpotDifferenceSplit() && !this.modifierRuntime.active('W4Y') ? (this.ambientLayoutRng.int(0, 2) === 0 ? 'LEFT' : 'RIGHT') : undefined;
     const ambient = this.createFieldEntity(emoji, 'AMBIENT', this.variedSize(this.config.spawn.ambientSizePx, this.config.spawn.ambientSizeVariancePx, this.ambientLayoutRng), side, this.ambientLayoutRng);
     ambient.ambientCopyOfEntityId = ambientCopyOfEntityId;
     this.ambientEntities.push(ambient);

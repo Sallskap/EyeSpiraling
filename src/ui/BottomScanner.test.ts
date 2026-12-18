@@ -97,23 +97,29 @@ describe('BottomScanner modifier hover preview', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks}');
   });
-  it('lets Seal Breaker hide MAIN across scanner panels and win against Attribute Lock', () => {
+  it('caps Seal Breaker at x1, hides MAIN on all panels, and wins against Attribute Lock', () => {
     expect(attributeLockAppliesToScanner(true, 1, 1)).toBe(false);
-    expect(attributeLockAppliesToScanner(true, 1, 2)).toBe(true);
     expect(attributeLockAppliesToScanner(true, 3, 3)).toBe(false);
-    expect(attributeLockAppliesToScanner(true, 3, 4)).toBe(true);
     expect(attributeLockAppliesToScanner(true, 0, 1)).toBe(true);
     expect(resolveBlindspotMaskedBadges(0, true, 1, 1)).toEqual(['MAIN']);
-    expect(resolveBlindspotMaskedBadges(0, true, 1, 2)).toEqual([]);
+    expect(resolveBlindspotMaskedBadges(0, true, 1, 2)).toEqual(['MAIN']);
     expect(resolveBlindspotMaskedBadges(2, true, 0, 1)).toEqual(['SUB']);
     expect(resolveBlindspotMaskedBadges(2, true, 1, 1)).toEqual(['MAIN']);
-    expect(resolveBlindspotMaskedBadges(2, true, 1, 2)).toEqual(['SUB']);
+    expect(resolveBlindspotMaskedBadges(2, true, 1, 2)).toEqual(['MAIN']);
   });
   it('keeps Seal Breaker subject to True Sight until Blindspot overrides scanner protection', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('blindspotStacks={scannerImmune ? 0 : blindspotStacks}');
     expect(app).toContain('sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks}');
     expect(app).toContain("inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons");
+  });
+  it('uses Directional Indication x2 to suppress non-directional clue readouts', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    const scanner = readFileSync(new URL('./BottomScanner.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('directionalIndicationRules(directionalIndicationStacks)');
+    expect(app).toContain('directionalOnly={godMachinePhaseTwo}');
+    expect(scanner).toContain('directionalOnly ? null : emojiOnly');
+    expect(scanner).toContain('!directionalOnly && !emojiOnly');
   });
   it('only overrides scanner-protecting Boons at max Blindspot stacks', () => {
     expect(blindspotOverridesScannerProtection(2)).toBe(false);

@@ -2,25 +2,27 @@ import { GAME_CONFIG } from '../config/GameConfig';
 import type { CultId } from './RoundEngine';
 
 export type CampaignStep = 'ROUND' | 'SHOP' | 'BOSS' | 'GOOD_END' | 'BAD_END';
-export interface CampaignSnapshot { cult: CultId; round: number; step: CampaignStep; draftPicks: number; souls: number; }
+export interface CampaignSnapshot { cult: CultId; round: number; step: CampaignStep; draftPicks: number; souls: number; shopRound: number; }
 
 /** Five-round campaign cadence with persistent Souls and a boss finale. */
 export class CampaignManager {
   private cult: CultId = 'LILITH';
   private round = 1;
   private step: CampaignStep = 'ROUND';
+  private openingShop = false;
   private souls: number = GAME_CONFIG.shop.initialSouls;
   private readonly drafts = GAME_CONFIG.hazardCurve.draftsPerVisit;
 
   start(cult: CultId, souls: number = GAME_CONFIG.shop.initialSouls): CampaignSnapshot {
-    this.cult = cult; this.round = 1; this.step = 'ROUND'; this.souls = souls;
+    this.cult = cult; this.round = 1; this.step = 'SHOP'; this.souls = souls; this.openingShop = true;
     return this.snapshot();
   }
   resumeBeforeRound(cult: CultId, round: number, souls: number): CampaignSnapshot {
-    const targetRound = Math.max(2, Math.floor(round));
+    const targetRound = Math.max(1, Math.floor(round));
     this.cult = cult;
-    this.round = Math.min(GAME_CONFIG.standardRound.count, targetRound - 1);
+    this.round = Math.min(GAME_CONFIG.standardRound.count, Math.max(1, targetRound - 1));
     this.step = 'SHOP';
+    this.openingShop = targetRound === 1;
     this.souls = Math.max(0, souls);
     return this.snapshot();
   }
@@ -33,7 +35,8 @@ export class CampaignManager {
   finishShop(souls: number): CampaignSnapshot {
     if (this.step !== 'SHOP') throw new Error(`Cannot finish shop while in ${this.step}`);
     this.souls = souls;
-    if (this.round < GAME_CONFIG.standardRound.count) { this.round += 1; this.step = 'ROUND'; }
+    if (this.openingShop) { this.openingShop = false; this.step = 'ROUND'; }
+    else if (this.round < GAME_CONFIG.standardRound.count) { this.round += 1; this.step = 'ROUND'; }
     else this.step = 'BOSS';
     return this.snapshot();
   }
@@ -50,6 +53,7 @@ export class CampaignManager {
   snapshot(): CampaignSnapshot {
     const nextRoundHazardPicks = this.step === 'SHOP' && this.round < GAME_CONFIG.standardRound.count
       ? this.drafts[this.round] ?? 0 : 0;
-    return { cult: this.cult, round: this.round, step: this.step, draftPicks: nextRoundHazardPicks, souls: this.souls };
+    const shopRound = this.step === 'SHOP' ? this.openingShop ? this.round : Math.min(GAME_CONFIG.standardRound.count + 1, this.round + 1) : this.round;
+    return { cult: this.cult, round: this.round, step: this.step, draftPicks: nextRoundHazardPicks, souls: this.souls, shopRound };
   }
 }
