@@ -21,7 +21,7 @@ import { roundCounterText } from './roundCounter';
 import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { BottomScanner, blindspotOverridesScannerProtection, modifierPreviewState, scannerBlightsForceCategoryMode } from './BottomScanner';
+import { BottomScanner, blindspotOverridesScannerProtection, effectiveSubTagScrambleStacks, modifierPreviewState, scannerBlightsForceCategoryMode } from './BottomScanner';
 import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
 import { PinballTable } from './PinballTable';
@@ -1097,14 +1097,16 @@ export function App() {
 
   const selectedCult = CULTS.find((entry) => entry.id === cult) ?? CULTS[0];
   const blindspotStacks = inventory.hazards.filter(id => id === 'BLINDSPOT').length;
+  const subTagScrambleStacks = inventory.hazards.filter(id => id === 'SUB_TAG_SCRAMBLE').length;
+  const subTagTetherStacks = inventory.boons.filter(id => id === 'SUB_TAG_TETHER').length;
+  const sealBreakerStacks = inventory.hazards.filter(id => id === 'SEAL_BREAKER').length;
   const blindspotOverridesScannerBoons = blindspotOverridesScannerProtection(blindspotStacks);
   const scannerImmune = inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons;
   const crispTelemetry = inventory.boons.includes('CRISP_TELEMETRY') && !blindspotOverridesScannerBoons;
   const scannerCategoryMode = scannerBlightsForceCategoryMode(inventory.hazards);
   const maskedBadges: ('MAIN' | 'SUB' | 'COLOR')[] = scannerImmune ? [] : [
     ...(inventory.hazards.includes('CHROMATIC_BLINDNESS') && !crispTelemetry ? ['COLOR' as const] : []),
-    ...(inventory.hazards.includes('SUB_TAG_SCRAMBLE') ? ['SUB' as const] : []),
-    ...(scannerCategoryMode ? (['MAIN', 'SUB', 'COLOR'] as const).filter(slot => !(inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons && slot === 'MAIN')).slice(0, Math.min(Math.max(0, blindspotStacks - 1), 2)) : []),
+    ...(effectiveSubTagScrambleStacks(subTagScrambleStacks, subTagTetherStacks) > 0 ? ['SUB' as const] : []),
   ];
   const entities = [...round.ambient, ...round.additionalTargets, ...(round.target ? [round.target] : [])];
   const inventoryModifierItems = modifierInventoryPreviewItems(inventory.boons, inventory.hazards, temporaryHazardIds);
@@ -1400,7 +1402,7 @@ export function App() {
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
-      <BottomScanner modifierPreview={modifierPreview} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerBlightsForceCategoryMode(inventory.hazards)} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={blindspotStacks} attributeLock={inventory.hazards.includes('ATTRIBUTE_LOCK') && !blindspotOverridesScannerBoons} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} hideAllScanners={hideAllScanners} />
+      <BottomScanner modifierPreview={modifierPreview} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerBlightsForceCategoryMode(inventory.hazards)} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={inventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} hideAllScanners={hideAllScanners} />
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">VAULT LOCK · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {
         const modifier = MODIFIER_REGISTRY.getBoon(id);

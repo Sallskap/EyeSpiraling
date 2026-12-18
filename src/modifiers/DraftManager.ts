@@ -417,7 +417,7 @@ export class DraftManager implements IShopDraftStub {
     return amount;
   }
   randomizeActiveScannerBlight(): boolean {
-    const scannerIds = new Set(['ATTRIBUTE_LOCK','BLINDSPOT','CHROMATIC_BLINDNESS','SUB_TAG_SCRAMBLE','BLIND_HORIZON','SCRAMBLED_FREQUENCIES','COMPLETE_ECLIPSE','DIRECTIONAL_INDICATION','STATIC_FLICKER']);
+    const scannerIds = new Set(['ATTRIBUTE_LOCK','BLINDSPOT','CHROMATIC_BLINDNESS','SUB_TAG_SCRAMBLE','SEAL_BREAKER','BLIND_HORIZON','SCRAMBLED_FREQUENCIES','COMPLETE_ECLIPSE','DIRECTIONAL_INDICATION','STATIC_FLICKER']);
     const candidates = this.hazardInventory.map((modifier, index) => ({ modifier, index })).filter(entry => scannerIds.has(entry.modifier.id));
     if (!candidates.length) return false;
     const chosen = candidates[this.rng.int(0, candidates.length)]!;

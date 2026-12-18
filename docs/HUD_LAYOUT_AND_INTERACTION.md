@@ -23,6 +23,10 @@ The Pinball editor derives its header, part/socket trays, placed-part controls, 
 - Boon and Blight descriptions share one hover/focus preview path across Vital Signs and shop offers. The preview is available with the menu open or closed; menu state only determines whether Vital Signs itself is raised above the backdrop.
 - During the TECH scanner flash window, forced category mode uses twice the image-mode duration after flash bonuses; Static Flicker's update delay remains separate from the flash duration.
 
+## Title screen menu
+
+The title menu orders **Challenges (Coming Soon)** immediately below **Settings**. Challenges is visibly styled as locked/upcoming, exposes `disabled` and `aria-disabled="true"`, and has no navigation or modal action.
+
 ## Regression coverage
 
 `src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring; `src/ui/testCultSetup.test.ts` and `src/ui/saveFiles.test.ts` cover per-save TEST setup persistence; `src/ui/RitualCanvas.test.ts` covers Omniscient Lens label layout and rendering.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { activateTitleAction, titleArtOpacity, titleMenuOpacity } from './titleScreen';
+import { readFileSync } from 'node:fs';
+import { activateTitleAction, titleArtOpacity, titleMenuOpacity, TITLE_MENU_ITEMS } from './titleScreen';
 
 describe('phased title screen', () => {
   it('hits title art opacity milestones at 25%, 50% and 100%', () => {
@@ -17,6 +18,15 @@ describe('phased title screen', () => {
     expect(titleMenuOpacity(4_000, 1)).toBe(1);
     expect(titleMenuOpacity(5_000, 2)).toBe(1);
     expect(titleMenuOpacity(6_000, 3)).toBe(1);
+    expect(titleMenuOpacity(7_000, 4)).toBe(1);
+  });
+  it('places a disabled, inert Challenges button immediately below Settings', () => {
+    const source = readFileSync(new URL('./TitleScreen.tsx', import.meta.url), 'utf8');
+    expect(TITLE_MENU_ITEMS.indexOf('Challenges (Coming Soon)')).toBe(TITLE_MENU_ITEMS.indexOf('Settings') + 1);
+    expect(source).toContain("class={index === 2 ? 'title-menu-upcoming' : ''}");
+    expect(source).toContain("disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2}");
+    expect(source).toContain("aria-disabled={index === 2 ? 'true' : undefined}");
+    expect(activateTitleAction('challenges', vi.fn())).toBe('INERT');
   });
   it('routes Play to ritual setup, leaves placeholder actions inert and handles blocked Exit', () => {
     const close = vi.fn();

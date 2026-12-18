@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activeScannerTargets, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
+import { readFileSync } from 'node:fs';
+import { activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -82,6 +83,37 @@ describe('BottomScanner modifier hover preview', () => {
     const clues = resolveBlindspotClues(target, [{ id: 'target', emoji: target } as unknown as FieldEntity], [emoji('main', 'Humanity', 'Animal', 'Blue'), emoji('sub', 'Nature', 'Face / Emotion', 'Green'), emoji('color', 'Food', 'Container', 'Red')], 3, true);
     expect(clues.find(clue => clue.slot === 'MAIN')?.masked).toBe(true);
     expect(clues.filter(clue => clue.masked)).toHaveLength(2);
+  });
+  it('restores one stripped SUB clue per Sub-Tag Tether copy', () => {
+    expect(effectiveSubTagScrambleStacks(3, 1)).toBe(2);
+    expect(effectiveSubTagScrambleStacks(2, 2)).toBe(0);
+    expect(effectiveSubTagScrambleStacks(1, Number.NaN)).toBe(1);
+    expect(effectiveSubTagScrambleStacks(Number.NaN, 3)).toBe(0);
+    const oneRemainingScramble = effectiveSubTagScrambleStacks(2, 1) > 0 ? ['SUB' as const] : [];
+    const noRemainingScramble = effectiveSubTagScrambleStacks(2, 2) > 0 ? ['SUB' as const] : [];
+    expect(applySubTagTether(oneRemainingScramble, 2, 1)).toEqual(['SUB']);
+    expect(applySubTagTether(noRemainingScramble, 2, 2)).toEqual([]);
+    expect(applySubTagTether(['MAIN', 'SUB'], 0, 1)).toEqual(['MAIN']);
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks}');
+  });
+  it('lets Seal Breaker hide MAIN across scanner panels and win against Attribute Lock', () => {
+    expect(attributeLockAppliesToScanner(true, 1, 1)).toBe(false);
+    expect(attributeLockAppliesToScanner(true, 1, 2)).toBe(true);
+    expect(attributeLockAppliesToScanner(true, 3, 3)).toBe(false);
+    expect(attributeLockAppliesToScanner(true, 3, 4)).toBe(true);
+    expect(attributeLockAppliesToScanner(true, 0, 1)).toBe(true);
+    expect(resolveBlindspotMaskedBadges(0, true, 1, 1)).toEqual(['MAIN']);
+    expect(resolveBlindspotMaskedBadges(0, true, 1, 2)).toEqual([]);
+    expect(resolveBlindspotMaskedBadges(2, true, 0, 1)).toEqual(['SUB']);
+    expect(resolveBlindspotMaskedBadges(2, true, 1, 1)).toEqual(['MAIN']);
+    expect(resolveBlindspotMaskedBadges(2, true, 1, 2)).toEqual(['SUB']);
+  });
+  it('keeps Seal Breaker subject to True Sight until Blindspot overrides scanner protection', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('blindspotStacks={scannerImmune ? 0 : blindspotStacks}');
+    expect(app).toContain('sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks}');
+    expect(app).toContain("inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons");
   });
   it('only overrides scanner-protecting Boons at max Blindspot stacks', () => {
     expect(blindspotOverridesScannerProtection(2)).toBe(false);

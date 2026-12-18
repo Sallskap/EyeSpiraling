@@ -29,6 +29,8 @@ export interface BottomScannerProps {
   readonly blights?: readonly string[];
   readonly temporaryBlightIds?: readonly string[];
   readonly maskedBadges?: readonly ('MAIN' | 'SUB' | 'COLOR')[];
+  readonly subTagScrambleStacks?: number;
+  readonly subTagTetherStacks?: number;
   readonly forceCategoryMode?: boolean;
   readonly scannerDisabled?: boolean;
   readonly arenaBackground?: { readonly color: string; readonly light: boolean };
@@ -37,6 +39,7 @@ export interface BottomScannerProps {
   readonly emojiCatalog?: readonly EmojiEntity[];
   readonly blindspotStacks?: number;
   readonly attributeLock?: boolean;
+  readonly sealBreakerStacks?: number;
   readonly crispTelemetry?: boolean;
   readonly scrambledFrequencies?: boolean;
   readonly scrambleEpoch?: number;
@@ -47,12 +50,46 @@ export const SCANNER_Z_INDEX = 200;
 export const SCANNER_INSPECTION_Z_INDEX = 10_001;
 export const CATEGORY_MODE_BLIGHT_IDS = [
   'ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE',
-  'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE',
+  'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'SEAL_BREAKER',
   'DIRECTIONAL_INDICATION', 'STATIC_FLICKER',
 ] as const;
 const categoryModeBlightIds = new Set<string>(CATEGORY_MODE_BLIGHT_IDS);
 export function scannerBlightsForceCategoryMode(blights: readonly string[]): boolean {
   return blights.some(id => categoryModeBlightIds.has(id));
+}
+
+export function effectiveSubTagScrambleStacks(scrambleStacks: number, tetherStacks: number): number {
+  const scramble = Number.isFinite(scrambleStacks) ? Math.max(0, Math.floor(scrambleStacks)) : 0;
+  const tether = Number.isFinite(tetherStacks) ? Math.max(0, Math.floor(tetherStacks)) : 0;
+  return Math.max(0, scramble - tether);
+}
+
+export function applySubTagTether(maskedBadges: readonly ('MAIN' | 'SUB' | 'COLOR')[], scrambleStacks: number, tetherStacks: number): ('MAIN' | 'SUB' | 'COLOR')[] {
+  const scramble = Number.isFinite(scrambleStacks) ? Math.max(0, Math.floor(scrambleStacks)) : 0;
+  const tether = Number.isFinite(tetherStacks) ? Math.max(0, Math.floor(tetherStacks)) : 0;
+  const spareTethers = Math.max(0, tether - scramble);
+  if (!spareTethers || !maskedBadges.includes('SUB')) return [...maskedBadges];
+  const restored = [...maskedBadges];
+  restored.splice(restored.indexOf('SUB'), 1);
+  return restored;
+}
+
+export function attributeLockAppliesToScanner(attributeLock: boolean, sealBreakerStacks: number, unitIndex: number): boolean {
+  const breakers = Number.isFinite(sealBreakerStacks) ? Math.max(0, Math.floor(sealBreakerStacks)) : 0;
+  const index = Number.isFinite(unitIndex) ? Math.max(1, Math.floor(unitIndex)) : 1;
+  return attributeLock && index > breakers;
+}
+
+export function resolveBlindspotMaskedBadges(stacks: number, attributeLock: boolean, sealBreakerStacks: number, unitIndex: number): ('MAIN' | 'SUB' | 'COLOR')[] {
+  const safeStacks = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
+  const count = Math.min(2, Math.max(0, safeStacks - 1));
+  const breakers = Number.isFinite(sealBreakerStacks) ? Math.max(0, Math.floor(sealBreakerStacks)) : 0;
+  const sealBreakerActive = breakers >= unitIndex;
+  const lockActive = attributeLock && !sealBreakerActive && safeStacks < 3;
+  const order: ('MAIN' | 'SUB' | 'COLOR')[] = lockActive ? ['SUB', 'COLOR', 'MAIN'] : ['MAIN', 'SUB', 'COLOR'];
+  const masked = order.filter(slot => !(lockActive && slot === 'MAIN')).slice(0, count);
+  if (sealBreakerActive && !masked.includes('MAIN')) masked.push('MAIN');
+  return masked;
 }
 
 export function scannerCardBounds(viewportWidth: number, viewportHeight: number, targetCount = 1, columns = 1, gap = 10) {
@@ -145,16 +182,16 @@ export function BottomScanner(props: BottomScannerProps) {
   if (targets.length <= 1) {
     const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height);
     const cardStyle = { width: `${cardBounds.width}px`, minWidth: `${cardBounds.minWidth}px`, minHeight: `${cardBounds.minHeight}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
-    return <ScannerUnit {...props} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey={targets[0]?.id ?? 'primary'} singlePanel />;
+    return <ScannerUnit {...props} attributeLock={attributeLockAppliesToScanner(props.attributeLock ?? false, props.sealBreakerStacks ?? 0, 1)} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} scrambleEpoch={scrambleEpoch} target={targets[0] ?? null} additionalTargets={[]} panelKey={targets[0]?.id ?? 'primary'} singlePanel />;
   }
   const layout = scannerPanelGrid(targets.length, viewportSize.width);
   const cardBounds = scannerCardBounds(viewportSize.width, viewportSize.height, targets.length, layout.columns);
   const cardStyle = { width: `${cardBounds.width}px`, minWidth: `${cardBounds.minWidth}px`, minHeight: `${cardBounds.minHeight}px`, maxWidth: `${cardBounds.width}px`, maxHeight: `${cardBounds.maxHeight}px`, boxSizing: 'border-box' as const };
   const [primaryTarget, ...additionalTargets] = targets;
   return <>
-    <ScannerUnit style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} scrambleEpoch={scrambleEpoch} target={primaryTarget!} additionalTargets={[]} direction={props.direction ? primaryTarget!.side ?? props.direction : undefined} unitIndex={1} defaultColumns={layout.columns} panelKey={primaryTarget!.id} singlePanel />
+    <ScannerUnit style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} attributeLock={attributeLockAppliesToScanner(props.attributeLock ?? false, props.sealBreakerStacks ?? 0, 1)} scrambleEpoch={scrambleEpoch} target={primaryTarget!} additionalTargets={[]} direction={props.direction ? primaryTarget!.side ?? props.direction : undefined} unitIndex={1} defaultColumns={layout.columns} panelKey={primaryTarget!.id} singlePanel />
     <div class="scanner-stack" style={{ zIndex: SCANNER_Z_INDEX, inset: '0', width: 'auto', height: 'auto' }} aria-label="Additional intruder scanners">
-      {additionalTargets.map((target, index) => <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} modifierPreview={null} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 2} defaultColumns={layout.columns} panelKey={target.id} />)}
+      {additionalTargets.map((target, index) => <ScannerUnit key={target.id} style={cardStyle} defaultPanelHeight={cardBounds.maxHeight} {...props} attributeLock={attributeLockAppliesToScanner(props.attributeLock ?? false, props.sealBreakerStacks ?? 0, index + 2)} modifierPreview={null} scrambleEpoch={scrambleEpoch} target={target} additionalTargets={[]} direction={props.direction ? target.side ?? props.direction : undefined} unitIndex={index + 2} defaultColumns={layout.columns} panelKey={target.id} />)}
     </div>
   </>;
 }
@@ -166,14 +203,15 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
-function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
   });
   const activeTargets = activeScannerTargets(target, additionalTargets);
   const crispEffective = crispTelemetry && !blindspotOverridesScannerProtection(blindspotStacks);
-  const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLock) : [];
+  const effectiveMaskedBadges = applySubTagTether([...new Set([...maskedBadges, ...resolveBlindspotMaskedBadges(blindspotStacks, attributeLock, sealBreakerStacks, unitIndex)])], subTagScrambleStacks, subTagTetherStacks);
+  const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLockAppliesToScanner(attributeLock, sealBreakerStacks, unitIndex)) : [];
   const blindspotMode = blindspotClues.length > 0;
   const hasOddOut = scannerMechanics.includes('OddOut');
   const hasEyeSpy = scannerMechanics.includes('EyeSpy');
@@ -204,9 +242,9 @@ function ScannerUnit({ target, additionalTargets = [], remainingMs, status, clue
     return () => { cancelled = true; };
   }, [targetSources.join('|'), clueSource, monochrome]);
   const targetStyle = arenaBackground ? { backgroundColor: arenaBackground.color, color: arenaBackground.light ? '#111' : '#eee' } : undefined;
-  const main = !scannerVisible || maskedBadges.includes('MAIN') ? '—' : localOddOutClues ? `SHARED · ${localOddOutClues.main}` : localHint ? `SHARED · ${localHint}` : target?.emoji.primaryCategories.join(' · ') ?? '—';
-  const sub = !scannerVisible || maskedBadges.includes('SUB') ? '—' : localOddOutClues || localHint ? `FIND OUTLIER · ${localOddOutClues?.sub ?? ''}` : showAllCategories || scannerClue === 'SUB' || scannerClue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
-  const colorGroups = !crispEffective && (!scannerVisible || maskedBadges.includes('COLOR')) ? [] : localOddOutClues ? [[localOddOutClues.color]] : localHint ? [] : crispEffective || showAllCategories || scannerClue === 'COLOR' ? [target?.emoji.colorCategories ?? []] : [];
+  const main = !scannerVisible || effectiveMaskedBadges.includes('MAIN') ? '—' : localOddOutClues ? `SHARED · ${localOddOutClues.main}` : localHint ? `SHARED · ${localHint}` : target?.emoji.primaryCategories.join(' · ') ?? '—';
+  const sub = !scannerVisible || effectiveMaskedBadges.includes('SUB') ? '—' : localOddOutClues || localHint ? `FIND OUTLIER · ${localOddOutClues?.sub ?? ''}` : showAllCategories || scannerClue === 'SUB' || scannerClue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
+  const colorGroups = !crispEffective && (!scannerVisible || effectiveMaskedBadges.includes('COLOR')) ? [] : localOddOutClues ? [[localOddOutClues.color]] : localHint ? [] : crispEffective || showAllCategories || scannerClue === 'COLOR' ? [target?.emoji.colorCategories ?? []] : [];
   const scrambledTags = scrambledTagOrder(`${target?.id ?? 'no-target'}:${scrambleEpoch}`);
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 

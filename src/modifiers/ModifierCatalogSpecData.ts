@@ -581,6 +581,17 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "cost": 11
   },
   {
+    "id": "SUB_TAG_TETHER",
+    "name": "🔖 Sub-Tag Tether",
+    "scope": "SCANNER",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "SCANNER",
+    "stackLimit": 3,
+    "description": "- **`🔖 Sub-Tag Tether`** (`Rare` | `Cost: 12 Souls` | `Max Stack: x3`): Restores one subcategory clue per copy against Sub-Tag Scramble, up to `x3` restored clues. One copy cancels one active Sub-Tag Scramble stack.\n  - **What Stacks:** One restored `[SUB]` clue per copy, up to `x3`.\n  - **What Does Not Stack:** No effect when subcategory clues are not being stripped.",
+    "cost": 12
+  },
+  {
     "id": "OMNISCIENT_LENS",
     "name": "🔍 Omniscient Lens",
     "scope": "SCANNER",
@@ -1367,6 +1378,18 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 3,
     "kind": "BLIGHT",
     "description": "- **`🔀 Sub-Tag Scramble`** (`Rare` | `Max Stack: x3`): Switches the scanner to category mode and excludes one `[SUB]` clue per copy for each target.\n  - **What Stacks:** Excluded subcategory clues scale by copy count, up to `x3`.\n  - **What Does Not Stack:** Category-mode switch.",
+    "temporary": false
+  },
+  {
+    "id": "SEAL_BREAKER",
+    "name": "🔓 Seal Breaker",
+    "scope": "SCANNER",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "SCANNER",
+    "stackLimit": 3,
+    "kind": "BLIGHT",
+    "description": "- **`🔓 Seal Breaker`** (`Rare` | `Max Stack: x3`): Hides the `[MAIN]` category clue on one scanner panel per copy, up to `x3` panels, overriding Attribute Lock.\n  - **What Stacks:** One additional scanner panel has its main-category clue hidden per copy, in scanner order, up to `x3`.\n  - **What Does Not Stack:** It does not mask SUB or COLOR clues. True Sight Matrix still protects clues; a fully stacked Blindspot overrides that protection.",
     "temporary": false
   },
   {

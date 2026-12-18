@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { activateTitleAction, titleArtOpacity, titleMenuOpacity, TITLE_MENU_ITEMS } from './titleScreen';
+import { activateTitleAction, titleArtOpacity, titleMenuOpacity, TITLE_MENU_ACTIONS, TITLE_MENU_ITEMS } from './titleScreen';
+import './titleScreen.css';
 
 export function TitleScreen({ onPlay }: { onPlay: () => void }) {
   const [elapsed, setElapsed] = useState(0);
@@ -10,7 +11,7 @@ export function TitleScreen({ onPlay }: { onPlay: () => void }) {
     return () => window.clearInterval(timer);
   }, []);
   const handle = (index: number) => {
-    const action = (['play', 'settings', 'randall', 'exit'] as const)[index]!;
+    const action = TITLE_MENU_ACTIONS[index]!;
     if (action === 'play') { onPlay(); return; }
     if (action === 'exit') {
       try {
@@ -25,7 +26,7 @@ export function TitleScreen({ onPlay }: { onPlay: () => void }) {
     <div class="title-background-placeholder" aria-hidden="true" />
     <div class="title-screen-stack">
       <div class="title-art-placeholder" style={{ opacity: titleArtOpacity(elapsed) }} aria-label="Title art placeholder"><span>EyeSpiraling</span><small> TITLE ART · REPLACEABLE IMAGE SLOT</small></div>
-      <nav class="title-menu" aria-label="Main menu">{TITLE_MENU_ITEMS.map((label, index) => <button type="button" key={label} style={{ opacity: titleMenuOpacity(elapsed, index) }} onClick={() => handle(index)} disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2}>{label}</button>)}</nav>
+      <nav class="title-menu" aria-label="Main menu">{TITLE_MENU_ITEMS.map((label, index) => <button type="button" key={label} class={index === 2 ? 'title-menu-upcoming' : ''} style={{ opacity: titleMenuOpacity(elapsed, index) }} onClick={() => handle(index)} disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2} aria-disabled={index === 2 ? 'true' : undefined}>{label}</button>)}</nav>
       {exitMessage && <p class="title-exit-message" role="status">{exitMessage}</p>}
     </div>
   </section>;
