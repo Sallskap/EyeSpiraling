@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
 import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
@@ -522,6 +523,15 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG).toHaveLength(66);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
+  });
+
+  it('assigns every regular Boon and Blight a valid tier while pinball board parts stay tierless', () => {
+    const validTiers = new Set(['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient']);
+    const modifiers = [...BOON_CATALOG, ...BLIGHT_CATALOG];
+    expect(modifiers.length).toBeGreaterThan(0);
+    expect(modifiers.every(item => validTiers.has(item.tier))).toBe(true);
+    expect(PINBALL_PARTS.length).toBeGreaterThan(0);
+    expect(PINBALL_PARTS.every(part => !('tier' in part))).toBe(true);
   });
   it('keeps each canonical modifier on exactly one side with its roster metadata', () => {
     const boonIds = BOON_CATALOG.map(item => item.id);

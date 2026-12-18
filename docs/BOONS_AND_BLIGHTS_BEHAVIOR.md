@@ -8,22 +8,24 @@ Mechanic dependencies are declared centrally by modifier ID in `MECHANIC_DEPENDE
 
 This reference inventories every normalized catalog entry. Identity and numeric metadata come from `ModifierCatalogSpecData.ts` as normalized by `ModifierCatalog.ts`. Behavior summaries are checked against runtime consumers in `RoundEngine`, `ModifierRuntime`, `DraftManager`, `ShopEngine`, cult mechanics, and UI; catalog prose is not treated as proof that a parameter is active.
 
+Every regular Boon and Blight catalog entry is assigned one of the six valid tiers: Common, Uncommon, Rare, Mythic, Legendary, or Ancient. The catalog regression test checks all normalized modifier entries. Pinball board parts are separate editor/gameplay pieces from `src/data/pinballParts.ts` and are intentionally not assigned modifier tiers.
+
+The new-save identity prompt shows only the bold Y/N (or N/Y) mark in its white circle, plus the identity question, Flip button, and confirmation checkmark. On confirmation, a rapidly expanding circle interpolates to pure white; ritual entry fires on the expansion animation's completion, when the fill has covered the screen. Prompt completion is persisted per save slot, so later opens go directly to the saved ritual destination.
+
 ## Summary
 
 | | Boons | Blights | Total |
 |---|---:|---:|---:|
-| Catalog entries | 54 | 54 | 108 |
-| Fully wired (all declared effects have runtime consumers) | 54 | 53 | 107 |
-| Partial | 0 | 1 | 1 |
-| Unwired | 0 | 0 | 0 |
+| Catalog entries | 63 | 66 | 129 |
+| Tiered within Common–Ancient | 63 | 66 | 129 |
 
 Audit method: compare catalog fields and every roster entry to stack aggregation, modifier-specific event paths, draft/shop consumers, and renderer/snapshot consumers. “Fully wired” means every declared effect has an executable consumer; it does not certify every old long-form spec sentence. `LINE_NOISE` is partially wired: its expiry bonus works, but its declared blur has no consumer. No entry was found wholly unwired. Cost is omitted on Blights by design; temporary=true denotes round-scoped inventory unless a behavior says otherwise. “Pool” is the canonical roster label, separate from scope and mechanic tags.
 
 ## Boons
 
-Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 · Ancient: 2 (total 54).
+Tier counts: Common: 7 · Uncommon: 16 · Rare: 21 · Mythic: 8 · Legendary: 9 · Ancient: 2 (total 63).
 
-### Common (5)
+### Common (7)
 
 #### Lilith pool (2)
 
@@ -43,7 +45,7 @@ Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 
 
 - **🎨 Crisp Telemetry** — `CRISP_TELEMETRY` · BOON · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; 4 Souls. **In-game behavior:** Keeps one color clue visible per copy, even when the scanner is hidden or a Blight masks color clues. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`.
 
-### Uncommon (14)
+### Uncommon (16)
 
 #### GLOBAL pool (1)
 
@@ -87,7 +89,7 @@ Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 
 
 - **🔔 Early Warning Ring** — `EARLY_WARNING_RING` · BOON · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** At round start, pulses every emoji once. After that, each copy pulses a random emoji at a time, yellow for targets and blue for others; the pulse changes every three seconds minus your copies, with a half-second minimum. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
 
-### Rare (18)
+### Rare (21)
 
 #### Lilith pool (1)
 
@@ -139,7 +141,7 @@ Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 
 
 - **🔒 Attribute Lock** — `ATTRIBUTE_LOCK` · BOON · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x1; 11 Souls. **In-game behavior:** Switches the scanner to category mode and protects the main category clue from ordinary masking. A fully stacked Blindspot can override it. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 
-### Mythic (7)
+### Mythic (8)
 
 #### Lilith pool (1)
 
@@ -167,7 +169,7 @@ Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 
 
 - **🔍 Omniscient Lens** — `OMNISCIENT_LENS` · BOON · Other group · SCANNER scope · pool SCANNER · Mythic; **parameters:** stack cap x3; 16 Souls. **In-game behavior:** Reveals field labels in order: one copy shows the main category, two show the main and subcategory, and three or more also reveal color. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/ui/App.tsx`.
 
-### Legendary (8)
+### Legendary (9)
 
 #### Lilith pool (1)
 
@@ -209,9 +211,9 @@ Tier counts: Common: 5 · Uncommon: 14 · Rare: 18 · Mythic: 7 · Legendary: 8 
 
 ## Blights
 
-Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5 · Ancient: 2 (total 53).
+Tier counts: Common: 11 · Uncommon: 15 · Rare: 22 · Mythic: 10 · Legendary: 6 · Ancient: 2 (total 66).
 
-### Common (7)
+### Common (11)
 
 #### Lilith pool (3)
 
@@ -237,7 +239,7 @@ Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5
 
 - **📺 Static Flicker** — `STATIC_FLICKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; per-stack stat deltas: scannerDelaySeconds +0.2. **In-game behavior:** Switches the scanner to category mode and delays clue updates by 0.2 seconds per copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
 
-### Uncommon (11)
+### Uncommon (15)
 
 #### Lilith pool (2)
 
@@ -273,7 +275,7 @@ Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5
 
 - **🙈 Chromatic Blindness** — `CHROMATIC_BLINDNESS` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one color clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 
-### Rare (18)
+### Rare (22)
 
 #### Lilith pool (1)
 
@@ -359,7 +361,7 @@ Tier counts: Common: 7 · Uncommon: 11 · Rare: 18 · Mythic: 10 · Legendary: 5
 
 - **⬛ Blind Horizon** — `BLIND_HORIZON` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode, then hides its clues whenever a target appears for half a second per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
 
-### Legendary (5)
+### Legendary (6)
 
 #### The God-Machine pool (1)
 

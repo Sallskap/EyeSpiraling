@@ -45,17 +45,21 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(saveResumeDestination({ round: 5, lastRound: 5 })).toBe('SHOP');
   });
 
-  it('wires create naming, Flip/checkmark, bright screen fill and ritual entry into the UI', () => {
+  it('omits the identity caption and enters the ritual only when the white fill animation completes', () => {
     const flow = readFileSync(new URL('./SaveFileFlow.tsx', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(flow).toContain("setNamingPurpose('CREATE')");
     expect(flow).toContain('>Flip</button>');
     expect(flow).toContain('>✓</button>');
+    expect(flow).not.toContain('Y = Yahir');
+    expect(flow).toContain("event.animationName === 'identity-circle-expand'");
+    expect(flow).toContain('Math.hypot(window.innerWidth, window.innerHeight)');
     expect(flow).toContain('onEnterRitual(selected)');
     expect(styles).toContain('identity-circle-expand');
-    expect(styles).toContain('identity-screen-glow');
-    expect(styles).toContain('scale(18)');
+    expect(styles).toContain('background:#d9c5ef');
+    expect(styles).toContain('background:#fff');
+    expect(styles).toContain('translate(-50%,-50%) scale(1)');
     expect(app).toContain('<SaveFileFlow');
     expect(app).toContain('resumeBeforeRound(chosen, savedRound, progress.souls)');
     expect(app).toContain("saveResumeDestination(progress) === 'CULT_SELECT'");

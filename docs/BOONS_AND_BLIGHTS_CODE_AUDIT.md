@@ -1,5 +1,10 @@
 # Boons and Blights: Code Audit
 
+## Tier and save-prompt regression coverage
+
+- Every normalized regular Boon and Blight carries a tier from Common, Uncommon, Rare, Mythic, Legendary, or Ancient. `DraftManager.test.ts` checks the complete runtime catalogs and verifies that the separate Pinball board part catalog remains tierless.
+- New-save identity selection omits the Yahir/Nahia caption while retaining the Y/N mark, Flip, question, and checkmark. Confirmation persists the identity once per save; an expanding circle interpolates to `#ffffff`, and its `animationend` event enters ritual at the fill animation endpoint.
+
 This audit maps the 53 requested updates to their runtime consumers. Catalog data lives in `src/modifiers/ModifierCatalogSpecData.ts` and is normalized by `ModifierCatalog.ts`; stack aggregation is in `ModifierRuntime.ts`; offers/inventory are handled by `DraftManager.ts` and `ShopEngine.ts`; round effects are handled by `RoundEngine.ts` and `CultMechanics.ts`; scanner/field/Heart rendering is in `BottomScanner.tsx`, `RitualCanvas.tsx`, and `App.tsx`.
 
 ## Behavior audit

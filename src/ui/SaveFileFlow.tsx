@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
+import { confirmSaveIdentity, createSaveFile, deleteSaveFile, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
 
 export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
   const [slots, setSlots] = useState<SaveFileSlots>(() => loadSaveSlots());
@@ -12,11 +12,6 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => { persistSaveSlots(slots); }, [slots]);
   useEffect(() => { if (namingId) nameInput.current?.focus(); }, [namingId]);
-  useEffect(() => {
-    if (view !== 'TRANSITION' || !selected) return;
-    const timer = window.setTimeout(() => onEnterRitual(selected), IDENTITY_TRANSITION_MS);
-    return () => window.clearTimeout(timer);
-  }, [view, selected?.id]);
   const update = (next: SaveFileSlots) => { setSlots(next); persistSaveSlots(next); };
   const openSlot = (slot: SaveFile, currentSlots: SaveFileSlots = slots) => {
     setSelected(slot);
@@ -56,13 +51,16 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
     setView('TRANSITION');
   };
   if (view === 'IDENTITY' && selected) return <section class="save-flow identity-flow" role="dialog" aria-modal="true" aria-labelledby="identity-title">
-    <div class="identity-circle"><h2 id="identity-title">{nahiaFirst ? 'N/Y' : 'Y/N'}</h2><p>Y = Yahir&nbsp; · &nbsp;N = Nahia</p></div>
+    <div class="identity-circle"><h2 id="identity-title">{nahiaFirst ? 'N/Y' : 'Y/N'}</h2></div>
     <p class="identity-question">Are you <strong>{saveIdentityName(nahiaFirst)}</strong>?</p>
     <button type="button" class="identity-flip" onClick={() => setNahiaFirst(value => !value)}>Flip</button>
     <button type="button" class="identity-confirm" aria-label={`Confirm my name is ${saveIdentityName(nahiaFirst)}`} onClick={confirmIdentity}>✓</button>
     <button type="button" class="save-back identity-back" onClick={() => { setView('SLOTS'); setSelected(null); }}>Back to saves</button>
   </section>;
-  if (view === 'TRANSITION') return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle">{selected?.playerName}</div></section>;
+  if (view === 'TRANSITION') {
+    const fillDiameter = Math.hypot(window.innerWidth, window.innerHeight);
+    return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle" style={{ width: `${fillDiameter}px`, height: `${fillDiameter}px` }} onAnimationEnd={event => { if (event.animationName === 'identity-circle-expand' && selected) onEnterRitual(selected); }}>{selected?.playerName}</div></section>;
+  }
   return <section class="save-flow save-slots-flow" role="dialog" aria-modal="true" aria-labelledby="save-slots-title">
     <header><h2 id="save-slots-title">SAVE FILES</h2><p>Choose a file or create a new ritual record.</p></header>
     <div class="save-slot-list">{slots.map((slot, index) => <article class="save-slot" key={slot?.id ?? `empty-${index}`}>
