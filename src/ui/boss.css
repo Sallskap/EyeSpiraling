@@ -1,3 +1,4 @@
-.god-machine-blur .ritual-canvas { filter: blur(1px); }
+.god-machine-blur { --phase-canvas-blur: 1px; }
+.god-machine-blur .ritual-canvas { filter: blur(calc(var(--line-noise-blur, 0px) + var(--phase-canvas-blur, 0px) + var(--shop-canvas-blur, 0px))); }
 .gm-points { position: absolute; z-index: 2; top: 12px; right: 12px; padding: 8px 10px; border: 1px solid #d4d4d8; background: #09090bee; color: #fafafa; font: 10px 'DM Mono', monospace; letter-spacing: .12em; }
 .heart-slot { position: relative; cursor: pointer; }

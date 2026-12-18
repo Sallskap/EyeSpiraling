@@ -6,6 +6,14 @@ import { DraftManager } from '../modifiers/DraftManager';
 import { formatHazards } from '../ui/vitalSigns';
 
 describe('BossEngine', () => {
+  it('enforces exactly ten Nyarlathotep Phase 1 Blight picks', () => {
+    const boss = new BossEngine('nyarlathotep-ten-picks');
+    boss.start('NYARLATHOTEP');
+    for (let index = 0; index < 10; index += 1) expect(boss.onIntruderCleared().forcedHazardPick).toBe(true);
+    expect(boss.onIntruderCleared().forcedHazardPick).toBe(false);
+    expect(boss.snapshot().forcedHazardPicksRemaining).toBe(0);
+  });
+
   it('switches to Phase 2 and activates the buffed gimmick at 50 seconds remaining', () => {
     const events = new EventBus();
     const phase = vi.fn(); events.on('PHASE_CHANGED', phase);
@@ -70,6 +78,14 @@ describe('BossEngine', () => {
     expect(randomized).toHaveBeenCalledWith({ cadenceMs: 10_000 });
     expect(boss.onIntruderCleared()).not.toHaveProperty('permanentHazards');
     expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
+  });
+  it('shuffles Nyarlathotep inventory on standard Phase 2 entry without a repeat cadence', () => {
+    const events = new EventBus();
+    const boss = new BossEngine('nyarlathotep-standard-shuffle', events);
+    const randomized = vi.fn(); events.on('RANDOMIZE_INVENTORY', randomized);
+    boss.start('NYARLATHOTEP');
+    boss.tick(GAME_CONFIG.bossRound.durationMs - GAME_CONFIG.bossRound.phase2RemainingMs);
+    expect(randomized).toHaveBeenCalledWith({ cadenceMs: 0 });
   });
 
   it('adds a temporary Blight to Lilith intruders on spawn in standard and Homecoming Phase 1', () => {

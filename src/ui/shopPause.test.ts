@@ -63,4 +63,23 @@ describe('shop pause presentation and simulation', () => {
     expect(runProgress(4, 5, Number.NaN, 48_000)).toBe(0);
     expect(runProgress(4, 5, 0, 0)).toBe(0);
   });
+  it('fires Nya-rcoleptic milestones once across the full run instead of once in every round', () => {
+    let schedule = initialNyaRcolepticSchedule;
+    const progress = (round: number, remainingMs: number) => runProgress(round, 5, remainingMs, 48_000);
+    let result = advanceNyaRcolepticSchedule(1, schedule, progress(1, 1), true);
+    expect(result.trigger).toBeNull();
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(1, schedule, progress(3, 48_000), true);
+    expect(result.trigger).toBeNull();
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(1, schedule, progress(3, 24_000), true);
+    expect(result.trigger).toBe(.5);
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(1, schedule, progress(4, 24_000), true);
+    expect(result.trigger).toBeNull();
+    schedule = result.schedule;
+    result = advanceNyaRcolepticSchedule(1, schedule, progress(5, 0), false);
+    expect(result.trigger).toBeNull();
+    expect(schedule.fired).toEqual([.5]);
+  });
 });

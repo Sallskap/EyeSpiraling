@@ -237,7 +237,7 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
       try { localStorage.setItem(storageKey, JSON.stringify(position)); } catch { /* Storage is optional. */ }
     },
   };
-  let bounds = boundsFor(space);
+  const bounds = boundsFor(space);
   const width = Math.min(initial.width, Math.max(1, (space === 'viewport' ? window.innerWidth : bounds.width) - 24));
   panel.style.width = `${width}px`;
   try {

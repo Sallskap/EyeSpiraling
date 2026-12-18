@@ -56,7 +56,7 @@ export class BossEngine implements IRoundEffect {
     this.overdrive = this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
-    if (boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? 10_000 : 0 });
+    if (boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs : 0 });
   }
   onIntruderSpawned(): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
     const lilithPhaseOne = this.encounter.boss === 'LILITH' && this.encounter.phase === 1;
@@ -122,7 +122,7 @@ export class BossEngine implements IRoundEffect {
   private setPhase(phase: BossPhase): void {
     this.encounter = { ...this.encounter, phase };
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
-    if (this.encounter.boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? 10_000 : 0 });
+    if (this.encounter.boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs : 0 });
   }
 }
 

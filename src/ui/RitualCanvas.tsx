@@ -29,6 +29,7 @@ export interface RitualCanvasProps {
   readonly unlockDirection?: UnlockDirection | null;
   readonly unlockProgress?: number;
   readonly unlockHandleRadiusPx?: number;
+  readonly canvasBlur?: number;
   readonly omniscientStacks?: number;
   readonly onPointerDown?: (x: number, y: number) => void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
@@ -49,6 +50,11 @@ export function targetHighlightRegions(entities: readonly FieldEntity[], quadran
 export function omniscientLabelValues(emoji: { readonly primaryCategories: readonly string[]; readonly subCategories: readonly string[]; readonly colorCategories: readonly string[] }, stacks: number): string[] {
   const tiers = [emoji.primaryCategories[0], emoji.subCategories[0], emoji.colorCategories[0]];
   return tiers.slice(0, Math.min(3, Math.max(0, Math.floor(stacks)))).filter(Boolean) as string[];
+}
+
+/** `canvasBlur` is a 0.1-per-stack fraction of a 10px reference blur. */
+export function lineNoiseBlurPixels(canvasBlur: number): number {
+  return (Number.isFinite(canvasBlur) ? Math.max(0, canvasBlur) : 0) * 10;
 }
 
 const imageCache = new Map<string, HTMLImageElement>();
@@ -98,8 +104,9 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
   const drawRef = useRef<() => void>(() => {});
   const clickRef = useRef(onFieldClick);

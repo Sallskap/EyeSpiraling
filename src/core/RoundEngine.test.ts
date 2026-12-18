@@ -65,6 +65,20 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().scannerVisible).toBe(false);
   });
 
+  it('publishes Line Noise as additive canvas blur and keeps its Blight expiry and round bonuses equal', () => {
+    const lineNoise = MODIFIER_REGISTRY.getHazard('LINE_NOISE')!;
+    const engine = new RoundEngine(catalog, 'line-noise-canvas-blur', { modifiers: [{ modifier: lineNoise, stacks: 2 }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().canvasBlur).toBeCloseTo(.2);
+    expect(engine.snapshot().roundRemainingMs).toBe(engine.snapshot().roundDurationMs);
+    const initialRound = engine.snapshot().roundRemainingMs;
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(initialRound - 100);
+    engine.setModifiers([]);
+    expect(engine.snapshot().canvasBlur).toBe(0);
+    expect(engine.snapshot().roundRemainingMs).toBe(initialRound - 100 - 600);
+  });
+
   it('heals up to one Heart per Home Ward stack on separate half-health crossings, up to the per-round trigger cap', () => {
     const events = new EventBus();
     const restored: number[] = [];
@@ -1100,7 +1114,7 @@ describe('RoundEngine', () => {
     engine.pointerMove(target.x, target.y);
     expect(engine.pointerUp(target.x, target.y)).toBe(true);
   });
-  it('pauses only the ritual clock during an Unlock Ritual prompt while target and spawn timers keep running', () => {
+  it('keeps all timers running during an Unlock Ritual prompt while blocking player input', () => {
     const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
     const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
     const engine = new RoundEngine(catalog, 'unlock-ritual-clock-split', { modifiers: [{ modifier: unlock, stacks: 1 }, { modifier: intruders, stacks: 1 }] });
@@ -1110,7 +1124,7 @@ describe('RoundEngine', () => {
     const before = engine.snapshot();
     engine.tick(1_000);
     const during = engine.snapshot();
-    expect(during.roundRemainingMs).toBe(before.roundRemainingMs);
+    expect(during.roundRemainingMs).toBe(before.roundRemainingMs - 1_000);
     expect(during.targetRemainingMs).toBeLessThan(before.targetRemainingMs);
     expect(during.intrudingSpawnRemainingMs).toBeLessThan(before.intrudingSpawnRemainingMs);
     const direction = during.unlockDirection;

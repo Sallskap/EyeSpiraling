@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODIFIER_REGISTRY } from './ModifierCatalog';
 import { BOON_CATALOG, BLIGHT_CATALOG } from './ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime } from './ModifierRuntime';
+import { SPEC_BLIGHT_DEFINITIONS } from './ModifierCatalogSpecData';
 
 describe('modifier runtime', () => {
   it('composes stat changes from current values and honors safety clamps', () => {
@@ -46,7 +47,13 @@ describe('modifier runtime', () => {
     expect(position.x).toBeLessThanOrEqual(88);
   });
   it('keeps every specified Blight expiry duration in parity with its flat round timer addition', () => {
-    expect(BLIGHT_CATALOG.filter(item => item.expiryDeltaSeconds !== undefined).every(item => item.roundTimerDeltaSeconds === item.expiryDeltaSeconds)).toBe(true);
+    const documentedExpiryIds = SPEC_BLIGHT_DEFINITIONS.filter(item => item.description?.includes('Expiry & Flat Round-Timer Bonus')).map(item => item.id);
+    expect(BLIGHT_CATALOG.filter(item => documentedExpiryIds.includes(item.id))).toHaveLength(documentedExpiryIds.length);
+    for (const id of documentedExpiryIds) {
+      const blight = BLIGHT_CATALOG.find(item => item.id === id)!;
+      expect(blight.expiryDeltaSeconds, `${id} target-expiry bonus`).toBeDefined();
+      expect(blight.roundTimerDeltaSeconds, `${id} flat round-time bonus`).toBe(blight.expiryDeltaSeconds);
+    }
     expect(BOON_CATALOG.some(item => item.id === 'UNBLINKING_EYE')).toBe(true);
   });
 });

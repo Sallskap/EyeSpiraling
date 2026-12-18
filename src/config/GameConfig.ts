@@ -27,7 +27,7 @@ export const GAME_CONFIG = {
   eyeEsp: { corruptionPerFailure: 1 / 3, resetAfterHeartLoss: true, resetAtRoundEnd: true, expiryAdvancesNextTargetClue: true, expiryDoesNotRevealLaterClueForExpiredTarget: true },
   godMachine: { blurStrength: 0.25, puzzleRows: 3, puzzleColumns: 3 },
   cthulhu: { tentaclesAnchorToHealthHeart: true, tentaclesCanAppearOnAmbientAndTarget: true, tentacledTargetInterval: 2, tentacledAmbientChance: 0.65, overlayLifetimeMs: 1_000, overlayCooldownMs: 2_000, minimumActiveOverlays: 5 },
-  nyarlathotep: { forcedHazardPicks: 15, shopLongRogueliteStyleVisit: true, inventoryShownBelowHearts: true },
+  nyarlathotep: { forcedHazardPicks: 10, phaseTwoHomecomingShuffleMs: 10_000, shopLongRogueliteStyleVisit: true, inventoryShownBelowHearts: true },
   shop: {
     firstRoundStartsImmediately: true,
     initialSouls: 0,

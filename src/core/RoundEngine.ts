@@ -135,6 +135,7 @@ export interface RoundSnapshot {
   readonly unlockDirection: UnlockDirection | null;
   readonly unlockProgress: number;
   readonly unlockHandleRadiusPx: number;
+  readonly canvasBlur: number;
   readonly heartTentacled: boolean;
   readonly coralLineY: number | null;
   readonly coralLine: CoralLineSnapshot | null;
@@ -514,6 +515,7 @@ export class RoundEngine {
       unlockDirection: this.unlockDirection,
       unlockProgress: this.unlockProgress,
       unlockHandleRadiusPx: unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')),
+      canvasBlur: Math.max(0, this.modifierRuntime.value('canvasBlur')),
       heartTentacled: this.status === 'ACTIVE' && this.heartTentacled,
       coralLineY: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs && this.coralLine.orientation === 'HORIZONTAL' ? this.coralLine.y1 : null,
       coralLine: this.coralLine && this.simulationTimeMs < this.coralLine.activeUntilMs ? {
@@ -1113,7 +1115,7 @@ export class RoundEngine {
   }
 
   private syncChamberClockFreeze(): void {
-    this.timers.setChannelFreeze('round', this.chamberClockPaused || this.unlockDirection !== null);
+    this.timers.setChannelFreeze('round', this.chamberClockPaused);
   }
   completeMinigame(souls: number): void {
     if (this.status !== 'ACTIVE') return;
@@ -2605,8 +2607,8 @@ export class RoundEngine {
     }
     const blackPharaoh = this.modifierRuntime.count('BLACK_PHARAOH_FAVOR');
     const cosmicDividend = this.modifierRuntime.count('COSMIC_DIVIDEND');
-    const vault = this.modifierRuntime.baseCount('VAULT_LOCK');
     const volatileMultiplier = Math.max(1, this.modifierRuntime.baseCount('VOLATILE_DECK'));
+    const vault = this.modifierRuntime.baseCount('VAULT_LOCK');
     const endSouls = 10 * blackPharaoh + Math.floor(this.souls * .1 * cosmicDividend) + (vault === 1 ? 25 * volatileMultiplier : 0);
     if (endSouls) {
       this.soulWallet.add(endSouls);
