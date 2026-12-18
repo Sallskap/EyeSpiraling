@@ -8,8 +8,7 @@ export const GAME_CONFIG = {
   campaign: { heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: true, finalStageUnlocked: true },
   input: { graceBufferMs: 200 },
   simulation: { fixedStepMs: 16 },
-  // OPEN-QUESTION O-06: ambient density and random spawn cadence remain playtest tuning values.
-  spawn: { activeTargetsAtStart: 1, initialAmbientCount: 4, ambientCount: 14, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 },
+  spawn: { activeTargetsAtStart: 1, initialAmbientCount: 15, ambientCount: 30, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 },
   fecundity: { copies: 2, sharedShrinkTimer: true, ambientCopyChance: 0.5 },
   girlyPop: { hitsToClearPerTarget: 2, soulsPerHit: 1 },
   spotDifference: { scannerFlashMs: 500, baseAnomalyCount: 1, extraCopiesStayOnOriginalSide: true },

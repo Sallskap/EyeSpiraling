@@ -1612,7 +1612,7 @@ export class RoundEngine {
   }
 
   private makeAmbientRoom(required: number): boolean {
-    const cap = Math.max(0, this.config.spawn.ambientCount - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = Math.max(0, this.config.spawn.ambientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
     let count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     if (required > cap) return false;
     while (count + required > cap) {
@@ -1718,7 +1718,7 @@ export class RoundEngine {
   private hasAmbientSpace(): boolean {
     const slots = this.modifierRuntime.active('W4Y') ? 4 : this.activeCultIds.includes('TECH') ? 2 : 1;
     const regularAmbientCount = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
-    const cap = Math.max(0, this.config.spawn.ambientCount - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = Math.max(0, this.config.spawn.ambientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
     return regularAmbientCount + slots <= cap;
   }
 

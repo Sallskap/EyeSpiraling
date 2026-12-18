@@ -14,7 +14,7 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.hazardCurve.draftsPerVisit).toEqual([0, 1, 2, 3, 4]);
     expect(GAME_CONFIG.input.graceBufferMs).toBe(200);
     expect(GAME_CONFIG.simulation.fixedStepMs).toBe(16);
-    expect(GAME_CONFIG.spawn).toEqual({ activeTargetsAtStart: 1, initialAmbientCount: 4, ambientCount: 14, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 });
+    expect(GAME_CONFIG.spawn).toEqual({ activeTargetsAtStart: 1, initialAmbientCount: 15, ambientCount: 30, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 });
     expect(GAME_CONFIG.fecundity.sharedShrinkTimer).toBe(true);
     expect(GAME_CONFIG.fecundity.copies).toBe(2);
     expect(GAME_CONFIG.fecundity.ambientCopyChance).toBe(0.5);

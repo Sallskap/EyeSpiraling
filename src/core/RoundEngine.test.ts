@@ -439,7 +439,7 @@ describe('RoundEngine', () => {
   });
   it('switches TEST spawn regions without moving entities already on the field', () => {
     const testBoon = MODIFIER_REGISTRY.getBoon('TEST')!;
-    const deterministicRng: ISeededRng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
+    const deterministicRng: ISeededRng = { next: () => .75, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => deterministicRng };
     const engine = new RoundEngine(catalog, 'test-region-switch', { rng: deterministicRng, modifiers: [{ modifier: testBoon }] });
     engine.startRound(800, 600, 'LILITH');
     const before = engine.snapshot();
@@ -568,6 +568,19 @@ describe('RoundEngine', () => {
     const proliferating = new RoundEngine(catalog, 'wild-proliferation-count', { rng: deterministicRng, modifiers: [{ modifier: wild, stacks: 2 }] });
     proliferating.startRound(800, 600, 'CTHULHU');
     expect(proliferating.snapshot().targets).toHaveLength(3);
+  });
+  it('starts from 15 base ambients before Added Ambience and Quantum Reticle deltas', () => {
+    const addedAmbience = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;
+    const reticle = MODIFIER_REGISTRY.getBoon('QUANTUM_RETICLE')!;
+    const base = new RoundEngine(catalog, 'base-ambient-count');
+    const added = new RoundEngine(catalog, 'added-ambient-count', { modifiers: [{ modifier: addedAmbience }] });
+    const reduced = new RoundEngine(catalog, 'reticle-ambient-count', { modifiers: [{ modifier: reticle }] });
+    base.startRound(800, 600, 'CTHULHU');
+    added.startRound(800, 600, 'CTHULHU');
+    reduced.startRound(800, 600, 'CTHULHU');
+    expect(base.snapshot().ambient).toHaveLength(15);
+    expect(added.snapshot().ambient).toHaveLength(20);
+    expect(reduced.snapshot().ambient).toHaveLength(12);
   });
   it('teleports clicked emojis through Mirror Jitter without registering the click', () => {
     const jitter = MODIFIER_REGISTRY.getHazard('MIRROR_JITTER')!;
@@ -1244,9 +1257,9 @@ describe('RoundEngine', () => {
   it('applies the ambient emoji delta as additional live entities', () => {
     const ambience = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;
     const baseline = new RoundEngine(catalog, 'added-ambience-count');
-    baseline.startRound(800, 600, 'TECH');
+    baseline.startRound(800, 600, 'CTHULHU');
     const engine = new RoundEngine(catalog, 'added-ambience-count', { modifiers: [{ modifier: ambience }] });
-    engine.startRound(800, 600, 'TECH');
+    engine.startRound(800, 600, 'CTHULHU');
     expect(engine.snapshot().ambient.length).toBeGreaterThanOrEqual(baseline.snapshot().ambient.length + 5);
   });
   it('grants temporary Boons per intruder from Fool’s Boon and at each Rumpel expiry', () => {
