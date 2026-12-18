@@ -16,6 +16,24 @@ export type SplitSide = 'LEFT' | 'RIGHT';
 export type UnlockDirection = SplitSide | 'UP' | 'DOWN';
 export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
 export type LearningClickKind = 'CLICK' | 'MISS' | null;
+export const UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX = 24;
+export const UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX = 36;
+export function unlockSliderPositions(direction: UnlockDirection, width: number, height: number): { handle: { x: number; y: number }; target: { x: number; y: number } } {
+  if (direction === 'LEFT' || direction === 'RIGHT') {
+    const y = height / 2;
+    return { handle: { x: width * (direction === 'LEFT' ? .8 : .2), y }, target: { x: width * (direction === 'LEFT' ? .2 : .8), y } };
+  }
+  const x = width / 2;
+  return { handle: { x, y: height * (direction === 'UP' ? .8 : .2) }, target: { x, y: height * (direction === 'UP' ? .2 : .8) } };
+}
+export function unlockSliderSwipeCompletes(direction: UnlockDirection, end: { x: number; y: number }, width: number, height: number): boolean {
+  const { target } = unlockSliderPositions(direction, width, height);
+  const tolerance = UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX;
+  if (direction === 'LEFT') return end.x <= target.x + tolerance && Math.abs(end.y - target.y) <= tolerance;
+  if (direction === 'RIGHT') return end.x >= target.x - tolerance && Math.abs(end.y - target.y) <= tolerance;
+  if (direction === 'UP') return end.y <= target.y + tolerance && Math.abs(end.x - target.x) <= tolerance;
+  return end.y >= target.y - tolerance && Math.abs(end.x - target.x) <= tolerance;
+}
 export function isChamberEdgeClick(x: number, y: number, width: number, height: number, tolerance = 6): boolean {
   if (![x, y, width, height, tolerance].every(Number.isFinite) || width <= 0 || height <= 0 || tolerance < 0) return false;
   if (x < 0 || y < 0 || x > width || y > height) return false;
@@ -243,6 +261,7 @@ export class RoundEngine {
   private nextUnlockAtMs = 0;
   private unlockDirection: UnlockDirection | null = null;
   private unlockDragStart: { x: number; y: number } | null = null;
+  private unlockDragInvalid = false;
   private chamberClockPaused = false;
   private graceBufferMs: number;
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
@@ -396,7 +415,7 @@ export class RoundEngine {
       else if (!previousDoubleAgent) this.doubleAgentSpawnRemainingMs = spawnCadence;
     }
     if (this.status === 'ACTIVE' && next.active('PLEASE_UNLOCK_RITUAL') && !hadUnlockSlider) this.nextUnlockAtMs = this.simulationTimeMs + this.nextUnlockIntervalMs();
-    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.nextUnlockAtMs = 0; this.syncChamberClockFreeze(); }
+    else if (!next.active('PLEASE_UNLOCK_RITUAL')) { this.unlockDirection = null; this.unlockDragStart = null; this.unlockDragInvalid = false; this.nextUnlockAtMs = 0; this.syncChamberClockFreeze(); }
     if (this.status === 'ACTIVE' && next.active('HARPOON') && (!hadPrideFlag || previousPrideFlagStacks !== next.count('HARPOON'))) {
       this.nextPrideFlagAtMs = this.simulationTimeMs + this.prideFlagIntervalMs(next.count('HARPOON'));
     } else if (!next.active('HARPOON')) {
@@ -558,6 +577,7 @@ export class RoundEngine {
     this.nextMachineLaserAtMs = this.modifierRuntime.active('THE_MACHINE_IS_A_DEADLY_LASER') ? this.simulationTimeMs + this.machineLaserIntervalMs() : 0;
     this.unlockDirection = null;
     this.unlockDragStart = null;
+    this.unlockDragInvalid = false;
     this.chamberClockPaused = false;
     this.nextUnlockAtMs = this.modifierRuntime.active('PLEASE_UNLOCK_RITUAL') ? this.simulationTimeMs + this.nextUnlockIntervalMs() : 0;
     if (this.modifierRuntime.active('NYA_RN_BALL') || this.modifierRuntime.active('NYA_RNBALL')) this.yarnballRuntime.reset(this.fieldWidth, this.fieldHeight);
@@ -948,7 +968,15 @@ export class RoundEngine {
       this.mousePosition = x >= 0 && x <= this.fieldWidth && y >= 0 && y <= this.fieldHeight ? { x, y } : null;
       this.checkMachineLaserMouseContact();
     }
-    if (this.unlockDirection || this.simulationTimeMs < this.cursorPinLockUntilMs) return;
+    if (this.unlockDirection) {
+      if (this.unlockDragStart) {
+        const horizontal = this.unlockDirection === 'LEFT' || this.unlockDirection === 'RIGHT';
+        const stray = horizontal ? Math.abs(y - this.unlockDragStart.y) : Math.abs(x - this.unlockDragStart.x);
+        if (stray > UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX) { this.unlockDragStart = null; this.unlockDragInvalid = true; }
+      }
+      return;
+    }
+    if (this.simulationTimeMs < this.cursorPinLockUntilMs) return;
     if (!this.modifierRuntime.active('HELPING_BUBBLE')) return;
     const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
     const nextId = hit.kind === 'TARGET' ? hit.entityId : null;
@@ -968,7 +996,11 @@ export class RoundEngine {
   }
 
   pointerDown(x: number, y: number): void {
-    if (this.status === 'ACTIVE' && this.unlockDirection) this.unlockDragStart = { x, y };
+    if (this.status === 'ACTIVE' && this.unlockDirection) {
+      const { handle } = unlockSliderPositions(this.unlockDirection, this.fieldWidth, this.fieldHeight);
+      this.unlockDragStart = Math.hypot(x - handle.x, y - handle.y) <= UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX ? { x, y } : null;
+      this.unlockDragInvalid = false;
+    }
     if (this.status === 'ACTIVE' && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       const target = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId) : undefined;
@@ -1005,13 +1037,11 @@ export class RoundEngine {
     this.heldTargetId = null;
     const direction = this.unlockDirection;
     const start = this.unlockDragStart;
+    const invalid = this.unlockDragInvalid;
     this.unlockDragStart = null;
-    if (!direction || !start) return false;
-    const dx = x - start.x, dy = y - start.y;
-    const success = direction === 'LEFT' ? dx <= -40 && Math.abs(dx) > Math.abs(dy)
-      : direction === 'RIGHT' ? dx >= 40 && Math.abs(dx) > Math.abs(dy)
-        : direction === 'UP' ? dy <= -40 && Math.abs(dy) > Math.abs(dx)
-          : dy >= 40 && Math.abs(dy) > Math.abs(dx);
+    this.unlockDragInvalid = false;
+    if (!direction || !start || invalid) return false;
+    const success = unlockSliderSwipeCompletes(direction, { x, y }, this.fieldWidth, this.fieldHeight);
     if (!success) return false;
     this.unlockDirection = null;
     this.syncChamberClockFreeze();
@@ -1918,6 +1948,7 @@ export class RoundEngine {
       ? ['LEFT', 'RIGHT', 'UP', 'DOWN'] : ['LEFT', 'RIGHT'];
     this.unlockDirection = choices[this.layoutRng.int(0, choices.length)]!;
     this.unlockDragStart = null;
+    this.unlockDragInvalid = false;
     this.syncChamberClockFreeze();
   }
 

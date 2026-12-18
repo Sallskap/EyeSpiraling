@@ -3,6 +3,7 @@
 ## Tier, save-prompt, Pinball access, and scanner timing regression coverage
 - Pinball shop/editor access is free whenever a Pinball panel is available outside a live round. `PINBALL_PARTS_BOON` (Circuitwright) grants the live-round exception; `canEditPinballBoard` keeps the ordinary live lock when it is absent.
 - Fleeting Omen applies its stack-plus-one cap and 500 ms floor to scanner clue visibility, leaving target expiry timers unchanged.
+- Please Unlock Ritual renders a start-handle swipe bar. RoundEngine accepts only a press within the arrow handle, requires travel to the opposite track end, cancels movement exceeding 24 px perpendicular drift, and retains the x2 + `w4y` four-direction cadence. `RoundEngine.test.ts` covers handle-only grabs, full swipes, stray cancellation, and clean retry.
 
 - Every normalized regular Boon and Blight carries a tier from Common, Uncommon, Rare, Mythic, Legendary, or Ancient. `DraftManager.test.ts` checks the complete runtime catalogs and verifies that the separate Pinball board part catalog remains tierless.
 - New-save identity selection omits the Yahir/Nahia caption while retaining the Y/N mark, Flip, question, and checkmark. Confirmation persists the identity once per save; an expanding circle interpolates to `#ffffff`, and its `animationend` event enters ritual at the fill animation endpoint.

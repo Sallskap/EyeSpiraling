@@ -63,7 +63,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   BUBBLE_DRIFT: 'Field emojis drift in random directions and speeds. Each copy doubles the drift area and strength.',
   THICKENED_MEMBRANE: 'A bubble click has a 25% chance to grant one Soul without bringing the target closer to being cleared.',
   ABYSSAL_SWARM: 'Automatically activates Tent-So-Cruel, keeps squid and octopus overlays visible longer per copy, and shortens the post-tentacle safety period per copy.',
-  PLEASE_UNLOCK_RITUAL: 'Every few seconds, pauses your input behind a slider. Drag it in the shown direction to unlock and gain a little time.',
+  PLEASE_UNLOCK_RITUAL: 'Every few seconds, pauses player input until you grab the arrow handle and swipe the bar to its far end. Keep the pointer within a strict perpendicular drift band; successful swipes add time. At two copies with w4y, vertical swipe directions are added and the prompt cadence tightens.',
   ADD_SPOT_DIFFERENCE_EXE: 'Adds a Spot the Difference challenge to the round.',
   DIRECTIONAL_INDICATION: 'Switches the scanner to category mode and adds direction clues.',
   THE_MACHINE_IS_A_DEADLY_LASER: 'Every 2.0 / 1.8 / 1.6 seconds, a faint laser warning appears for half a second before it sweeps across the field. If the active laser crosses the mouse cursor, it adds one third of a Heart in corruption.',

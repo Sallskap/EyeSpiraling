@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs } from './RoundEngine';
+import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs, unlockSliderPositions } from './RoundEngine';
 import { GameStateMachine } from './GameStateMachine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
@@ -1036,13 +1036,48 @@ describe('RoundEngine', () => {
     const beforeTarget = engine.snapshot().targetRemainingMs;
     engine.clickAt(400, 300);
     expect(engine.snapshot().target?.id).toBe(targetId);
-    engine.pointerDown(300, 300);
-    const end = direction === 'LEFT' ? { x: 200, y: 300 } : direction === 'RIGHT' ? { x: 400, y: 300 }
-      : direction === 'UP' ? { x: 300, y: 200 } : { x: 300, y: 400 };
+    const { handle, target: end } = unlockSliderPositions(direction!, 800, 600);
+    engine.pointerDown(handle.x, handle.y);
+    engine.pointerMove(end.x, end.y);
     expect(engine.pointerUp(end.x, end.y)).toBe(true);
     expect(engine.snapshot().unlockDirection).toBeNull();
     expect(engine.snapshot().roundRemainingMs).toBe(beforeRound + 2_000);
     expect(engine.snapshot().targetRemainingMs).toBe(beforeTarget + 2_000);
+  });
+  it('requires grabbing the arrow handle and swiping the complete horizontal bar', () => {
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const engine = new RoundEngine(catalog, 'unlock-handle-and-full-swipe', { modifiers: [{ modifier: unlock }] });
+    engine.startRound(800, 600, 'TECH');
+    for (let attempt = 0; attempt < 7 && !engine.snapshot().unlockDirection; attempt += 1) engine.tick(1_000);
+    const direction = engine.snapshot().unlockDirection!;
+    const { handle, target } = unlockSliderPositions(direction, 800, 600);
+    expect(['LEFT', 'RIGHT']).toContain(direction);
+    engine.pointerDown(400, 300);
+    expect(engine.pointerUp(target.x, target.y)).toBe(false);
+    engine.pointerDown(handle.x, handle.y);
+    const shortSwipe = { x: (handle.x + target.x) / 2, y: handle.y };
+    engine.pointerMove(shortSwipe.x, shortSwipe.y);
+    expect(engine.pointerUp(shortSwipe.x, shortSwipe.y)).toBe(false);
+    engine.pointerDown(handle.x, handle.y);
+    engine.pointerMove(target.x, target.y);
+    expect(engine.pointerUp(target.x, target.y)).toBe(true);
+  });
+  it('cancels an unlock swipe that drifts outside the strict vertical band, then allows a clean retry', () => {
+    const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
+    const engine = new RoundEngine(catalog, 'unlock-vertical-stray', { modifiers: [{ modifier: unlock }] });
+    engine.startRound(800, 600, 'TECH');
+    for (let attempt = 0; attempt < 7 && !engine.snapshot().unlockDirection; attempt += 1) engine.tick(1_000);
+    const direction = engine.snapshot().unlockDirection!;
+    const { handle, target } = unlockSliderPositions(direction, 800, 600);
+    expect(['LEFT', 'RIGHT']).toContain(direction);
+    engine.pointerDown(handle.x, handle.y);
+    const stray = { x: (handle.x + target.x) / 2, y: handle.y + 25 };
+    engine.pointerMove(stray.x, stray.y);
+    engine.pointerMove(target.x, target.y);
+    expect(engine.pointerUp(target.x, target.y)).toBe(false);
+    engine.pointerDown(handle.x, handle.y);
+    engine.pointerMove(target.x, target.y);
+    expect(engine.pointerUp(target.x, target.y)).toBe(true);
   });
   it('pauses only the ritual clock during an Unlock Ritual prompt while target and spawn timers keep running', () => {
     const unlock = MODIFIER_REGISTRY.getHazard('PLEASE_UNLOCK_RITUAL')!;
@@ -1057,9 +1092,10 @@ describe('RoundEngine', () => {
     expect(during.roundRemainingMs).toBe(before.roundRemainingMs);
     expect(during.targetRemainingMs).toBeLessThan(before.targetRemainingMs);
     expect(during.intrudingSpawnRemainingMs).toBeLessThan(before.intrudingSpawnRemainingMs);
-    engine.pointerDown(300, 300);
     const direction = during.unlockDirection;
-    const end = direction === 'LEFT' ? { x: 200, y: 300 } : { x: 400, y: 300 };
+    const { handle, target: end } = unlockSliderPositions(direction!, 800, 600);
+    engine.pointerDown(handle.x, handle.y);
+    engine.pointerMove(end.x, end.y);
     expect(engine.pointerUp(end.x, end.y)).toBe(true);
     const unlocked = engine.snapshot();
     engine.tick(100);

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
-import type { CoralLineSnapshot, FieldEntity, UnlockDirection } from '../core/RoundEngine';
+import { unlockSliderPositions, type CoralLineSnapshot, type FieldEntity, type UnlockDirection } from '../core/RoundEngine';
 import type { YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
 
@@ -428,21 +428,29 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
         context.restore();
       }
       if (unlockDirectionRef.current) {
+        const direction = unlockDirectionRef.current;
+        const horizontal = direction === 'LEFT' || direction === 'RIGHT';
+        const { handle } = unlockSliderPositions(direction, bounds.width, bounds.height);
         context.save();
         context.fillStyle = 'rgba(8, 7, 12, .88)';
         context.fillRect(0, 0, bounds.width, bounds.height);
-        context.strokeStyle = '#c084fc'; context.lineWidth = 8;
+        context.strokeStyle = 'rgba(192,132,252,.65)'; context.lineWidth = 12; context.lineCap = 'round';
+        context.shadowColor = '#c084fc'; context.shadowBlur = 14;
         context.beginPath();
-        if (unlockDirectionRef.current === 'UP' || unlockDirectionRef.current === 'DOWN') {
+        if (!horizontal) {
           context.moveTo(bounds.width / 2, bounds.height * .2); context.lineTo(bounds.width / 2, bounds.height * .8);
         } else {
           context.moveTo(bounds.width * .2, bounds.height / 2); context.lineTo(bounds.width * .8, bounds.height / 2);
         }
         context.stroke();
-        const arrow = ({ LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓' } as const)[unlockDirectionRef.current];
-        context.fillStyle = '#fff'; context.font = 'bold 44px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'middle';
-        context.fillText(arrow, bounds.width / 2, bounds.height / 2);
-        context.font = '12px ui-monospace, monospace'; context.fillText('DRAG IN THE ARROW DIRECTION TO UNLOCK', bounds.width / 2, bounds.height / 2 + 48);
+        const arrow = ({ LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓' } as const)[direction];
+        context.shadowBlur = 0;
+        context.beginPath(); context.arc(handle.x, handle.y, 34, 0, Math.PI * 2);
+        context.fillStyle = '#7e22ce'; context.fill(); context.strokeStyle = '#f5d0fe'; context.lineWidth = 3; context.stroke();
+        context.fillStyle = '#fff'; context.font = 'bold 42px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'middle';
+        context.fillText(arrow, handle.x, handle.y);
+        context.font = 'bold 13px ui-monospace, monospace'; context.fillStyle = '#f5d0fe';
+        context.fillText('GRAB THE ARROW · SWIPE TO THE FAR END', bounds.width / 2, bounds.height * .88);
         context.restore();
       }
     };
