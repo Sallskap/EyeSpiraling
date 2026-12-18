@@ -11,6 +11,7 @@ export interface SaveProgress {
   blights: string[];
   pinballBoard: unknown | null;
   pinballFloor: 1 | 2;
+  testSetup: { boons: string[]; hazards: string[]; cultStack: string[]; shopActive: boolean } | null;
 }
 export interface SaveFile {
   id: string;
@@ -26,7 +27,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1 });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -54,6 +55,12 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
           blights: Array.isArray(progress?.blights) ? progress.blights.filter((id): id is string => typeof id === 'string') : [],
           pinballBoard: progress?.pinballBoard && typeof progress.pinballBoard === 'object' ? progress.pinballBoard : null,
           pinballFloor: progress?.pinballFloor === 2 ? 2 : 1,
+          testSetup: progress?.testSetup && typeof progress.testSetup === 'object' ? {
+            boons: Array.isArray(progress.testSetup.boons) ? progress.testSetup.boons.filter((id): id is string => typeof id === 'string') : [],
+            hazards: Array.isArray(progress.testSetup.hazards) ? progress.testSetup.hazards.filter((id): id is string => typeof id === 'string') : [],
+            cultStack: Array.isArray(progress.testSetup.cultStack) ? progress.testSetup.cultStack.filter((id): id is string => typeof id === 'string' && id !== 'TEST') : [],
+            shopActive: progress.testSetup.shopActive === true,
+          } : null,
         },
       };
     });

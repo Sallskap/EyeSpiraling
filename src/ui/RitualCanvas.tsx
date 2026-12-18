@@ -52,6 +52,44 @@ export function omniscientLabelValues(emoji: { readonly primaryCategories: reado
   return tiers.slice(0, Math.min(3, Math.max(0, Math.floor(stacks)))).filter(Boolean) as string[];
 }
 
+export interface OmniscientLabelLayout { readonly text: string; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly fontSize: number; }
+export function omniscientLabelLayout(labels: readonly string[], x: number, y: number, size: number, canvasWidth: number, canvasHeight: number): OmniscientLabelLayout | null {
+  if (!labels.length) return null;
+  const safeSize = Number.isFinite(size) ? Math.max(12, size) : 12;
+  const width = Math.min(Math.max(24, safeSize * 1.8), Math.max(1, canvasWidth));
+  const height = Math.min(18, Math.max(12, safeSize * .38));
+  const safeCanvasHeight = Math.max(1, canvasHeight);
+  return {
+    text: labels.join(' · '),
+    x: Math.max(width / 2, Math.min(Math.max(width / 2, canvasWidth - width / 2), x)),
+    y: Math.max(height / 2, Math.min(Math.max(height / 2, safeCanvasHeight - height / 2), y)),
+    width,
+    height,
+    fontSize: Math.max(7, Math.min(9, safeSize * .22)),
+  };
+}
+
+export function drawOmniscientLabelOverlay(context: CanvasRenderingContext2D, labels: readonly string[], x: number, y: number, size: number, canvasWidth: number, canvasHeight: number): OmniscientLabelLayout | null {
+  const layout = omniscientLabelLayout(labels, x, y, size, canvasWidth, canvasHeight);
+  if (!layout) return null;
+  context.save();
+  context.globalAlpha = 1;
+  context.fillStyle = 'rgba(3, 7, 18, .68)';
+  context.beginPath();
+  context.roundRect(layout.x - layout.width / 2, layout.y - layout.height / 2, layout.width, layout.height, layout.height / 2);
+  context.fill();
+  context.font = `700 ${layout.fontSize}px ui-monospace, monospace`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineWidth = 2;
+  context.strokeStyle = 'rgba(0, 0, 0, .9)';
+  context.fillStyle = '#fff';
+  context.strokeText(layout.text, layout.x, layout.y, layout.width - 6);
+  context.fillText(layout.text, layout.x, layout.y, layout.width - 6);
+  context.restore();
+  return layout;
+}
+
 /** `canvasBlur` is a 0.1-per-stack fraction of a 10px reference blur. */
 export function lineNoiseBlurPixels(canvasBlur: number): number {
   return (Number.isFinite(canvasBlur) ? Math.max(0, canvasBlur) : 0) * 10;
@@ -332,11 +370,8 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
           context.restore();
         }
         if (omniscientStacks > 0) {
-          context.save(); context.globalAlpha = 1; context.fillStyle = '#f8fafc'; context.strokeStyle = '#09090b'; context.lineWidth = 3;
-          context.font = 'bold 9px ui-monospace, monospace'; context.textAlign = 'center'; context.textBaseline = 'top';
           const labels = omniscientLabelValues(entity.emoji, omniscientStacks);
-          labels.forEach((label, index) => { const y = entity.y + size / 2 + 3 + index * 11; context.strokeText(label, entity.x, y); context.fillText(label, entity.x, y); });
-          context.restore();
+          drawOmniscientLabelOverlay(context, labels, entity.x, entity.y, size, bounds.width, bounds.height);
         }
         if (entity.helpingRing) {
           context.save(); context.strokeStyle = 'rgba(192, 132, 252, .45)'; context.lineWidth = 3;

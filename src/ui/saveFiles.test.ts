@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { confirmSaveIdentity, createSaveFile, deleteSaveFile, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, saveResumeDestination, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
+import { confirmSaveIdentity, createSaveFile, deleteSaveFile, emptySaveSlots, IDENTITY_TRANSITION_MS, loadSaveSlots, parseSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, saveResumeDestination, SAVE_FILES_STORAGE_KEY, updateSaveFile, type SaveStorage } from './saveFiles';
 
 class MemoryStorage implements SaveStorage {
   private values = new Map<string, string>();
@@ -26,6 +26,26 @@ describe('three-slot save files and one-time identity prompt', () => {
     storage.setItem(SAVE_FILES_STORAGE_KEY, JSON.stringify(slots));
     expect(loadSaveSlots(storage)).toEqual(slots);
     expect(parseSaveSlots('{broken')).toHaveLength(3);
+  });
+
+  it('isolates TEST loadouts, cult toggles, and shop state by save slot', () => {
+    let slots = emptySaveSlots();
+    slots = createSaveFile(slots, 10, 'test-a').slots;
+    slots = createSaveFile(slots, 11, 'test-b').slots;
+    slots = updateSaveFile(slots, 'test-a', { progress: { testSetup: { boons: ['OMNISCIENT_LENS'], hazards: ['ADDED_AMBIENCE'], cultStack: ['TECH'], shopActive: true } } });
+    slots = updateSaveFile(slots, 'test-b', { progress: { testSetup: { boons: ['QUANTUM_RETICLE'], hazards: [], cultStack: ['HASTUR', 'BROTHERHOOD'], shopActive: false } } });
+    const restored = parseSaveSlots(JSON.stringify(slots));
+    expect(slots[0]?.progress.testSetup).toEqual({ boons: ['OMNISCIENT_LENS'], hazards: ['ADDED_AMBIENCE'], cultStack: ['TECH'], shopActive: true });
+    expect(slots[1]?.progress.testSetup).toEqual({ boons: ['QUANTUM_RETICLE'], hazards: [], cultStack: ['HASTUR', 'BROTHERHOOD'], shopActive: false });
+    expect(restored[0]?.progress.testSetup).toEqual(slots[0]?.progress.testSetup);
+    expect(restored[1]?.progress.testSetup).toEqual(slots[1]?.progress.testSetup);
+    slots = renameSaveFile(slots, 'test-a', 'Renamed TEST A');
+    slots = deleteSaveFile(slots, 'test-b');
+    expect(slots[0]?.progress.testSetup?.boons).toEqual(['OMNISCIENT_LENS']);
+    expect(slots[1]).toBeNull();
+    const replacement = createSaveFile(slots, 12, 'test-c');
+    expect(replacement.slot?.progress.testSetup).toBeNull();
+    expect(replacement.slot?.progress.boons).toEqual([]);
   });
 
   it('flips between Yahir and Nahia, confirms the matching name, and skips the prompt next time', () => {

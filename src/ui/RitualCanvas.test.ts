@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldEntity } from '../core/RoundEngine';
-import { lineNoiseBlurPixels, omniscientLabelValues, targetHighlightRegions } from './RitualCanvas';
+import { drawOmniscientLabelOverlay, lineNoiseBlurPixels, omniscientLabelLayout, omniscientLabelValues, targetHighlightRegions } from './RitualCanvas';
 
 const entity = (id: string, role: FieldEntity['role'], x: number, y: number, side?: FieldEntity['side']) => ({
   id, role, x, y, side,
@@ -38,5 +38,25 @@ describe('Omniscient Lens progressive labels', () => {
   });
   it('does not skip a missing tier to reveal a later category', () => {
     expect(omniscientLabelValues({ primaryCategories: ['Food'], subCategories: [], colorCategories: ['Red'] }, 2)).toEqual(['Food']);
+  });
+  it('draws each stack tier in a centered translucent pill over the emoji without changing hit geometry', () => {
+    const calls: unknown[][] = [];
+    const context = {
+      save: () => calls.push(['save']), restore: () => calls.push(['restore']), beginPath: () => calls.push(['beginPath']),
+      roundRect: (...args: number[]) => calls.push(['roundRect', ...args]), fill: () => calls.push(['fill']),
+      strokeText: (...args: unknown[]) => calls.push(['strokeText', ...args]), fillText: (...args: unknown[]) => calls.push(['fillText', ...args]),
+    } as unknown as CanvasRenderingContext2D;
+    const x1 = omniscientLabelLayout(['Food'], 50, 50, 40, 100, 100)!;
+    const x3 = drawOmniscientLabelOverlay(context, ['Food', 'Fruit', 'Red'], 50, 50, 40, 100, 100)!;
+    expect(x1.x).toBe(50);
+    expect(x1.y).toBe(50);
+    expect(x3.text).toBe('Food · Fruit · Red');
+    expect(x3.x).toBe(50);
+    expect(x3.y).toBe(50);
+    expect(calls.some(call => call[0] === 'roundRect')).toBe(true);
+    expect(calls.find(call => call[0] === 'fillText')?.[1]).toBe('Food · Fruit · Red');
+    expect(context.textAlign).toBe('center');
+    expect(context.textBaseline).toBe('middle');
+    expect(context.fillStyle).toBe('#fff');
   });
 });

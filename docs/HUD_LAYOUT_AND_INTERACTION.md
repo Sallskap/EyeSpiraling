@@ -25,13 +25,15 @@ The Pinball editor derives its header, part/socket trays, placed-part controls, 
 
 ## Regression coverage
 
-`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring; `src/ui/testCultSetup.test.ts` covers scanner visibility wiring and TEST setup persistence.
+`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring; `src/ui/testCultSetup.test.ts` and `src/ui/saveFiles.test.ts` cover per-save TEST setup persistence; `src/ui/RitualCanvas.test.ts` covers Omniscient Lens label layout and rendering.
 
 ## TEST ritual setup shop
 
 Selecting TEST initializes the round snapshot and Vital Signs, then displays **TEST · Shop** in the Contract panel before initial target/ambient spawning. The ritual timer stays frozen until **START RITUAL**. This panel replaces the ordinary offer/reroll/pick UI with single-copy free Boon/Blight add/remove controls and checkboxes for zero, one, or multiple active cult mechanics. TEST can reopen the same shop while its ritual is paused; continuing resumes the initialized field. The Patron Signal keeps TEST below Homecoming.
 
-The complete TEST setup (chosen Boons, Blights, and active cult mechanics) is saved to local storage whenever the setup changes and restored when TEST is selected again, including after a reload or ritual collapse. Clearing the visible HUD after leaving TEST does not persist an empty inventory; a live TEST shop snapshot is the source of persisted modifier IDs. Inventory re-entry does not replay acquisition effects or auto-grants.
+Each save stores its own TEST setup (chosen Boons, Blights, active cult mechanics, and shop-open state) in that save's progress. Switching saves cannot carry modifiers or toggles into another slot; new slots start clean, rename retains the setup, and deleting a slot deletes its setup. Existing installations migrate the legacy shared TEST setup once to the first save that enters TEST, then remove the old global key. Inventory re-entry does not replay acquisition effects or auto-grants.
+
+With Omniscient Lens active, one to three category labels appear together in a centered, semi-transparent pill over each field emoji, revealing main category at x1, subcategory at x2, and color at x3+. The canvas overlay does not create or resize click hitboxes, and the emoji remains visible around the label.
 
 Homecoming setup uses a 0–100% elapsed-time slider instead of a last-50-seconds checkbox. Its readout updates remaining seconds against the full 100-second duration; the chosen timestamp initializes the timer and boss phase.
 

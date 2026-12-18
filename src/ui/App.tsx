@@ -16,7 +16,7 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, minigameSlowFactor } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
-import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, serializeTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
+import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
 import { roundCounterText } from './roundCounter';
 import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
@@ -101,7 +101,7 @@ export function App() {
   const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string } | null>(null);
   const [testModifierKind, setTestModifierKind] = useState<'boon' | 'hazard'>('boon');
   const [testModifierId, setTestModifierId] = useState('');
-  const [testCultStack, setTestCultStack] = useState<CultId[]>(() => { try { return parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)).cultStack as CultId[] ?? []; } catch { return []; } });
+  const [testCultStack, setTestCultStack] = useState<CultId[]>([]);
   const [testShopActive, setTestShopActive] = useState(false);
   const [minigameVersion, setMinigameVersion] = useState(0);
   const [abilityView, setAbilityView] = useState({ activeMs: 0, cooldownMs: 0 });
@@ -153,14 +153,15 @@ export function App() {
     if (boons.includes('PINBALL_SECOND_FLOOR_BOON')) pinball.board.unlockSecondFloor();
   };
   const persistTestInventory = (boons: readonly string[], hazards: readonly string[], cultStack = testCultStack) => {
-    try { localStorage.setItem(TEST_INVENTORY_STORAGE_KEY, serializeTestInventory({ boons, hazards, cultStack })); }
-    catch { /* TEST inventory remains available in memory if storage is unavailable. */ }
+    if (!activeSaveId) return;
+    updateStoredSaveFile(activeSaveId, { progress: { testSetup: { boons: [...boons], hazards: [...hazards], cultStack: [...cultStack], shopActive: testShopActive } } });
   };
 
   useEffect(() => {
+    if (!activeSaveId || cult !== 'TEST') return;
     const saved = shopRef.current?.testInventorySnapshot();
     if (saved) persistTestInventory(saved.boons, saved.hazards);
-  }, [inventory.boons, inventory.hazards, testCultStack]);
+  }, [activeSaveId, cult, inventory.boons, inventory.hazards, testCultStack, testShopActive]);
 
   useEffect(() => { persistScannersHidden(hideAllScanners); }, [hideAllScanners]);
 
@@ -703,15 +704,23 @@ export function App() {
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     if (chosen === 'TEST') {
       shopRef.current.setTestCult(true);
-      let restoredCultStack = testCultStack;
-      try {
-        const saved = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
-        shopRef.current.restoreTestInventory(saved);
-        restoredCultStack = [...(saved.cultStack ?? [])];
-        setTestCultStack(restoredCultStack);
-      } catch { shopRef.current.restoreTestInventory({ boons: [], hazards: [] }); }
+      let savedTestSetup = savedProgress?.testSetup;
+      if (!savedTestSetup) {
+        try {
+          const legacy = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
+          if (legacy.boons.length || legacy.hazards.length || legacy.cultStack?.length) {
+            savedTestSetup = { boons: [...legacy.boons], hazards: [...legacy.hazards], cultStack: [...(legacy.cultStack ?? [])], shopActive: true };
+            if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { testSetup: savedTestSetup } });
+            localStorage.removeItem(TEST_INVENTORY_STORAGE_KEY);
+          }
+        } catch { /* Existing saves without a legacy TEST setup start with an empty configuration. */ }
+      }
+      savedTestSetup ??= { boons: [], hazards: [], cultStack: [], shopActive: true };
+      shopRef.current.restoreTestInventory(savedTestSetup);
+      const restoredCultStack = [...savedTestSetup.cultStack] as CultId[];
+      setTestCultStack(restoredCultStack);
       syncInventory();
-      setTestShopActive(true);
+      setTestShopActive(savedTestSetup.shopActive ?? true);
       transitionTo('SHOP');
       pausedRef.current = true; setPaused(true);
       launchRound('TEST', 1, started.souls, false, false, false, 0, undefined, restoredCultStack, true);
@@ -1188,10 +1197,22 @@ export function App() {
     setActiveSaveId(slot.id);
     setShowSaveFiles(false);
     const progress = slot.progress;
-    const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
     const chosen = (progress.lastCult as CultId | null) ?? 'LILITH';
+    const savedTestSetup = progress.testSetup ?? (chosen === 'TEST' ? (() => {
+      try {
+        const legacy = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
+        if (!legacy.boons.length && !legacy.hazards.length && !legacy.cultStack?.length) return null;
+        const migrated = { boons: [...legacy.boons], hazards: [...legacy.hazards], cultStack: [...(legacy.cultStack ?? [])], shopActive: true };
+        updateStoredSaveFile(slot.id, { progress: { testSetup: migrated } });
+        localStorage.removeItem(TEST_INVENTORY_STORAGE_KEY);
+        return migrated;
+      } catch { return null; }
+    })() : null);
+    setTestCultStack((savedTestSetup?.cultStack ?? []) as CultId[]);
+    setTestShopActive(savedTestSetup?.shopActive ?? false);
+    const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
     soulWalletRef.current.set(progress.souls);
-    setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
+    setInventory(validModifierInventory(chosen === 'TEST' ? savedTestSetup?.boons ?? [] : progress.boons ?? [], chosen === 'TEST' ? savedTestSetup?.hazards ?? [] : progress.blights ?? []));
     setTemporaryHazardIds([]);
     if (progress.pinballBoard) {
       const board = new PinballBoard();
@@ -1215,11 +1236,14 @@ export function App() {
     setCampaign(resumedCampaign);
     soulWalletRef.current.set(progress.souls);
     const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
-    shop.restoreInventory({ boons: progress.boons ?? [], hazards: progress.blights ?? [] });
+    if (chosen === 'TEST') {
+      shop.setTestCult(true);
+      shop.restoreTestInventory(savedTestSetup ?? { boons: [], hazards: [] });
+    } else shop.restoreInventory({ boons: progress.boons ?? [], hazards: progress.blights ?? [] });
     shop.configureDraft(Math.max(1, savedRound - 1), false, { cult: chosen });
     shop.setForcedHazardPicks(resumedCampaign.draftPicks);
     shopRef.current = shop;
-    setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
+    setInventory(validModifierInventory(chosen === 'TEST' ? savedTestSetup?.boons ?? [] : progress.boons ?? [], chosen === 'TEST' ? savedTestSetup?.hazards ?? [] : progress.blights ?? []));
     setTemporaryHazardIds([]);
     setCult(chosen);
     setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: savedRound, souls: progress.souls });
@@ -1227,7 +1251,8 @@ export function App() {
     transitionTo('SHOP');
     pausedRef.current = true;
     setPaused(true);
-    setMessage(`Round ${savedRound} shop. Spend Souls, prepare the board, then continue to Floor 1.`);
+    if (chosen === 'TEST') setTestShopActive(savedTestSetup?.shopActive ?? true);
+    setMessage(chosen === 'TEST' ? `TEST round ${savedRound}. Restore this save's TEST setup and continue.` : `Round ${savedRound} shop. Spend Souls, prepare the board, then continue to Floor 1.`);
   };
 
   useEffect(() => {

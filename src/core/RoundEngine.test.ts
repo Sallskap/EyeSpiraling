@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG, targetExpiryMs, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs, unlockSliderHitboxRadius, unlockSliderPositions } from './RoundEngine';
+import { ambientPopulationCap, isChamberEdgeClick, machineLearningClickKind, RoundEngine, scannerClueDisplayDurationMs, unlockSliderHitboxRadius, unlockSliderPositions } from './RoundEngine';
 import { GameStateMachine } from './GameStateMachine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { DraftManager } from '../modifiers/DraftManager';
@@ -1261,6 +1261,23 @@ describe('RoundEngine', () => {
     const engine = new RoundEngine(catalog, 'added-ambience-count', { modifiers: [{ modifier: ambience }] });
     engine.startRound(800, 600, 'CTHULHU');
     expect(engine.snapshot().ambient.length).toBeGreaterThanOrEqual(baseline.snapshot().ambient.length + 5);
+  });
+  it('refills Added Ambience entities immediately across expiry cycles and permits 30+ active ambients', () => {
+    const ambience = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;
+    const config = { ...GAME_CONFIG, spawn: { ...GAME_CONFIG.spawn, ambientCount: 30, initialAmbientCount: 15, ambientLifetimeMinMs: 100, ambientLifetimeMaxMs: 101, ambientSpawnMinMs: 100_000, ambientSpawnMaxMs: 100_000, untiedAmbientPerTargetChance: 0 } } as unknown as GameConfig;
+    const engine = new RoundEngine(catalog, 'added-ambience-continuous', { config, shrinkDurationMs: 10_000, modifiers: [{ modifier: ambience, stacks: 5 }] });
+    engine.startRound(1_600, 1_000, 'HASTUR');
+    const initial = engine.snapshot().ambient.length;
+    expect(initial).toBeGreaterThanOrEqual(30);
+    expect(initial).toBeLessThanOrEqual(55);
+    engine.tick(101);
+    const firstCycle = engine.snapshot().ambient.length;
+    expect(firstCycle).toBeGreaterThanOrEqual(30);
+    engine.tick(101);
+    expect(engine.snapshot().ambient.length).toBeGreaterThanOrEqual(30);
+    expect(ambientPopulationCap(30, 25, 0)).toBe(55);
+    expect(ambientPopulationCap(30, 25, 3)).toBe(46);
+    expect(ambientPopulationCap(Number.NaN, Number.NaN, -1)).toBe(0);
   });
   it('grants temporary Boons per intruder from Fool’s Boon and at each Rumpel expiry', () => {
     const grants: number[] = [];

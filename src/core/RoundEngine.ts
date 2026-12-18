@@ -62,6 +62,13 @@ export function machineLearningClickKind(hitKind: 'TARGET' | 'AMBIENT' | 'ABSORB
   if (hitKind === 'AMBIENT' || hitKind === 'MISS' && edgeHit) return 'MISS';
   return null;
 }
+
+export function ambientPopulationCap(baseCap: number, addedAmbience: number, quantumReticleStacks: number): number {
+  const safeBase = Number.isFinite(baseCap) ? Math.max(0, baseCap) : 0;
+  const safeAdded = Number.isFinite(addedAmbience) ? Math.max(0, addedAmbience) : 0;
+  const safeReduction = Number.isFinite(quantumReticleStacks) ? Math.max(0, quantumReticleStacks) * 3 : 0;
+  return Math.max(0, Math.floor(safeBase + safeAdded - safeReduction));
+}
 export interface CoralLineSnapshot {
   readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number;
   readonly orientation: CoralLineOrientation; readonly telegraphing: boolean; readonly active: boolean; readonly opacity: number;
@@ -618,7 +625,7 @@ export class RoundEngine {
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
     const volatileMultiplier = volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK'));
-    const initialAmbientCount = Math.max(0, this.config.spawn.initialAmbientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE')) * volatileMultiplier;
+    const initialAmbientCount = ambientPopulationCap(this.config.spawn.initialAmbientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE')) * volatileMultiplier;
     for (let i = 0; i < initialAmbientCount; i += 1) this.spawnAmbient();
     this.assignDoubleAgentTargets();
     this.spawnPointOutArrows();
@@ -772,9 +779,13 @@ export class RoundEngine {
       }
     }
     if (expiredAmbientIds.length) {
+      const expiredRegularAmbients = this.ambientEntities.filter(entity => expiredAmbientIds.includes(entity.id) && entity.role === 'AMBIENT' && !entity.modifierMarker).length;
       const expired = new Set(expiredAmbientIds);
       for (const id of expired) { this.hitboxes.unregister(id); this.eyeMarkerTargets.delete(id); }
       this.ambientEntities = this.ambientEntities.filter((entity) => !expired.has(entity.id));
+      if (this.modifierRuntime.active('ADDED_AMBIENCE')) {
+        for (let index = 0; index < expiredRegularAmbients && this.hasAmbientSpace(); index += 1) this.spawnAmbient();
+      }
     }
     this.ambientSpawnRemainingMs -= deltaMs;
     while (this.ambientSpawnRemainingMs <= 0 && this.hasAmbientSpace()) {
@@ -1612,7 +1623,7 @@ export class RoundEngine {
   }
 
   private makeAmbientRoom(required: number): boolean {
-    const cap = Math.max(0, this.config.spawn.ambientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
     let count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     if (required > cap) return false;
     while (count + required > cap) {
@@ -1718,7 +1729,7 @@ export class RoundEngine {
   private hasAmbientSpace(): boolean {
     const slots = this.modifierRuntime.active('W4Y') ? 4 : this.activeCultIds.includes('TECH') ? 2 : 1;
     const regularAmbientCount = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
-    const cap = Math.max(0, this.config.spawn.ambientCount + this.modifierRuntime.value('ambientEmojis') - 3 * this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
     return regularAmbientCount + slots <= cap;
   }
 

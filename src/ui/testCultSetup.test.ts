@@ -44,7 +44,9 @@ describe('TEST inventory persistence', () => {
     expect(next.inventory().hazards.map(item => item.id)).toEqual(['PINBALL_BLIGHT']);
     expect(parseSavedTestInventory('{invalid')).toEqual({ boons: [], hazards: [] });
     expect(appSource).toContain('localStorage.getItem(TEST_INVENTORY_STORAGE_KEY)');
-    expect(appSource).toContain('localStorage.setItem(TEST_INVENTORY_STORAGE_KEY');
+    expect(appSource).not.toContain('localStorage.setItem(TEST_INVENTORY_STORAGE_KEY');
+    expect(appSource).toContain('testSetup: { boons: [...boons], hazards: [...hazards], cultStack: [...cultStack], shopActive: testShopActive }');
+    expect(appSource).toContain('progress: { testSetup: migrated }');
   });
 
   it('keeps TEST edits, including one-way paired Blight grants, across collapse and immediate re-entry', () => {
