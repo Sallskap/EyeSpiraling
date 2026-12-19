@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CampaignManager } from './CampaignManager';
+import { CampaignManager, preBossBlightPicks } from './CampaignManager';
 
 describe('CampaignManager', () => {
+  it('doubles a non-negative integer previous-round Blight quota for the pre-boss shop', () => {
+    expect(preBossBlightPicks(0)).toBe(0);
+    expect(preBossBlightPicks(3)).toBe(6);
+    expect(preBossBlightPicks(4)).toBe(8);
+    expect(preBossBlightPicks(-2)).toBe(0);
+    expect(preBossBlightPicks(2.9)).toBe(4);
+    expect(preBossBlightPicks(Number.NaN)).toBe(0);
+  });
   it('opens Shop 1 before Round 1 and resumes that first shop directly', () => {
     const campaign = new CampaignManager();
     expect(campaign.start('HASTUR', 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', souls: 7 });
@@ -21,7 +29,7 @@ describe('CampaignManager', () => {
     campaign.finishShop(7);
     for (let round = 1; round <= 5; round += 1) {
       expect(campaign.finishRound(7 + round)).toMatchObject({ round, step: 'SHOP' });
-      expect(campaign.snapshot().draftPicks).toBe([1, 2, 3, 4, 0][round - 1]);
+      expect(campaign.snapshot().draftPicks).toBe([1, 2, 3, 4, 8][round - 1]);
       const next = campaign.finishShop(7 + round);
       expect(next.round).toBe(round === 5 ? 5 : round + 1);
       expect(next.step).toBe(round === 5 ? 'BOSS' : 'ROUND');

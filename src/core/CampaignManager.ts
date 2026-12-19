@@ -4,6 +4,12 @@ import type { CultId } from './RoundEngine';
 export type CampaignStep = 'ROUND' | 'SHOP' | 'BOSS' | 'GOOD_END' | 'BAD_END';
 export interface CampaignSnapshot { cult: CultId; round: number; step: CampaignStep; draftPicks: number; souls: number; shopRound: number; }
 
+/** Doubles the preceding round's required Blight picks for the pre-boss shop. */
+export function preBossBlightPicks(previousRoundBlightCount: number): number {
+  const count = Number.isFinite(previousRoundBlightCount) ? Math.max(0, Math.floor(previousRoundBlightCount)) : 0;
+  return count * 2;
+}
+
 /** Five-round campaign cadence with persistent Souls and a boss finale. */
 export class CampaignManager {
   private cult: CultId = 'LILITH';
@@ -51,8 +57,9 @@ export class CampaignManager {
     return this.snapshot();
   }
   snapshot(): CampaignSnapshot {
-    const nextRoundHazardPicks = this.step === 'SHOP' && this.round < GAME_CONFIG.standardRound.count
-      ? this.drafts[this.round] ?? 0 : 0;
+    const nextRoundHazardPicks = this.step !== 'SHOP' ? 0
+      : this.round < GAME_CONFIG.standardRound.count ? this.drafts[this.round] ?? 0
+        : this.round === GAME_CONFIG.standardRound.count ? preBossBlightPicks(this.drafts[this.round - 1] ?? 0) : 0;
     const shopRound = this.step === 'SHOP' ? this.openingShop ? this.round : Math.min(GAME_CONFIG.standardRound.count + 1, this.round + 1) : this.round;
     return { cult: this.cult, round: this.round, step: this.step, draftPicks: nextRoundHazardPicks, souls: this.souls, shopRound };
   }

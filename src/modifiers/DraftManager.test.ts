@@ -519,6 +519,20 @@ describe('modifier catalog and draft lifecycle', () => {
     clamped.buyHazard('NARROWED_FATE');
     expect(clamped.offerSlots).toEqual({ boons: 1, blights: 1 });
   });
+  it('keeps doubled pre-boss pick quotas independent from Omen Variety, Narrowed Fate, and Volatile Deck slots', () => {
+    const manager = new DraftManager('pre-boss-slot-modifiers', new SoulWallet(100));
+    manager.restoreInventory({ boons: ['OMEN_VARIETY', 'OMEN_VARIETY'], hazards: ['NARROWED_FATE', 'NARROWED_FATE', 'VOLATILE_DECK'] });
+    manager.configureDraft(6);
+    manager.setForcedHazardPicks(8);
+    expect(manager.offerSlots.blights).toBe(3);
+    expect(manager.hazardsRemainingToTake).toBe(8);
+    const expanded = new DraftManager('pre-boss-slot-expanded', new SoulWallet(100));
+    expanded.restoreInventory({ boons: ['OMEN_VARIETY'], hazards: ['VOLATILE_DECK'] });
+    expanded.configureDraft(6);
+    expanded.setForcedHazardPicks(8);
+    expect(expanded.offerSlots.blights).toBe(4);
+    expect(expanded.hazardsRemainingToTake).toBe(8);
+  });
   it('has no inert entries and exposes the complete six tier ladder', () => {
     expect(new Set([...BOON_CATALOG, ...BLIGHT_CATALOG].map(m => m.tier))).toEqual(new Set(['Common','Uncommon','Rare','Mythic','Legendary','Ancient']));
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(m => m.name && m.stackLimit > 0)).toBe(true);
