@@ -33,7 +33,7 @@ export const SYNERGY_CATALOG: readonly ModifierSynergy[] = [
   synergy('BLIGHT','RAZOR_CLUE','Razor Clue',['BRISK_DECAY','FLEETING_OMEN'], 'Brisk Decay shortens target shrink clocks; Fleeting Omen caps clue duration at base target duration / (stacks + 1).', 'Final 10% × G of target timer strobes; misses award/cost extra Souls instead of score.', ['target-near-expiry','target-missed']),
   synergy('BLIGHT','FRACTURE_ECHO','Fracture Echo',['HALIA_S_HAZY_BLIGHTS','FOOL_S_BLIGHT','LINGERING_CURSE'], 'Halia expiry feeds Fool expiry rolls; Fool delays Halia cleanup by a wave; Lingering Curse joins remaining temporary Blights to conversion.', 'Successful clears add 5% × G chance to lock a temporary Blight as round-long hazard and promote up to G eligible Blights when others remain active.', ['target-clear','temporary-blight-expire']),
   synergy('BLIGHT','HALL_OF_MIRRORS','Hall of Mirrors',['MIRROR_MIRAGE','IMPOSTER_IMPASTA'], 'Mirrors inherit Imposter timers and grow/shrink slower than baseline but faster than ordinary ambients/decoys; Imposter adds 20% mirror opacity.', 'Every max(2, 6 − G) seconds, mirrors and imposters swap with each other or a target.', ['mirror-spawn','imposter-spawn','tick']),
-  synergy('BLIGHT','BLIND_COMPASS','Blind Compass',['DIRECTIONAL_INDICATION','BLIND_HORIZON'], 'Blind Horizon blackouts affect direction clues; pointers hide leftmost category on left/down and rightmost on up/right.', 'After direction swaps, original left/right category masks persist 1s × G.', ['direction-swap','blackout']),
+  synergy('BLIGHT','BLIND_COMPASS','Blind Compass',['DIRECTIONAL_INDICATION','BLIND_HORIZON'], 'Blind Horizon blackouts affect direction clues; pointers hide leftmost category on left/down and rightmost on up/right.', 'After direction swaps, original left/right category masks persist 1s × G.', ['direction-swap','target-spawn','blackout']),
   synergy('BLIGHT','HAIR_TRIGGER','Hair-Trigger',['HEAVY_HAND','DOUBLE_AGENT'], 'Misclicks trim target timers by Heavy Hand grace delta and mirror that trim onto active agent timers.', 'Misses outside the final 15% convert another ambient into agent, retaining its timer; cap +1 × G per wave.', ['miss','agent-spawn']),
   synergy('BLIGHT','TIDE_SNARE','Tide Snare',['CORAL_CORRALLING','BUBBLE_DRIFT'], 'Crossing coral affixes tentacle/squid overlays; Bubble Drift sometimes pulls paths toward coral.', 'Every emoji collides and bounces; crossing coral multiplies velocity by G.', ['coral-cross','entity-collision']),
   synergy('BLIGHT','PINCH_LOCK','Pinch Lock',['CURSOR_PIN','PLEASE_UNLOCK_RITUAL'], 'Cursor locks interrupt swipe recovery; swipe success/failure immediately rearms pin window.', 'Each G gives a 15% × G chance for lock to reopen swipe-unlock screen.', ['cursor-lock','swipe-resolve']),
@@ -44,6 +44,15 @@ export const SYNERGY_CATALOG: readonly ModifierSynergy[] = [
   synergy('BLIGHT','RIFT_SWARM','Rift Swarm',['ADDITION','MIRROR_MIRAGE'], 'Decoy intruders carry extended-lived Mirage reflections; G decoy intruders are fake outliers distinct from the real outlier at 50% + 10% × G opacity.', 'Clicking a decoy outlier clears target but removes one Heart instead of awarding a Soul.', ['decoy-spawn','decoy-outlier-click']),
   synergy('BLIGHT','AMBIENCE_INTRUSION','Ambience Intrusion',['ADDED_AMBIENCE','INTRUDING_INTRUDERS'], 'Intruders have 50% tendency to copy an ambient; ambients have 5% tendency to copy any active target.', 'Each missed Intruding Intruder spawns G ambients and a same-timer Intruder.', ['intruder-spawn','intruder-miss','ambient-spawn']),
 ];
+
+export type SynergyScannerCategory = 'MAIN' | 'SUB' | 'COLOR';
+export type SynergyDirection = 'LEFT' | 'RIGHT' | 'UP' | 'DOWN';
+/** Blind Compass hides the category at the indicated edge of the scanner row. */
+export function blindCompassMaskedCategory(direction: SynergyDirection | null | undefined): Exclude<SynergyScannerCategory, 'SUB'> | null {
+  if (direction === 'LEFT' || direction === 'DOWN') return 'MAIN';
+  if (direction === 'UP' || direction === 'RIGHT') return 'COLOR';
+  return null;
+}
 
 export function synergyGroupStack(definition: ModifierSynergy, counts: Readonly<Record<string, number>>, caps: Readonly<Record<string, number>>): number {
   const ceiling = Math.max(0, ...definition.members.map(id => finiteFloor(caps[id])));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODIFIER_REGISTRY } from './ModifierCatalog';
 import { ModifierRuntime } from './ModifierRuntime';
-import { SYNERGY_CATALOG, synergyGroupStack } from './SynergyCatalog';
+import { SYNERGY_CATALOG, blindCompassMaskedCategory, synergyGroupStack } from './SynergyCatalog';
 
 describe('modifier synergy catalog', () => {
   it('calculates G with member caps and the shared ceiling', () => {
@@ -29,6 +29,23 @@ describe('modifier synergy catalog', () => {
     expect(SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')).toHaveLength(15);
     for (const synergy of SYNERGY_CATALOG) for (const id of synergy.members) {
       expect(MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id), `${synergy.id}:${id}`).toBeDefined();
+      expect(synergy.hooks.length, `${synergy.id} has runtime hook declarations`).toBeGreaterThan(0);
     }
+  });
+  it('dispatches each declared hook only for its fully owned synergy', () => {
+    for (const synergy of SYNERGY_CATALOG) {
+      const entries = synergy.members.map(id => ({ modifier: MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)! }));
+      const runtime = new ModifierRuntime(entries);
+      for (const event of synergy.hooks) {
+        const observed: string[] = [];
+        expect(runtime.invokeSynergyHooks(event, active => observed.push(active.synergy.id))).toBeGreaterThan(0);
+        expect(observed).toContain(synergy.id);
+      }
+    }
+  });
+  it('maps all four Blind Compass directions to the scanner edge category', () => {
+    expect((['LEFT', 'DOWN'] as const).map(direction => blindCompassMaskedCategory(direction))).toEqual(['MAIN', 'MAIN']);
+    expect((['UP', 'RIGHT'] as const).map(direction => blindCompassMaskedCategory(direction))).toEqual(['COLOR', 'COLOR']);
+    expect(blindCompassMaskedCategory(null)).toBeNull();
   });
 });

@@ -63,6 +63,17 @@ All 130 regular catalog entries are accounted for in the current behavior refere
 - Page HUD docks store document anchors and apply them directly through absolute `left`/`top`; a hidden placeholder preserves each original layout slot. Phase updates do not reset an anchor. The same anchor persists after removal/re-add and reload.
 - While the menu backdrop blurs the rest of the interface, the Vital Signs panel is promoted above it with its own unblurred, interactive layer.
 - Scanner cards use stable CSS-pixel default slots, with a narrow/short viewport cap instead of viewport-height scaling on ordinary screens. The scanner stack does not intercept pointer events in the empty gaps between cards.
+
+## Canon and synergy follow-up audit
+
+| Audit area | Result | Reconciliation |
+|---|---|---|
+| Regular modifier prices, tiers, and caps | Canonical spec data is the runtime/UI source; runtime catalog regression checks reject missing/non-positive Souls costs, non-integer/zero caps, invalid tiers, and side classification drift. | `SEAL_BREAKER` remains x1 and matches `ATTRIBUTE_LOCK`; Pinball board parts are excluded from this audit. |
+| Synergy definitions and reveal UI | 15 Boon and 15 Blight definitions resolve all members through the modifier registry; masked, partial, full, and stacked component-card reveal tests remain active. | Runtime hooks dispatch only for fully owned pairs and use shared cap-aware `G`. |
+| Blind Compass scanner masking | Fixed: left/down masks MAIN; up/right masks COLOR; active target direction applies the mask and direction flips retain the indicated category for `1s × G`. | Mask is passed from RoundEngine through App into the existing scanner badge masking path. |
+| Remaining compound rebound semantics | Some cross-system descriptions are broader than the runtime surface currently exposes, including Azathoth pattern cadence control, Grid Anchor overlap displacement, and automatic modifier rerolls. | These are reported as blocked in this audit; do not treat catalog text alone as proof that each sub-effect has a gameplay caller. |
+
+The checked catalog contains 64 regular Boons and 66 regular Blights. Souls costs are positive finite integers on Boons; Blights have no purchase cost. Current documented canon references are `BOONS_AND_BLIGHTS_BEHAVIOR.md`, `GAME_SYSTEMS_AND_MECHANICS.md`, and `HUD_LAYOUT_AND_INTERACTION.md`.
 - `PLAIN_DESCRIPTIONS` now has a reviewed entry for every catalog item, including modifiers that previously fell back to mechanically formatted spec prose. Catalog descriptions and summaries are built from these entries; Vitest verifies complete coverage, no raw identifier formatting, and selected detailed mechanics copy.
 
 ## HUD and Pinball follow-up

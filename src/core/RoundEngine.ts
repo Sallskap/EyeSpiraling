@@ -9,6 +9,7 @@ import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../m
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
 import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
+import { blindCompassMaskedCategory } from '../modifiers/SynergyCatalog';
 
 export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
 export type CultId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'BROTHERHOOD' | 'NYARLATHOTEP' | 'TEST';
@@ -134,6 +135,8 @@ export interface RoundSnapshot {
   readonly scannerOpacity: number;
   readonly corruption: number;
   readonly scannerHint: string;
+  readonly synergyMaskedBadges: readonly ('MAIN' | 'SUB' | 'COLOR')[];
+  readonly directionalClueMasked: boolean;
   readonly scannerUsesTaxonomy: boolean;
   readonly scannerOddOutClues: OddOutCategories | null;
   readonly splitField: boolean;
@@ -315,6 +318,8 @@ export class RoundEngine {
   private simulationTimeMs = 0;
   private scannerHint = '';
   private scannerHintRemainingMs = 0;
+  private blindCompassMask: 'MAIN' | 'COLOR' | null = null;
+  private blindCompassMaskRemainingMs = 0;
   private oddOutSharedCategories: OddOutCategories | null = null;
   private ambientSpawnRemainingMs = 0;
   private intrudingSpawnRemainingMs = 0;
@@ -540,6 +545,8 @@ export class RoundEngine {
       scannerOpacity: Math.max(0, Math.min(1, this.modifierRuntime.value('scannerOpacity'))),
       corruption: (this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.corruption ?? 0) + this.modifierCorruptionThirds / 3,
       scannerHint: this.scannerHintRemainingMs > 0 ? this.scannerHint : this.activeCultIds.includes('NYARLATHOTEP') ? '' : this.scannerHint,
+      synergyMaskedBadges: this.blindCompassMaskRemainingMs > 0 && this.blindCompassMask ? [this.blindCompassMask] : [],
+      directionalClueMasked: this.blindHorizonRemainingMs > 0 && !this.modifierRuntime.active('CRISP_TELEMETRY'),
       scannerUsesTaxonomy: this.activeCultIds.includes('NYARLATHOTEP') || (this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter),
       scannerOddOutClues: this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter ? this.oddOutSharedCategories : null,
       splitField: this.isSpotDifferenceSplit() || this.modifierRuntime.value('quadrantSplit') > 0,
@@ -718,6 +725,8 @@ export class RoundEngine {
     this.invokeSynergyHooks('tick');
     this.ashVeilRemainingMs = Math.max(0, this.ashVeilRemainingMs - deltaMs);
     this.scannerHintRemainingMs = Math.max(0, this.scannerHintRemainingMs - deltaMs);
+    this.blindCompassMaskRemainingMs = Math.max(0, this.blindCompassMaskRemainingMs - deltaMs);
+    if (!this.blindCompassMaskRemainingMs) this.blindCompassMask = null;
     if (this.vesselWardStabilizeMs > 0) {
       this.vesselWardStabilizeMs = Math.max(0, this.vesselWardStabilizeMs - deltaMs);
       this.simulationTimeMs += deltaMs;
@@ -1312,6 +1321,7 @@ export class RoundEngine {
     this.scannerEmoji = null;
     this.scannerEmojiRemainingMs = 0;
     this.blindHorizonRemainingMs = this.modifierRuntime.active('CRISP_TELEMETRY') ? 0 : 500 * this.modifierRuntime.count('BLIND_HORIZON');
+    if (this.blindHorizonRemainingMs > 0) this.invokeSynergyHooks('blackout');
     this.oddOutSharedCategories = null;
     if (this.activeCultIds.includes('HASTUR')) {
       try {
@@ -2497,6 +2507,7 @@ export class RoundEngine {
   private moveDriftingEntity(entity: MutableFieldEntity, deltaMs: number): void {
     if (!entity.driftX && !entity.driftY) return;
     this.invokeSynergyHooks('visual-motion', entity.id);
+    this.pullDriftTowardCoral(entity);
     const startedOnCoral = !!this.coralLine && this.isPointOnCoralLine(entity.x, entity.y);
     const seconds = deltaMs / 1_000 * this.bubbleBenedictMotionFactor(entity);
     const padding = entity.size * entity.visualScale / 2;
@@ -2513,6 +2524,20 @@ export class RoundEngine {
       this.invokeSynergyHooks('coral-cross', entity.id);
       this.invokeSynergyHooks('coral-hit', entity.id);
     }
+  }
+
+  private pullDriftTowardCoral(entity: MutableFieldEntity): void {
+    if (!this.modifierRuntime.synergyActive('TIDE_SNARE') || !this.coralLine || !this.isOnCoralLine(
+      (this.coralLine.x1 + this.coralLine.x2) / 2, (this.coralLine.y1 + this.coralLine.y2) / 2)) return;
+    if (this.rng.next() >= .02 * Math.max(1, this.modifierRuntime.count('BUBBLE_DRIFT'))) return;
+    const { x1, y1, x2, y2 } = this.coralLine;
+    const dx = x2 - x1, dy = y2 - y1;
+    const denominator = dx * dx + dy * dy || 1;
+    const t = clamp(((entity.x - x1) * dx + (entity.y - y1) * dy) / denominator, 0, 1);
+    const pullX = x1 + t * dx - entity.x, pullY = y1 + t * dy - entity.y;
+    const length = Math.hypot(pullX, pullY) || 1;
+    entity.driftX += pullX / length * .01;
+    entity.driftY += pullY / length * .01;
   }
 
   private isPointOnCoralLine(x: number, y: number): boolean {
@@ -3017,12 +3042,26 @@ export class RoundEngine {
 
   private invokeSynergyHooks(hook: string, entityId?: string): void {
     this.modifierRuntime.invokeSynergyHooks(hook, active => {
+      if (active.synergy.id === 'BLIND_COMPASS' && hook === 'direction-swap') {
+        this.setBlindCompassMask(this.unlockDirection, active.groupStack);
+      }
+      if (active.synergy.id === 'BLIND_COMPASS' && hook === 'target-spawn') {
+        const target = this.activeTargetEntities().find(entity => entity.id === entityId);
+        if (target?.side) this.setBlindCompassMask(target.side, active.groupStack);
+      }
       if (active.synergy.id === 'HALL_OF_MIRRORS' && hook === 'tick') this.tickHallOfMirrors(active.groupStack);
       const g = active.groupStack;
       if (active.synergy.id === 'FADED_CROWD' && hook === 'target-near-expiry') {
         if (entityId && !this.fadedCrowdTargets.has(entityId)) {
           this.fadedCrowdTargets.add(entityId);
           for (const decoy of this.ambientEntities.filter(item => item.role !== 'TARGET' && item.modifierMarker !== 'IMPOSTER_IMPASTA' && item.modifierMarker !== 'MIRROR_MIRAGE' && item.modifierMarker !== 'DOUBLE_AGENT_TARGET')) decoy.opacity = Math.max(.1, (decoy.opacity ?? 1) - .1 * g);
+        }
+      }
+      if (active.synergy.id === 'FADED_CROWD' && hook === 'decoy-spawn') {
+        const decoy = this.ambientEntities.find(item => item.id === entityId);
+        if (decoy && decoy.modifierMarker !== 'IMPOSTER_IMPASTA' && decoy.modifierMarker !== 'MIRROR_MIRAGE' && decoy.modifierMarker !== 'DOUBLE_AGENT_TARGET') {
+          const reticleStacks = this.modifierRuntime.count('QUANTUM_RETICLE');
+          decoy.opacity = Math.max(.1, (decoy.opacity ?? 1) - .1 * reticleStacks);
         }
       }
       if (active.synergy.id === 'RAZOR_CLUE' && hook === 'target-near-expiry') {
@@ -3085,6 +3124,9 @@ export class RoundEngine {
           this.invokeSynergyHooks('harpoon-impact');
         }
       }
+      if (active.synergy.id === 'HARPOON_RIPPLE' && hook === 'echo-clear') {
+        this.nextPrideFlagAtMs = Math.min(this.nextPrideFlagAtMs ?? this.simulationTimeMs, this.simulationTimeMs);
+      }
       if (active.synergy.id === 'RAZOR_CLUE' && hook === 'target-expire') {
         const extraSouls = g;
         if (this.souls >= extraSouls) this.soulWallet.spend(extraSouls);
@@ -3128,9 +3170,27 @@ export class RoundEngine {
     });
   }
 
+  private setBlindCompassMask(direction: UnlockDirection | SplitSide | null, groupStack: number): void {
+    if (!direction || this.blindHorizonRemainingMs <= 0) return;
+    this.blindCompassMask = blindCompassMaskedCategory(direction);
+    this.blindCompassMaskRemainingMs = 1_000 * groupStack;
+  }
+
   private rerollSpotlight(groupStack: number): void {
-    this.onScannerRefresh?.();
     const decoy = this.ambientEntities.find(item => item.modifierMarker === 'ODDOUT_DECOY');
+    if (this.oddOutSharedCategories) {
+      try {
+        const result = pickOddOutDecoy(this.catalog, this.oddOutSharedCategories, this.layoutRng,
+          this.modifierRuntime.active('NARROWED_DECOY_TUNING') ? 1 : 2,
+          this.activeTargetEntities().map(target => target.emoji.hexcode));
+        if (decoy) {
+          decoy.emoji = result.emoji;
+          decoy.ambientElapsedMs = 0;
+          if (this.modifierRuntime.active('RIFT_SWARM')) decoy.opacity = Math.min(1, .5 + .1 * this.modifierRuntime.synergyG('RIFT_SWARM'));
+          this.registerHitbox(decoy);
+        } else this.addOddOutDecoy(result.emoji);
+      } catch { /* Small custom catalogs may not contain a valid OddOut decoy. */ }
+    }
     if (decoy) {
       decoy.ambientElapsedMs = Math.min(decoy.ambientLifetimeMs - 1,
         decoy.ambientElapsedMs + Math.max(1, (decoy.ambientLifetimeMs - decoy.ambientElapsedMs) * .15 * groupStack));

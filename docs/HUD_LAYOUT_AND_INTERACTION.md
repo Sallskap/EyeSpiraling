@@ -64,3 +64,6 @@ The Please Unlock Ritual overlay draws a directional swipe bar with a draggable 
 # Runtime modifier signals
 
 Round snapshots include active synergies and their shared `G` value for the ritual/scanner UI to consume without duplicating pair checks. Synergy membership and stack scaling are evaluated in `ModifierRuntime` from the central catalog; UI components should use those snapshot signals rather than reimplementing the rules.
+# Blind Compass Scanner Behavior
+
+When Blind Compass is active, directional clues mask the scanner category on the indicated edge: left/down hides MAIN, while up/right hides COLOR. A direction flip keeps the newly indicated category masked for `1s × G`. Blind Horizon blackouts suppress the direction readout. RoundEngine snapshots these states and App merges the temporary category mask into the existing scanner badge mask path, so other scanner protections and reveal rules continue to compose.

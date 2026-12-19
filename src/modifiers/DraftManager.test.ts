@@ -545,11 +545,13 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(expanded.hazardsRemainingToTake).toBe(8);
   });
   it('has no inert entries and exposes the complete six tier ladder', () => {
+    const validTiers = new Set(['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient']);
     expect(new Set([...BOON_CATALOG, ...BLIGHT_CATALOG].map(m => m.tier))).toEqual(new Set(['Common','Uncommon','Rare','Mythic','Legendary','Ancient']));
-    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(m => m.name && m.stackLimit > 0)).toBe(true);
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(m => m.name && validTiers.has(m.tier)
+      && Number.isSafeInteger(m.stackLimit) && m.stackLimit > 0)).toBe(true);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].some(m => /dud/i.test(`${m.id} ${m.name}`))).toBe(false);
     expect(new Set([...BOON_CATALOG, ...BLIGHT_CATALOG].map(m => m.scope))).toEqual(new Set(['GLOBAL', 'CULT_SPECIFIC', 'GOD_SPECIFIC', 'SCANNER']));
-    expect(BOON_CATALOG.every(item => item.kind === 'BOON' && item.cost !== undefined && item.cost > 0)).toBe(true);
+    expect(BOON_CATALOG.every(item => item.kind === 'BOON' && Number.isSafeInteger(item.cost) && item.cost! > 0)).toBe(true);
     expect(BLIGHT_CATALOG.every(item => item.kind === 'BLIGHT' && item.cost === undefined)).toBe(true);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
@@ -559,6 +561,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
     expect(BOON_CATALOG.find(modifier => modifier.id === 'SUB_TAG_TETHER')).toMatchObject({ tier: 'Rare', stackLimit: 3, cost: 12, kind: 'BOON' });
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'SEAL_BREAKER')).toMatchObject({ tier: 'Rare', stackLimit: 1, kind: 'BLIGHT' });
+    expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'SEAL_BREAKER')?.stackLimit).toBe(BOON_CATALOG.find(modifier => modifier.id === 'ATTRIBUTE_LOCK')?.stackLimit);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'NARROWED_DECOY_TUNING')).toMatchObject({ tier: 'Rare', stackLimit: 1, kind: 'BLIGHT', mechanic: 'OddOut' });
   });
 
@@ -583,10 +586,10 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.eligibleBlightIds()).not.toContain('PINBALL_DRAIN_BLIGHT');
     expect(manager.eligibleBlightIds()).not.toContain('PINBALL_PISTON_BLIGHT');
   });
-  it('accounts for every catalog Blight ID in the current behavior reference', () => {
+  it('accounts for every non-Pinball catalog ID in the current behavior reference', () => {
     const docs = readFileSync(new URL('../../docs/BOONS_AND_BLIGHTS_BEHAVIOR.md', import.meta.url), 'utf8');
     const documentedIds = new Set([...docs.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map(match => match[1]));
-    expect(BLIGHT_CATALOG.filter(item => !documentedIds.has(item.id)).map(item => item.id)).toEqual([]);
+    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].filter(item => !documentedIds.has(item.id)).map(item => item.id)).toEqual([]);
   });
   it('keeps each canonical modifier on exactly one side with its roster metadata', () => {
     const boonIds = BOON_CATALOG.map(item => item.id);

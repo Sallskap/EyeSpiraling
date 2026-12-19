@@ -141,6 +141,23 @@ describe('RoundEngine', () => {
     expect(fired).toContain('COUNTER_PULSE:target-click');
   });
 
+  it('applies Blind Compass masks to directional target scanners and keeps them through the G-scaled flip window', () => {
+    const direction = MODIFIER_REGISTRY.getHazard('DIRECTIONAL_INDICATION')!;
+    const blackout = MODIFIER_REGISTRY.getHazard('BLIND_HORIZON')!;
+    const engine = new RoundEngine(catalog, 'blind-compass-scanner-mask', { modifiers: [{ modifier: direction, stacks: 2 }, { modifier: blackout }] });
+    engine.startRound(800, 600, 'TECH');
+    const initial = engine.snapshot();
+    expect(initial.activeSynergies.map(item => item.id)).toContain('BLIND_COMPASS');
+    expect(initial.target?.side).toBeDefined();
+    expect(initial.directionalClueMasked).toBe(true);
+    expect(initial.synergyMaskedBadges).toEqual([initial.target?.side === 'LEFT' ? 'MAIN' : 'COLOR']);
+    engine.tick(999);
+    expect(engine.snapshot().synergyMaskedBadges).toEqual(initial.synergyMaskedBadges);
+    expect(engine.snapshot().directionalClueMasked).toBe(false);
+    engine.tick(2_001);
+    expect(engine.snapshot().synergyMaskedBadges).toEqual([]);
+  });
+
   it('executes active synergy event hooks during real target and copy spawns', () => {
     const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
     const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;

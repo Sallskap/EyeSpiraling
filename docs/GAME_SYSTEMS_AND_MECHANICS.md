@@ -194,3 +194,6 @@ Save files use the `eyespiraling.save-files.v1` local-storage record. Three slot
 # Synergy runtime
 
 Modifier synergies are defined centrally in `src/modifiers/SynergyCatalog.ts`; `ModifierRuntime` enables a synergy only when all members are owned and exposes its shared `G` value and event hooks. The group ceiling is the highest member stack cap. Member counts clamp to their own cap, then `G` is their highest count clamped to the group ceiling. The complete 15 Boon and 15 Blight rebound/primary descriptions are maintained in `BOONS_AND_BLIGHTS_BEHAVIOR.md`.
+# Synergy Runtime
+
+Synergies activate only when all catalog members are owned. `ModifierRuntime` evaluates the cap-aware group stack `G` and emits catalog hooks at gameplay event boundaries. Blind Compass feeds directional masking into the scanner: left/down directions hide MAIN, up/right hide COLOR, and a flip preserves that mask for `1s × G`. The full Rebound and Primary descriptions remain listed in `BOONS_AND_BLIGHTS_BEHAVIOR.md`; catalog descriptions are not a substitute for runtime coverage, and the code audit calls out compound behaviors still awaiting integration.
