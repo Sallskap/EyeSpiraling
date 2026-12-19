@@ -61,7 +61,7 @@ function validModifierInventory(boons: readonly string[], blights: readonly stri
 }
 
 const emptyRound: RoundSnapshot = {
-  status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max,
+  status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max, maximumHearts: GAME_CONFIG.hearts.max,
   souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, roundDurationMs: GAME_CONFIG.standardRound.durationMs, targetRemainingMs: 0, intrudingSpawnRemainingMs: 0, oddOutSpawnRemainingMs: 0, doubleAgentSpawnRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
   scannerClue: 'COLOR', scannerVisible: true, scannerOddOutVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, laserTelegraphing: false, unlockDirection: null, unlockProgress: 0, unlockHandleRadiusPx: 36, canvasBlur: 0, coralLineY: null, coralLine: null, cornerTendrilProgress: null, cornerTendrilTelegraph: false, heartTentacled: false, activeSynergies: [],
 };
@@ -550,6 +550,7 @@ export function App() {
         engineRef.current?.setModifiers(currentModifierEntries());
         syncInventory();
       },
+      onLedgerLockProtection: () => { shopRef.current?.protectRandomBoon(); },
       onScannerRefresh: () => {
         shopRef.current?.randomizeActiveScannerBlight();
         engineRef.current?.setModifiers(currentModifierEntries());
@@ -1337,7 +1338,7 @@ export function App() {
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
           <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`}>
-            <RitualCanvas entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+            <RitualCanvas entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />
@@ -1352,7 +1353,7 @@ export function App() {
           <section ref={vitalsDock.panelRef} class={`vitals panel-card dockable-panel${showMenu ? ' menu-vitals-visible' : ''}`}>
             <div class="panel-label"><DragGrip handleRef={vitalsDock.handleRef} label="vitals" />VITAL SIGNS <span>EXORCIST</span></div>
             <div class="hearts" aria-label={`${round.hearts} hearts remaining`}>
-              {Array.from({ length: GAME_CONFIG.hearts.max }, (_, index) => {
+              {Array.from({ length: round.maximumHearts }, (_, index) => {
                 const isLost = index >= round.hearts;
                 const corruption = round.status === 'ACTIVE' && index === round.hearts - 1 ? round.corruption : 0;
                 const isTentacled = index === round.hearts - 1 && round.heartTentacled;
@@ -1361,7 +1362,7 @@ export function App() {
                   <span class="heart-slot" key={index} onClick={() => { const engine = engineRef.current; if (leakingLife) engine?.clickHeart(index); else engine?.clearHeartTentacle(); }} title={leakingLife?.heartIndex === index ? 'Leaking Life target Heart' : round.heartTentacled ? 'Clear the tentacle overlay' : undefined}>
                     <img
                       src={heartSrc}
-                      class={isLost ? 'heart-empty' : undefined}
+                      class={isLost ? 'heart-empty' : index >= GAME_CONFIG.hearts.max ? 'heart-temporary-white' : undefined}
                       style={corruption > 0 ? { filter: `brightness(${1 - corruption})` } : undefined}
                       alt={isLost ? 'Lost heart' : corruption > 0 ? `Heart, ${Math.round(corruption * 100)}% corrupted` : 'Heart'}
                     />

@@ -377,6 +377,17 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.rerollBoons()).toBe(true);
     expect(wallet.balance).toBe(afterNya);
   });
+  it('dispatches Bargain Rack Blight-acquired and reroll hooks from actual shop actions', () => {
+    const manager = new DraftManager('bargain-rack-hook-dispatch', new SoulWallet(100));
+    manager.configureDraft(5);
+    manager.restoreInventory({ boons: ['BLIGHT_BARGAIN', 'DEMAND_OF_KAREN_S'], hazards: [] });
+    const hooks: string[] = [];
+    manager.setSynergyHookListener((id, hook) => hooks.push(`${id}:${hook}`));
+    manager.addHazardToInventory('BRISK_DECAY');
+    expect(hooks).toContain('BARGAIN_RACK:blight-acquired');
+    expect(manager.rerollBoons()).toBe(true);
+    expect(hooks).toContain('BARGAIN_RACK:reroll');
+  });
   it('clears stale purchased and frozen slot markers so the next shop opens complete without a recovery reroll', () => {
     const manager = new DraftManager('clean-shop-after-clear', new SoulWallet(100));
     manager.configureDraft(5);

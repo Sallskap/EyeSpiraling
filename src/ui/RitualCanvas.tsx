@@ -5,6 +5,8 @@ import { unlockSliderPositions, type CoralLineSnapshot, type FieldEntity, type U
 import type { YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
 
+type ActiveRegion = { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
+
 export interface RitualCanvasProps {
   readonly entities: readonly FieldEntity[];
   readonly synergyIds?: readonly string[];
@@ -20,6 +22,7 @@ export interface RitualCanvasProps {
   readonly splitField: boolean;
   readonly quadrantSplit?: boolean;
   readonly quadrantLock?: boolean;
+  readonly activeRegion?: ActiveRegion | null;
   readonly monochrome: boolean;
   readonly background: { readonly color: string; readonly light: boolean };
   readonly yarnball?: YarnballSnapshot;
@@ -143,7 +146,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
@@ -153,6 +156,7 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
   const splitRef = useRef(splitField);
   const quadrantRef = useRef(quadrantSplit);
   const quadrantLockRef = useRef(quadrantLock);
+  const activeRegionRef = useRef(activeRegion);
   const monochromeRef = useRef(monochrome);
   const backgroundRef = useRef(background);
   const coralLinesRef = useRef(showCoralLines);
@@ -174,6 +178,7 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
   splitRef.current = splitField;
   quadrantRef.current = quadrantSplit;
   quadrantLockRef.current = quadrantLock;
+  activeRegionRef.current = activeRegion;
   monochromeRef.current = monochrome;
   backgroundRef.current = background;
   coralLinesRef.current = showCoralLines;
@@ -427,6 +432,16 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
           }
         }
       }
+      const sector = activeRegionRef.current;
+      if (sector && synergyIds.includes('SECTOR_BEACON')) {
+        const halfWidth = bounds.width / 2, halfHeight = bounds.height / 2;
+        const x = sector.axis === 'horizontal' ? 0 : sector.index % 2 === 0 ? 0 : halfWidth;
+        const y = sector.axis === 'vertical' ? 0 : sector.axis === 'horizontal' ? (sector.index === 0 ? 0 : halfHeight) : (sector.index < 2 ? 0 : halfHeight);
+        const width = sector.axis === 'horizontal' ? bounds.width : halfWidth;
+        const height = sector.axis === 'vertical' ? bounds.height : halfHeight;
+        context.save(); context.fillStyle = 'rgba(45, 212, 191, .09)'; context.strokeStyle = 'rgba(45, 212, 191, .6)'; context.lineWidth = 2;
+        context.fillRect(x, y, width, height); context.strokeRect(x + 2, y + 2, width - 4, height - 4); context.restore();
+      }
       if (quadrantLockRef.current && splitRef.current) {
         context.save();
         context.fillStyle = 'rgba(250, 204, 21, .09)';
@@ -540,7 +555,7 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, splitField, quadrantSplit, quadrantLock, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx]);
 
   return (
     <canvas

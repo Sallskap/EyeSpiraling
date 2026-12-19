@@ -85,6 +85,62 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().status).toBe('ACTIVE');
   });
 
+  it('runs Faded Crowd and Razor Clue near-expiry hooks on live entities', () => {
+    const decoy = MODIFIER_REGISTRY.getBoon('WHISPERING_DECOY')!;
+    const reticle = MODIFIER_REGISTRY.getBoon('QUANTUM_RETICLE')!;
+    const brisk = MODIFIER_REGISTRY.getHazard('BRISK_DECAY')!;
+    const fleeting = MODIFIER_REGISTRY.getHazard('FLEETING_OMEN')!;
+    const bus = new EventBus();
+    const fired: string[] = [];
+    bus.on('SYNERGY_HOOK', event => fired.push(`${event.synergyId}:${event.hook}`));
+    const engine = new RoundEngine(catalog, 'synergy-near-expiry-hooks', { eventBus: bus, shrinkDurationMs: 5_000, modifiers: [{ modifier: decoy }, { modifier: reticle }, { modifier: brisk }, { modifier: fleeting }] });
+    engine.startRound(800, 600, 'TECH');
+    engine.tick(4_100);
+    expect(fired).toContain('FADED_CROWD:target-near-expiry');
+    expect(fired).toContain('RAZOR_CLUE:target-near-expiry');
+    expect(engine.snapshot().target?.opacity).toBeDefined();
+  });
+
+  it('applies Ash Veil start blur and Eye Lock clean-clear resonance during play', () => {
+    const lineNoise = MODIFIER_REGISTRY.getHazard('LINE_NOISE')!;
+    const horizon = MODIFIER_REGISTRY.getHazard('BLIND_HORIZON')!;
+    const eye = MODIFIER_REGISTRY.getBoon('UNBLINKING_EYE')!;
+    const lens = MODIFIER_REGISTRY.getBoon('MONOCHROME_LENS')!;
+    const variants: EmojiEntity[] = [
+      { ...catalog[0]!, hexcode: '1F44B', character: '👍' },
+      { ...catalog[1]!, hexcode: '1F44B-1F3FD', character: '👍🏽' },
+    ];
+    const engine = new RoundEngine(variants, 'synergy-ash-eye-lock', { bossPhase: () => 2, isGodMachineBoss: () => true, modifiers: [{ modifier: lineNoise }, { modifier: horizon }, { modifier: eye }, { modifier: lens }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().canvasBlur).toBe(1);
+    const beforePenalty = engine.snapshot();
+    const lookalike = beforePenalty.ambient.find(item => item.emoji.hexcode !== beforePenalty.target!.emoji.hexcode)!;
+    engine.clickAt(lookalike.x, lookalike.y);
+    expect(engine.snapshot().targetRemainingMs).toBe(beforePenalty.targetRemainingMs - 45);
+    engine.tick(1_001);
+    expect(engine.snapshot().canvasBlur).toBeLessThan(1);
+  });
+
+  it('emits Sector Beacon pulses and Counter-Pulse target reveal from real target events', () => {
+    const test = MODIFIER_REGISTRY.getBoon('TEST')!;
+    const quadrant = MODIFIER_REGISTRY.getBoon('QUADRANT_LOCK')!;
+    const ring = MODIFIER_REGISTRY.getBoon('EARLY_WARNING_RING')!;
+    const grace = MODIFIER_REGISTRY.getBoon('THESPIAN_S_GRACE')!;
+    const bus = new EventBus();
+    const fired: string[] = [];
+    bus.on('SYNERGY_HOOK', event => fired.push(`${event.synergyId}:${event.hook}`));
+    const engine = new RoundEngine(catalog, 'synergy-sector-counter-pulse', { eventBus: bus, modifiers: [{ modifier: test }, { modifier: quadrant }, { modifier: ring }, { modifier: grace }] });
+    engine.startRound(800, 600, 'TECH');
+    engine.tick(16);
+    expect(fired).toContain('SECTOR_BEACON:tick');
+    for (let count = 0; count < 4; count += 1) {
+      const target = engine.snapshot().target!;
+      engine.clickAt(target.x, target.y);
+      if (count < 3) engine.tick(201);
+    }
+    expect(fired).toContain('COUNTER_PULSE:target-click');
+  });
+
   it('executes active synergy event hooks during real target and copy spawns', () => {
     const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
     const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;

@@ -65,6 +65,10 @@ export class DraftManager implements IShopDraftStub {
   private readonly regularBoonPrices = new Map<number, number>();
   private readonly frozenBoonPrices = new Map<number, number>();
   private readonly frozenPricedBoonSlots = new Map<number, PricedBoonOffer>();
+  private bargainRackDiscountRolls = false;
+  private bargainRackFreePickPending = false;
+  private bargainRackRerollPending = false;
+  private synergyHookListener?: (synergyId: string, hook: string, groupStack: number) => void;
   get offerSlots(): ShopOfferSlots { return this.testCult ? { boons: 0, blights: 0 } : this.nyaRcolepticShopOpen ? this.nyaSlots : this.slots; }
   get isNyaRcolepticShopOpen(): boolean { return this.nyaRcolepticShopOpen; }
   get heartRecoveryOffers() { return this.nyaRcolepticShopOpen ? nyarlathotepHeartRecoveryOffers(this.boonCounts.get('NYA_RCOLEPTIC_SHOP') ?? 0) : []; }
@@ -91,6 +95,20 @@ export class DraftManager implements IShopDraftStub {
     return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? modifierBasePrice(item) : 0;
   }
   protectedBoons(): readonly string[] { return [...this.protectedBoonIds]; }
+  protectRandomBoon(): string | undefined {
+    const candidates = this.boonInventory.map(item => item.id).filter(id => !this.protectedBoonIds.has(id));
+    if (!candidates.length) return undefined;
+    const id = this.rng.pick(candidates);
+    this.protectedBoonIds.add(id);
+    return id;
+  }
+  private ensureLedgerLockProtection(): void {
+    const runtime = new ModifierRuntime([...this.boonInventory, ...this.hazardInventory].map(modifier => ({ modifier })));
+    if (runtime.synergyActive('LEDGER_LOCK')) {
+      if (this.boonInventory.some(item => item.id === 'VAULT_LOCK')) this.protectedBoonIds.add('VAULT_LOCK');
+      if (this.boonInventory.some(item => item.id === 'HUMAN_MACHINE_LEARNING')) this.protectedBoonIds.add('HUMAN_MACHINE_LEARNING');
+    }
+  }
   setProtectedBoons(ids: readonly string[], maxCount: number): void {
     this.protectedBoonIds.clear();
     for (const id of ids) {
@@ -136,6 +154,13 @@ export class DraftManager implements IShopDraftStub {
   }
   constructor(seed: string | number, readonly soulWallet: ISoulWallet = new SoulWallet(GAME_CONFIG.shop.initialSouls), registry: IModifierRegistry = MODIFIER_REGISTRY) {
     this.rng = new SeededRng(seed); this.registry = registry; this.refreshAllOffers();
+  }
+  setSynergyHookListener(listener?: (synergyId: string, hook: string, groupStack: number) => void): void { this.synergyHookListener = listener; }
+  private invokeSynergyHooks(event: string): void {
+    const inventory = this.inventory();
+    const runtime = new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(modifier => ({ modifier })));
+    if (event === 'free-shop-pick' && runtime.synergyActive('BARGAIN_RACK')) this.bargainRackFreePickPending = true;
+    runtime.invokeSynergyHooks(event, active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
   }
   configureDraft(round: number, homecoming = false, context: { cult?: string; boss?: string; mechanics?: readonly string[] } = {}): void {
     this.nyaRcolepticShopOpen = false;
@@ -195,6 +220,7 @@ export class DraftManager implements IShopDraftStub {
     const effectivePrice = freePicks > 0 ? 0 : offer.price;
     if (!this.buyBoonBundle(offer.boon.id, offer.stacks, effectivePrice)) return false;
     if (effectivePrice === 0) {
+      this.invokeSynergyHooks('free-shop-pick');
       if (this.nyaRcolepticShopOpen) this.nyaFreeBoonPicksRemaining = Math.max(0, this.nyaFreeBoonPicksRemaining - offer.stacks);
       else this.freeBoonPicksRemaining = Math.max(0, this.freeBoonPicksRemaining - offer.stacks);
     }
@@ -230,6 +256,7 @@ export class DraftManager implements IShopDraftStub {
       : this.offeredBoons.findIndex((offer, index) => offer.id === item.id && !this.emptyBoonSlots.has(index));
     if (slotIndex !== undefined && purchasedSlot < 0) return false;
     this.soulWallet.spend(cost); this.recordBoon(item, cost);
+    if (cost === 0) this.invokeSynergyHooks('free-shop-pick');
     if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1;
     if (purchasedSlot >= 0) { this.emptyBoonSlots.add(purchasedSlot); this.frozenBoonSlots.delete(purchasedSlot); this.frozenBoonPrices.delete(purchasedSlot); }
     this.syncOfferSlots(); return true;
@@ -248,22 +275,28 @@ export class DraftManager implements IShopDraftStub {
   rerollBoons(): boolean {
     if (this.nyaRcolepticShopOpen) {
       if (!this.soulWallet.spend(this.boonRerollCost)) return false;
+      this.bargainRackDiscountRolls = this.bargainRackRerollPending;
       this.nyaBoonRerollPrice += 1;
       this.emptyNyaPricedBoonSlots.clear();
       this.refreshNyaBoonOffers();
+      this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
       return true;
     }
     if (this.freeBoonRerolls > 0) {
       this.freeBoonRerolls -= 1;
+      this.bargainRackDiscountRolls = this.bargainRackRerollPending;
       this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
       this.refreshBoonOffers();
+      this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
       return true;
     }
     const price = this.boonRerollCost;
     if (!this.soulWallet.spend(price)) return false;
+    this.bargainRackDiscountRolls = this.bargainRackRerollPending;
     this.boonRerollPrice += 1;
     this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
     this.refreshBoonOffers();
+    this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
     return true;
   }
   resolveOneShotBoon(id: string, refund: boolean): number {
@@ -368,7 +401,10 @@ export class DraftManager implements IShopDraftStub {
   addTemporaryHazardToInventory(id: string, intruderId: string): void {
     const modifier = this.registry.getHazard(id);
     const sigil = this.registry.getBoon('SIGIL_SEVERANCE');
-    const chance = blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, true, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25);
+    const inventory = this.inventory();
+    const synergyRuntime = new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(entry => ({ modifier: entry })));
+    const chance = Math.min(1, blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, true, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25)
+      + .1 * synergyRuntime.synergyG('SIGIL_SEVER'));
     if (!modifier || chance > 0 && this.rng.next() < chance) return;
     this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId });
     const prerequisite = modifier.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic] : undefined;
@@ -389,15 +425,29 @@ export class DraftManager implements IShopDraftStub {
   }
   removeTemporaryHazardForIntruder(intruderId: string): void {
     let mechanicsChanged = false;
+    let clearedCount = 0;
     for (let i = this.temporaryHazardInventory.length - 1; i >= 0; i--) if (this.temporaryHazardInventory[i]?.intruderId === intruderId) {
       mechanicsChanged ||= !!this.temporaryHazardInventory[i]?.modifier.activatesMechanic;
       this.temporaryHazardInventory.splice(i, 1);
+      clearedCount += 1;
+    }
+    if (clearedCount) {
+      const inventory = this.inventory();
+      const runtime = new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(modifier => ({ modifier })));
+      runtime.invokeSynergyHooks('temporary-blight-expire', active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
+      runtime.invokeSynergyHooks('temporary-blight-cleared', active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
+      const g = runtime.synergyG('SIGIL_SEVER');
+      for (let i = 0; i < clearedCount && g > 0 && this.temporaryBoonInventory.length; i += 1) if (this.rng.next() < .05 * g) {
+        const promoted = this.temporaryBoonInventory.shift()!.modifier;
+        this.recordBoon(promoted, 0);
+      }
     }
     if (mechanicsChanged) this.refreshOffersForEligibilityChange();
   }
   addTemporaryBoonForIntruder(intruderId: string, count = 1): void {
     const pool = BOON_CATALOG.filter(item => isModifierEligible(item, this.modifierEligibilityContext()));
     for (let index = 0; index < count && pool.length; index += 1) this.temporaryBoonInventory.push({ modifier: this.rng.pick(pool), intruderId });
+    this.invokeSynergyHooks('temporary-boon');
   }
   removeTemporaryBoonForIntruder(intruderId: string): void { for (let i = this.temporaryBoonInventory.length - 1; i >= 0; i--) if (this.temporaryBoonInventory[i]?.intruderId === intruderId) this.temporaryBoonInventory.splice(i, 1); }
   clearTemporaryBoons(): void { this.temporaryBoonInventory.splice(0); }
@@ -500,6 +550,7 @@ export class DraftManager implements IShopDraftStub {
       this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
       this.nyaSlots.boons,
     ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
+    if (this.bargainRackFreePickPending) this.bargainRackFreePickPending = false;
     for (const [index, offer] of this.frozenNyaPricedBoonSlots) if (index < this.nyaSlots.boons) this.nyaPricedBoonOffers[index] = offer;
   }
   private refreshPricedBoonOffers(): void {
@@ -508,6 +559,7 @@ export class DraftManager implements IShopDraftStub {
       this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
       this.slots.boons,
     ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
+    if (this.bargainRackFreePickPending) this.bargainRackFreePickPending = false;
     for (const [index, offer] of this.frozenPricedBoonSlots) if (index < this.slots.boons) this.pricedBoonOffers[index] = offer;
   }
   private refreshBlightOffers(): void {
@@ -515,6 +567,17 @@ export class DraftManager implements IShopDraftStub {
   }
   private discountedBoonPrice(price: number): number {
     const stacks = this.boonCounts.get('BLIGHT_BARGAIN') ?? 0;
+    if (this.bargainRackDiscountRolls || this.bargainRackFreePickPending) {
+      const inventory = this.inventory();
+      const runtime = new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(modifier => ({ modifier })));
+      if (runtime.synergyActive('BARGAIN_RACK')) {
+        const g = runtime.synergyG('BARGAIN_RACK');
+        const chance = Math.min(1, stacks * .05 + .05 * g);
+        const rolls = this.bargainRackDiscountRolls ? 1 + g : 1;
+        for (let roll = 0; roll < rolls; roll += 1) if (this.rng.next() < chance) return Math.max(0, Math.floor(price * (1 - Math.min(1, stacks * .05))));
+        return Math.floor(price);
+      }
+    }
     return blightBargainDiscount(price, stacks, stacks > 0 ? this.rng.next() : 1);
   }
   private refreshOffersForEligibilityChange(): void {
@@ -597,6 +660,7 @@ export class DraftManager implements IShopDraftStub {
     const n = this.boonCounts.get(item.id) ?? 0;
     if (this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK') || n < item.stackLimit) {
       this.boonInventory.push(item); this.boonCounts.set(item.id, n + 1); this.boonPayments.set(item.id, [...(this.boonPayments.get(item.id) ?? []), paid]);
+      this.ensureLedgerLockProtection();
       const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
       if (prerequisite?.kind === item.kind && !this.boonInventory.some(active => active.id === prerequisite.id)) {
         const activated = this.registry.getBoon(prerequisite.id);
@@ -649,11 +713,16 @@ export class DraftManager implements IShopDraftStub {
   }
   private recordHazard(item: IHazardModifier): void {
     const sigil = this.registry.getBoon('SIGIL_SEVERANCE');
-    const chance = blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, false, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25);
+    const beforeRuntime = new ModifierRuntime([...this.boonInventory, ...this.hazardInventory].map(modifier => ({ modifier })));
+    const sigilG = beforeRuntime.synergyG('SIGIL_SEVER');
+    const chance = Math.min(1, blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, false, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25)
+      + .1 * sigilG);
     if (chance > 0 && this.rng.next() < chance) return;
     const count = this.hazardInventory.filter(x => x.id === item.id).length;
     if (this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') || count < this.hazardStackLimit(item.id)) {
+      const activatesBargain = this.boonInventory.some(boon => boon.id === 'BLIGHT_BARGAIN') && this.boonInventory.some(boon => boon.id === 'DEMAND_OF_KAREN_S');
       this.hazardInventory.push(item);
+      if (activatesBargain) { this.bargainRackRerollPending = true; this.invokeSynergyHooks('blight-acquired'); }
       this.freeBoonRerolls += this.boonInventory.filter(boon => boon.id === 'BLIGHT_BARGAIN').length;
       if (item.id === 'VOLATILE_DECK') {
         this.allowedTiers = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
