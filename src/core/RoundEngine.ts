@@ -180,6 +180,7 @@ export interface RoundEngineOptions {
   readonly onOneShotBoonResolved?: (id: string, refund: boolean) => void;
   readonly onScannerRefresh?: () => void;
   readonly onTemporaryBlightsConverted?: (count: number) => void;
+  readonly onTemporaryBlightsLocked?: (count: number) => void;
   readonly onLedgerLockProtection?: () => void;
   readonly soulWallet?: ISoulWallet;
   readonly roundDurationMs?: number;
@@ -261,6 +262,7 @@ export class RoundEngine {
   private readonly onOneShotBoonResolved?: RoundEngineOptions['onOneShotBoonResolved'];
   private readonly onScannerRefresh?: RoundEngineOptions['onScannerRefresh'];
   private readonly onTemporaryBlightsConverted?: RoundEngineOptions['onTemporaryBlightsConverted'];
+  private readonly onTemporaryBlightsLocked?: RoundEngineOptions['onTemporaryBlightsLocked'];
   private readonly onLedgerLockProtection?: RoundEngineOptions['onLedgerLockProtection'];
   private handledUnRecundityStacks = 0;
   private readonly soulWallet: ISoulWallet;
@@ -386,7 +388,9 @@ export class RoundEngine {
   private harpoonRippleTriggers = 0;
   private missedPointOutArrowCarryover = 0;
   private temporaryWhiteHearts = 0;
-  private pendingProliferatingTwinMs = 0;
+  private membraneSynergyRerolls = 0;
+  private proliferatingTwinGraceRemainingMs = 0;
+  private proliferationRerollBonus = 0;
   private eyeLockResonancePending = false;
   private eyeLockNextPenaltyReduction = 0;
   private readonly mirrorSnareTeleported = new Set<string>();
@@ -414,6 +418,7 @@ export class RoundEngine {
     this.onOneShotBoonResolved = options.onOneShotBoonResolved;
     this.onScannerRefresh = options.onScannerRefresh;
     this.onTemporaryBlightsConverted = options.onTemporaryBlightsConverted;
+    this.onTemporaryBlightsLocked = options.onTemporaryBlightsLocked;
     this.onLedgerLockProtection = options.onLedgerLockProtection;
     this.roundNumber = options.roundNumber ?? 1;
     this.requestedCultStack = options.cultStack ?? [];
@@ -585,6 +590,13 @@ export class RoundEngine {
     };
   }
 
+  bossPatternCadenceScale(): number {
+    const groupStack = this.modifierRuntime.synergyG('FLASH_CRIER');
+    if (!groupStack) return 1;
+    this.invokeSynergyHooks('boss-pattern');
+    return Math.max(.1, 1 - .1 * groupStack);
+  }
+
   startRound(width: number, height: number, cult: CultId = 'LILITH', deferInitialSpawns = this.deferredInitialSpawn): void {
     if (this.status !== 'READY') throw new Error('Round has already started');
     this.resizeField(width, height);
@@ -747,7 +759,10 @@ export class RoundEngine {
       if (this.blindHorizonRemainingMs === 0) this.invokeSynergyHooks('blackout-clear');
     }
     this.tryStartKelvinFreeze();
-    this.timers.tick(deltaMs);
+    const frozenForTwin = this.proliferatingTwinGraceRemainingMs > 0
+      ? new Set(['round', 'target-shrink', ...this.volatileTargetTimerIds.values()]) : undefined;
+    this.timers.tick(deltaMs, frozenForTwin);
+    this.proliferatingTwinGraceRemainingMs = Math.max(0, this.proliferatingTwinGraceRemainingMs - deltaMs);
     this.modifierRuntime.tick(deltaMs);
     this.simulationTimeMs += deltaMs;
     this.advancePleaseHold(deltaMs);
@@ -876,6 +891,7 @@ export class RoundEngine {
 
   clickAt(x: number, y: number, automatic = false): void {
     if (this.status !== 'ACTIVE' || this.unlockDirection || !automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) return;
+    this.membraneSynergyRerolls = 0;
     if (this.vesselWardStabilizeMs > 0) { this.notify(); return; }
     if (!automatic) {
       const pointOutArrow = this.ambientEntities.find(entity => entity.modifierMarker === 'POINTOUT_ARROW'
@@ -953,6 +969,7 @@ export class RoundEngine {
       const extraBubbleHits = this.modifierRuntime.count('DOUBLE_BUBBLE');
       const soapNeedle = this.modifierRuntime.count('SOAP_NEEDLE');
       const wasBubbled = !!target?.bubble;
+      const wasShallowed = this.shallowSoulBonus.has(hit.entityId);
       if (wasBubbled) this.invokeSynergyHooks('bubble-layer', hit.entityId);
       const results = this.mechanics.map((mechanic) => mechanic.targetHit(hit.entityId, extraBubbleHits, soapNeedle));
       const result = {
@@ -977,21 +994,24 @@ export class RoundEngine {
       if (target?.bubble && this.modifierRuntime.count('THICKENED_MEMBRANE') > 0) {
         const membraneG = this.modifierRuntime.synergyG('SHALLOW_MEMBRANE_NEEDLE');
         const layers = membraneG ? Math.max(1, extraBubbleHits + this.modifierRuntime.count('POPIT_GIRL') + 1) : 1;
-        for (let layer = 0; layer < layers; layer += 1) if (this.rng.next() < .25) {
-          this.invokeSynergyHooks('membrane-proc', target.id);
-          this.soulWallet.add(1);
-          this.events.emit('SOUL_AWARDED', { amount: 1, awardGroupId: hit.entityId });
+        for (let layer = 0; layer < layers; layer += 1) {
+          if (this.rng.next() < .25) {
+            this.invokeSynergyHooks('membrane-proc', target.id);
+            this.soulWallet.add(1);
+            this.events.emit('SOUL_AWARDED', { amount: 1, awardGroupId: hit.entityId });
+          } else if (membraneG) this.invokeSynergyHooks('membrane-fail', target.id);
         }
       }
       if (wasBubbled && soapNeedle && this.rng.next() < (this.modifierRuntime.synergyActive('SHALLOW_MEMBRANE_NEEDLE') ? 1 / 3 : .15 * soapNeedle)) {
         this.invokeSynergyHooks('needle-pop', target?.id);
-        const eyeEsp = this.mechanics.find(mechanic => mechanic.cult === 'NYARLATHOTEP');
-        if (this.modifierCorruptionThirds > 0) this.healModifierCorruption();
-        else if (eyeEsp?.healCorruptionThird()) this.events.emit('CORRUPTION_HEALED', { amount: 1 / 3, total: eyeEsp.corruption });
+        this.applyNeedlePopHeal();
       }
       if (this.modifierRuntime.baseCount('LUCID_ANCHOR') >= 3) this.healModifierCorruption();
       if (target?.bubble && extraBubbleHits > 0) target.bubbleOpacity = result.bubbleOpacity;
-      if (result.cleared) this.exciseTarget(hit.entityId, result.souls || 1, suppressSoul);
+      if (result.cleared) {
+        if (wasShallowed) this.invokeSynergyHooks('shallow-cleared', hit.entityId);
+        this.exciseTarget(hit.entityId, result.souls || 1, suppressSoul);
+      }
       else this.notify();
       const echoClicks = Math.max(this.modifierRuntime.count('ECHO_POP'), this.modifierRuntime.baseCount('TWIN_RESONANCE') >= 3 ? 1 : 0);
       if (echoClicks) this.invokeSynergyHooks('echo-clear', hit.entityId);
@@ -1111,7 +1131,10 @@ export class RoundEngine {
     if (this.simulationTimeMs < this.cursorPinLockUntilMs) return;
     if (!this.modifierRuntime.active('HELPING_BUBBLE')) return;
     const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
-    const nextId = hit.kind === 'TARGET' ? hit.entityId : null;
+    const benedictG = this.modifierRuntime.synergyG('BUBBLE_BENEDICT');
+    const channelTarget = benedictG ? this.activeTargetEntities().filter(entity => entity.bubble)
+      .find(entity => Math.hypot(entity.x - x, entity.y - y) <= entity.size * entity.visualScale / 2 + 36 + this.modifierRuntime.count('R_LYEH_BENEDICTION') * 14) : undefined;
+    const nextId = hit.kind === 'TARGET' ? hit.entityId : channelTarget?.id ?? null;
     if (nextId === this.hoveredTargetId) return;
     this.hoveredTargetId = nextId;
     this.hoveredSinceMs = this.simulationTimeMs;
@@ -1425,7 +1448,9 @@ export class RoundEngine {
     if (this.modifierRuntime.active('W4Y')) this.arrangeFourWayTargets(target);
     const wildProliferation = this.modifierRuntime.count('WILD_PROLIFERATION');
     const swarmShiftG = this.modifierRuntime.synergyG('SWARM_SHIFT');
-    const proliferationChance = swarmShiftG > 0 ? Math.min(1, .15 * wildProliferation + .05 * swarmShiftG) : .15 * wildProliferation;
+    const proliferationChance = Math.min(1, (swarmShiftG > 0 ? .15 * wildProliferation + .05 * swarmShiftG : .15 * wildProliferation)
+      + .05 * this.proliferationRerollBonus);
+    this.proliferationRerollBonus = 0;
     if (wildProliferation && this.rng.next() < proliferationChance) {
       for (let index = 0; index < wildProliferation; index += 1) {
         const extra = this.createFieldEntity(this.drawDistinctEmoji(usedEmojis), 'TARGET', targetSize, targetSide);
@@ -1456,9 +1481,7 @@ export class RoundEngine {
     this.assignScannerMechanics();
     const extraCopyCount = Math.max(0, this.activeTargetEntities().length - 1);
     const targetDurationUncappedMs = this.shrinkDurationMs
-      + (this.activeCultIds.includes('LILITH') ? this.modifierRuntime.value('duplicateExpirySeconds') * extraCopyCount * 1_000 : 0)
-      + this.pendingProliferatingTwinMs;
-    this.pendingProliferatingTwinMs = 0;
+      + (this.activeCultIds.includes('LILITH') ? this.modifierRuntime.value('duplicateExpirySeconds') * extraCopyCount * 1_000 : 0);
     const fleetingStacks = this.modifierRuntime.count('FLEETING_OMEN');
     const targetDurationMs = targetDurationUncappedMs;
     const clueWindowStacks = Math.max(0, this.modifierRuntime.count('CLUE_WINDOW_FRACTION'));
@@ -2491,7 +2514,7 @@ export class RoundEngine {
     const speed = driftScope * rng.next() * rlyehSlow;
     const whisper = this.modifierRuntime.count('WHISPERING_DECOY');
     const faint = role === 'AMBIENT' && whisper > 0 && rng.next() < .2 * whisper;
-    return {
+    const entity: MutableFieldEntity = {
       id: `${role.toLowerCase()}-${this.nextId++}`, emoji, role, x, y, size, visualScale: this.growthScale(0), side,
       normalizedX: x / this.fieldWidth, normalizedY: y / this.fieldHeight,
       ambientElapsedMs: 0,
@@ -2502,6 +2525,51 @@ export class RoundEngine {
         ? this.ambientLifetimeRng.int(this.config.spawn.ambientLifetimeMinMs, this.config.spawn.ambientLifetimeMaxMs + 1)
         : 0,
     };
+    if (gridAnchorG) {
+      this.resolveGridAnchorPlacement(entity, gridAnchorG);
+      this.invokeSynergyHooks('entity-placement', entity.id);
+    }
+    return entity;
+  }
+
+  private resolveGridAnchorPlacement(entity: MutableFieldEntity, groupStack: number): void {
+    const priority = (item: MutableFieldEntity) => item.role === 'TARGET' ? 3
+      : item.role === 'DECOY' || ['DOUBLE_AGENT_TARGET', 'IMPOSTER_IMPASTA', 'MIRROR_MIRAGE'].includes(item.modifierMarker ?? '') ? 2 : 1;
+    const all = this.allFieldEntities();
+    const overlaps = (x: number, y: number, item: MutableFieldEntity, moving: MutableFieldEntity = entity) => Math.hypot(x - item.x, y - item.y) < (moving.size * moving.visualScale + item.size * item.visualScale) * .5;
+    const stepX = this.fieldWidth / 10, stepY = this.fieldHeight / 10;
+    const placeFree = (item: MutableFieldEntity) => {
+      const itemPadding = item.size * item.visualScale / 2;
+      const itemAnchor = { x: item.x, y: item.y };
+      const quadrantX = item.x < this.fieldWidth / 2 ? 'LEFT' : 'RIGHT';
+      const quadrantY = item.y < this.fieldHeight / 2 ? 'TOP' : 'BOTTOM';
+      const candidates = Array.from({ length: 100 }, (_, index) => ({ x: (index % 10 + .5) * stepX, y: (Math.floor(index / 10) + .5) * stepY }))
+        .filter(point => point.x >= itemPadding && point.x <= this.fieldWidth - itemPadding && point.y >= itemPadding && point.y <= this.fieldHeight - itemPadding)
+        .filter(point => !item.side || (item.side === 'LEFT' ? point.x < this.fieldWidth / 2 : point.x >= this.fieldWidth / 2))
+        .filter(point => !this.modifierRuntime.active('W4Y') || (point.x < this.fieldWidth / 2 ? 'LEFT' : 'RIGHT') === quadrantX && (point.y < this.fieldHeight / 2 ? 'TOP' : 'BOTTOM') === quadrantY)
+        .filter(point => item.role !== 'TARGET' || !this.currentTarget || item.id === this.currentTarget.id || Math.max(Math.abs(point.x - this.currentTarget.x) / stepX, Math.abs(point.y - this.currentTarget.y) / stepY) <= Math.max(1, 4 - groupStack))
+        .filter(point => !this.testActiveRegion || (this.testActiveRegion.axis === 'vertical'
+          ? (point.x < this.fieldWidth / 2 ? 0 : 1) === this.testActiveRegion.index
+          : this.testActiveRegion.axis === 'horizontal'
+            ? (point.y < this.fieldHeight / 2 ? 0 : 1) === this.testActiveRegion.index
+            : (point.x < this.fieldWidth / 2 ? 0 : 1) + (point.y < this.fieldHeight / 2 ? 0 : 2) === this.testActiveRegion.index))
+        .sort((a, b) => Math.hypot(a.x - itemAnchor.x, a.y - itemAnchor.y) - Math.hypot(b.x - itemAnchor.x, b.y - itemAnchor.y));
+      const slot = candidates.find(point => !all.some(other => other !== item && overlaps(point.x, point.y, other, item)));
+      if (!slot) return false;
+      item.x = slot.x; item.y = slot.y;
+      item.normalizedX = item.x / this.fieldWidth; item.normalizedY = item.y / this.fieldHeight;
+      if (all.includes(item)) this.registerHitbox(item);
+      return true;
+    };
+    const conflicts = all.filter(item => overlaps(entity.x, entity.y, item));
+    if (conflicts.length === 0) {
+      placeFree(entity);
+      return;
+    }
+    for (const conflict of conflicts) {
+      if (priority(entity) > priority(conflict) && placeFree(conflict)) continue;
+      if (placeFree(entity)) return;
+    }
   }
 
   private moveDriftingEntity(entity: MutableFieldEntity, deltaMs: number): void {
@@ -2556,12 +2624,18 @@ export class RoundEngine {
   }
 
   private rollShallowHeartResonance(groupStack: number, layers: number): void {
-    if (this.rng.next() < .05 * (groupStack + layers)) this.restoreHeart();
+    if (this.rng.next() < Math.min(1, .05 * (groupStack + layers))) this.restoreHeart();
     const shallowLayers = this.modifierRuntime.count('FROM_THE_SHALLOWS');
-    for (let slot = 0; slot < 2 && this.temporaryWhiteHearts < 2; slot += 1) if (this.rng.next() < .01 * (groupStack + shallowLayers)) {
+    for (let slot = 0; slot < 2 && this.temporaryWhiteHearts < 2; slot += 1) if (this.rng.next() < Math.min(1, .01 * (groupStack + shallowLayers))) {
       this.temporaryWhiteHearts += 1;
       this.hearts = Math.min(this.maximumHearts, this.hearts + 1);
     }
+  }
+
+  private applyNeedlePopHeal(): void {
+    const eyeEsp = this.mechanics.find(mechanic => mechanic.cult === 'NYARLATHOTEP');
+    if (this.modifierCorruptionThirds > 0) this.healModifierCorruption();
+    else if (eyeEsp?.healCorruptionThird()) this.events.emit('CORRUPTION_HEALED', { amount: 1 / 3, total: eyeEsp.corruption });
   }
 
   private bounceDriftingEntities(): void {
@@ -3075,13 +3149,42 @@ export class RoundEngine {
       }
       if (active.synergy.id === 'SHALLOW_MEMBRANE_NEEDLE' && hook === 'membrane-proc') {
         this.rollShallowHeartResonance(g, Math.max(1, this.modifierRuntime.count('DOUBLE_BUBBLE') + this.modifierRuntime.count('POPIT_GIRL')));
+        if (this.rng.next() < 1 / 6) this.applyNeedlePopHeal();
+        const needleRerollOdds = 1 / (3 + this.membraneSynergyRerolls);
+        this.membraneSynergyRerolls += 1;
+        if (this.rng.next() < needleRerollOdds) this.applyNeedlePopHeal();
+      }
+      if (active.synergy.id === 'SHALLOW_MEMBRANE_NEEDLE' && hook === 'membrane-fail') {
+        this.rollShallowHeartResonance(g, Math.max(1, this.modifierRuntime.count('DOUBLE_BUBBLE') + this.modifierRuntime.count('POPIT_GIRL')));
+      }
+      if (active.synergy.id === 'SHALLOW_MEMBRANE_NEEDLE' && hook === 'needle-pop') {
+        const membraneRerollOdds = .25 / (1 + this.membraneSynergyRerolls);
+        this.membraneSynergyRerolls += 1;
+        if (this.rng.next() < membraneRerollOdds) {
+          this.soulWallet.add(1);
+          this.events.emit('SOUL_AWARDED', { amount: 1, awardGroupId: 'SHALLOW_MEMBRANE_NEEDLE' });
+        }
+      }
+      if (active.synergy.id === 'SHALLOW_MEMBRANE_NEEDLE' && hook === 'shallow-cleared') {
+        const overlay = this.allFieldEntities().find(item => item.id !== entityId && (item.tentacled || item.tentacleTelegraphing));
+        if (overlay) {
+          overlay.tentacled = false; overlay.tentacleTelegraphing = false; overlay.telegraphUntilMs = undefined;
+          this.registerHitbox(overlay);
+        }
       }
       if (active.synergy.id === 'BUBBLE_BENEDICT' && hook === 'helping-hover') {
         const target = this.activeTargetEntities().find(item => item.id === entityId);
-        if (target) this.helpingRingUntilMs.set(target.id, Math.max(this.helpingRingUntilMs.get(target.id) ?? 0, this.simulationTimeMs + 750 * g));
+        if (target) {
+          const until = this.simulationTimeMs + 750 * g;
+          const radius = 36 + this.modifierRuntime.count('R_LYEH_BENEDICTION') * 14;
+          for (const nearby of this.allFieldEntities()) if (Math.hypot(nearby.x - target.x, nearby.y - target.y) <= radius + nearby.size * nearby.visualScale / 2)
+            this.helpingRingUntilMs.set(nearby.id, Math.max(this.helpingRingUntilMs.get(nearby.id) ?? 0, until));
+        }
       }
-      if (active.synergy.id === 'FRACTURE_ECHO' && hook === 'target-clear' && this.activeTargetEntities().length > 1
-        && this.rng.next() < .05 * g) this.onTemporaryBlightsConverted?.(g);
+      if (active.synergy.id === 'FRACTURE_ECHO' && hook === 'target-clear' && this.activeTargetEntities().length > 1) {
+        if (this.rng.next() < .05 * g) this.onTemporaryBlightsLocked?.(1);
+        this.onTemporaryBlightsConverted?.(g);
+      }
       if (active.synergy.id === 'EYE_LOCK' && hook === 'clean-clear') {
         if (this.eyeLockResonancePending) {
           const bonus = 5 * g;
@@ -3096,12 +3199,10 @@ export class RoundEngine {
       }
       if (active.synergy.id === 'SPOTLIGHT_SHIFT' && ['target-clear', 'target-expire', 'target-click', 'decoy-trim'].includes(hook)) this.rerollSpotlight(g);
       if (active.synergy.id === 'PROLIFERATING_TWIN' && hook === 'extra-spawn') {
-        this.pendingProliferatingTwinMs += 250 * g;
-        const timer = this.timers.getChannel('target-shrink');
-        if (timer) { timer.remainingMs += 250 * g; timer.totalDurationMs += 250 * g; }
-        const roundTimer = this.timers.getChannel('round');
-        if (roundTimer) { roundTimer.remainingMs += 250 * g; roundTimer.totalDurationMs += 250 * g; }
+        this.proliferatingTwinGraceRemainingMs = Math.min(10_000, this.proliferatingTwinGraceRemainingMs + 250 * g);
       }
+      if (active.synergy.id === 'PROLIFERATING_TWIN' && hook === 'timecundity-trigger' && this.rng.next() < .05 * g)
+        this.proliferationRerollBonus = Math.min(g, this.proliferationRerollBonus + 1);
       if (active.synergy.id === 'FLASH_CRIER' && hook === 'target-spawn') this.clueVisibleUntilMs += 350 * g;
       if (active.synergy.id === 'COUNTER_PULSE' && hook === 'target-click') {
         this.counterPulseClicks += 1;

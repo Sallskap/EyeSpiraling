@@ -68,6 +68,17 @@ describe('BossEngine', () => {
     boss.tick(1);
     expect(boss.snapshot().overdrive).toBe(true);
   });
+  it('slows Azathoth pattern changes by the Flash Crier cadence multiplier', () => {
+    const events = new EventBus();
+    const changed = vi.fn(); events.on('BOSS_PATTERN_CHANGED', changed);
+    const boss = new BossEngine('flash-crier-pattern-cadence', events);
+    boss.start('AZATHOTH');
+    boss.tick(6_000, .9);
+    expect(boss.snapshot().patternIndex).toBe(0);
+    boss.tick(667, .9);
+    expect(boss.snapshot().patternIndex).toBe(1);
+    expect(changed).toHaveBeenCalledWith({ boss: 'AZATHOTH', pattern: 1 });
+  });
 
   it('creates two permanent Homecoming Phase 2 hazards on target spawn, not target resolution', () => {
     const events = new EventBus();

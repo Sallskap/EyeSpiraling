@@ -388,6 +388,31 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.rerollBoons()).toBe(true);
     expect(hooks).toContain('BARGAIN_RACK:reroll');
   });
+  it('keeps Fracture Echo round-locked temporary Blights through intruder resolution and promotes only unlocked entries', () => {
+    const manager = new DraftManager('fracture-echo-round-lock', new SoulWallet(0));
+    manager.addTemporaryHazardToInventory('BRISK_DECAY', 'locked');
+    manager.addTemporaryHazardToInventory('DOUBLE_BUBBLE', 'promoted');
+    expect(manager.lockTemporaryHazardsForRound(1)).toBe(1);
+    manager.removeTemporaryHazardForIntruder('locked');
+    expect(manager.temporaryHazards()).toHaveLength(3);
+    expect(manager.convertTemporaryHazardsToPermanent(2)).toBe(2);
+    expect(manager.temporaryHazards()).toHaveLength(1);
+    manager.clearTemporaryHazards();
+    expect(manager.temporaryHazards()).toHaveLength(0);
+  });
+  it('uses Sigil Sever temporary Boons for mitigation and carries a severed-Blight refresh nudge into the next Fool grant', () => {
+    const manager = new DraftManager('sigil-sever-refresh-nudge', new SoulWallet(0));
+    manager.restoreInventory({ boons: ['SIGIL_SEVERANCE', 'FOOL_S_BOON'], hazards: [] });
+    manager.addTemporaryBoonForIntruder('boon-a', 2);
+    for (let attempt = 0; attempt < 20 && !manager.temporaryHazards().length; attempt += 1)
+      manager.addTemporaryHazardToInventory('BRISK_DECAY', `sever-${attempt}`);
+    const severed = manager.temporaryHazards()[0];
+    expect(severed).toBeDefined();
+    manager.removeTemporaryHazardForIntruder(severed!.intruderId);
+    const before = manager.inventory().boons.length;
+    manager.addTemporaryBoonForIntruder('boon-next', 1);
+    expect(manager.inventory().boons.length).toBe(before + 2);
+  });
   it('clears stale purchased and frozen slot markers so the next shop opens complete without a recovery reroll', () => {
     const manager = new DraftManager('clean-shop-after-clear', new SoulWallet(100));
     manager.configureDraft(5);

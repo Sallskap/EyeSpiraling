@@ -10,7 +10,7 @@ export interface ITimerChannel {
 }
 
 export interface ITimerManager {
-  tick(deltaMs: number): void;
+  tick(deltaMs: number, frozenChannelIds?: ReadonlySet<string>): void;
   registerChannel(channel: ITimerChannel): void;
   unregisterChannel(id: string): void;
   setGlobalFreeze(frozen: boolean): void;
@@ -23,13 +23,13 @@ export class TimerManager implements ITimerManager {
   private readonly channels = new Map<string, ITimerChannel>();
   private globalFrozen = false;
 
-  tick(deltaMs: number): void {
+  tick(deltaMs: number, frozenChannelIds: ReadonlySet<string> = new Set()): void {
     if (!Number.isFinite(deltaMs) || deltaMs < 0) throw new RangeError('deltaMs must be a finite non-negative number');
     if (this.globalFrozen || deltaMs === 0) return;
 
     // Expiry callbacks may mutate the channel map, so process a stable snapshot.
     for (const channel of Array.from(this.channels.values())) {
-      if (channel.isFrozen || channel.remainingMs <= 0) continue;
+      if (channel.isFrozen || frozenChannelIds.has(channel.id) || channel.remainingMs <= 0) continue;
       channel.remainingMs = Math.max(0, channel.remainingMs - deltaMs);
       if (channel.remainingMs === 0) channel.onExpire?.();
     }

@@ -48,6 +48,17 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
   return root;
 }
 
+function constantRng(value: number): ISeededRng {
+  const rng: ISeededRng = {
+    next: () => value,
+    int: minimum => Math.ceil(minimum),
+    pick: items => items[0]!,
+    shuffle: items => [...items],
+    fork: () => rng,
+  };
+  return rng;
+}
+
 describe('RoundEngine', () => {
   it('spends Vessel Ward only to prevent a fatal loss, then stabilizes and stays spent for the run', () => {
     const ward = MODIFIER_REGISTRY.getBoon('VESSEL_WARD')!;
@@ -180,6 +191,93 @@ describe('RoundEngine', () => {
     const single = new RoundEngine(catalog, 'synergy-hook-inactive', { eventBus: inactiveBus, modifiers: [{ modifier: mirror }] });
     single.startRound(800, 600, 'TECH');
     expect(inactive).toHaveLength(0);
+  });
+  it('slows Azathoth pattern cadence through the active Flash Crier synergy caller', () => {
+    const calibration = MODIFIER_REGISTRY.getBoon('CALIBRATION_FLASH')!;
+    const crier = MODIFIER_REGISTRY.getBoon('COURT_CRIER')!;
+    const engine = new RoundEngine(catalog, 'flash-crier-cadence-caller', { modifiers: [{ modifier: calibration }, { modifier: crier }] });
+    expect(engine.bossPatternCadenceScale()).toBeCloseTo(.9);
+    engine.setModifiers([{ modifier: calibration }]);
+    expect(engine.bossPatternCadenceScale()).toBe(1);
+  });
+  it('snaps Grid Anchor entities to grid centers and keeps target placements clustered', () => {
+    const recaptcha = MODIFIER_REGISTRY.getBoon('RECAPTCHA')!;
+    const group = MODIFIER_REGISTRY.getBoon('GROUP_MENTALITY')!;
+    const engine = new RoundEngine(catalog, 'grid-anchor-placement', { modifiers: [{ modifier: recaptcha }, { modifier: group }] });
+    engine.startRound(800, 600, 'TECH');
+    const snapshot = engine.snapshot();
+    const entities = [...snapshot.targets, ...snapshot.ambient];
+    for (const entity of entities) {
+      expect(entity.x / 80 - .5).toBeCloseTo(Math.round(entity.x / 80 - .5));
+      expect(entity.y / 60 - .5).toBeCloseTo(Math.round(entity.y / 60 - .5));
+    }
+    for (const target of snapshot.targets ?? []) {
+      expect(Math.max(Math.abs(target.x - snapshot.target!.x) / 80, Math.abs(target.y - snapshot.target!.y) / 60)).toBeLessThanOrEqual(3);
+    }
+    for (let index = 0; index < entities.length; index += 1) for (const other of entities.slice(index + 1)) {
+      expect(Math.hypot(entities[index]!.x - other.x, entities[index]!.y - other.y)).toBeGreaterThanOrEqual((entities[index]!.size + other.size) / 2);
+    }
+  });
+  it('runs Proliferating Twin rerolls and freezes expiry and round clocks during its grace cushion', () => {
+    const time = MODIFIER_REGISTRY.getBoon('TIMECUNDITY')!;
+    const wild = MODIFIER_REGISTRY.getHazard('WILD_PROLIFERATION')!;
+    const engine = new RoundEngine(catalog, 'proliferating-twin-runtime', { rng: constantRng(0), shrinkDurationMs: 60_000, modifiers: [{ modifier: time }, { modifier: wild }] });
+    engine.startRound(800, 600, 'TECH');
+    const before = engine.snapshot();
+    engine.tick(100);
+    expect(engine.snapshot().roundRemainingMs).toBe(before.roundRemainingMs);
+    expect(engine.snapshot().targetRemainingMs).toBe(before.targetRemainingMs);
+  });
+  it('emits shallow membrane reciprocal hooks and strips one overlay on a shallowed clear', () => {
+    const soap = MODIFIER_REGISTRY.getBoon('SOAP_NEEDLE')!;
+    const membrane = MODIFIER_REGISTRY.getHazard('THICKENED_MEMBRANE')!;
+    const shallows = MODIFIER_REGISTRY.getBoon('FROM_THE_SHALLOWS')!;
+    const bus = new EventBus();
+    const hooks: string[] = [];
+    bus.on('SYNERGY_HOOK', event => hooks.push(event.hook));
+    const engine = new RoundEngine(catalog, 'shallow-membrane-hooks', { rng: constantRng(0), eventBus: bus, modifiers: [{ modifier: soap }, { modifier: membrane }, { modifier: shallows }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    expect(engine.snapshot().maximumHearts).toBe(5);
+    const nextRound = new RoundEngine(catalog, 'shallow-hearts-reset', { modifiers: [{ modifier: soap }, { modifier: membrane }, { modifier: shallows }] });
+    expect(nextRound.snapshot().maximumHearts).toBe(3);
+    for (let attempt = 0; attempt < 5 && !hooks.includes('shallow-cleared'); attempt += 1) {
+      const target = engine.snapshot().target!;
+      if (!target) break;
+      engine.clickAt(target.x, target.y);
+      engine.tick(1);
+    }
+    expect(hooks).toContain('bubble-shallowed');
+    expect(hooks).toContain('shallow-cleared');
+    expect(hooks).toContain('membrane-proc');
+  });
+  it('channels Bubble Benedict hover from the Benediction-expanded radius', () => {
+    const help = MODIFIER_REGISTRY.getBoon('HELPING_BUBBLE')!;
+    const benediction = MODIFIER_REGISTRY.getBoon('R_LYEH_BENEDICTION')!;
+    const shallows = MODIFIER_REGISTRY.getBoon('FROM_THE_SHALLOWS')!;
+    const drift = MODIFIER_REGISTRY.getHazard('BUBBLE_DRIFT')!;
+    const bus = new EventBus();
+    const hooks: string[] = [];
+    bus.on('SYNERGY_HOOK', event => hooks.push(event.hook));
+    const engine = new RoundEngine(catalog, 'bubble-benedict-hover-radius', { rng: constantRng(.01), eventBus: bus, modifiers: [{ modifier: help }, { modifier: benediction }, { modifier: shallows }, { modifier: drift }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const target = engine.snapshot().target!;
+    engine.pointerMove(target.x + target.size / 2 + 45, target.y);
+    engine.tick(500);
+    expect(engine.snapshot().target?.helpingRing).toBe(true);
+    expect(hooks).toContain('visual-motion');
+  });
+  it('locks and promotes temporary Blights from Fracture Echo target-clear events', () => {
+    const halia = MODIFIER_REGISTRY.getHazard('HALIA_S_HAZY_BLIGHTS')!;
+    const fool = MODIFIER_REGISTRY.getHazard('FOOL_S_BLIGHT')!;
+    const lingering = MODIFIER_REGISTRY.getHazard('LINGERING_CURSE')!;
+    const locked = vi.fn();
+    const converted = vi.fn();
+    const engine = new RoundEngine(catalog, 'fracture-echo-target-clear', { rng: constantRng(0), onTemporaryBlightsLocked: locked, onTemporaryBlightsConverted: converted, modifiers: [{ modifier: halia }, { modifier: fool }, { modifier: lingering }] });
+    engine.startRound(800, 600, 'LILITH');
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(locked).toHaveBeenCalledWith(1);
+    expect(converted).toHaveBeenCalledWith(1);
   });
   it('absorbs centered target hits with Shell Lock while allowing off-center hits', () => {
     const bubble = MODIFIER_REGISTRY.getHazard('DOUBLE_BUBBLE')!;

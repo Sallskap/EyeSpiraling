@@ -12,6 +12,7 @@ export interface GameEventMap {
   ROUND_STARTED: { round: number };
   ROUND_ENDED: { round: number };
   PHASE_CHANGED: { phase: string };
+  BOSS_PATTERN_CHANGED: { boss: string; pattern: number };
   RANDOMIZE_INVENTORY: { cadenceMs: number };
   OVERDRIVE_STARTED: { source: string };
   OVERDRIVE_ENDED: { source: string };

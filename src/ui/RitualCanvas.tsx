@@ -10,6 +10,7 @@ type ActiveRegion = { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; rea
 export interface RitualCanvasProps {
   readonly entities: readonly FieldEntity[];
   readonly synergyIds?: readonly string[];
+  readonly bossPatternIndex?: number;
   readonly onFieldClick: (x: number, y: number) => void;
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
@@ -146,7 +147,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
@@ -212,7 +213,8 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
       const { color, light } = backgroundRef.current;
       context.fillStyle = color;
       context.fillRect(0, 0, bounds.width, bounds.height);
-      context.strokeStyle = light ? 'rgba(0, 0, 0, .1)' : 'rgba(255, 255, 255, .08)';
+      const patternGrid = ['rgba(255, 255, 255, .08)', 'rgba(129, 140, 248, .14)', 'rgba(244, 114, 182, .14)'];
+      context.strokeStyle = bossPatternIndex > 0 ? patternGrid[bossPatternIndex % patternGrid.length]! : light ? 'rgba(0, 0, 0, .1)' : patternGrid[0]!;
       context.lineWidth = 1;
       for (let x = 24; x < bounds.width; x += 48) {
         context.beginPath(); context.moveTo(x, 0); context.lineTo(x, bounds.height); context.stroke();
@@ -555,7 +557,7 @@ export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointe
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
 
   return (
     <canvas

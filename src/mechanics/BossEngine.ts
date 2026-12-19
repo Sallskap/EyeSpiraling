@@ -9,7 +9,7 @@ import { BLIGHT_CATALOG } from '../modifiers/ModifierCatalog';
 export type BossId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'DAGON' | 'NYARLATHOTEP' | 'AZATHOTH';
 export type BossPhase = 1 | 2 | 3;
 export interface BossEncounter { boss: BossId; phase: BossPhase; }
-export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; }
+export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; patternIndex: number; }
 
 /** Implements shared phase timing and exposes boss actions through typed hooks/events. */
 export class BossEngine implements IRoundEffect {
@@ -18,6 +18,8 @@ export class BossEngine implements IRoundEffect {
   private encounter: BossEncounter = { boss: 'LILITH', phase: 1 };
   private clearedIntruders = 0;
   private overdrive = false;
+  private patternIndex = 0;
+  private patternRemainingMs = 6_000;
   private remainingMs: number = GAME_CONFIG.bossRound.durationMs;
   private readonly rng: ISeededRng;
   private readonly events: EventBus;
@@ -53,6 +55,7 @@ export class BossEngine implements IRoundEffect {
     this.remainingMs = Math.max(0, Math.min(durationMs, initialRemainingMs ?? durationMs));
     const phase: BossPhase = boss !== 'AZATHOTH' && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs ? 2 : 1;
     this.encounter = { boss, phase }; this.clearedIntruders = 0;
+    this.patternIndex = 0; this.patternRemainingMs = 6_000;
     this.overdrive = this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
@@ -92,7 +95,7 @@ export class BossEngine implements IRoundEffect {
     }
     return this.remainingMs;
   }
-  tick(deltaMs: number): void {
+  tick(deltaMs: number, patternCadenceScale = 1): void {
     if (deltaMs <= 0) return;
     this.remainingMs = Math.max(0, this.remainingMs - deltaMs);
     const shouldOverdrive = this.encounter.boss === 'AZATHOTH'
@@ -106,6 +109,13 @@ export class BossEngine implements IRoundEffect {
     if (this.encounter.boss !== 'AZATHOTH' && this.encounter.phase === 1
       && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs) this.setPhase(2);
     if (this.encounter.boss === 'AZATHOTH') {
+      const scale = Number.isFinite(patternCadenceScale) ? Math.max(.1, Math.min(1, patternCadenceScale)) : 1;
+      this.patternRemainingMs -= deltaMs * scale;
+      while (this.patternRemainingMs <= 0) {
+        this.patternRemainingMs += 6_000;
+        this.patternIndex = (this.patternIndex + 1) % 3;
+        this.events.emit('BOSS_PATTERN_CHANGED', { boss: 'AZATHOTH', pattern: this.patternIndex });
+      }
       const phase = this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0] ? 1
         : this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1] ? 2 : 3;
       if (phase !== this.encounter.phase) this.setPhase(phase);
@@ -116,7 +126,7 @@ export class BossEngine implements IRoundEffect {
     const passiveDrainPerSecond = boss === 'DAGON'
       ? this.encounter.phase === 1 ? GAME_CONFIG.dagon.p1DrainPerSec : this.homecoming ? GAME_CONFIG.dagon.overdriveDrainPerSec : GAME_CONFIG.dagon.p2DrainPerSec
       : 0;
-    return { ...this.encounter, clearedIntruders: this.clearedIntruders, overdrive: this.overdrive, passiveDrainPerSecond,
+    return { ...this.encounter, clearedIntruders: this.clearedIntruders, overdrive: this.overdrive, passiveDrainPerSecond, patternIndex: this.patternIndex,
       forcedHazardPicksRemaining: boss === 'NYARLATHOTEP' ? Math.max(0, GAME_CONFIG.nyarlathotep.forcedHazardPicks - this.clearedIntruders) : 0 };
   }
   private setPhase(phase: BossPhase): void {

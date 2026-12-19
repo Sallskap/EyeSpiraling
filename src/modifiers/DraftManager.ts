@@ -36,7 +36,7 @@ export class DraftManager implements IShopDraftStub {
   private readonly boonInventory: IBoonModifier[] = [];
   private readonly temporaryBoonInventory: { modifier: IBoonModifier; intruderId: string }[] = [];
   private readonly hazardInventory: IHazardModifier[] = [];
-  private readonly temporaryHazardInventory: { modifier: IHazardModifier; intruderId: string }[] = [];
+  private readonly temporaryHazardInventory: { modifier: IHazardModifier; intruderId: string; roundLocked?: boolean }[] = [];
   private readonly boonCounts = new Map<string, number>();
   private readonly boonPayments = new Map<string, number[]>();
   private forcedHazardPicksRemaining = 0;
@@ -68,6 +68,7 @@ export class DraftManager implements IShopDraftStub {
   private bargainRackDiscountRolls = false;
   private bargainRackFreePickPending = false;
   private bargainRackRerollPending = false;
+  private temporaryBoonRefreshNudge = 0;
   private synergyHookListener?: (synergyId: string, hook: string, groupStack: number) => void;
   get offerSlots(): ShopOfferSlots { return this.testCult ? { boons: 0, blights: 0 } : this.nyaRcolepticShopOpen ? this.nyaSlots : this.slots; }
   get isNyaRcolepticShopOpen(): boolean { return this.nyaRcolepticShopOpen; }
@@ -404,7 +405,8 @@ export class DraftManager implements IShopDraftStub {
     const inventory = this.inventory();
     const synergyRuntime = new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(entry => ({ modifier: entry })));
     const chance = Math.min(1, blightNegationChance('SIGIL_SEVERANCE', this.boonCounts.get('SIGIL_SEVERANCE') ?? 0, true, sigil?.statDeltas?.temporaryBlightNegationChance ?? 0.25)
-      + .1 * synergyRuntime.synergyG('SIGIL_SEVER'));
+      + .1 * synergyRuntime.synergyG('SIGIL_SEVER')
+      + (synergyRuntime.synergyActive('SIGIL_SEVER') ? Math.min(.5, this.temporaryBoonInventory.length * .05) : 0));
     if (!modifier || chance > 0 && this.rng.next() < chance) return;
     this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId });
     const prerequisite = modifier.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic] : undefined;
@@ -426,7 +428,7 @@ export class DraftManager implements IShopDraftStub {
   removeTemporaryHazardForIntruder(intruderId: string): void {
     let mechanicsChanged = false;
     let clearedCount = 0;
-    for (let i = this.temporaryHazardInventory.length - 1; i >= 0; i--) if (this.temporaryHazardInventory[i]?.intruderId === intruderId) {
+    for (let i = this.temporaryHazardInventory.length - 1; i >= 0; i--) if (this.temporaryHazardInventory[i]?.intruderId === intruderId && !this.temporaryHazardInventory[i]?.roundLocked) {
       mechanicsChanged ||= !!this.temporaryHazardInventory[i]?.modifier.activatesMechanic;
       this.temporaryHazardInventory.splice(i, 1);
       clearedCount += 1;
@@ -437,6 +439,7 @@ export class DraftManager implements IShopDraftStub {
       runtime.invokeSynergyHooks('temporary-blight-expire', active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
       runtime.invokeSynergyHooks('temporary-blight-cleared', active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
       const g = runtime.synergyG('SIGIL_SEVER');
+      if (runtime.synergyActive('SIGIL_SEVER')) this.temporaryBoonRefreshNudge = Math.min(1, this.temporaryBoonRefreshNudge + 1);
       for (let i = 0; i < clearedCount && g > 0 && this.temporaryBoonInventory.length; i += 1) if (this.rng.next() < .05 * g) {
         const promoted = this.temporaryBoonInventory.shift()!.modifier;
         this.recordBoon(promoted, 0);
@@ -446,12 +449,21 @@ export class DraftManager implements IShopDraftStub {
   }
   addTemporaryBoonForIntruder(intruderId: string, count = 1): void {
     const pool = BOON_CATALOG.filter(item => isModifierEligible(item, this.modifierEligibilityContext()));
-    for (let index = 0; index < count && pool.length; index += 1) this.temporaryBoonInventory.push({ modifier: this.rng.pick(pool), intruderId });
+    const nudge = this.temporaryBoonRefreshNudge;
+    this.temporaryBoonRefreshNudge = 0;
+    for (let index = 0; index < count + nudge && pool.length; index += 1) this.temporaryBoonInventory.push({ modifier: this.rng.pick(pool), intruderId });
     this.invokeSynergyHooks('temporary-boon');
   }
   removeTemporaryBoonForIntruder(intruderId: string): void { for (let i = this.temporaryBoonInventory.length - 1; i >= 0; i--) if (this.temporaryBoonInventory[i]?.intruderId === intruderId) this.temporaryBoonInventory.splice(i, 1); }
   clearTemporaryBoons(): void { this.temporaryBoonInventory.splice(0); }
   temporaryHazards(): readonly { id: string; intruderId: string }[] { return this.temporaryHazardInventory.map(({ modifier, intruderId }) => ({ id: modifier.id, intruderId })); }
+  lockTemporaryHazardsForRound(count: number): number {
+    let locked = 0;
+    for (const entry of this.temporaryHazardInventory) if (!entry.roundLocked && locked < Math.max(0, Math.floor(count))) {
+      entry.roundLocked = true; locked += 1;
+    }
+    return locked;
+  }
   clearTemporaryHazards(): void {
     const mechanicsChanged = this.temporaryHazardInventory.some(entry => !!entry.modifier.activatesMechanic);
     if (!this.temporaryHazardInventory.length) return;
@@ -459,9 +471,10 @@ export class DraftManager implements IShopDraftStub {
     if (mechanicsChanged) this.refreshOffersForEligibilityChange();
   }
   convertTemporaryHazardsToPermanent(count: number): number {
-    const amount = Math.min(this.temporaryHazardInventory.length, Math.max(0, Math.floor(count)));
+    const amount = Math.min(this.temporaryHazardInventory.filter(entry => !entry.roundLocked).length, Math.max(0, Math.floor(count)));
     for (let index = 0; index < amount; index += 1) {
-      const entry = this.temporaryHazardInventory.shift();
+      const entryIndex = this.temporaryHazardInventory.findIndex(entry => !entry.roundLocked);
+      const entry = entryIndex < 0 ? undefined : this.temporaryHazardInventory.splice(entryIndex, 1)[0];
       if (entry) this.recordHazard({ ...entry.modifier, temporary: false });
     }
     this.refreshOffersForEligibilityChange();
