@@ -788,7 +788,7 @@ export class RoundEngine {
       const expired = new Set(expiredAmbientIds);
       for (const id of expired) { this.hitboxes.unregister(id); this.eyeMarkerTargets.delete(id); }
       this.ambientEntities = this.ambientEntities.filter((entity) => !expired.has(entity.id));
-      for (let index = 0; index < expiredRegularAmbients && this.hasAmbientSpace(); index += 1) this.spawnAmbient();
+      for (let index = 0; index < expiredRegularAmbients; index += 1) this.spawnAmbient(true);
       for (let index = 0; index < expiredMirrors && this.status === 'ACTIVE'; index += 1) this.spawnMirrorReplacement();
     }
     this.ambientSpawnRemainingMs -= deltaMs;
@@ -1394,8 +1394,8 @@ export class RoundEngine {
     return Math.max(500, base + this.modifierRuntime.value('clueWindowSeconds') * 1000);
   }
 
-  private spawnAmbient(): void {
-    if (this.status !== 'ACTIVE' || !this.hasAmbientSpace()) return;
+  private spawnAmbient(replenish = false): void {
+    if (this.status !== 'ACTIVE' || (replenish ? !this.hasSingleAmbientSlot() : !this.hasAmbientSpace())) return;
     const targetHexcode = this.currentTarget?.emoji.hexcode;
     const categories = this.oddOutSharedCategories;
     const categoryMatches = categories
@@ -1404,7 +1404,8 @@ export class RoundEngine {
     const candidates = categoryMatches.filter((emoji) => emoji.hexcode !== targetHexcode);
     const fallback = categoryMatches.length ? categoryMatches : this.catalog;
     const emoji = this.ambientLayoutRng.pick(candidates.length ? candidates : fallback);
-    this.addAmbient(emoji);
+    if (replenish) this.addAmbientEntity(emoji, undefined, true);
+    else this.addAmbient(emoji);
   }
 
   private tickIndependentSpawnTimers(deltaMs: number): void {
@@ -1776,6 +1777,12 @@ export class RoundEngine {
     return regularAmbientCount + slots <= cap;
   }
 
+  private hasSingleAmbientSlot(): boolean {
+    const count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
+    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    return count < cap;
+  }
+
   private addAmbient(emoji: EmojiEntity): void {
     const original = this.addAmbientEntity(emoji);
     const fecundityChance = Math.min(0.9, this.config.fecundity.ambientCopyChance + this.modifierRuntime.value('fecundityAmbientCopyChance'));
@@ -1792,8 +1799,8 @@ export class RoundEngine {
     this.addModifierAmbient(decoy);
   }
 
-  private addAmbientEntity(emoji: EmojiEntity, ambientCopyOfEntityId?: string): MutableFieldEntity | undefined {
-    if (!this.hasAmbientSpace()) return undefined;
+  private addAmbientEntity(emoji: EmojiEntity, ambientCopyOfEntityId?: string, replenishing = false): MutableFieldEntity | undefined {
+    if (replenishing ? !this.hasSingleAmbientSlot() : !this.hasAmbientSpace()) return undefined;
     const side = this.isSpotDifferenceSplit() && !this.modifierRuntime.active('W4Y') ? (this.ambientLayoutRng.int(0, 2) === 0 ? 'LEFT' : 'RIGHT') : undefined;
     const ambient = this.createFieldEntity(emoji, 'AMBIENT', this.variedSize(this.config.spawn.ambientSizePx, this.config.spawn.ambientSizeVariancePx, this.ambientLayoutRng), side, this.ambientLayoutRng);
     ambient.ambientCopyOfEntityId = ambientCopyOfEntityId;
