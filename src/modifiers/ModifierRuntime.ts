@@ -88,6 +88,11 @@ export class ModifierRuntime {
     return SYNERGY_CATALOG.flatMap(synergy => this.synergyActive(synergy) && synergy.hooks.includes(event)
       ? [{ synergy, groupStack: this.synergyG(synergy), hook: event }] : []);
   }
+  invokeSynergyHooks(event: string, invoke: (hook: { readonly synergy: ModifierSynergy; readonly groupStack: number; readonly hook: string }) => void): number {
+    const hooks = this.synergyHooks(event);
+    for (const hook of hooks) invoke(hook);
+    return hooks.length;
+  }
   active(id: string): boolean { return this.count(id) > 0; }
   tick(deltaMs: number): void {
     for (const [id, remaining] of this.disabledForMs) {

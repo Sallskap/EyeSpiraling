@@ -9,6 +9,7 @@ import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager'
 import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
 import { DraftManager } from '../modifiers/DraftManager';
 import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import { formatComponentSynergies } from '../modifiers/SynergyReveal';
 import { modifierBasePrice } from '../modifiers/ShopEngine';
 import { BossEngine } from '../mechanics/BossEngine';
 import { GauntletManager } from '../mechanics/GauntletManager';
@@ -98,7 +99,7 @@ export function App() {
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
   const [vaultProtectionSelection, setVaultProtectionSelection] = useState<readonly string[]>([]);
   const [runtimeError, setRuntimeError] = useState('');
-  const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string } | null>(null);
+  const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string; componentSynergies?: readonly string[] } | null>(null);
   const [testModifierKind, setTestModifierKind] = useState<'boon' | 'hazard'>('boon');
   const [testModifierId, setTestModifierId] = useState('');
   const [testCultStack, setTestCultStack] = useState<CultId[]>([]);
@@ -115,6 +116,7 @@ export function App() {
   const campaignRef = useRef<CampaignManager | null>(null);
   const shopRef = useRef<DraftManager | null>(null);
   const soulWalletRef = useRef(new SoulWallet(GAME_CONFIG.shop.initialSouls));
+  const vesselWardStateRef = useRef({ spent: false });
   const shopSoulsSnapshotRef = useRef<number>(GAME_CONFIG.shop.initialSouls);
   const bossRef = useRef<BossEngine | null>(null);
   const gauntletRef = useRef<GauntletManager | null>(null);
@@ -411,7 +413,7 @@ export function App() {
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: true } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -487,7 +489,7 @@ export function App() {
         : isGauntlet ? { roundDurationMs: GAME_CONFIG.gauntlet.durationMs, shrinkDurationMs: GAME_CONFIG.gauntlet.intruderShrinkMs }
           : isBoss ? { roundDurationMs: GAME_CONFIG.bossRound.durationMs, shrinkDurationMs: targetExpiryMs('BOSS') } : {}),
       ...(initialRemainingMs !== undefined ? { initialRemainingMs } : {}),
-      initialSouls: souls, initialHearts, soulWallet: soulWalletRef.current, roundNumber,
+      initialSouls: souls, initialHearts, soulWallet: soulWalletRef.current, roundNumber, vesselWardState: vesselWardStateRef.current,
       ...(bossEngine ? { advanceBossPhase: () => {
         const remainingMs = bossEngine.advancePhaseForInstantClear();
         if (remainingMs !== null) {
@@ -687,13 +689,14 @@ export function App() {
     if (!catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
     const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
     const savedProgress = savedFile?.progress;
+    vesselWardStateRef.current = { spent: false };
     const manager = new CampaignManager();
     campaignRef.current = manager;
     const startingSouls = GAME_CONFIG.shop.initialSouls;
     const started = manager.start(chosen, startingSouls);
     if (activeSaveId) {
       const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
-      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true } });
+      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true, vesselWardSpent: false } });
     }
     soulWalletRef.current.set(started.souls);
     shopSoulsSnapshotRef.current = started.souls;
@@ -1206,7 +1209,7 @@ export function App() {
     const hex = Array.from(emoji).map(char => char.codePointAt(0)!.toString(16).toUpperCase()).join('-');
     return assetRegistry.resolve(emojiAssetId(hex))?.src;
   };
-  const previewModifier = (modifier: { name: string; description?: string; summary?: string; statDeltas?: Readonly<Record<string, number>>; expiryDeltaSeconds?: number }) => {
+  const previewModifier = (modifier: { id?: string; name: string; description?: string; summary?: string; statDeltas?: Readonly<Record<string, number>>; expiryDeltaSeconds?: number }) => {
     const inferred = Object.entries(modifier.statDeltas ?? {}).map(([stat, delta]) => `${delta >= 0 ? 'Adds' : 'Removes'} ${Math.abs(delta)} ${stat.replace(/([A-Z])/g, ' $1').toLowerCase()} per stack.`);
     if (modifier.expiryDeltaSeconds) inferred.push(`${modifier.expiryDeltaSeconds > 0 ? 'Adds' : 'Removes'} ${Math.abs(modifier.expiryDeltaSeconds)} seconds to target expiry per stack.`);
     const mechanic = modifier as typeof modifier & { mechanic?: string; activatesMechanic?: string };
@@ -1214,7 +1217,8 @@ export function App() {
     if (mechanic.activatesMechanic) inferred.push(`Activates the ${mechanic.activatesMechanic} mechanic.`);
     const description = modifier.summary ?? modifier.description ?? 'Changes the ritual rules while this modifier is in your inventory.';
     const mechanicNote = [mechanic.mechanic && `Prerequisite: ${mechanic.mechanic}.`, mechanic.activatesMechanic && `Activates: ${mechanic.activatesMechanic}.`].filter(Boolean).join(' ');
-    setModifierPreview(modifierPreviewState({ ...modifier, description: mechanicNote ? `${description} ${mechanicNote}` : description === 'Changes the ritual rules while this modifier is in your inventory.' && inferred.length ? inferred.join(' ') : description }, iconForModifier(modifier.name)));
+    const ownedSynergyIds = [...inventory.boons, ...inventory.hazards, ...temporaryHazardIds];
+    setModifierPreview(modifierPreviewState({ ...modifier, description: mechanicNote ? `${description} ${mechanicNote}` : description === 'Changes the ritual rules while this modifier is in your inventory.' && inferred.length ? inferred.join(' ') : description }, iconForModifier(modifier.name), formatComponentSynergies(modifier.id ?? '', ownedSynergyIds)));
   };
   const previewPinballPart = (part: PinballPartSpec) => setModifierPreview(modifierPreviewState({ name: part.label, description: part.description }));
   const pinballEditorState = pinballRef.current?.board.getEditorState(pinballRef.current.floor) ?? null;
@@ -1222,7 +1226,7 @@ export function App() {
   useEffect(() => {
     if (activeSaveId && round.status !== 'READY') {
       const targetRound = campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber;
-      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase) } });
+      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase), vesselWardSpent: vesselWardStateRef.current.spent } });
     }
   }, [activeSaveId, campaign?.step, campaign?.round, campaign?.shopRound, gamePhase, round.status, round.cult, round.roundNumber, round.souls]);
 
@@ -1244,6 +1248,7 @@ export function App() {
     setTestCultStack((savedTestSetup?.cultStack ?? []) as CultId[]);
     setTestShopActive(savedTestSetup?.shopActive ?? false);
     const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
+    vesselWardStateRef.current = { spent: progress.vesselWardSpent };
     const resumedSouls = progress.runActive ? progress.shopSoulsSnapshot : progress.souls;
     soulWalletRef.current.set(resumedSouls);
     shopSoulsSnapshotRef.current = resumedSouls;
@@ -1300,6 +1305,7 @@ export function App() {
       souls: soulWalletRef.current.balance,
       shopSoulsSnapshot: shopSoulsSnapshotRef.current,
       runActive: !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
+      vesselWardSpent: vesselWardStateRef.current.spent,
       boons: [...inventory.boons],
       blights: [...inventory.hazards],
       pinballBoard: board?.serialize() ?? null,
@@ -1437,7 +1443,7 @@ export function App() {
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
-      <BottomScanner modifierPreview={modifierPreview} synergyIds={round.activeSynergies.map(item => item.id)} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerBlightsForceCategoryMode(inventory.hazards)} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={inventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} hideAllScanners={hideAllScanners} />
+      <BottomScanner modifierPreview={modifierPreview} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerBlightsForceCategoryMode(inventory.hazards)} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={maskedBadges} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={inventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField} hideAllScanners={hideAllScanners} />
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">VAULT LOCK · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {
         const modifier = MODIFIER_REGISTRY.getBoon(id);

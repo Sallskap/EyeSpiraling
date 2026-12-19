@@ -544,7 +544,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 1,
-    "description": "- **`🏺 Vessel Ward`** (`Ancient` | `Cost: 28 Souls` | `Max Stack: x1`): Prevents first Heart loss once per round (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🏺 Vessel Ward`** (`Ancient` | `Cost: 28 Souls` | `Max Stack: x1`): Once per run, prevents a full loss or bad ending. When fatal damage would remove the last Heart, restores 1 Heart, clears fatal corruption, and briefly stabilizes the ritual. Ordinary Heart losses do not consume its charge.\n  - **What Stacks:** Single run-ending save (`x1`).\n  - **What Does Not Stack:** The save charge does not refill between rounds or shops.",
     "cost": 28
   },
   {

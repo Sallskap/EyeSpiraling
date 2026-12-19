@@ -206,7 +206,7 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 #### GLOBAL pool (1)
 
-- **🏺 Vessel Ward** — `VESSEL_WARD` · BOON · Other group · GLOBAL scope · pool GLOBAL · Ancient; **parameters:** stack cap x1; 28 Souls; per-stack stat deltas: heartLossPrevention +1. **In-game behavior:** Prevents the first lost Heart in each round. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+- **🏺 Vessel Ward** — `VESSEL_WARD` · BOON · Other group · GLOBAL scope · pool GLOBAL · Ancient; **parameters:** stack cap x1; 28 Souls. **In-game behavior:** Once per run, intercepts a fatal Heart loss that would end the ritual, restores the player to 1 Heart (within the active maximum, including Fragile Vessel), clears fatal corruption, and stabilizes the round for one second. Ordinary Heart losses do not consume the charge. The charge is stored with save progress and does not refill at round or shop transitions. **Code path:** `src/core/RoundEngine.ts`, `src/ui/App.tsx`, `src/ui/saveFiles.ts`.
 
 #### SCANNER pool (1)
 
@@ -452,6 +452,8 @@ Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and plac
 # Modifier Synergies
 
 Synergies activate only while every listed modifier is owned. Their effective ceiling is the highest member stack cap. `G` is the greatest member contribution, clamped to that ceiling; a member at or above its own cap counts as maxed at the synergy ceiling. All per-stack values below use this shared `G`.
+
+Scanner 1 lists all synergies in a collapsed **SYNERGY COMPONENTS** section. Until every member is owned, the entry masks its name and each unowned component as `???`; owned component names remain visible inside the parentheses. The Rebound and Primary text appears only after full unlock. Hovering or focusing a modifier shows every synergy containing that component below its description, each as its own stacked entry with the same reveal rules.
 
 ## Boon synergies
 

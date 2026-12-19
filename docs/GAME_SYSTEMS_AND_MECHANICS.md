@@ -34,6 +34,8 @@ A standard round lasts 48 seconds and gives each target a 10-second shrink windo
 
 There are three Hearts per new `RoundEngine`. The campaign and Gauntlet launch a new engine for every round, so the engine resets Hearts to the configured maximum at each round start. Hearts do not carry over between rounds. A normal target excision awards one Soul. The shared `SoulWallet` is passed from `App` to each successive engine, so Banked Souls persist through campaign rounds, shops, bosses, and Homecoming transitions unless a specific flow spends or refunds them. The ready field prompt currently says “FIRST ROUND · NO CULT EFFECTS,” but `startRound` activates the selected patron's mechanic immediately; the prompt is not a rule.
 
+Vessel Ward (`VESSEL_WARD`, Ancient, x1) is a once-per-run fatal-loss save. It does not prevent ordinary Heart losses. When damage would remove the last Heart, it restores 1 Heart (within the active maximum, including Fragile Vessel), clears fatal corruption, and pauses round simulation and clicks for one second. The spent charge is saved with run progress and is not replenished between rounds or shops.
+
 Ambient clicks ordinarily cost one Heart. A blank miss has no effect. Nyarlathotep's active EyeSpy mechanic changes an ordinary misclick into one-third corruption; every third such failure removes one Heart and resets corruption. An expired target still costs a full Heart directly. Corruption is also shown on the currently endangered Heart in Vital Signs.
 
 Two special ambient rules are active:

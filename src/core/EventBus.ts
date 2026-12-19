@@ -20,6 +20,7 @@ export interface GameEventMap {
   SHOP_RESET: { reason: string };
   ENDING_TRIGGERED: { ending: string };
   SFX: { id: string };
+  SYNERGY_HOOK: { synergyId: string; hook: string; groupStack: number; entityId?: string };
 }
 
 export interface IEventBus<Events extends object = GameEventMap> {

@@ -130,6 +130,12 @@ describe('BottomScanner modifier hover preview', () => {
       name: '🛍️ Bazaar Expansion', description: 'Adds one Boon offer slot per stack.', iconSrc: '/assets/openmoji/1F6CD-FE0F.svg',
     });
   });
+  it('keeps stacked synergy reveals beneath the component preview description', () => {
+    expect(modifierPreviewState({ name: 'Lens', description: 'Changes the scanner.' }, undefined, [
+      '??? (??? + Monochrome Lens)',
+      'Counter-Pulse (Early Warning Ring + Thespian’s Grace)\nRebound: ...\nPrimary: ...',
+    ])).toMatchObject({ componentSynergies: ['??? (??? + Monochrome Lens)', expect.stringContaining('Counter-Pulse')] });
+  });
   it('uses a short fallback description when catalog metadata is absent', () => {
     expect(modifierPreviewState({ name: 'Test modifier' }).description).toBe('A modifier that changes the ritual rules.');
   });

@@ -44,7 +44,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   SOUL_LEDGER: 'For every five targets cleared, banks two extra Souls per copy for the end of the round.',
   TRANSFUSION_PACT: 'Whenever you lose a Heart, gain two Souls per copy.',
   COSMIC_DIVIDEND: 'At round end, earns 10% of your current Souls per copy, rounded down.',
-  VESSEL_WARD: 'Prevents the first lost Heart in each round.',
+  VESSEL_WARD: 'Once per run, prevents a full loss or bad ending. When fatal damage would remove your last Heart, restores you to 1 Heart, clears fatal corruption, and stabilizes the ritual briefly. Ordinary Heart losses do not use its charge.',
   CRISP_TELEMETRY: 'Keeps one color clue visible per copy, even when the scanner is hidden or a Blight masks color clues.',
   EARLY_WARNING_RING: 'At round start, pulses every emoji once. After that, each copy pulses a random emoji at a time, yellow for targets and blue for others; the pulse changes every three seconds minus your copies, with a half-second minimum.',
   ATTRIBUTE_LOCK: 'Switches the scanner to category mode and protects the main category clue from ordinary masking. Seal Breaker or a fully stacked Blindspot can override it.',

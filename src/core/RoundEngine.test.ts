@@ -49,6 +49,97 @@ function controlledRng(streams: Readonly<Record<string, readonly number[]>>): IS
 }
 
 describe('RoundEngine', () => {
+  it('spends Vessel Ward only to prevent a fatal loss, then stabilizes and stays spent for the run', () => {
+    const ward = MODIFIER_REGISTRY.getBoon('VESSEL_WARD')!;
+    const state = { spent: false };
+    const endings: string[] = [];
+    const engine = new RoundEngine(catalog, 'vessel-ward-fatal-save', { initialHearts: 3, vesselWardState: state, modifiers: [{ modifier: ward }], onEnding: ending => endings.push(ending) });
+    engine.startRound(800, 600, 'TECH');
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(2);
+    expect(state.spent).toBe(false);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(1);
+    expect(state.spent).toBe(false);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().status).toBe('ACTIVE');
+    expect(engine.snapshot().hearts).toBe(1);
+    expect(state.spent).toBe(true);
+    expect(endings).not.toContain('BAD_END');
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().hearts).toBe(1);
+    engine.tick(1_001);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().status).toBe('BAD_END');
+    expect(endings).toContain('BAD_END');
+  });
+
+  it('keeps Vessel Ward fatal recovery within the Fragile Vessel heart cap', () => {
+    const ward = MODIFIER_REGISTRY.getBoon('VESSEL_WARD')!;
+    const fragile = MODIFIER_REGISTRY.getHazard('FRAGILE_VESSEL')!;
+    const engine = new RoundEngine(catalog, 'vessel-ward-fragile-cap', { modifiers: [{ modifier: ward }, { modifier: fragile }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.maximumHearts).toBe(2);
+    engine.loseExternalHearts(2);
+    expect(engine.snapshot().hearts).toBe(1);
+    expect(engine.snapshot().status).toBe('ACTIVE');
+  });
+
+  it('executes active synergy event hooks during real target and copy spawns', () => {
+    const mirror = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const impasta = MODIFIER_REGISTRY.getHazard('IMPOSTER_IMPASTA')!;
+    const bus = new EventBus();
+    const seen: { synergyId: string; hook: string; groupStack: number }[] = [];
+    bus.on('SYNERGY_HOOK', event => seen.push(event));
+    const active = new RoundEngine(catalog, 'synergy-hook-gameplay', { eventBus: bus, modifiers: [{ modifier: mirror }, { modifier: impasta }] });
+    active.startRound(800, 600, 'TECH');
+    expect(seen).toEqual(expect.arrayContaining([
+      expect.objectContaining({ synergyId: 'HALL_OF_MIRRORS', hook: 'mirror-spawn', groupStack: 1 }),
+      expect.objectContaining({ synergyId: 'HALL_OF_MIRRORS', hook: 'imposter-spawn', groupStack: 1 }),
+    ]));
+    seen.splice(0);
+    active.tick(16);
+    expect(seen).toContainEqual(expect.objectContaining({ synergyId: 'HALL_OF_MIRRORS', hook: 'tick', groupStack: 1 }));
+
+    const inactiveBus = new EventBus();
+    const inactive: unknown[] = [];
+    inactiveBus.on('SYNERGY_HOOK', event => inactive.push(event));
+    const single = new RoundEngine(catalog, 'synergy-hook-inactive', { eventBus: inactiveBus, modifiers: [{ modifier: mirror }] });
+    single.startRound(800, 600, 'TECH');
+    expect(inactive).toHaveLength(0);
+  });
+  it('absorbs centered target hits with Shell Lock while allowing off-center hits', () => {
+    const bubble = MODIFIER_REGISTRY.getHazard('DOUBLE_BUBBLE')!;
+    const membrane = MODIFIER_REGISTRY.getHazard('THICKENED_MEMBRANE')!;
+    let rng!: ISeededRng;
+    rng = { next: () => 0, int: minimum => Math.ceil(minimum), pick: items => items[0]!, shuffle: items => [...items], fork: () => rng };
+    const engine = new RoundEngine(catalog, 'shell-lock-center-band', { rng, modifiers: [{ modifier: bubble }, { modifier: membrane }] });
+    engine.startRound(800, 600, 'TECH');
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().target?.id).toBe(target.id);
+    engine.clickAt(target.x + target.size * .35, target.y);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+  it('converts one ambient per Hair-Trigger wave while retaining its timer', () => {
+    const heavy = MODIFIER_REGISTRY.getHazard('HEAVY_HAND')!;
+    const agent = MODIFIER_REGISTRY.getHazard('DOUBLE_AGENT')!;
+    const bus = new EventBus();
+    const hooks: { synergyId: string; hook: string }[] = [];
+    bus.on('SYNERGY_HOOK', event => hooks.push(event));
+    const engine = new RoundEngine(catalog, 'hair-trigger-live-miss', { eventBus: bus, shrinkDurationMs: 60_000, modifiers: [{ modifier: heavy }, { modifier: agent }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().activeSynergies).toContainEqual(expect.objectContaining({ id: 'HAIR_TRIGGER', groupStack: 1 }));
+    expect(engine.snapshot().targetRemainingMs).toBeGreaterThan(0);
+    const before = engine.snapshot().ambient.find(entity => entity.role === 'AMBIENT' && !entity.modifierMarker)!;
+    engine.clickAt(-100, -100);
+    expect(hooks).toContainEqual(expect.objectContaining({ synergyId: 'HAIR_TRIGGER', hook: 'miss' }));
+    const converted = engine.snapshot().ambient.filter(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET');
+    expect(converted).toHaveLength(1);
+    expect(converted[0]).toMatchObject({ id: before.id, visualScale: before.visualScale });
+    engine.clickAt(-100, -100);
+    expect(engine.snapshot().ambient.filter(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')).toHaveLength(1);
+  });
   it('caps Fleeting Omen clue visibility using stack plus one without shortening target expiry', () => {
     expect(scannerClueDisplayDurationMs(6_000, 6_000, 1, 0)).toBe(3_000);
     expect(scannerClueDisplayDurationMs(6_000, 6_000, 3, 0)).toBe(1_500);
@@ -203,7 +294,7 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().roundRemainingMs).toBe(beforeRound);
     expect(engine.snapshot().targetRemainingMs).toBeLessThan(beforeTarget);
     engine.loseExternalHearts(1);
-    expect(engine.snapshot().hearts).toBe(3);
+    expect(engine.snapshot().hearts).toBe(2);
     engine.completeMinigame(80);
     expect(engine.snapshot().status).toBe('COMPLETE');
     expect(engine.snapshot().souls).toBeGreaterThanOrEqual(GAME_CONFIG.shop.initialSouls + 80);
@@ -1370,6 +1461,33 @@ describe('RoundEngine', () => {
     for (let i = 0; i < 5; i += 1) { const target = ledgerEngine.snapshot().target!; ledgerEngine.clickAt(target.x, target.y); }
     ledgerEngine.tick(10);
     expect(ledgerEngine.snapshot().souls - ledgerStart).toBe(9);
+  });
+  it('routes Tithe Ledger skips into reserve and pays its G-scaled skip bonus', () => {
+    const debt = MODIFIER_REGISTRY.getHazard('SOUL_TITHE_DEBT')!;
+    const ledger = MODIFIER_REGISTRY.getBoon('SOUL_LEDGER')!;
+    const bus = new EventBus();
+    const awards: { amount: number; awardGroupId?: string }[] = [];
+    const hooks: { synergyId: string; hook: string; groupStack: number }[] = [];
+    bus.on('SOUL_AWARDED', event => awards.push(event));
+    bus.on('SYNERGY_HOOK', event => hooks.push(event));
+    const engine = new RoundEngine(catalog, 'tithe-ledger-live-hook', {
+      initialRemainingMs: 5_000,
+      eventBus: bus,
+      modifiers: [{ modifier: debt }, { modifier: ledger }],
+    });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().activeSynergies).toContainEqual(expect.objectContaining({ id: 'TITHE_LEDGER', groupStack: 1 }));
+    const start = engine.snapshot().souls;
+    for (let index = 0; index < 12; index += 1) {
+      const target = engine.snapshot().target!;
+      engine.clickAt(target.x, target.y);
+      engine.tick(201);
+    }
+    engine.tick(3_000);
+    expect(engine.snapshot().souls - start).toBeGreaterThan(0);
+    expect(hooks).toEqual(expect.arrayContaining([expect.objectContaining({ synergyId: 'TITHE_LEDGER', hook: 'soul-skip', groupStack: 1 })]));
+    expect(awards).toContainEqual({ amount: 1, awardGroupId: 'TITHE_LEDGER' });
+    expect(awards).toContainEqual({ amount: 6, awardGroupId: 'SOUL_LEDGER' });
   });
   it('generates permanent Blights on target expiry from Fool’s Blight stacks', () => {
     const generated: number[] = [];

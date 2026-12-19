@@ -16,6 +16,7 @@ export interface SaveProgress {
   testSetup: { boons: string[]; hazards: string[]; cultStack: string[]; shopActive: boolean } | null;
   runActive: boolean;
   shopSoulsSnapshot: number;
+  vesselWardSpent: boolean;
 }
 export interface SaveFile {
   id: string;
@@ -31,7 +32,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0 });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, vesselWardSpent: false });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -69,6 +70,7 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
             ? progress.runActive
             : Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1) >= 2,
           shopSoulsSnapshot: Math.max(0, Number(progress?.shopSoulsSnapshot) || 0),
+          vesselWardSpent: progress?.vesselWardSpent === true,
         },
       };
     });

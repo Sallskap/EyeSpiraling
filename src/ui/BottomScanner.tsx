@@ -7,9 +7,11 @@ import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
 import { defaultScannerPosition, useDraggableDock } from './useDraggableDock';
 import { formatBlights } from './vitalSigns';
+import { formatAllSynergies } from '../modifiers/SynergyReveal';
 
 export interface BottomScannerProps {
   readonly synergyIds?: readonly string[];
+  readonly ownedModifierIds?: readonly string[];
   readonly target: FieldEntity | null;
   readonly additionalTargets?: readonly FieldEntity[];
   readonly remainingMs: number;
@@ -36,7 +38,7 @@ export interface BottomScannerProps {
   readonly scannerDisabled?: boolean;
   readonly arenaBackground?: { readonly color: string; readonly light: boolean };
   readonly monochrome?: boolean;
-  readonly modifierPreview?: { readonly name: string; readonly description: string; readonly iconSrc?: string } | null;
+  readonly modifierPreview?: { readonly name: string; readonly description: string; readonly iconSrc?: string; readonly componentSynergies?: readonly string[] } | null;
   readonly emojiCatalog?: readonly EmojiEntity[];
   readonly blindspotStacks?: number;
   readonly attributeLock?: boolean;
@@ -139,8 +141,9 @@ export function scannerIsModifierInspection(unitIndex: number, modifierPreview: 
   return unitIndex === 1 && modifierPreview !== null && modifierPreview !== undefined;
 }
 
-export function modifierPreviewState(modifier: { readonly name: string; readonly description?: string; readonly summary?: string }, iconSrc?: string) {
-  return { name: modifier.name, description: modifier.summary ?? modifier.description ?? 'A modifier that changes the ritual rules.', iconSrc };
+export function modifierPreviewState(modifier: { readonly name: string; readonly description?: string; readonly summary?: string }, iconSrc?: string, componentSynergies?: readonly string[]) {
+  return { name: modifier.name, description: modifier.summary ?? modifier.description ?? 'A modifier that changes the ritual rules.', iconSrc,
+    ...(componentSynergies?.length ? { componentSynergies: [...componentSynergies] } : {}) };
 }
 
 export function activeScannerTargets(target: FieldEntity | null, additionalTargets: readonly FieldEntity[]): FieldEntity[] {
@@ -205,7 +208,7 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
-function ScannerUnit({ synergyIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
@@ -269,7 +272,8 @@ function ScannerUnit({ synergyIds = [], target, additionalTargets = [], remainin
       {!scannerDisabled && !blank && direction && <div class="scanner-direction" aria-label={`Target is on the ${direction.toLowerCase()} side`}>{direction === 'LEFT' ? '← LEFT SIDE' : 'RIGHT SIDE →'}</div>}
       {!scannerDisabled && !blank && !directionalOnly && !emojiOnly && scannerVisible && scannerEmoji && <div class="scanner-clue-icon" style={targetStyle} aria-label={`Cluster clue: ${scannerEmoji.annotation}`}><img src={clueIcon} alt={scannerEmoji.annotation} /></div>}
       {!scannerDisabled && <div class="scanner-timer"><span>{timerLabel}</span><strong>{status === 'ACTIVE' ? formatTargetWindow(remainingMs) : '—'}</strong></div>}
-      {modifierPreview && <div class="scanner-modifier-description" role="status" aria-live="polite"><strong>{modifierPreview.name}</strong><p>{modifierPreview.description}</p></div>}
+      {modifierPreview && <div class="scanner-modifier-description" role="status" aria-live="polite"><strong>{modifierPreview.name}</strong><p>{modifierPreview.description}</p>{modifierPreview.componentSynergies?.map((entry, index) => <p class="scanner-synergy-entry" key={`component-synergy-${index}`}>{entry}</p>)}</div>}
+      {unitIndex === 1 && <details class="scanner-synergy-reveals"><summary>SYNERGY COMPONENTS</summary><div>{formatAllSynergies(ownedModifierIds).map((entry, index) => <p key={`synergy-${index}`}>{entry}</p>)}</div></details>}
       {!scannerDisabled && blights.length > 0 && <div class="scanner-blights" aria-label="Active Blights">{formatBlights(blights, temporaryBlightIds)}</div>}
     </aside>
   );
