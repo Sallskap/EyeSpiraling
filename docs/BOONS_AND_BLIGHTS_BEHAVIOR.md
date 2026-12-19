@@ -449,3 +449,48 @@ Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and plac
 - The title screen Play action opens three persistent save slots. Creating a file immediately prompts for its name; slots can be renamed or deleted. New files show a one-time Yahir/Nahia identity prompt, then save the selection and use a bright circle-fill transition into ritual setup. Reopening that file skips the prompt.
 
 - The pause menu’s **To Cult Select** action resets the current encounter and opens cult selection directly. A failed ritual’s return action also opens Cult Select; the menu’s **Title** action returns to the title/save screen.
+# Modifier Synergies
+
+Synergies activate only while every listed modifier is owned. Their effective ceiling is the highest member stack cap. `G` is the greatest member contribution, clamped to that ceiling; a member at or above its own cap counts as maxed at the synergy ceiling. All per-stack values below use this shared `G`.
+
+## Boon synergies
+
+| Synergy (members) | Rebound | Primary Special |
+|---|---|---|
+| Tithe Ledger (`SOUL_TITHE_DEBT` + `SOUL_LEDGER`) | Skipped Tithe payouts enter Ledger reserve; Ledger banks advance Tithe cycle progress, with corruption resets clearing unbuffered progress. | Every max(1, 3 − G) skipped Souls grants 1 × G bonus Soul. |
+| Bargain Rack (`BLIGHT_BARGAIN` + `DEMAND_OF_KAREN_S`) | Free shop picks roll discounts; Blight acquisition biases the next free-slot check. | First reroll after a Blight rolls discounts 1 + G times and adds 5% × G odds. |
+| Faded Crowd (`WHISPERING_DECOY` + `QUANTUM_RETICLE`) | Decoy rebound lowers non-intruder decoy/ambient opacity by Reticle stacks while preserving base effects. | Near-expiry targets remove 10% × G opacity from decoy intruders. |
+| Sector Beacon (`TEST` + `QUADRANT_LOCK`) | TEST region teal; target sectors yellow with blended overlap. | Every max(1, 4 − G) seconds pulse nearest target for 0.4s × G. |
+| Spotlight Shift (`OUTLIER_INTUITION` + `THESPIAN_S_GRACE`) | Clear Grace refresh triggers and rotate highlighted OddOut emoji; expiry/click/trim rerolls it. | Each reroll trims 15% × G remaining visibility from a non-target decoy. |
+| Proliferating Twin (`TIMECUNDITY` + `WILD_PROLIFERATION`) | Extra copies inherit Timecundity time; Timecundity triggers can reroll Proliferation. | Extra spawn grants 0.25s × G grace pausing target expiry and round clock. |
+| Shallow Membrane Needle (`SOAP_NEEDLE` + `THICKENED_MEMBRANE` + `FROM_THE_SHALLOWS`) | Shallowed layers share Needle healing, roll Membrane Souls per would-be layer and strip an overlay; proc/layer rolls can retrigger each other with diminishing odds. | Shallows or failed Membrane pops add original layers to G for 5% × (G + layers) full-heal odds; 1% × (G + shallow layers + rerolls) may grant temporary white 4th/5th Hearts, removed on loss and never carried between rounds. |
+| Flash Crier (`CALIBRATION_FLASH` + `COURT_CRIER`) | Flash extends clue handoffs into Crier; Crier stabilizes phase timing. | +0.35s × G boss clue persistence and −10% × G Azathoth pattern cadence. |
+| Bubble Benedict (`HELPING_BUBBLE` + `R_LYEH_BENEDICTION`) | Hover channels Benediction into nearby emojis; Benediction widens radius. | Ambient visuals slow 50% + 15% × G (max 95%); targets/decoys slow 60% + 15% × G (minimum 15%); timers unchanged. |
+| Grid Anchor (`RECAPTCHA` + `GROUP_MENTALITY`) | Uniform 10×10 grid; 5×10 per Spot the Difference half, 5×5 per W4Y quadrant. Collision priority Target > Decoy > Ambient; displacement priority Ambient > Decoy > Target. | Targets spawn within max(1, 4 − G) grid squares. |
+| Harpoon Ripple (`HARPOON` + `ECHO_POP`) | Harpoon impacts chain Echo Pop clicks; Echo Pop clears shorten Harpoon cooldown. | Every max(1, 4 − G) triggers fires a G-scaled angled sweep. |
+| Sigil Sever (`SIGIL_SEVERANCE` + `FOOL_S_BOON`) | Temporary Boons feed Sigil mitigation; severed Blights nudge temporary-Boon refresh. | +10% × G temporary-Blight sever odds; cleared temporary Blights each have 5% × G chance to promote a temporary Boon permanently. |
+| Counter-Pulse (`EARLY_WARNING_RING` + `THESPIAN_S_GRACE`) | Target clicks accelerate ring cadence; target-finding pulses reset Grace timer (not ambient or Primary pulses). | Every max(1, 5 − G) target clicks reveals nearest target primary tag for 0.5s × G. |
+| Eye Lock (`UNBLINKING_EYE` + `MONOCHROME_LENS`) | Lookalike penalties activate early on watched targets; Eye Marks adapt contrast to field mode. | Resonance grants +5 × G clean-clear Souls and trims 10% × G from next penalty. |
+| Ledger Lock (`VAULT_LOCK` + `HUMAN_MACHINE_LEARNING` + `MACHINE_LEARNING`) | Vault freely protects HML and itself; ML penalty becomes 1/3 Heart corruption; HML skips cooldown only for ML prevention and heals 1/3 corruption. | Vault effects complete HML cooldown; each ML miss protects one additional random Boon for the round and adds 5% × G mitigation consistency. |
+
+## Blight synergies
+
+| Synergy (members) | Rebound | Primary Special |
+|---|---|---|
+| Swarm Shift (`WILD_PROLIFERATION` + `MIRROR_JITTER`) | Extra spawns feed Jitter rolls; Jitter arrivals can reroll Proliferation. | Copies are distinct from base target; shift odds scale with G. |
+| Shell Lock (`DOUBLE_BUBBLE` + `THICKENED_MEMBRANE`) | Extra layers feed Membrane rolls; Membrane delays bubble-break momentum. | Center hits are absorbed/deflected at 15% × G; edge hits pass. |
+| Razor Clue (`BRISK_DECAY` + `FLEETING_OMEN`) | Brisk shortens shrink clocks; Fleeting caps clue at base duration / (stacks + 1). | Final 10% × G timer slice strobes; a miss awards/costs extra Souls instead of score. |
+| Fracture Echo (`HALIA_S_HAZY_BLIGHTS` + `FOOL_S_BLIGHT` + `LINGERING_CURSE`) | Halia feeds Fool expiry rolls; Fool delays Halia cleanup one wave; Lingering joins remaining temporary Blights to conversion. | Successful clears add 5% × G hazard-lock chance and promote up to G eligible temporary Blights when others remain. |
+| Hall of Mirrors (`MIRROR_MIRAGE` + `IMPOSTER_IMPASTA`) | Mirrors inherit Imposter timers, animate slower than baseline but faster than ordinary spirits; Imposter adds 20% mirror opacity. | Every max(2, 6 − G) seconds, mirrors/imposters swap with each other or target. |
+| Blind Compass (`DIRECTIONAL_INDICATION` + `BLIND_HORIZON`) | Blackouts affect direction clues; pointers mask leftmost for left/down and rightmost for up/right. | Original category masks persist 1s × G after direction swaps. |
+| Hair-Trigger (`HEAVY_HAND` + `DOUBLE_AGENT`) | Misses trim target timers by Heavy Hand delta and mirror trim onto agents. | Misses outside final 15% convert an ambient to an agent, retaining timer; +1 × G cap per wave. |
+| Tide Snare (`CORAL_CORRALLING` + `BUBBLE_DRIFT`) | Coral crossing adds overlays; Drift can pull paths toward coral. | All emojis collide/bounce; coral crossing multiplies velocity by G. |
+| Pinch Lock (`CURSOR_PIN` + `PLEASE_UNLOCK_RITUAL`) | Locks interrupt swipe recovery; swipe result immediately rearms pin. | Each G gives 15% × G chance to reopen swipe screen after lock. |
+| Cinder Drift (`INVERSION` + `CORNER_TENDRIL`) | Tendril reverses target grow/shrink; Inversion changes tendril color and push bias. | Each sweep has 5% × G chance to pick another corner and repeat. |
+| Frequency Point (`SCRAMBLED_FREQUENCIES` + `POINTOUT`) | Each scramble changes arrow target, position, and rotation. | Missed arrows, including clicks at ≤1s × G, carry to next round. |
+| Ash Veil (`LINE_NOISE` + `BLIND_HORIZON`) | Blur/dimming feeds blackout fade lag; post-clear blackout has 20% mid-expiry reactivation chance. | Full blur for 1s × G at round start. |
+| Mirror Snare (`MIRROR_JITTER` + `CORAL_CORRALLING`) | Teleports can land in coral lanes; coral hits cause a jitter hop. | Teleported emoji has 15% × G chance to ricochet at next coral line. |
+| Rift Swarm (`ADDITION` + `MIRROR_MIRAGE`) | Decoy intruders carry extended-lived reflections; G fake outliers differ from real at 50% + 10% × G opacity. | Clicking decoy outlier clears target but removes one Heart instead of awarding Soul. |
+| Ambience Intrusion (`ADDED_AMBIENCE` + `INTRUDING_INTRUDERS`) | Intruders have 50% chance tendency to copy an ambient; ambients 5% tendency to copy any active target. | Each missed intruder spawns G ambients and a same-timer intruder. |
+
+Mirror Mirage and Imposter transformations draw visual identity from an emoji already on screen and place the copy beside that source with chamber bounds and overlap-aware positioning. Mirror instances refill on expiry during an active round. Ambient population replenishes after expiry toward the configured base count (15 by default), plus Added Ambience and minus Quantum Reticle, with a zero floor.

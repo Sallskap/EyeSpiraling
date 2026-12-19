@@ -61,3 +61,6 @@ Starting a ritual returns the active Pinball view to Floor 1 without resetting s
 
 
 The Please Unlock Ritual overlay draws a directional swipe bar with a draggable arrow handle and green progress fill. Pressing outside its circular handle hitbox does not start an attempt. The hit radius is `36 / sqrt(stacks)` CSS pixels with a 14 px minimum; dragging outside the lesser of that radius or 24 CSS pixels perpendicular to the bar snaps progress back and cancels the attempt. Two stacks with `w4y` retain the up/down directions and faster cadence.
+# Runtime modifier signals
+
+Round snapshots include active synergies and their shared `G` value for the ritual/scanner UI to consume without duplicating pair checks. Synergy membership and stack scaling are evaluated in `ModifierRuntime` from the central catalog; UI components should use those snapshot signals rather than reimplementing the rules.

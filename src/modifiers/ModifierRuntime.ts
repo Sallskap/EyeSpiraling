@@ -1,5 +1,6 @@
 import type { IModifierDefinition } from './ModifierHooks';
 import { applyModifierDelta } from './ModifierCatalog';
+import { SYNERGY_CATALOG, synergyGroupStack, type ModifierSynergy } from './SynergyCatalog';
 
 export interface ModifierLoadoutEntry { readonly modifier: IModifierDefinition; readonly stacks?: number; }
 export interface YarnballSnapshot { readonly x: number; readonly y: number; readonly anchors: readonly { readonly x: number; readonly y: number }[]; }
@@ -65,6 +66,27 @@ export class ModifierRuntime {
   baseCount(id: string): number {
     if ((this.disabledForMs.get(id) ?? 0) > 0) return 0;
     return this.counts.get(id) ?? 0;
+  }
+  /** Synergies require every member and share a cap-aware group stack value. */
+  synergyActive(synergy: ModifierSynergy | string): boolean {
+    const definition = typeof synergy === 'string' ? SYNERGY_CATALOG.find(item => item.id === synergy) : synergy;
+    return !!definition && definition.members.every(id => this.baseCount(id) > 0);
+  }
+  synergyG(synergy: ModifierSynergy | string): number {
+    const definition = typeof synergy === 'string' ? SYNERGY_CATALOG.find(item => item.id === synergy) : synergy;
+    if (!definition || !this.synergyActive(definition)) return 0;
+    const counts: Record<string, number> = {}, caps: Record<string, number> = {};
+    for (const id of definition.members) { counts[id] = this.baseCount(id); caps[id] = this.definitions.get(id)?.stackLimit ?? 0; }
+    return synergyGroupStack(definition, counts, caps);
+  }
+  activeSynergies(): readonly { readonly id: string; readonly name: string; readonly groupStack: number }[] {
+    return SYNERGY_CATALOG.flatMap(synergy => this.synergyActive(synergy)
+      ? [{ id: synergy.id, name: synergy.name, groupStack: this.synergyG(synergy) }] : []);
+  }
+  /** Runtime hook descriptors are queried at event boundaries; inactive pairs emit nothing. */
+  synergyHooks(event: string): readonly { readonly synergy: ModifierSynergy; readonly groupStack: number; readonly hook: string }[] {
+    return SYNERGY_CATALOG.flatMap(synergy => this.synergyActive(synergy) && synergy.hooks.includes(event)
+      ? [{ synergy, groupStack: this.synergyG(synergy), hook: event }] : []);
   }
   active(id: string): boolean { return this.count(id) > 0; }
   tick(deltaMs: number): void {

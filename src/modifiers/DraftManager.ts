@@ -1,6 +1,7 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
+import { ModifierRuntime } from './ModifierRuntime';
 import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
@@ -469,6 +470,10 @@ export class DraftManager implements IShopDraftStub {
     return id === 'TENT_SO_CRUEL' && !this.fecundityActive() ? Math.min(1, limit) : limit;
   }
   inventory(): { boons: readonly IBoonModifier[]; hazards: readonly IHazardModifier[] } { return { boons: [...this.boonInventory, ...this.temporaryBoonInventory.map(e => e.modifier)], hazards: [...this.hazardInventory, ...this.temporaryHazardInventory.map(e => e.modifier)] }; }
+  activeSynergies(): readonly { readonly id: string; readonly name: string; readonly groupStack: number }[] {
+    const inventory = this.inventory();
+    return new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(modifier => ({ modifier }))).activeSynergies();
+  }
   private refreshAllOffers(): void {
     this.recomputeOfferSlots();
     this.pruneRegularShopSlots();

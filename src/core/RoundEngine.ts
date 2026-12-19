@@ -84,7 +84,7 @@ export interface FieldEntity {
   readonly visualScale: number;
   readonly bubble?: boolean;
   readonly bubbleOpacity?: number;
-  readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
+  readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'MIRROR_MIRAGE' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   readonly arrowTargetId?: string;
   readonly arrowTargetX?: number;
   readonly arrowTargetY?: number;
@@ -154,6 +154,7 @@ export interface RoundSnapshot {
   readonly prideFlag?: { readonly x: number; readonly y: number; readonly size: number; readonly angle: number };
   readonly leakingLife?: { readonly heartIndex: number; readonly count: number; readonly maximum: number; readonly cadenceMs: number; readonly cadenceProgress: number };
   readonly testActiveRegion?: { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
+  readonly activeSynergies: readonly { readonly id: string; readonly name: string; readonly groupStack: number }[];
 }
 
 export interface RoundEngineOptions {
@@ -198,7 +199,7 @@ interface MutableFieldEntity {
   visualScale: number;
   bubble?: boolean;
   bubbleOpacity?: number;
-  modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
+  modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'MIRROR_MIRAGE' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   arrowTargetId?: string;
   arrowTargetX?: number;
   arrowTargetY?: number;
@@ -502,6 +503,7 @@ export class RoundEngine {
         .map(entity => makeSnapshot(entity) as FieldEntity),
       targets: this.activeTargetEntities().map(entity => makeSnapshot(entity) as FieldEntity),
       ambient: this.ambientEntities.map((entity) => makeSnapshot(entity) as FieldEntity),
+      activeSynergies: this.modifierRuntime.activeSynergies(),
       lastOutcome: this.lastOutcome,
       scannerClue: this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.scannerClue() ?? 'COLOR',
       scannerVisible: this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
@@ -782,12 +784,12 @@ export class RoundEngine {
     }
     if (expiredAmbientIds.length) {
       const expiredRegularAmbients = this.ambientEntities.filter(entity => expiredAmbientIds.includes(entity.id) && entity.role === 'AMBIENT' && !entity.modifierMarker).length;
+      const expiredMirrors = this.ambientEntities.filter(entity => expiredAmbientIds.includes(entity.id) && entity.modifierMarker === 'MIRROR_MIRAGE').length;
       const expired = new Set(expiredAmbientIds);
       for (const id of expired) { this.hitboxes.unregister(id); this.eyeMarkerTargets.delete(id); }
       this.ambientEntities = this.ambientEntities.filter((entity) => !expired.has(entity.id));
-      if (this.modifierRuntime.active('ADDED_AMBIENCE')) {
-        for (let index = 0; index < expiredRegularAmbients && this.hasAmbientSpace(); index += 1) this.spawnAmbient();
-      }
+      for (let index = 0; index < expiredRegularAmbients && this.hasAmbientSpace(); index += 1) this.spawnAmbient();
+      for (let index = 0; index < expiredMirrors && this.status === 'ACTIVE'; index += 1) this.spawnMirrorReplacement();
     }
     this.ambientSpawnRemainingMs -= deltaMs;
     while (this.ambientSpawnRemainingMs <= 0 && this.hasAmbientSpace()) {
@@ -1553,14 +1555,17 @@ export class RoundEngine {
   private spawnMirrorPhantoms(target: MutableFieldEntity): void {
     const count = Math.floor(this.modifierRuntime.value('phantomCount'));
     for (let index = 0; index < count; index += 1) {
-      const emoji = this.mirrorMirageRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const transformed = this.mirrorMirageRng.next() < .5;
+      const source = transformed ? this.pickOnScreenEmoji(target) : undefined;
+      const emoji = source?.emoji ?? target.emoji;
       const placements = this.modifierRuntime.active('W4Y') ? this.nonTargetQuadrants(target) : this.isSpotDifferenceSplit() ? [this.oppositeSide(target) + 4] : [undefined];
       const selected = this.modifierRuntime.active('W4Y') ? placements : [placements[index % placements.length]];
       for (const region of selected) {
         const phantom = this.createFieldEntity(emoji, 'DECOY', target.size, region === undefined ? target.side : region >= 4 ? region === 4 ? 'LEFT' : 'RIGHT' : region < 2 ? 'LEFT' : 'RIGHT');
         phantom.ambientLifetimeMs = 1_500;
+        phantom.modifierMarker = 'MIRROR_MIRAGE';
         phantom.telegraphUntilMs = this.simulationTimeMs + 500;
-        this.placeModifierCopy(phantom, target, region);
+        this.placeModifierCopy(phantom, target, region, source);
         if (!this.addModifierAmbient(phantom)) break;
       }
     }
@@ -1571,7 +1576,9 @@ export class RoundEngine {
     this.clearPreviousImposterCopies();
     const placements = this.modifierRuntime.active('W4Y') ? this.nonTargetQuadrants(target) : this.isSpotDifferenceSplit() ? [this.oppositeSide(target) + 4] : [undefined];
     for (let index = 0; index < stacks; index += 1) {
-      const emoji = this.imposterImpastaRng.next() < .5 ? this.drawDistinctEmoji([target.emoji]) : target.emoji;
+      const transformed = this.imposterImpastaRng.next() < .5;
+      const source = transformed ? this.pickOnScreenEmoji(target) : undefined;
+      const emoji = source?.emoji ?? target.emoji;
       const region = placements[index % placements.length];
       const imposter = this.createFieldEntity(emoji, 'AMBIENT', target.size, region === undefined ? target.side : region >= 4 ? region === 4 ? 'LEFT' : 'RIGHT' : region < 2 ? 'LEFT' : 'RIGHT');
       if (!imposter) continue;
@@ -1579,7 +1586,7 @@ export class RoundEngine {
       imposter.modifierMarker = 'IMPOSTER_IMPASTA';
       imposter.telegraphUntilMs = this.simulationTimeMs + 500;
       imposter.ambientLifetimeMs = this.timers.getChannel('target-shrink')?.remainingMs ?? this.shrinkDurationMs;
-      this.placeModifierCopy(imposter, target, region);
+      this.placeModifierCopy(imposter, target, region, source);
       this.addModifierAmbient(imposter);
     }
   }
@@ -1598,10 +1605,24 @@ export class RoundEngine {
     return [0, 1, 2, 3].filter(quadrant => quadrant !== targetQuadrant);
   }
 
-  private placeModifierCopy(entity: MutableFieldEntity, target: MutableFieldEntity, region?: number): void {
+  private pickOnScreenEmoji(exclude: MutableFieldEntity): MutableFieldEntity | undefined {
+    const visible = this.allFieldEntities().filter(candidate => candidate.id !== exclude.id && candidate.emoji.hexcode !== exclude.emoji.hexcode);
+    if (!visible.length) return undefined;
+    return visible[this.layoutRng.int(0, visible.length)]!;
+  }
+
+  private placeModifierCopy(entity: MutableFieldEntity, target: MutableFieldEntity, region?: number, near?: MutableFieldEntity): void {
     const padX = Math.min(entity.size / 2, this.fieldWidth / 2);
     const padY = Math.min(entity.size / 2, this.fieldHeight / 2);
-    if (region !== undefined && region < 4) {
+    if (near) {
+      const radius = (entity.size + near.size) / 2 + 8;
+      const angles = [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4, Math.PI, 5 * Math.PI / 4, 3 * Math.PI / 2, 7 * Math.PI / 4];
+      const occupied = this.allFieldEntities().filter(candidate => candidate.id !== entity.id);
+      const candidates = angles.map(angle => ({ x: clamp(near.x + Math.cos(angle) * radius, padX, this.fieldWidth - padX), y: clamp(near.y + Math.sin(angle) * radius, padY, this.fieldHeight - padY) }));
+      const score = (point: { x: number; y: number }) => occupied.reduce((sum, candidate) => sum + Math.max(0, entity.size / 2 + candidate.size / 2 - Math.hypot(point.x - candidate.x, point.y - candidate.y)), 0);
+      const point = candidates.sort((a, b) => score(a) - score(b))[0]!;
+      entity.x = point.x; entity.y = point.y; entity.side = near.side;
+    } else if (region !== undefined && region < 4) {
       const minX = (region % 2 ? this.fieldWidth / 2 : 0) + padX;
       const maxX = (region % 2 ? this.fieldWidth : this.fieldWidth / 2) - padX;
       const minY = (region >= 2 ? this.fieldHeight / 2 : 0) + padY;
@@ -1622,6 +1643,19 @@ export class RoundEngine {
     }
     entity.normalizedX = entity.x / this.fieldWidth;
     entity.normalizedY = entity.y / this.fieldHeight;
+  }
+
+  private spawnMirrorReplacement(): void {
+    if (!this.modifierRuntime.active('MIRROR_MIRAGE') || this.status !== 'ACTIVE') return;
+    const target = this.activeTargetEntities()[0];
+    if (!target) return;
+    const source = this.pickOnScreenEmoji(target);
+    const phantom = this.createFieldEntity(source?.emoji ?? target.emoji, 'DECOY', target.size, target.side);
+    phantom.modifierMarker = 'MIRROR_MIRAGE';
+    phantom.ambientLifetimeMs = 1_500;
+    phantom.telegraphUntilMs = this.simulationTimeMs + 500;
+    this.placeModifierCopy(phantom, target, undefined, source);
+    this.addModifierAmbient(phantom);
   }
 
   private addModifierAmbient(entity: MutableFieldEntity): boolean {

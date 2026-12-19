@@ -189,3 +189,6 @@ The app opens on a black title screen with replaceable title-art and background 
 
 
 Save files use the `eyespiraling.save-files.v1` local-storage record. Three slots support create with immediate naming, rename, and delete. Each slot tracks its name, creation/open times, one-time identity choice, ritual progress (ritual count, last cult, round, Souls, run activity, and shop-start snapshot), and shop state. A new file prompts once with the Yahir/Nahia circle; Flip changes which name is selected and the checkmark confirms it. The choice is saved before the white expanding-circle transition enters ritual setup when the fill reaches the viewport corners, so reopening the same file skips the prompt. The title-skip milestone is stored in the separate achievement-flags registry.
+# Synergy runtime
+
+Modifier synergies are defined centrally in `src/modifiers/SynergyCatalog.ts`; `ModifierRuntime` enables a synergy only when all members are owned and exposes its shared `G` value and event hooks. The group ceiling is the highest member stack cap. Member counts clamp to their own cap, then `G` is their highest count clamped to the group ceiling. The complete 15 Boon and 15 Blight rebound/primary descriptions are maintained in `BOONS_AND_BLIGHTS_BEHAVIOR.md`.

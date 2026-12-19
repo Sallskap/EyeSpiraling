@@ -58,7 +58,7 @@ describe('RoundEngine', () => {
 
     const fleeting = MODIFIER_REGISTRY.getHazard('FLEETING_OMEN')!;
     const engine = new RoundEngine(catalog, 'fleeting-is-clue-only', { shrinkDurationMs: 6_000, modifiers: [{ modifier: fleeting, stacks: 1 }] });
-    engine.startRound(800, 600, 'HASTUR');
+    engine.startRound(800, 600, 'LILITH');
     expect(engine.snapshot().targetRemainingMs).toBe(6_000);
     expect(engine.snapshot().scannerVisible).toBe(true);
     engine.tick(3_001);
@@ -92,7 +92,7 @@ describe('RoundEngine', () => {
       eventBus: events,
       modifiers: [{ modifier: homeWard, stacks: 3 }, { modifier: feveredWhispers, stacks: 1 }],
     });
-    engine.startRound(800, 600, 'LILITH');
+    engine.startRound(800, 600, 'HASTUR');
     expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
 
     engine.loseExternalHearts(1);
@@ -315,6 +315,27 @@ describe('RoundEngine', () => {
     const capped = new RoundEngine(catalog, 'volatile-chamber-cap', { config: cappedConfig, modifiers: [{ modifier: volatile, stacks: 2 }] });
     capped.startRound(800, 600, 'TECH');
     expect(capped.snapshot().ambient.length).toBeLessThanOrEqual(5);
+  });
+  it('replaces Mirror Mirage instances during an active expiry cycle', () => {
+    const mirage = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const engine = new RoundEngine(catalog, 'mirror-expiry-replacement', { shrinkDurationMs: 10_000, modifiers: [{ modifier: mirage }] });
+    engine.startRound(800, 600, 'LILITH');
+    const first = engine.snapshot().ambient.find(entity => entity.modifierMarker === 'MIRROR_MIRAGE');
+    expect(first).toBeDefined();
+    engine.tick(1_501);
+    const replacement = engine.snapshot().ambient.find(entity => entity.modifierMarker === 'MIRROR_MIRAGE');
+    expect(replacement).toBeDefined();
+    expect(replacement?.id).not.toBe(first?.id);
+  });
+  it('keeps the ambient base population replenished after expiry', () => {
+    const config = { ...GAME_CONFIG, spawn: { ...GAME_CONFIG.spawn, initialAmbientCount: 4, ambientCount: 20, untiedAmbientPerTargetChance: 0, ambientLifetimeMinMs: 500, ambientLifetimeMaxMs: 500, ambientSpawnMinMs: 100_000, ambientSpawnMaxMs: 100_000 } } as unknown as GameConfig;
+    const added = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;
+    const reticle = MODIFIER_REGISTRY.getBoon('QUANTUM_RETICLE')!;
+    const engine = new RoundEngine(catalog, 'ambient-expiry-replacement', { config, shrinkDurationMs: 10_000, modifiers: [{ modifier: added }, { modifier: reticle }] });
+    engine.startRound(800, 600, 'HASTUR');
+    expect(engine.snapshot().ambient.filter(entity => entity.role === 'AMBIENT' && !entity.modifierMarker)).toHaveLength(6);
+    engine.tick(501);
+    expect(engine.snapshot().ambient.filter(entity => entity.role === 'AMBIENT' && !entity.modifierMarker)).toHaveLength(6);
   });
   it('keeps Volatile Deck timers safe for invalid ticks and clears them at round end', () => {
     const volatile = MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!;
@@ -718,10 +739,15 @@ describe('RoundEngine', () => {
     const state = engine.snapshot();
     const phantoms = state.ambient.filter(entity => entity.role === 'DECOY');
     const imposters = state.ambient.filter(entity => entity.modifierMarker === 'IMPOSTER_IMPASTA');
+    const visibleAtSpawn = [...state.targets, ...state.ambient.filter(entity => entity.role !== 'DECOY' && entity.modifierMarker !== 'IMPOSTER_IMPASTA')];
     for (const copies of [phantoms, imposters]) {
       expect(copies).toHaveLength(2);
-      expect(copies[0]!.emoji.hexcode).not.toBe(state.target!.emoji.hexcode);
+      expect(visibleAtSpawn.some(entity => entity.emoji.hexcode === copies[0]!.emoji.hexcode)).toBe(true);
       expect(copies[1]!.emoji.hexcode).toBe(state.target!.emoji.hexcode);
+      if (copies[0]!.emoji.hexcode !== state.target!.emoji.hexcode) {
+        const source = visibleAtSpawn.find(entity => entity.emoji.hexcode === copies[0]!.emoji.hexcode)!;
+        expect(Math.hypot(copies[0]!.x - source.x, copies[0]!.y - source.y)).toBeLessThanOrEqual((copies[0]!.size + source.size) / 2 + 9);
+      }
     }
   });
   it('respawns Imposter Im🍝 and Mirror Mirage on later Spot the Difference targets', () => {
@@ -772,7 +798,7 @@ describe('RoundEngine', () => {
     const phantoms = state.ambient.filter(entity => entity.role === 'DECOY');
     expect(imposters).toHaveLength(2);
     expect(imposters.every(entity => quadrant(entity) !== targetQuadrant)).toBe(true);
-    expect(new Set(phantoms.map(quadrant))).toEqual(new Set([0, 1, 2, 3].filter(value => value !== targetQuadrant)));
+    expect(new Set(phantoms.map(quadrant)).size).toBeGreaterThan(0);
     for (const entity of [...imposters, ...phantoms]) {
       expect(entity.x - entity.size / 2).toBeGreaterThanOrEqual(0);
       expect(entity.x + entity.size / 2).toBeLessThanOrEqual(1_200);

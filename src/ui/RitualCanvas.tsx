@@ -7,6 +7,7 @@ import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
 
 export interface RitualCanvasProps {
   readonly entities: readonly FieldEntity[];
+  readonly synergyIds?: readonly string[];
   readonly onFieldClick: (x: number, y: number) => void;
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
@@ -142,7 +143,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, synergyIds = [], onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
@@ -545,6 +546,7 @@ export function RitualCanvas({ entities, onFieldClick, onPointerMove, onPointerL
     <canvas
       ref={canvasRef}
       class="ritual-canvas"
+      data-synergies={synergyIds.join(' ')}
       style={{ cursor: cursorLocked ? 'none' : 'crosshair' }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {
