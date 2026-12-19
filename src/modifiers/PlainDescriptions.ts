@@ -93,7 +93,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   TENT_SO_CRUEL: 'Activates five Squid/Octopus overlays; with Fecundity, the second stack adds two overlays and speeds their cadence.',
   CORNER_TENDRIL: 'Periodically moves field emojis to new positions. At three copies, it also reshuffles all active targets and refreshes their scanner clues and directional arrows.',
   CORAL_CORRALLING: 'A faint coral line warns for half a second before crossing the field horizontally or vertically; at three copies it can also cross diagonally. Touching an active line triggers a tentacle strike. Each copy reduces click radius by one pixel.',
-  RECAPTCHA: 'Places emojis uniformly on a 10 by 10 grid. More copies pull their positions closer to grid intersections.',
+  RECAPTCHA: 'Places emojis uniformly on a 20 by 10 grid. In split modes, each half uses 10 by 10 cells and each W4Y quadrant uses 10 by 5 cells.',
   W4Y: 'Automatically activates Spot the Difference. Ambient emojis mirror into all four quadrants; target copies appear in three segments, leaving out one segment that does not contain the main target.',
   SPOTOUT: 'Shows arrows that point directly toward valid targets as their timer runs down.',
   POINTOUT: 'Adds clickable arrows that point toward ambients and decoys; missed arrows corrupt a Heart.',

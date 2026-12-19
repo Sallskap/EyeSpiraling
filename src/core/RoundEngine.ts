@@ -19,6 +19,8 @@ export type CoralLineOrientation = 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
 export type LearningClickKind = 'CLICK' | 'MISS' | null;
 export const UNLOCK_SWIPE_VERTICAL_TOLERANCE_PX = 24;
 export const UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX = 36;
+const RITUAL_GRID_COLUMNS = 20;
+const RITUAL_GRID_ROWS = 10;
 export function unlockSliderHitboxRadius(stacks: number): number {
   const safeStacks = Number.isFinite(stacks) ? Math.max(1, stacks) : 1;
   return Math.max(14, UNLOCK_SWIPE_HANDLE_HIT_RADIUS_PX / Math.sqrt(safeStacks));
@@ -2475,15 +2477,15 @@ export class RoundEngine {
     const recaptcha = this.modifierRuntime.count('RECAPTCHA');
     if (recaptcha) {
       const strength = Math.min(.9, recaptcha * .2);
-      const gridX = Math.round(x / this.fieldWidth * 10) / 10 * this.fieldWidth;
-      const gridY = Math.round(y / this.fieldHeight * 10) / 10 * this.fieldHeight;
+      const gridX = (Math.round(x / (this.fieldWidth / RITUAL_GRID_COLUMNS) - .5) + .5) * (this.fieldWidth / RITUAL_GRID_COLUMNS);
+      const gridY = (Math.round(y / (this.fieldHeight / RITUAL_GRID_ROWS) - .5) + .5) * (this.fieldHeight / RITUAL_GRID_ROWS);
       x = clamp(x + (gridX - x) * strength, minX, Math.max(minX, maxX));
       y = clamp(y + (gridY - y) * strength, paddingY, this.fieldHeight - paddingY);
     }
     const gridAnchorG = this.modifierRuntime.synergyG('GRID_ANCHOR');
     if (gridAnchorG) {
-      x = clamp(Math.round(x / this.fieldWidth * 10) / 10 * this.fieldWidth, minX, Math.max(minX, maxX));
-      y = clamp(Math.round(y / this.fieldHeight * 10) / 10 * this.fieldHeight, paddingY, this.fieldHeight - paddingY);
+      x = clamp((Math.round(x / (this.fieldWidth / RITUAL_GRID_COLUMNS) - .5) + .5) * (this.fieldWidth / RITUAL_GRID_COLUMNS), minX, Math.max(minX, maxX));
+      y = clamp((Math.round(y / (this.fieldHeight / RITUAL_GRID_ROWS) - .5) + .5) * (this.fieldHeight / RITUAL_GRID_ROWS), paddingY, this.fieldHeight - paddingY);
     }
     const grouping = this.modifierRuntime.count('GROUP_MENTALITY');
     if (role === 'TARGET' && grouping && this.currentTarget) {
@@ -2493,8 +2495,8 @@ export class RoundEngine {
     }
     if (role === 'TARGET' && gridAnchorG && this.currentTarget) {
       const maxSquares = Math.max(1, 4 - gridAnchorG);
-      x = clamp(x, this.currentTarget.x - this.fieldWidth / 10 * maxSquares, this.currentTarget.x + this.fieldWidth / 10 * maxSquares);
-      y = clamp(y, this.currentTarget.y - this.fieldHeight / 10 * maxSquares, this.currentTarget.y + this.fieldHeight / 10 * maxSquares);
+      x = clamp(x, this.currentTarget.x - this.fieldWidth / RITUAL_GRID_COLUMNS * maxSquares, this.currentTarget.x + this.fieldWidth / RITUAL_GRID_COLUMNS * maxSquares);
+      y = clamp(y, this.currentTarget.y - this.fieldHeight / RITUAL_GRID_ROWS * maxSquares, this.currentTarget.y + this.fieldHeight / RITUAL_GRID_ROWS * maxSquares);
     }
     const spawnRegion = this.testActiveRegion;
     if (spawnRegion && this.status === 'ACTIVE') {
@@ -2537,13 +2539,13 @@ export class RoundEngine {
       : item.role === 'DECOY' || ['DOUBLE_AGENT_TARGET', 'IMPOSTER_IMPASTA', 'MIRROR_MIRAGE'].includes(item.modifierMarker ?? '') ? 2 : 1;
     const all = this.allFieldEntities();
     const overlaps = (x: number, y: number, item: MutableFieldEntity, moving: MutableFieldEntity = entity) => Math.hypot(x - item.x, y - item.y) < (moving.size * moving.visualScale + item.size * item.visualScale) * .5;
-    const stepX = this.fieldWidth / 10, stepY = this.fieldHeight / 10;
+    const stepX = this.fieldWidth / RITUAL_GRID_COLUMNS, stepY = this.fieldHeight / RITUAL_GRID_ROWS;
     const placeFree = (item: MutableFieldEntity) => {
       const itemPadding = item.size * item.visualScale / 2;
       const itemAnchor = { x: item.x, y: item.y };
       const quadrantX = item.x < this.fieldWidth / 2 ? 'LEFT' : 'RIGHT';
       const quadrantY = item.y < this.fieldHeight / 2 ? 'TOP' : 'BOTTOM';
-      const candidates = Array.from({ length: 100 }, (_, index) => ({ x: (index % 10 + .5) * stepX, y: (Math.floor(index / 10) + .5) * stepY }))
+      const candidates = Array.from({ length: RITUAL_GRID_COLUMNS * RITUAL_GRID_ROWS }, (_, index) => ({ x: (index % RITUAL_GRID_COLUMNS + .5) * stepX, y: (Math.floor(index / RITUAL_GRID_COLUMNS) + .5) * stepY }))
         .filter(point => point.x >= itemPadding && point.x <= this.fieldWidth - itemPadding && point.y >= itemPadding && point.y <= this.fieldHeight - itemPadding)
         .filter(point => !item.side || (item.side === 'LEFT' ? point.x < this.fieldWidth / 2 : point.x >= this.fieldWidth / 2))
         .filter(point => !this.modifierRuntime.active('W4Y') || (point.x < this.fieldWidth / 2 ? 'LEFT' : 'RIGHT') === quadrantX && (point.y < this.fieldHeight / 2 ? 'TOP' : 'BOTTOM') === quadrantY)

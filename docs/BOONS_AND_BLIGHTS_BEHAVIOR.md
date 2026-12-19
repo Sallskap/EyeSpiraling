@@ -69,7 +69,7 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 #### The God-Machine pool (1)
 
-- **🧩 ReCaptcha** — `RECAPTCHA` · BOON · Other group · CULT_SPECIFIC scope · pool The God-Machine · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** Places emojis uniformly on a 10 by 10 grid. More copies pull their positions closer to grid intersections. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+- **🧩 ReCaptcha** — `RECAPTCHA` · BOON · Other group · CULT_SPECIFIC scope · pool The God-Machine · Uncommon; **parameters:** stack cap x3; 8 Souls. **In-game behavior:** Places emojis uniformly on a 20×10 grid. Spot the Difference uses 10×10 cells per half; W4Y uses 10×5 cells per quadrant. More copies pull positions closer to cell centers. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
 
 #### Hastur pool (4)
 
@@ -468,7 +468,7 @@ Scanner 1 lists all synergies in a collapsed **SYNERGY COMPONENTS** section. Unt
 | Shallow Membrane Needle (`SOAP_NEEDLE` + `THICKENED_MEMBRANE` + `FROM_THE_SHALLOWS`) | Shallowed layers share Needle healing, roll Membrane Souls per would-be layer and strip an overlay; proc/layer rolls can retrigger each other with diminishing odds. | Shallows or failed Membrane pops add original layers to G for 5% × (G + layers) full-heal odds; 1% × (G + shallow layers + rerolls) may grant temporary white 4th/5th Hearts, removed on loss and never carried between rounds. |
 | Flash Crier (`CALIBRATION_FLASH` + `COURT_CRIER`) | Flash extends clue handoffs into Crier; Crier stabilizes phase timing. | +0.35s × G boss clue persistence and −10% × G Azathoth pattern cadence. |
 | Bubble Benedict (`HELPING_BUBBLE` + `R_LYEH_BENEDICTION`) | Hover channels Benediction into nearby emojis; Benediction widens radius. | Ambient visuals slow 50% + 15% × G (max 95%); targets/decoys slow by 60% − 15% × G (minimum 15%); timers unchanged. |
-| Grid Anchor (`RECAPTCHA` + `GROUP_MENTALITY`) | Uniform 10×10 grid; 5×10 per Spot the Difference half, 5×5 per W4Y quadrant. Collision priority Target > Decoy > Ambient; displacement priority Ambient > Decoy > Target. | Targets spawn within max(1, 4 − G) grid squares. |
+| Grid Anchor (`RECAPTCHA` + `GROUP_MENTALITY`) | Uniform 20×10 grid; 10×10 per Spot the Difference half, 10×5 per W4Y quadrant. Collision priority Target > Decoy > Ambient; displacement priority Ambient > Decoy > Target. | Targets spawn within max(1, 4 − G) grid squares. |
 | Harpoon Ripple (`HARPOON` + `ECHO_POP`) | Harpoon impacts chain Echo Pop clicks; Echo Pop clears shorten Harpoon cooldown. | Every max(1, 4 − G) triggers fires a G-scaled angled sweep. |
 | Sigil Sever (`SIGIL_SEVERANCE` + `FOOL_S_BOON`) | Temporary Boons feed Sigil mitigation; severed Blights nudge temporary-Boon refresh. | +10% × G temporary-Blight sever odds; cleared temporary Blights each have 5% × G chance to promote a temporary Boon permanently. |
 | Counter-Pulse (`EARLY_WARNING_RING` + `THESPIAN_S_GRACE`) | Target clicks accelerate ring cadence; target-finding pulses reset Grace timer (not ambient or Primary pulses). | Every max(1, 5 − G) target clicks reveals nearest target primary tag for 0.5s × G. |

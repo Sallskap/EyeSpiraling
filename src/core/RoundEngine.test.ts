@@ -200,23 +200,36 @@ describe('RoundEngine', () => {
     engine.setModifiers([{ modifier: calibration }]);
     expect(engine.bossPatternCadenceScale()).toBe(1);
   });
-  it('snaps Grid Anchor entities to grid centers and keeps target placements clustered', () => {
+  it('uses 20×10 Grid Anchor cells in standard, 10×10 cells per Spot the Difference half, and 10×5 per W4Y quadrant', () => {
     const recaptcha = MODIFIER_REGISTRY.getBoon('RECAPTCHA')!;
     const group = MODIFIER_REGISTRY.getBoon('GROUP_MENTALITY')!;
-    const engine = new RoundEngine(catalog, 'grid-anchor-placement', { modifiers: [{ modifier: recaptcha }, { modifier: group }] });
-    engine.startRound(800, 600, 'TECH');
-    const snapshot = engine.snapshot();
-    const entities = [...snapshot.targets, ...snapshot.ambient];
-    for (const entity of entities) {
-      expect(entity.x / 80 - .5).toBeCloseTo(Math.round(entity.x / 80 - .5));
-      expect(entity.y / 60 - .5).toBeCloseTo(Math.round(entity.y / 60 - .5));
-    }
-    for (const target of snapshot.targets ?? []) {
-      expect(Math.max(Math.abs(target.x - snapshot.target!.x) / 80, Math.abs(target.y - snapshot.target!.y) / 60)).toBeLessThanOrEqual(3);
-    }
-    for (let index = 0; index < entities.length; index += 1) for (const other of entities.slice(index + 1)) {
-      expect(Math.hypot(entities[index]!.x - other.x, entities[index]!.y - other.y)).toBeGreaterThanOrEqual((entities[index]!.size + other.size) / 2);
-    }
+    const verifyGrid = (engine: RoundEngine, cult: 'LILITH' | 'TECH', quadrant = false) => {
+      engine.startRound(800, 600, cult);
+      const snapshot = engine.snapshot();
+      const entities = [...snapshot.targets, ...snapshot.ambient];
+      for (const entity of entities) {
+        const column = entity.x / 40 - .5;
+        const row = entity.y / 60 - .5;
+        expect(column).toBeCloseTo(Math.round(column));
+        expect(row).toBeCloseTo(Math.round(row));
+      }
+      if (!quadrant) for (const target of snapshot.targets) {
+        expect(Math.max(Math.abs(target.x - snapshot.target!.x) / 40, Math.abs(target.y - snapshot.target!.y) / 60)).toBeLessThanOrEqual(3);
+      }
+      for (let index = 0; index < entities.length; index += 1) for (const other of entities.slice(index + 1)) {
+        expect(Math.hypot(entities[index]!.x - other.x, entities[index]!.y - other.y)).toBeGreaterThanOrEqual((entities[index]!.size + other.size) / 2);
+      }
+      if (cult === 'TECH') expect(snapshot.ambient.every(entity => entity.x < 400 || entity.x >= 400)).toBe(true);
+      if (quadrant) expect(snapshot.targets.map(target => (target.x < 400 ? 0 : 1) + (target.y < 300 ? 0 : 2))).toHaveLength(3);
+      return snapshot;
+    };
+    const standard = new RoundEngine(catalog, 'grid-anchor-20x10', { modifiers: [{ modifier: recaptcha }, { modifier: group }] });
+    verifyGrid(standard, 'LILITH');
+    const split = new RoundEngine(catalog, 'grid-anchor-std-10x10', { modifiers: [{ modifier: recaptcha }, { modifier: group }] });
+    verifyGrid(split, 'TECH');
+    const w4y = MODIFIER_REGISTRY.getHazard('W4Y')!;
+    const quadrants = new RoundEngine(catalog, 'grid-anchor-w4y-10x5', { modifiers: [{ modifier: recaptcha }, { modifier: group }, { modifier: w4y }] });
+    verifyGrid(quadrants, 'LILITH', true);
   });
   it('runs Proliferating Twin rerolls and freezes expiry and round clocks during its grace cushion', () => {
     const time = MODIFIER_REGISTRY.getBoon('TIMECUNDITY')!;

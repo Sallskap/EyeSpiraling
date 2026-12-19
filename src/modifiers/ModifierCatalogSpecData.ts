@@ -222,7 +222,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "The God-Machine",
     "stackLimit": 3,
-    "description": "- **Other — `🧩 ReCaptcha`** (`Scope: CULT_SPECIFIC` | `Tier: Uncommon` | `Cost: 8 Souls` | `Max Stack: x3`):\n  - Places emojis into a `10x10` grid in the ritual chamber so each spawns in a tiled square for readability (`+15% / +30% / +45%` cell padding/margin snap polish).\n  - **What Stacks:** Grid cell readability padding and snap polish (`+15%` per stack).\n  - **What Does Not Stack:** `10x10` grid layout structure.",
+    "description": "- **Other — `🧩 ReCaptcha`** (`Scope: CULT_SPECIFIC` | `Tier: Uncommon` | `Cost: 8 Souls` | `Max Stack: x3`):\n  - Places emojis into a `20x10` grid in the ritual chamber so each spawns in a tiled rectangle for readability (`+15% / +30% / +45%` cell padding/margin snap polish). Spot the Difference uses `10x10` cells per half; W4Y uses `10x5` cells per quadrant.\n  - **What Stacks:** Grid cell readability padding and snap polish (`+15%` per stack).\n  - **What Does Not Stack:** `20x10` grid layout structure.",
     "cost": 8
   },
   {
