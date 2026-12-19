@@ -327,6 +327,28 @@ describe('RoundEngine', () => {
     expect(replacement).toBeDefined();
     expect(replacement?.id).not.toBe(first?.id);
   });
+  it('applies the Mirror Mirage transform roll to expiry replacements and anchors transforms on-screen', () => {
+    const mirage = MODIFIER_REGISTRY.getHazard('MIRROR_MIRAGE')!;
+    const engine = new RoundEngine(catalog, 'mirror-replacement-transform', {
+      shrinkDurationMs: 10_000,
+      modifiers: [{ modifier: mirage }],
+      rng: controlledRng({ 'mirror-mirage-copy-emoji': [.5, .49] }),
+    });
+    engine.startRound(800, 600, 'LILITH');
+    const initial = engine.snapshot();
+    const first = initial.ambient.find(entity => entity.modifierMarker === 'MIRROR_MIRAGE')!;
+    expect(first.emoji.hexcode).toBe(initial.target!.emoji.hexcode);
+    engine.tick(1_501);
+    const next = engine.snapshot();
+    const replacement = next.ambient.find(entity => entity.modifierMarker === 'MIRROR_MIRAGE')!;
+    expect(replacement.id).not.toBe(first.id);
+    expect(replacement.emoji.hexcode).not.toBe(next.target!.emoji.hexcode);
+    const anchor = [...next.targets, ...next.ambient.filter(entity => entity.id !== replacement.id)]
+      .find(entity => entity.emoji.hexcode === replacement.emoji.hexcode);
+    expect(anchor).toBeDefined();
+    expect(Math.hypot(replacement.x - anchor!.x, replacement.y - anchor!.y))
+      .toBeLessThanOrEqual((replacement.size + anchor!.size) / 2 + 9);
+  });
   it('keeps the ambient base population replenished after expiry', () => {
     const config = { ...GAME_CONFIG, spawn: { ...GAME_CONFIG.spawn, initialAmbientCount: 4, ambientCount: 20, untiedAmbientPerTargetChance: 0, ambientLifetimeMinMs: 500, ambientLifetimeMaxMs: 500, ambientSpawnMinMs: 100_000, ambientSpawnMaxMs: 100_000 } } as unknown as GameConfig;
     const added = MODIFIER_REGISTRY.getHazard('ADDED_AMBIENCE')!;

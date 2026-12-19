@@ -1650,7 +1650,7 @@ export class RoundEngine {
     if (!this.modifierRuntime.active('MIRROR_MIRAGE') || this.status !== 'ACTIVE') return;
     const target = this.activeTargetEntities()[0];
     if (!target) return;
-    const source = this.pickOnScreenEmoji(target);
+    const source = this.mirrorMirageRng.next() < .5 ? this.pickOnScreenEmoji(target) : undefined;
     const phantom = this.createFieldEntity(source?.emoji ?? target.emoji, 'DECOY', target.size, target.side);
     phantom.modifierMarker = 'MIRROR_MIRAGE';
     phantom.ambientLifetimeMs = 1_500;
