@@ -11,6 +11,16 @@ export function bundlePrice(unitPrice: number, count: number): number {
 export function modifierBasePrice(item: IBoonModifier): number {
   return item.cost ?? ({ Common: 4, Uncommon: 7, Rare: 11, Mythic: 16, Legendary: 21, Ancient: 28 } as const)[item.tier];
 }
+/** Price one additional copy, rounded to a clean positive integer. */
+export function boonStackPrice(baseCost: number, ownedStacks: number): number {
+  const base = Number.isFinite(baseCost) ? Math.max(1, Math.round(baseCost)) : 1;
+  const owned = Number.isFinite(ownedStacks) ? Math.max(0, Math.floor(ownedStacks)) : 0;
+  return Math.max(1, Math.round(base * (owned + 1)));
+}
+export function boonBundlePrice(baseCost: number, ownedStacks: number, count: number): number {
+  const copies = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  return Array.from({ length: copies }, (_, index) => boonStackPrice(baseCost, ownedStacks + index)).reduce((sum, cost) => sum + cost, 0);
+}
 export function blightBargainDiscount(price: number, stacks: number, roll: number): number {
   const safePrice = Number.isFinite(price) ? Math.max(0, price) : 0;
   const count = Number.isFinite(stacks) ? Math.max(0, Math.floor(stacks)) : 0;
@@ -35,7 +45,7 @@ export function shopOfferSlots(boonExpansionStacks = 0, blightVarietyStacks = 0,
 }
 /** Creates Nyarlathotep offers whose final prices fit the active Soul bracket. */
 export class ShopEngine {
-  nyarlathotepOffers(bankedSouls: number, maxTier: IBoonModifier['tier'] = 'Ancient', eligible: (modifier: IBoonModifier) => boolean = () => true): PricedBoonOffer[] {
+  nyarlathotepOffers(bankedSouls: number, maxTier: IBoonModifier['tier'] = 'Ancient', eligible: (modifier: IBoonModifier) => boolean = () => true, ownedStacks: (modifier: IBoonModifier) => number = () => 0): PricedBoonOffer[] {
     if (bankedSouls <= 1) return [];
     const floor = nyarlathotepBracketFloor(bankedSouls);
     const order = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
@@ -44,7 +54,7 @@ export class ShopEngine {
     for (const boon of pool) {
       const maxStacks = Math.min(boon.stackLimit, boon.tier === 'Common' ? 5 : 3);
       for (let stacks = 1; stacks <= maxStacks; stacks++) {
-        const price = stacks === 1 ? modifierBasePrice(boon) : bundlePrice(modifierBasePrice(boon), stacks);
+        const price = boonBundlePrice(modifierBasePrice(boon), ownedStacks(boon), stacks);
         if (floor < price && price <= bankedSouls) offers.push({ boon, stacks, price });
       }
     }

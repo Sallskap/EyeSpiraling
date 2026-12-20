@@ -4,7 +4,7 @@ import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { ModifierRuntime } from './ModifierRuntime';
 import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
-import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
+import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
 
 const PAIRED_CHESS_BLIGHT_BY_BOON: Readonly<Record<string, string>> = {
@@ -93,7 +93,7 @@ export class DraftManager implements IShopDraftStub {
   boonPriceAt(index: number): number {
     if (this.testCult) return 0;
     const item = this.boonOfferAt(index);
-    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? modifierBasePrice(item) : 0;
+    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0) : 0;
   }
   protectedBoons(): readonly string[] { return [...this.protectedBoonIds]; }
   protectRandomBoon(): string | undefined {
@@ -249,7 +249,7 @@ export class DraftManager implements IShopDraftStub {
   buyBoon(id: string, price?: number, slotIndex?: number): boolean {
     if (this.nyaRcolepticShopOpen) return false;
     if (this.testCult) return this.testAddModifier('boon', id);
-    const item = this.registry.getBoon(id); const cost = price ?? (slotIndex !== undefined ? this.boonPriceAt(slotIndex) : this.freeBoonPicksRemaining > 0 ? 0 : item ? modifierBasePrice(item) : 0);
+    const item = this.registry.getBoon(id); const cost = price ?? (slotIndex !== undefined ? this.boonPriceAt(slotIndex) : this.freeBoonPicksRemaining > 0 ? 0 : item ? boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0) : 0);
     const volatile = this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK');
     if (!item || this.soulWallet.balance < cost || !volatile && (this.boonCounts.get(item.id) ?? 0) >= item.stackLimit) return false;
     const purchasedSlot = slotIndex !== undefined
@@ -549,7 +549,7 @@ export class DraftManager implements IShopDraftStub {
     this.regularBoonPrices.clear();
     for (let index = 0; index < this.offeredBoons.length; index += 1) {
       const offer = this.offeredBoons[index]!;
-      this.regularBoonPrices.set(index, this.discountedBoonPrice(modifierBasePrice(offer)));
+      this.regularBoonPrices.set(index, this.discountedBoonPrice(boonStackPrice(modifierBasePrice(offer), this.boonCounts.get(offer.id) ?? 0)));
     }
     for (const [index, offer] of this.frozenBoonSlots) if (index < this.slots.boons) {
       this.offeredBoons[index] = offer;
@@ -560,7 +560,7 @@ export class DraftManager implements IShopDraftStub {
   private refreshNyaBoonOffers(): void {
     const maxTier = this.allowedTiers.at(-1) ?? 'Common';
     this.nyaPricedBoonOffers = this.drawSlots(
-      this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
+      this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext()), boon => this.boonCounts.get(boon.id) ?? 0),
       this.nyaSlots.boons,
     ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
     if (this.bargainRackFreePickPending) this.bargainRackFreePickPending = false;
@@ -569,7 +569,7 @@ export class DraftManager implements IShopDraftStub {
   private refreshPricedBoonOffers(): void {
     const maxTier = this.allowedTiers.at(-1) ?? 'Common';
     this.pricedBoonOffers = this.drawSlots(
-      this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext())),
+      this.shopEngine.nyarlathotepOffers(this.soulWallet.balance, maxTier, boon => isModifierEligible(boon, this.modifierEligibilityContext()), boon => this.boonCounts.get(boon.id) ?? 0),
       this.slots.boons,
     ).map(offer => ({ ...offer, price: this.discountedBoonPrice(offer.price) }));
     if (this.bargainRackFreePickPending) this.bargainRackFreePickPending = false;
@@ -616,7 +616,7 @@ export class DraftManager implements IShopDraftStub {
       for (const index of this.emptyPricedBoonSlots) if (index >= this.slots.boons) this.emptyPricedBoonSlots.delete(index);
       for (let index = 0; index < this.offeredBoons.length; index += 1) {
         const offer = this.offeredBoons[index]!;
-        if (!this.regularBoonPrices.has(index)) this.regularBoonPrices.set(index, this.discountedBoonPrice(modifierBasePrice(offer)));
+        if (!this.regularBoonPrices.has(index)) this.regularBoonPrices.set(index, this.discountedBoonPrice(boonStackPrice(modifierBasePrice(offer), this.boonCounts.get(offer.id) ?? 0)));
       }
       for (const [index, offer] of this.frozenBoonSlots) {
         this.offeredBoons[index] = offer;

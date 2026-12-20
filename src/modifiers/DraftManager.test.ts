@@ -3,13 +3,18 @@ import { readFileSync } from 'node:fs';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
 import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
-import { blightBargainDiscount, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
+import { blightBargainDiscount, boonBundlePrice, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
 import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
 import { CATEGORY_MODE_BLIGHT_IDS } from '../ui/BottomScanner';
 
 describe('modifier catalog and draft lifecycle', () => {
+  it('scales Boon prices by owned stacks and sums bundle copies at their successive rates', () => {
+    expect([0, 1, 2].map(owned => boonStackPrice(7, owned))).toEqual([7, 14, 21]);
+    expect(boonBundlePrice(7, 1, 2)).toBe(35);
+    expect(boonStackPrice(Number.NaN, Number.NaN)).toBe(1);
+  });
   it('lets TEST cult add and remove arbitrary modifiers without spending Souls or enforcing stack caps', () => {
     const wallet = new SoulWallet(3);
     const manager = new DraftManager('test-cult-shop', wallet);
@@ -207,7 +212,7 @@ describe('modifier catalog and draft lifecycle', () => {
       manager.openNyaRcolepticShop();
       for (let index = 0; index < manager.offerSlots.boons; index += 1) {
         const offer = manager.nyarlathotepOfferAt(index);
-        if (offer && offer.price < bundlePrice(modifierBasePrice(offer.boon), offer.stacks)) { nya = { manager, index, offer }; break; }
+        if (offer && offer.price < boonBundlePrice(modifierBasePrice(offer.boon), 0, offer.stacks)) { nya = { manager, index, offer }; break; }
       }
     }
     expect(regular).toBeDefined();
