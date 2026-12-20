@@ -48,6 +48,7 @@ export class ModifierRuntime {
   private readonly definitions = new Map<string, IModifierDefinition>();
   private invertPositiveBoonDeltas = false;
   private readonly disabledForMs = new Map<string, number>();
+  private readonly temporary = new Map<string, { modifier: IModifierDefinition; stacks: number }>();
   constructor(entries: readonly ModifierLoadoutEntry[] = []) {
     const volatileStacks = entries.filter(entry => entry.modifier.id === 'VOLATILE_DECK').reduce((sum, entry) => sum + (entry.stacks ?? 1), 0);
     for (const { modifier, stacks = 1 } of entries) {
@@ -59,13 +60,14 @@ export class ModifierRuntime {
   }
   count(id: string): number {
     if ((this.disabledForMs.get(id) ?? 0) > 0) return 0;
-    const count = this.counts.get(id) ?? 0;
-    return id === 'VOLATILE_DECK' || count === 0 ? count : count * Math.max(1, this.counts.get('VOLATILE_DECK') ?? 0);
+    const count = (this.counts.get(id) ?? 0) + (this.temporary.get(id)?.stacks ?? 0);
+    const volatile = (this.counts.get('VOLATILE_DECK') ?? 0) + (this.temporary.get('VOLATILE_DECK')?.stacks ?? 0);
+    return id === 'VOLATILE_DECK' || count === 0 ? count : count * Math.max(1, volatile);
   }
   /** Actual acquired stacks, excluding Volatile Deck's numeric effect multiplier. */
   baseCount(id: string): number {
     if ((this.disabledForMs.get(id) ?? 0) > 0) return 0;
-    return this.counts.get(id) ?? 0;
+    return (this.counts.get(id) ?? 0) + (this.temporary.get(id)?.stacks ?? 0);
   }
   /** Synergies require every member and share a cap-aware group stack value. */
   synergyActive(synergy: ModifierSynergy | string): boolean {
@@ -93,6 +95,18 @@ export class ModifierRuntime {
     for (const hook of hooks) invoke(hook);
     return hooks.length;
   }
+  /** Named combo dispatch used by gameplay systems. Returns only active combos listening to this event. */
+  executeComboHooks(event: string, execute: (combo: { readonly id: string; readonly g: number; readonly event: string }) => void): number {
+    const ids = ['OMNISCIENT_SIGHTLINE','ANCHORED_SANCTUARY','FORTUNE_OF_VAULT','ARCING_BARRAGE','RETICLE_LOCK','STATIC_SPOTTER','PROLIFERATING_SWARM','GIRLY_POP_GALVANIC','MIRAGE_FLOCK','CHAOTIC_DECAY'] as const;
+    let called = 0;
+    for (const id of ids) {
+      const synergy = SYNERGY_CATALOG.find(item => item.id === id);
+      if (!synergy || !this.synergyActive(synergy) || !synergy.hooks.includes(event)) continue;
+      execute({ id, g: this.synergyG(synergy), event });
+      called += 1;
+    }
+    return called;
+  }
   active(id: string): boolean { return this.count(id) > 0; }
   tick(deltaMs: number): void {
     for (const [id, remaining] of this.disabledForMs) {
@@ -104,13 +118,18 @@ export class ModifierRuntime {
   disable(id: string, durationMs: number): void {
     if (this.counts.has(id) && durationMs > 0) this.disabledForMs.set(id, Math.max(this.disabledForMs.get(id) ?? 0, durationMs));
   }
-  boonIds(): readonly string[] { return [...this.counts.keys()].filter(id => this.definitions.get(id)?.kind === 'BOON'); }
+  grantTemporary(modifier: IModifierDefinition, stacks: number): void {
+    const count = Math.max(0, Math.floor(stacks));
+    if (!count) { this.temporary.delete(modifier.id); return; }
+    this.temporary.set(modifier.id, { modifier, stacks: count });
+  }
+  clearTemporary(): void { this.temporary.clear(); }
+  boonIds(): readonly string[] { return [...new Set([...this.counts.keys(), ...this.temporary.keys()])].filter(id => (this.definitions.get(id) ?? this.temporary.get(id)?.modifier)?.kind === 'BOON'); }
   disabledBoonIds(): readonly string[] { return [...this.disabledForMs.keys()]; }
   setBoonInversion(active: boolean): void { this.invertPositiveBoonDeltas = active; }
   value(key: string): number {
     let delta = 0;
-    for (const [id] of this.counts) {
-      const modifier = this.definitions.get(id)!;
+    for (const [id, modifier] of this.allDefinitions()) {
       const rawDelta = (modifier.statDeltas?.[key] ?? 0) * this.count(id);
       delta += this.effectiveDelta(modifier, rawDelta);
       if (key === 'targetExpirySeconds' || key === 'expirySeconds') delta += this.effectiveDelta(modifier, (modifier.expiryDeltaSeconds ?? 0) * this.count(id));
@@ -119,8 +138,7 @@ export class ModifierRuntime {
   }
   expiryDeltaMs(): number {
     let delta = 0;
-    for (const [id] of this.counts) {
-      const modifier = this.definitions.get(id)!;
+    for (const [id, modifier] of this.allDefinitions()) {
       const activeCount = this.count(id);
       const seconds = ((modifier.statDeltas?.targetExpirySeconds ?? 0) + (modifier.statDeltas?.expirySeconds ?? 0)
         + (modifier.statDeltas?.targetShrinkSeconds ?? 0) + (modifier.expiryDeltaSeconds ?? 0)) * activeCount;
@@ -133,8 +151,7 @@ export class ModifierRuntime {
   }
   roundTimerDeltaMs(baseRoundDurationMs = 0): number {
     let delta = this.value('roundTimerSeconds') * 1000 + this.value('roundTimerPercent') * baseRoundDurationMs;
-    for (const [id] of this.counts) {
-      const modifier = this.definitions.get(id)!;
+    for (const [id, modifier] of this.allDefinitions()) {
       delta += this.effectiveDelta(modifier, (modifier.roundTimerDeltaSeconds ?? 0) * this.count(id)) * 1000;
     }
     return delta;
@@ -143,7 +160,12 @@ export class ModifierRuntime {
     return applyModifierDelta(current, this.value(key), min, max);
   }
   entries(): readonly { modifier: IModifierDefinition; stacks: number }[] {
-    return [...this.counts].map(([id, stacks]) => ({ modifier: this.definitions.get(id)!, stacks }));
+    return this.allDefinitions().map(([id, modifier]) => ({ modifier, stacks: (this.counts.get(id) ?? 0) + (this.temporary.get(id)?.stacks ?? 0) }));
+  }
+  private allDefinitions(): readonly [string, IModifierDefinition][] {
+    const definitions = new Map(this.definitions);
+    for (const [id, entry] of this.temporary) if (!definitions.has(id)) definitions.set(id, entry.modifier);
+    return [...definitions.entries()];
   }
   private effectiveDelta(modifier: IModifierDefinition, delta: number): number {
     return this.invertPositiveBoonDeltas && modifier.kind === 'BOON' && delta > 0 ? -delta : delta;

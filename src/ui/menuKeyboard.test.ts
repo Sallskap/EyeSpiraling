@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeMenuAction, isTextEntryTarget } from './menuKeyboard';
+import { escapeMenuAction, isTextEntryTarget, shouldIgnoreHotkey } from './menuKeyboard';
 
 describe('Escape menu shortcut', () => {
   it('opens and closes the menu from ordinary page targets', () => {
@@ -16,5 +16,21 @@ describe('Escape menu shortcut', () => {
     expect(isTextEntryTarget(contentEditable)).toBe(true);
     expect(isTextEntryTarget(textbox)).toBe(true);
     expect(escapeMenuAction('Escape', input, false)).toBe('IGNORE');
+  });
+});
+
+describe('global hotkey guard', () => {
+  it('blocks text inputs, editable content, modal overlays, repeats, and duplicate same-tick dispatches', async () => {
+    const documentRoot = { querySelector: () => null } as unknown as Document;
+    expect(shouldIgnoreHotkey({ target: { tagName: 'TEXTAREA' } as unknown as EventTarget, repeat: false, key: '1' }, documentRoot)).toBe(true);
+    expect(shouldIgnoreHotkey({ target: { isContentEditable: true } as unknown as EventTarget, repeat: false, key: '2' }, documentRoot)).toBe(true);
+    expect(shouldIgnoreHotkey({ target: null, repeat: true, key: '1' }, documentRoot)).toBe(true);
+    const modalDocument = { querySelector: () => ({}) } as unknown as Document;
+    expect(shouldIgnoreHotkey({ target: null, repeat: false, key: '1' }, modalDocument)).toBe(true);
+    const first = { target: null, repeat: false, key: '1' };
+    expect(shouldIgnoreHotkey(first, documentRoot)).toBe(false);
+    expect(shouldIgnoreHotkey({ target: null, repeat: false, key: '1' }, documentRoot)).toBe(true);
+    await Promise.resolve();
+    expect(shouldIgnoreHotkey({ target: null, repeat: false, key: '2' }, documentRoot)).toBe(false);
   });
 });

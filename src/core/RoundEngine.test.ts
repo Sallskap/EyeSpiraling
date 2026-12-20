@@ -2638,4 +2638,54 @@ describe('RoundEngine', () => {
     engine.clickAt(phaseTwo.target!.x, phaseTwo.target!.y);
     expect(inventory.inventory().hazards).toHaveLength(2);
   });
+
+  it('executes Fortune of Vault healing and freeze casts with their round limits, costs, and HUD state', () => {
+    const ids = ['SOUL_TITHE','TRANSFUSION_PACT','COSMIC_DIVIDEND','BLACK_PHARAOH_FAVOR','SOUL_LEDGER'];
+    const modifiers = ids.map(id => ({ modifier: MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)! }));
+    const engine = new RoundEngine(catalog, 'fortune-vault-hotkeys', { initialSouls: 6_000, initialHearts: 2, modifiers });
+    engine.startRound(800, 600);
+    expect(engine.castFortuneHotkey('1')).toBe(true);
+    expect(engine.snapshot().hearts).toBe(3);
+    expect(engine.snapshot().souls).toBe(5_000);
+    expect(engine.castFortuneHotkey('1')).toBe(false);
+    expect(engine.castFortuneHotkey('2')).toBe(true);
+    expect(engine.snapshot().souls).toBe(4_000);
+    expect(engine.snapshot().fortuneCooldowns?.freezeCost).toBeGreaterThan(1_000);
+    expect(engine.castFortuneHotkey('2')).toBe(false);
+  });
+  it('executes Arcing Barrage expansion through the live target-spawn path under Inversion', () => {
+    const ids = ['POP_HELPER','NYA_RN_BALL','HARPOON','CHAIN_LIGHTNING','INVERSION'];
+    const modifiers = ids.map(id => ({ modifier: MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)! }));
+    const engine = new RoundEngine(catalog, 'arcing-barrage-live-expansion', { modifiers });
+    engine.startRound(800, 600);
+    expect(engine.snapshot().activeSynergies.some(item => item.id === 'ARCING_BARRAGE')).toBe(true);
+    expect(engine.snapshot().targets.length).toBeGreaterThanOrEqual(11);
+  });
+  it('invokes Chaotic Decay temporary Blight generation and expiry from live round boundaries', () => {
+    const ids = ['RA_NYA_OMIZER_RUN','THE_LAZING_CHAOS','PLEASE_HOLD','FEVERED_WHISPERS'];
+    const modifiers = ids.map(id => ({ modifier: MODIFIER_REGISTRY.getHazard(id)! }));
+    const granted: boolean[] = [];
+    let expired = 0;
+    const engine = new RoundEngine(catalog, 'chaotic-decay-round-hook', {
+      modifiers,
+      onTemporaryBlightSynergies: (_g, volatile) => granted.push(volatile),
+      onTemporaryBlightSynergiesExpire: () => { expired += 1; },
+    });
+    engine.startRound(800, 600);
+    expect(granted).toEqual([false]);
+    engine.tick(GAME_CONFIG.standardRound.durationMs + 1_000);
+    expect(expired).toBe(1);
+  });
+  it('runs Girly Pop Galvanic tick effects through the live engine hook path', () => {
+    const ids = ['CORAL_CORRALLING','MIRROR_JITTER','CORNER_TENDRIL','BUBBLE_DRIFT','DOUBLE_BUBBLE'];
+    const modifiers = ids.map(id => ({ modifier: MODIFIER_REGISTRY.getHazard(id)! }));
+    const bus = new EventBus();
+    const hooks: string[] = [];
+    bus.on('SYNERGY_HOOK', event => { if (event.synergyId === 'GIRLY_POP_GALVANIC') hooks.push(event.hook); });
+    const engine = new RoundEngine(catalog, 'girly-pop-galvanic-live', { modifiers, eventBus: bus });
+    engine.startRound(800, 600);
+    engine.tick(GAME_CONFIG.simulation.fixedStepMs);
+    expect(engine.snapshot().activeSynergies.some(item => item.id === 'GIRLY_POP_GALVANIC')).toBe(true);
+    expect(hooks).toContain('tick');
+  });
 });

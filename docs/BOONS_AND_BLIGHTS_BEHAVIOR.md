@@ -1,5 +1,25 @@
 # Boons and Blights: Code-Driven Behavior Reference
 
+## Additional Synergy Combos
+
+These ten combos are catalogued with their member lists and G-scaled hook descriptions. G is bounded by the largest member stack cap; member stacks are floored and capped before use. The shared hotkey guard blocks shortcuts in text fields and while a modal is open, and ignores repeat and duplicate same-tick key dispatches.
+
+### Boon Combos
+
+- **Omniscient Sightline** — Calibration Flash, Crisp Telemetry, Sub-Tag Tether, and Attribute Lock. Temporarily grants non-promotable True Sight Matrix while every member remains active. True Visual Protection lasts 0.75s × G at expiry start and end; each second it rolls 1 / max(1, 8 − G) to show the visual scanner for 1s (OddOut always rolls and only reveals in the final G seconds).
+- **Anchored Sanctuary** — Lucid Anchor, Soap Needle, The Unblinking Eye, Vessel Ward, and Nya-rcoleptic Shop. The rebound refreshes shop cooldowns and enables its listed healing/ward effects. Full-health healing can grant up to G Blue Hearts at 33% opacity; a shield absorbs one complete hit. A popped shield rolls G% to open Nya-rcoleptic Shop.
+- **Fortune of Vault** — Soul Tithe, Transfusion Pact, Cosmic Dividend, Black Pharaoh Favor, and Soul Ledger. Soul flows combine through the Ledger and component triggers can pay Black Pharaoh Favor. On Vital Signs, **1** spends 1,000 Souls to heal one Heart up to G times per round (cooldown max(4, 12 − G)s); **2** spends 1,000 Souls to freeze the game (duration max(0.5, G × 0.85^(casts−1))s, cooldown max(8, 20 − 2G)s), with each use increasing the next cost by max(500, 1,000 − 100G). Both shortcuts obey the global input/modal guard.
+- **Arcing Barrage** — Pop Helper, Yarnball, Harpoon, and Chain Lightning. It grants temporary x1 Thickened Membrane, Double Bubble, and Popit-Girl!; Sigil Sever or Proliferating Swarm cancels those grants. Under Inversion it adds 10 × G intruder targets per primary wave. Harpoon fires every second, Chain Lightning uses its standard chain path, Yarnball keeps its wall tethers, and Pop Helper prioritizes non-inverted intruders. Gain G Pop Helper instances; they act G × 0.1s faster, to a 0.5s floor.
+- **Reticle Lock** — SpotOut, Early Warning Ring, Overpressure, and True Sight Matrix. Pulses anchor arrows, Overpressure scales indicators, and indicators remain visible through visual clutter. G targets freeze visually and grow under Inversion; every max(4, 10 − G)s the screen whites out and highlights emojis for min(0.4, 0.05G)s.
+
+### Blight Combos
+
+- **Static Spotter** — Static Flicker, Chromatic Blindness, Seal Breaker, and Sub-Tag Scramble. Temporarily grants non-promotable Complete Eclipse while components remain active; overlap with temporary True Sight Matrix alternates 50/50 each second. Rolls each second for 1s Monochrome (1 / max(1, 6 − G)) and for a clarity-piercing blackout (1 / max(5, 22 − 2G), lasting 0.25G s).
+- **Proliferating Swarm** — Loki's 2 Cents, Wild Proliferation, Intruding Intruders, Addition, and Double Agent. Wild Proliferation adds the other spawn counts, Double Agent joins decoy clusters and ambient pools, and intruder misses cost a full Heart. Non-inverted misses revoke G² Souls; fewer than G manual target clicks in a round costs one Heart and 50G Souls.
+- **Girly Pop Galvanic** — Coral Corralling, Mirror Jitter, Corner Tendril, Bubble Drift, and Double Bubble. Coral/tendril deflect Bubble Drift; Jitter affects any emoji; coral lanes drift cardinally; Tendril sweeps within bounds; Bubble Drift spirals with randomized direction and radius. Mirror Snare hops apply tentacle overlays at min(0.8, 0.2G), hopping G times; Jitter and Tendril/coral contact each roll 5G% for a bubble layer.
+- **Mirage Flock** — Mirror Mirage, Added Ambience, and Expanded Flock. Added ambients and decoys receive a Mirage and the ambient cap is removed. Misses spawn G intruders and 7G ambients next round; ambient and decoy counts rise by ceil(10G%).
+- **Chaotic Decay** — Ra-nya-omizer Run, The Lazing Chaos, Please Hold, and Fevered Whispers. Ra-nya-omizer rolls Boon and Blight simultaneously with 10%/5% conversion odds and individual stack rolls; Lazing Chaos disables generated Boons for its stack-count seconds. Fevered Whispers doubles effects, including round-start corruption, without tripling damage. Please Hold shares timers and keeps remaining timers accurate. Inflicts G temporary Blight synergies; at G=3, grants temporary x3 Volatile Deck.
+
 `CLUE_WINDOW_FRACTION` (Fading Clue) is a scanner Blight: clues remain visible for the first `1 / (1 + effective stacks)` of each target expiry window. Effective stack counts include Volatile Deck numeric scaling; non-finite/negative stack inputs are bounded by ModifierRuntime.
 
 Tent-So-Cruel x2 with Fecundity creates coral rope hazards at any phase. Cthulhu Boss Phase 2 creates them automatically, independently of Tent-So-Cruel. The two conditions share one rope scheduler so simultaneous activation does not duplicate hazards.

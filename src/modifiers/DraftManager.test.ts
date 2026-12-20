@@ -888,4 +888,14 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.clearTemporaryHazards();
     expect(manager.inventory().hazards).toHaveLength(0);
   });
+  it('grants G temporary Blight synergies and the x3 Volatile Deck when Chaotic Decay is at G=3', () => {
+    const manager = new DraftManager('chaotic-decay-temp-synergies', new SoulWallet(100));
+    const synergies = manager.addTemporarySynergies(3, 'chaotic-round', true);
+    const temporary = manager.temporaryHazards().filter(item => item.intruderId === 'chaotic-round');
+    expect(synergies).toHaveLength(3);
+    expect(new Set(synergies).size).toBe(3);
+    expect(temporary.filter(item => item.id === 'VOLATILE_DECK')).toHaveLength(3);
+    manager.removeTemporaryHazardForIntruder('chaotic-round');
+    expect(manager.temporaryHazards()).toHaveLength(0);
+  });
 });

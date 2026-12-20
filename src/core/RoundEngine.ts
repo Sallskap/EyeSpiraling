@@ -7,7 +7,7 @@ import { TimerManager } from './TimerManager';
 import { CultMechanicRuntime } from '../mechanics/CultMechanics';
 import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
-import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
+import { chainLightningCandidates, chainLightningProfile, MODIFIER_REGISTRY, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { blindCompassMaskedCategory } from '../modifiers/SynergyCatalog';
 
@@ -161,6 +161,11 @@ export interface RoundSnapshot {
   readonly leakingLife?: { readonly heartIndex: number; readonly count: number; readonly maximum: number; readonly cadenceMs: number; readonly cadenceProgress: number };
   readonly testActiveRegion?: { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
   readonly activeSynergies: readonly { readonly id: string; readonly name: string; readonly groupStack: number }[];
+  readonly fortuneCooldowns?: { readonly healMs: number; readonly freezeMs: number; readonly freezeCost: number };
+  readonly comboWhiteout?: number;
+  readonly comboScannerFlip?: boolean;
+  readonly comboMonochrome?: boolean;
+  readonly blueHeartShields?: number;
 }
 
 export interface RoundEngineOptions {
@@ -184,6 +189,9 @@ export interface RoundEngineOptions {
   readonly onTemporaryBlightsConverted?: (count: number) => void;
   readonly onTemporaryBlightsLocked?: (count: number) => void;
   readonly onLedgerLockProtection?: () => void;
+  readonly onNyaRcolepticShop?: () => void;
+  readonly onTemporaryBlightSynergies?: (count: number, tripleVolatileDeck: boolean) => void;
+  readonly onTemporaryBlightSynergiesExpire?: () => void;
   readonly soulWallet?: ISoulWallet;
   readonly roundDurationMs?: number;
   readonly initialRemainingMs?: number;
@@ -266,6 +274,9 @@ export class RoundEngine {
   private readonly onTemporaryBlightsConverted?: RoundEngineOptions['onTemporaryBlightsConverted'];
   private readonly onTemporaryBlightsLocked?: RoundEngineOptions['onTemporaryBlightsLocked'];
   private readonly onLedgerLockProtection?: RoundEngineOptions['onLedgerLockProtection'];
+  private readonly onNyaRcolepticShop?: RoundEngineOptions['onNyaRcolepticShop'];
+  private readonly onTemporaryBlightSynergies?: RoundEngineOptions['onTemporaryBlightSynergies'];
+  private readonly onTemporaryBlightSynergiesExpire?: RoundEngineOptions['onTemporaryBlightSynergiesExpire'];
   private handledUnRecundityStacks = 0;
   private readonly soulWallet: ISoulWallet;
   private readonly roundNumber: number;
@@ -396,6 +407,18 @@ export class RoundEngine {
   private eyeLockResonancePending = false;
   private eyeLockNextPenaltyReduction = 0;
   private readonly mirrorSnareTeleported = new Set<string>();
+  private readonly arcingExpansionWaves = new Set<string>();
+  private fortuneHealUses = 0;
+  private fortuneHealCooldownMs = 0;
+  private fortuneFreezeCooldownMs = 0;
+  private fortuneFreezeCasts = 0;
+  private fortuneFreezeCost = 1_000;
+  private comboVisualFlip = false;
+  private comboMonochromeRemainingMs = 0;
+  private blueHeartShields = 0;
+  private mirageNextRoundIntruders = 0;
+  private comboManualClicks = 0;
+  private comboWhiteoutRemainingMs = 0;
 
   constructor(private readonly catalog: readonly EmojiEntity[], seed: string | number, options: RoundEngineOptions = {}) {
     if (catalog.length === 0) throw new Error('RoundEngine requires a non-empty emoji catalog');
@@ -422,11 +445,15 @@ export class RoundEngine {
     this.onTemporaryBlightsConverted = options.onTemporaryBlightsConverted;
     this.onTemporaryBlightsLocked = options.onTemporaryBlightsLocked;
     this.onLedgerLockProtection = options.onLedgerLockProtection;
+    this.onNyaRcolepticShop = options.onNyaRcolepticShop;
+    this.onTemporaryBlightSynergies = options.onTemporaryBlightSynergies;
+    this.onTemporaryBlightSynergiesExpire = options.onTemporaryBlightSynergiesExpire;
     this.roundNumber = options.roundNumber ?? 1;
     this.requestedCultStack = options.cultStack ?? [];
     this.cultStackWasProvided = options.cultStack !== undefined;
     this.deferredInitialSpawn = options.deferInitialSpawns ?? false;
     this.modifierRuntime = new ModifierRuntime(options.modifiers);
+    this.syncArcingBarrageGrants();
     this.vesselWardState = options.vesselWardState ?? { spent: false };
     this.baseRoundDurationMs = options.roundDurationMs ?? this.config.standardRound.durationMs;
     this.roundDurationMs = Math.max(1, this.baseRoundDurationMs + this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs));
@@ -464,6 +491,7 @@ export class RoundEngine {
     const roundDelta = next.roundTimerDeltaMs(this.baseRoundDurationMs) - this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs);
     const shrinkDelta = next.targetShrinkDurationMs(this.baseShrinkDurationMs) - this.modifierRuntime.targetShrinkDurationMs(this.baseShrinkDurationMs);
     this.modifierRuntime = next;
+    this.syncArcingBarrageGrants();
     const spawnCadence = Math.max(1_000, this.shrinkDurationMs);
     if (this.status === 'ACTIVE') {
       if (!next.active('INTRUDING_INTRUDERS')) this.intrudingSpawnRemainingMs = 0;
@@ -504,6 +532,16 @@ export class RoundEngine {
     if (this.status === 'ACTIVE' && this.currentTarget) this.resolveUnRecundity();
   }
 
+  private syncArcingBarrageGrants(): void {
+    const runtime = this.modifierRuntime;
+    const canceled = runtime.synergyActive('SIGIL_SEVER') || runtime.synergyActive('PROLIFERATING_SWARM');
+    if (!runtime.synergyActive('ARCING_BARRAGE') || canceled) return;
+    for (const id of ['THICKENED_MEMBRANE', 'DOUBLE_BUBBLE', 'POPIT_GIRL']) {
+      const modifier = MODIFIER_REGISTRY.getBoon(id);
+      if (modifier) runtime.grantTemporary(modifier, 1);
+    }
+  }
+
   snapshot(): RoundSnapshot {
     const remaining = this.timers.getChannel('round')?.remainingMs ?? 0;
     const targetRemaining = this.timers.getChannel('target-shrink')?.remainingMs ?? 0;
@@ -540,6 +578,11 @@ export class RoundEngine {
       targets: this.activeTargetEntities().map(entity => makeSnapshot(entity) as FieldEntity),
       ambient: this.ambientEntities.map((entity) => makeSnapshot(entity) as FieldEntity),
       activeSynergies: this.modifierRuntime.activeSynergies(),
+      fortuneCooldowns: { healMs: this.fortuneHealCooldownMs, freezeMs: this.fortuneFreezeCooldownMs, freezeCost: this.fortuneFreezeCost },
+      comboWhiteout: this.comboWhiteoutRemainingMs,
+      comboScannerFlip: this.comboVisualFlip,
+      comboMonochrome: this.comboMonochromeRemainingMs > 0,
+      blueHeartShields: this.blueHeartShields,
       lastOutcome: this.lastOutcome,
       scannerClue: this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.scannerClue() ?? 'COLOR',
       scannerVisible: this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
@@ -617,7 +660,8 @@ export class RoundEngine {
     this.mechanics = [...new Set(this.activeCultIds)].map((effectCult) => new CultMechanicRuntime(effectCult));
     for (const mechanic of this.mechanics) mechanic.onRoundStart();
     const feveredStacks = this.modifierRuntime.baseCount('FEVERED_WHISPERS');
-    this.modifierCorruptionThirds = feveredStacks >= 3 ? 0 : Math.min(2, this.modifierRuntime.count('FEVERED_WHISPERS'));
+    const feveredCorruption = this.modifierRuntime.count('FEVERED_WHISPERS');
+    this.modifierCorruptionThirds = feveredStacks >= 3 ? 0 : Math.min(2, feveredCorruption * (this.modifierRuntime.synergyActive('CHAOTIC_DECAY') ? 2 : 1));
     this.successfulExcisions = 0;
     this.hairTriggerConvertedThisWave = 0;
     this.soulLedgerProgress = 0;
@@ -639,6 +683,7 @@ export class RoundEngine {
     this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
     this.homeWardTriggersUsed = 0;
     this.status = 'ACTIVE';
+    this.arcingExpansionWaves.clear();
     this.invokeSynergyHooks('round-start');
     const auxiliaryCadence = Math.max(1_000, this.shrinkDurationMs);
     this.intrudingSpawnRemainingMs = this.modifierRuntime.active('INTRUDING_INTRUDERS') ? auxiliaryCadence : 0;
@@ -677,7 +722,8 @@ export class RoundEngine {
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
     const volatileMultiplier = volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK'));
-    const initialAmbientCount = ambientPopulationCap(this.config.spawn.initialAmbientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE')) * volatileMultiplier;
+    const ambientBase = ambientPopulationCap(this.config.spawn.initialAmbientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const initialAmbientCount = (ambientBase + (this.modifierRuntime.synergyActive('MIRAGE_FLOCK') ? Math.ceil(.1 * this.modifierRuntime.synergyG('MIRAGE_FLOCK') * ambientBase) : 0)) * volatileMultiplier;
     for (let i = 0; i < initialAmbientCount; i += 1) this.spawnAmbient();
     this.assignDoubleAgentTargets();
     this.spawnPointOutArrows();
@@ -737,6 +783,10 @@ export class RoundEngine {
   tick(deltaMs: number): void {
     if (this.status !== 'ACTIVE' || this.deferredInitialSpawn || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
     this.invokeSynergyHooks('tick');
+    this.fortuneHealCooldownMs = Math.max(0, this.fortuneHealCooldownMs - deltaMs);
+    this.fortuneFreezeCooldownMs = Math.max(0, this.fortuneFreezeCooldownMs - deltaMs);
+    this.comboWhiteoutRemainingMs = Math.max(0, this.comboWhiteoutRemainingMs - deltaMs);
+    this.comboMonochromeRemainingMs = Math.max(0, this.comboMonochromeRemainingMs - deltaMs);
     this.ashVeilRemainingMs = Math.max(0, this.ashVeilRemainingMs - deltaMs);
     this.scannerHintRemainingMs = Math.max(0, this.scannerHintRemainingMs - deltaMs);
     this.blindCompassMaskRemainingMs = Math.max(0, this.blindCompassMaskRemainingMs - deltaMs);
@@ -1259,6 +1309,33 @@ export class RoundEngine {
     this.syncChamberClockFreeze();
   }
 
+  notifyShopRefresh(): void { this.invokeSynergyHooks('shop-refresh'); }
+
+  /** Fortune of Vault's guarded UI actions. The caller must enforce the shared keyboard/modal guard. */
+  castFortuneHotkey(key: '1' | '2'): boolean {
+    if (this.status !== 'ACTIVE' || !this.modifierRuntime.synergyActive('FORTUNE_OF_VAULT')) return false;
+    const g = this.modifierRuntime.synergyG('FORTUNE_OF_VAULT');
+    if (key === '1') {
+      if (this.fortuneHealUses >= g || this.fortuneHealCooldownMs > 0 || !this.soulWallet.spend(1_000)) return false;
+      this.fortuneHealUses += 1;
+      this.fortuneHealCooldownMs = Math.max(4, 12 - g) * 1_000;
+      this.restoreHeart();
+      this.invokeSynergyHooks('hotkey-heal');
+      this.notify();
+      return true;
+    }
+    if (this.fortuneFreezeCooldownMs > 0 || !this.soulWallet.spend(this.fortuneFreezeCost)) return false;
+    const duration = Math.max(.5, g * .85 ** this.fortuneFreezeCasts) * 1_000;
+    this.fortuneFreezeCasts += 1;
+    this.fortuneFreezeCost += Math.max(500, 1_000 - 100 * g);
+    this.fortuneFreezeCooldownMs = Math.max(8, 20 - 2 * g) * 1_000;
+    this.setChamberClockPaused(true);
+    this.timers.registerChannel({ id: 'fortune-freeze', kind: 'EFFECT', remainingMs: duration, totalDurationMs: duration, isFrozen: false, onExpire: () => this.setChamberClockPaused(false) });
+    this.invokeSynergyHooks('hotkey-freeze');
+    this.notify();
+    return true;
+  }
+
   private syncChamberClockFreeze(): void {
     this.timers.setChannelFreeze('round', this.chamberClockPaused || this.unlockDirection !== null);
   }
@@ -1288,7 +1365,13 @@ export class RoundEngine {
   private get permanentMaximumHearts(): number { return Math.max(1, this.config.hearts.max + this.modifierRuntime.value('maxHearts')); }
   get maximumHearts(): number { return this.permanentMaximumHearts + this.temporaryWhiteHearts; }
   restoreHeart(): boolean {
-    if (this.status !== 'ACTIVE' || this.hearts >= this.maximumHearts) return false;
+    if (this.status !== 'ACTIVE') return false;
+    if (this.hearts >= this.maximumHearts) {
+      if (!this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY') || this.blueHeartShields >= this.modifierRuntime.synergyG('ANCHORED_SANCTUARY')) return false;
+      this.blueHeartShields += 1;
+      this.notify();
+      return true;
+    }
     this.hearts = Math.min(this.maximumHearts, this.hearts + 1);
     const priorCorruption = (this.mechanics.find(effect => effect.cult === 'NYARLATHOTEP')?.corruption ?? 0) + this.modifierCorruptionThirds / 3;
     this.modifierCorruptionThirds = 0;
@@ -1301,6 +1384,16 @@ export class RoundEngine {
   }
 
   clickHeart(index: number): void {
+    if (this.status === 'ACTIVE' && this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY')) {
+      const amount = this.maximumHearts - this.hearts;
+      this.hearts = this.maximumHearts;
+      this.modifierCorruptionThirds = 0;
+      this.mechanics.find(effect => effect.cult === 'NYARLATHOTEP')?.resetCorruption();
+      if (amount > 0) this.events.emit('HEART_RESTORED', { remaining: this.hearts, amount });
+      else if (this.blueHeartShields < this.modifierRuntime.synergyG('ANCHORED_SANCTUARY')) this.blueHeartShields += 1;
+      this.notify();
+      return;
+    }
     if (this.status !== 'ACTIVE' || !this.modifierRuntime.active('LEAKING_LIFE')) return;
     if (index !== this.leakingLifeHeart || this.leakingLifeCount < Math.max(1, 8 - this.modifierRuntime.count('LEAKING_LIFE'))) {
       this.loseHeartDirect();
@@ -1353,9 +1446,10 @@ export class RoundEngine {
         const division = this.modifierRuntime.count('DIVISION');
         const expanded = this.modifierRuntime.count('EXPANDED_FLOCK');
         const outlierSize = this.config.oddOut.clusterSize + 2 * expanded;
-        const clusterSize = Math.max(2, division && this.layoutRng.next() < .25
+        const baseClusterSize = Math.max(2, division && this.layoutRng.next() < .25
           ? Math.round(outlierSize * (1 + .15 * division))
           : Math.ceil(outlierSize / (division + 1)));
+        const clusterSize = baseClusterSize + (this.modifierRuntime.synergyActive('MIRAGE_FLOCK') ? Math.ceil(.1 * this.modifierRuntime.synergyG('MIRAGE_FLOCK') * baseClusterSize) : 0);
         const decoyCategoryCount = this.modifierRuntime.active('NARROWED_DECOY_TUNING') ? 1 : 2;
         const cluster = buildOddOutCluster(this.catalog, this.layoutRng, clusterSize, decoyCategoryCount);
         emoji = cluster.outlier;
@@ -1553,7 +1647,7 @@ export class RoundEngine {
       ? this.layoutRng.pick(activeTargets).emoji : emoji;
     if (replenish) this.addAmbientEntity(lookalike, undefined, true);
     else this.addAmbient(lookalike);
-    this.invokeSynergyHooks('ambient-spawn');
+    this.invokeSynergyHooks('ambient-spawn', this.ambientEntities.at(-1)?.id);
   }
 
   private tickIndependentSpawnTimers(deltaMs: number): void {
@@ -1826,7 +1920,7 @@ export class RoundEngine {
   }
 
   private makeAmbientRoom(required: number): boolean {
-    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = this.ambientCap();
     let count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     if (required > cap) return false;
     while (count + required > cap) {
@@ -1916,6 +2010,7 @@ export class RoundEngine {
   }
 
   private addModifierCorruption(thirds: number): void {
+    if (this.modifierRuntime.synergyActive('CHAOTIC_DECAY')) thirds *= 2;
     if (thirds > 0 && !(this.modifierRuntime.synergyActive('TITHE_LEDGER') && this.soulLedgerReserve > 0)) this.soulLedgerProgress = 0;
     this.modifierCorruptionThirds += Math.max(0, thirds);
     this.events.emit('CORRUPTION_ADDED', { amount: thirds / 3, total: this.modifierCorruptionThirds / 3 });
@@ -1934,14 +2029,19 @@ export class RoundEngine {
   private hasAmbientSpace(): boolean {
     const slots = this.modifierRuntime.active('W4Y') ? 4 : this.isSpotDifferenceSplit() ? 2 : 1;
     const regularAmbientCount = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
-    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = this.ambientCap();
     return regularAmbientCount + slots <= cap;
   }
 
   private hasSingleAmbientSlot(): boolean {
     const count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
-    const cap = ambientPopulationCap(this.config.spawn.ambientCount, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const cap = this.ambientCap();
     return count < cap;
+  }
+
+  private ambientCap(baseCap = this.config.spawn.ambientCount): number {
+    if (this.modifierRuntime.synergyActive('MIRAGE_FLOCK')) return Number.POSITIVE_INFINITY;
+    return ambientPopulationCap(baseCap, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
   }
 
   private addAmbient(emoji: EmojiEntity): void {
@@ -2079,7 +2179,7 @@ export class RoundEngine {
     return this.config.spawn.maxEmojiScale + Math.max(0, stacks - 1) * (this.config.spawn.maxEmojiScale - 1);
   }
 
-  private prideFlagIntervalMs(stacks: number): number { return Math.max(1_000, 6_000 - stacks * 1_000); }
+  private prideFlagIntervalMs(stacks: number): number { return this.modifierRuntime.synergyActive('ARCING_BARRAGE') ? 1_000 : Math.max(1_000, 6_000 - stacks * 1_000); }
 
   private tickPrideFlag(deltaMs: number): void {
     const stacks = this.modifierRuntime.count('HARPOON');
@@ -2159,11 +2259,13 @@ export class RoundEngine {
   }
 
   private tickPopHelper(): void {
-    const helpers = Math.floor(this.modifierRuntime.value('helperCount'));
+    const barrageG = this.modifierRuntime.synergyG('ARCING_BARRAGE');
+    const helpers = Math.floor(this.modifierRuntime.value('helperCount')) + barrageG;
     if (helpers <= 0 || this.modifierRuntime.value('autoclickersDisabled') > 0 || this.simulationTimeMs < this.nextPopHelperAtMs) return;
-    const interval = Math.max(250, 1_000 - (helpers - 1) * 250);
+    const interval = Math.max(500, 1_000 - (helpers - 1) * 250 - barrageG * 100);
     this.nextPopHelperAtMs = this.simulationTimeMs + interval;
-    const target = this.activeTargetEntities().find(entity => entity.bubble) ?? this.currentTarget;
+    const target = barrageG ? this.intrudingTargets.find(entity => !entity.bubble) ?? this.activeTargetEntities().find(entity => entity.bubble) ?? this.currentTarget
+      : this.activeTargetEntities().find(entity => entity.bubble) ?? this.currentTarget;
     if (target) this.clickAt(target.x, target.y, true);
   }
 
@@ -2210,7 +2312,8 @@ export class RoundEngine {
       const selectedIndex = this.layoutRng.int(0, available.length);
       candidates.push(available.splice(selectedIndex, 1)[0]);
     }
-    for (const id of candidates) this.modifierRuntime.disable(id, 5_000);
+    const chaoticG = this.modifierRuntime.synergyG('CHAOTIC_DECAY');
+    for (const id of candidates) this.modifierRuntime.disable(id, chaoticG ? chaoticG * 1_000 : 5_000);
   }
 
   private updateHelpingBubble(): void {
@@ -2269,7 +2372,13 @@ export class RoundEngine {
       for (const entity of this.allFieldEntities()) {
         const position = this.cornerTendrilPendingPositions.get(entity.id);
         if (!position) continue;
-        entity.x = position.x; entity.y = position.y;
+        if (this.modifierRuntime.synergyActive('GIRLY_POP_GALVANIC')) {
+          const angle = Math.PI / 2 * this.modifierRuntime.synergyG('GIRLY_POP_GALVANIC');
+          const dx = position.x - this.fieldWidth / 2, dy = position.y - this.fieldHeight / 2;
+          const half = entity.side === 'LEFT' ? [0, this.fieldWidth / 2] : entity.side === 'RIGHT' ? [this.fieldWidth / 2, this.fieldWidth] : [0, this.fieldWidth];
+          entity.x = clamp(this.fieldWidth / 2 + dx * Math.cos(angle) - dy * Math.sin(angle), half[0]! + entity.size / 2, half[1]! - entity.size / 2);
+          entity.y = clamp(this.fieldHeight / 2 + dx * Math.sin(angle) + dy * Math.cos(angle), entity.size / 2, this.fieldHeight - entity.size / 2);
+        } else { entity.x = position.x; entity.y = position.y; }
         entity.normalizedX = entity.x / this.fieldWidth; entity.normalizedY = entity.y / this.fieldHeight;
         this.registerHitbox(entity);
       }
@@ -2580,6 +2689,12 @@ export class RoundEngine {
     this.pullDriftTowardCoral(entity);
     const startedOnCoral = !!this.coralLine && this.isPointOnCoralLine(entity.x, entity.y);
     const seconds = deltaMs / 1_000 * this.bubbleBenedictMotionFactor(entity);
+    if (this.modifierRuntime.synergyActive('GIRLY_POP_GALVANIC')) {
+      const angle = deltaMs / 1_000 * .8;
+      const x = entity.driftX * Math.cos(angle) - entity.driftY * Math.sin(angle);
+      entity.driftY = entity.driftX * Math.sin(angle) + entity.driftY * Math.cos(angle);
+      entity.driftX = x;
+    }
     const padding = entity.size * entity.visualScale / 2;
     entity.x += entity.driftX * this.fieldWidth * seconds;
     entity.y += entity.driftY * this.fieldHeight * seconds;
@@ -2650,9 +2765,9 @@ export class RoundEngine {
     }
   }
 
-  private tryMirrorJitter(entity: MutableFieldEntity): boolean {
+  private tryMirrorJitter(entity: MutableFieldEntity, force = false): boolean {
     const stacks = this.modifierRuntime.count('MIRROR_JITTER');
-    if (!stacks || this.rng.next() >= .2 * stacks) return false;
+    if (!stacks || !force && this.rng.next() >= .2 * stacks) return false;
     const padding = entity.size * this.maxVisualScale() / 2;
     const oldX = entity.x, oldY = entity.y;
     entity.x = this.layoutRng.int(Math.ceil(padding), Math.max(Math.ceil(padding) + 1, Math.floor(this.fieldWidth - padding)));
@@ -2792,6 +2907,11 @@ export class RoundEngine {
     this.loseHeart('EXPIRED');
     if (this.status === 'ACTIVE') {
       this.spawnTarget();
+      if (this.mirageNextRoundIntruders > 0) {
+        const pending = this.mirageNextRoundIntruders;
+        this.mirageNextRoundIntruders = 0;
+        this.spawnIntruderCopies(pending);
+      }
       const intrusionG = this.modifierRuntime.synergyG('AMBIENCE_INTRUSION');
       if (missedIntruder && intrusionG) {
         for (let count = 0; count < intrusionG; count += 1) this.spawnAmbient();
@@ -2953,6 +3073,11 @@ export class RoundEngine {
   }
 
   private loseHeart(reason: 'MISCLICK' | 'EXPIRED'): void {
+    if (reason === 'MISCLICK' && this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY') && this.modifierRuntime.active('SOAP_NEEDLE')) {
+      this.restoreHeart();
+      this.lastOutcome = 'Soap Needle restored a Heart';
+      return;
+    }
     const machineLearningStacks = this.modifierRuntime.count('HUMAN_MACHINE_LEARNING');
     if (reason === 'MISCLICK' && machineLearningStacks && this.simulationTimeMs >= this.humanMachineLearningCooldownUntilMs && this.rng.next() < .5) {
       this.humanMachineLearningCooldownUntilMs = this.simulationTimeMs + Math.max(500, 4_000 - machineLearningStacks * 1_000);
@@ -2981,9 +3106,17 @@ export class RoundEngine {
 
   private loseHeartDirect(): void {
     if (this.vesselWardStabilizeMs > 0) return;
+    if (this.blueHeartShields > 0) {
+      this.blueHeartShields -= 1;
+      this.lastOutcome = 'Blue Heart shield absorbed the hit';
+      this.invokeSynergyHooks('shield-pop');
+      this.notify();
+      return;
+    }
     if (this.hearts <= 1 && this.modifierRuntime.value('heartLossPrevention') > 0 && !this.vesselWardState.spent) {
       this.vesselWardState.spent = true;
       this.hearts = Math.min(this.maximumHearts, Math.max(1, this.hearts));
+      if (this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY')) this.hearts = this.maximumHearts;
       this.heartTentacled = false;
       this.modifierCorruptionThirds = 0;
       this.mechanics.find(mechanic => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
@@ -3022,6 +3155,7 @@ export class RoundEngine {
   private finishRound(): void {
     if (this.status !== 'ACTIVE') return;
     this.invokeSynergyHooks('round-end');
+    this.onTemporaryBlightSynergiesExpire?.();
     if (this.soulLedgerReserve > 0) {
       this.soulWallet.add(this.soulLedgerReserve);
       this.events.emit('SOUL_AWARDED', { amount: this.soulLedgerReserve, awardGroupId: 'SOUL_LEDGER' });
@@ -3117,6 +3251,83 @@ export class RoundEngine {
   }
 
   private invokeSynergyHooks(hook: string, entityId?: string): void {
+    this.modifierRuntime.executeComboHooks(hook, combo => {
+      const { id, g } = combo;
+      if (id === 'OMNISCIENT_SIGHTLINE' && hook === 'tick') {
+        if (this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs && this.rng.next() < 1 / Math.max(1, 8 - g)) this.comboVisualFlip = !this.comboVisualFlip;
+      }
+      if (id === 'OMNISCIENT_SIGHTLINE' && hook === 'target-near-expiry' && entityId) {
+        const target = this.activeTargetEntities().find(item => item.id === entityId);
+        if (target) target.opacity = 1;
+      }
+      if (id === 'ANCHORED_SANCTUARY' && hook === 'shop-refresh') this.fortuneHealCooldownMs = this.fortuneFreezeCooldownMs = 0;
+      if (id === 'ANCHORED_SANCTUARY' && hook === 'miss' && this.rng.next() < 1 / Math.max(3, 10 - this.modifierRuntime.baseCount('LUCID_ANCHOR'))) this.clearHeartTentacle();
+      if (id === 'ANCHORED_SANCTUARY' && hook === 'shield-pop' && this.rng.next() < g / 100) this.onNyaRcolepticShop?.();
+      if (id === 'FORTUNE_OF_VAULT' && hook === 'soul-award') this.soulLedgerReserve += Math.floor(g * .1);
+      if (id === 'ARCING_BARRAGE' && hook === 'target-spawn') {
+        const target = this.activeTargetEntities().find(item => item.id === entityId);
+        if (target && this.modifierRuntime.active('INVERSION')) target.visualScale += .1 * g;
+        if (entityId && this.currentTarget?.id === entityId && this.modifierRuntime.active('INVERSION') && !this.arcingExpansionWaves.has(entityId)) {
+          this.arcingExpansionWaves.add(entityId);
+          this.spawnIntruderCopies(10 * g);
+        }
+      }
+      if (id === 'RETICLE_LOCK' && hook === 'target-near-expiry') {
+        const target = this.activeTargetEntities().find(item => item.id === entityId);
+        if (target) { target.frozen = true; target.visualScale += .05 * g; }
+      }
+      if (id === 'RETICLE_LOCK' && hook === 'tick' && this.simulationTimeMs % (Math.max(4, 10 - g) * 1_000) < GAME_CONFIG.simulation.fixedStepMs) this.comboWhiteoutRemainingMs = Math.min(400, 50 * g);
+      if (id === 'STATIC_SPOTTER' && hook === 'tick' && this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs && this.rng.next() < 1 / Math.max(1, 6 - g)) this.comboVisualFlip = !this.comboVisualFlip;
+      if (id === 'STATIC_SPOTTER' && hook === 'tick' && this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs && this.rng.next() < 1 / Math.max(5, 22 - 2 * g)) {
+        this.comboMonochromeRemainingMs = 250 * g;
+        this.blindHorizonRemainingMs = Math.max(this.blindHorizonRemainingMs, 250 * g);
+        this.invokeSynergyHooks('blackout');
+      }
+      if (id === 'PROLIFERATING_SWARM' && hook === 'target-click') this.comboManualClicks += 1;
+      if (id === 'PROLIFERATING_SWARM' && hook === 'target-missed' && this.souls >= g * g) this.soulWallet.spend(g * g);
+      if (id === 'PROLIFERATING_SWARM' && hook === 'round-end' && this.comboManualClicks < g) {
+        this.loseHeartDirect();
+        if (this.souls >= 50 * g) this.soulWallet.spend(50 * g);
+      }
+      if (id === 'MIRAGE_FLOCK' && (hook === 'ambient-spawn' || hook === 'decoy-spawn')) {
+        const entity = this.ambientEntities.find(item => item.id === entityId);
+        if (entity) entity.modifierMarker = 'MIRROR_MIRAGE';
+      }
+      if (id === 'MIRAGE_FLOCK' && hook === 'target-missed') {
+        this.mirageNextRoundIntruders += g;
+        for (let index = 0; index < 7 * g; index += 1) this.spawnAmbient();
+      }
+      if (id === 'GIRLY_POP_GALVANIC' && hook === 'tick' && this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs) {
+        const entities = this.allFieldEntities();
+        const entity = entities[this.layoutRng.int(0, Math.max(1, entities.length))];
+        if (entity && this.rng.next() < .2) this.tryMirrorJitter(entity, true);
+        if (this.coralLine && this.coralLine.orientation !== 'DIAGONAL') {
+          const shift = 3 * (this.layoutRng.next() < .5 ? -1 : 1);
+          if (this.coralLine.orientation === 'HORIZONTAL') {
+            const y = clamp(this.coralLine.y1 + shift, 12, this.fieldHeight - 12);
+            this.coralLine = { ...this.coralLine, y1: y, y2: y };
+          } else {
+            const x = clamp(this.coralLine.x1 + shift, 12, this.fieldWidth - 12);
+            this.coralLine = { ...this.coralLine, x1: x, x2: x };
+          }
+        }
+      }
+      if (id === 'GIRLY_POP_GALVANIC' && ['coral-cross','corner-sweep','jitter-teleport'].includes(hook) && entityId) {
+        const entity = this.allFieldEntities().find(item => item.id === entityId);
+        if (entity && this.rng.next() < .05 * g) { entity.bubble = true; entity.bubbleOpacity = .33; this.registerHitbox(entity); }
+        if (entity && (hook === 'coral-cross' || hook === 'corner-sweep')) { entity.driftX *= -1; entity.driftY *= -1; }
+      }
+      if (id === 'GIRLY_POP_GALVANIC' && hook === 'jitter-teleport' && entityId && this.rng.next() < Math.min(.8, .2 * g)) {
+        const source = this.allFieldEntities().find(item => item.id === entityId);
+        if (source) for (let hop = 0; hop < g; hop += 1) {
+          const target = this.allFieldEntities().find(item => item.id !== source.id && Math.hypot(item.x - source.x, item.y - source.y) < source.size * 2);
+          if (target) { target.tentacled = true; target.tentacledUntilMs = this.simulationTimeMs + 250 * g; this.registerHitbox(target); }
+        }
+      }
+      if (id === 'CHAOTIC_DECAY' && hook === 'round-start') this.comboManualClicks = 0;
+      if (id === 'CHAOTIC_DECAY' && hook === 'round-start') this.onTemporaryBlightSynergies?.(g, g === 3);
+      this.events.emit('SYNERGY_HOOK', { synergyId: id, hook, groupStack: g, entityId });
+    });
     this.modifierRuntime.invokeSynergyHooks(hook, active => {
       if (active.synergy.id === 'BLIND_COMPASS' && hook === 'direction-swap') {
         this.setBlindCompassMask(this.unlockDirection, active.groupStack);

@@ -36,6 +36,7 @@ export interface RitualCanvasProps {
   readonly unlockHandleRadiusPx?: number;
   readonly canvasBlur?: number;
   readonly omniscientStacks?: number;
+  readonly comboWhiteoutMs?: number;
   readonly onPointerDown?: (x: number, y: number) => void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
 }
@@ -147,7 +148,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
@@ -564,7 +565,7 @@ export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, 
       ref={canvasRef}
       class="ritual-canvas"
       data-synergies={synergyIds.join(' ')}
-      style={{ cursor: cursorLocked ? 'none' : 'crosshair' }}
+      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {
         const canvas = canvasRef.current;

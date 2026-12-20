@@ -9,6 +9,9 @@ describe('modifier synergy catalog', () => {
     expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 0, SOUL_LEDGER: 2 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 3 })).toBe(2);
     expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 99, SOUL_LEDGER: 0 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 3 })).toBe(3);
     expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 99 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 3 })).toBe(3);
+    expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 0, SOUL_LEDGER: 99 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 3 })).toBe(3);
+    expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 0, SOUL_LEDGER: 2.9 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 3 })).toBe(2);
+    expect(synergyGroupStack(synergy, { SOUL_TITHE_DEBT: 0, SOUL_LEDGER: 2 }, { SOUL_TITHE_DEBT: 1, SOUL_LEDGER: 0 })).toBe(1);
   });
   it('gates synergy G and hooks until every member is owned', () => {
     const tithe = MODIFIER_REGISTRY.getHazard('SOUL_TITHE_DEBT')!;
@@ -24,9 +27,9 @@ describe('modifier synergy catalog', () => {
     const blightPair = new ModifierRuntime([{ modifier: jitter }, { modifier: proliferation }]);
     expect(blightPair.synergyHooks('extra-spawn')).toMatchObject([{ synergy: { id: 'SWARM_SHIFT' }, groupStack: 1 }]);
   });
-  it('contains 15 Boon and 15 Blight synergies with members present in the modifier registry', () => {
-    expect(SYNERGY_CATALOG.filter(item => item.kind === 'BOON')).toHaveLength(15);
-    expect(SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')).toHaveLength(15);
+  it('contains 20 Boon and 20 Blight synergies with members present in the modifier registry', () => {
+    expect(SYNERGY_CATALOG.filter(item => item.kind === 'BOON')).toHaveLength(20);
+    expect(SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')).toHaveLength(20);
     for (const synergy of SYNERGY_CATALOG) for (const id of synergy.members) {
       expect(MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id), `${synergy.id}:${id}`).toBeDefined();
       expect(synergy.hooks.length, `${synergy.id} has runtime hook declarations`).toBeGreaterThan(0);
@@ -36,9 +39,10 @@ describe('modifier synergy catalog', () => {
     for (const synergy of SYNERGY_CATALOG) {
       const entries = synergy.members.map(id => ({ modifier: MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)! }));
       const runtime = new ModifierRuntime(entries);
+      expect(runtime.synergyActive(synergy), `${synergy.id} active: ${synergy.members.map(id => `${id}=${runtime.baseCount(id)}`).join(',')}`).toBe(true);
       for (const event of synergy.hooks) {
         const observed: string[] = [];
-        expect(runtime.invokeSynergyHooks(event, active => observed.push(active.synergy.id))).toBeGreaterThan(0);
+        expect(runtime.invokeSynergyHooks(event, active => observed.push(active.synergy.id)), `${synergy.id}:${event}`).toBeGreaterThan(0);
         expect(observed).toContain(synergy.id);
       }
     }

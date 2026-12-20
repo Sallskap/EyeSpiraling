@@ -2,6 +2,7 @@ import { GAME_CONFIG } from '../config/GameConfig';
 import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { ModifierRuntime } from './ModifierRuntime';
+import { SYNERGY_CATALOG } from './SynergyCatalog';
 import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
@@ -192,6 +193,8 @@ export class DraftManager implements IShopDraftStub {
     const firstEntry = !this.nyaShopEntered;
     this.nyaShopEntered = true;
     this.nyaRcolepticShopOpen = true;
+    const comboRuntime = new ModifierRuntime([...this.inventory().boons, ...this.inventory().hazards].map(modifier => ({ modifier })));
+    comboRuntime.executeComboHooks('shop-refresh', combo => this.synergyHookListener?.(combo.id, combo.event, combo.g));
     this.nyaFreeBoonPicksRemaining = this.freeBoonPickCount();
     this.nyaBoonRerollPrice = 1;
     this.purchasedHeartRecoverySlots.clear();
@@ -421,6 +424,25 @@ export class DraftManager implements IShopDraftStub {
     const pool = BLIGHT_CATALOG.filter(item => item.temporary);
     for (let index = 0; index < count && pool.length; index += 1) this.addTemporaryHazardToInventory(this.rng.pick(pool).id, roundId);
   }
+  addTemporarySynergies(count: number, roundId: string, tripleVolatileDeck = false): readonly string[] {
+    const candidates = [...SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')];
+    const picked: string[] = [];
+    for (let index = 0; index < Math.max(0, Math.floor(count)) && candidates.length; index += 1) {
+      const synergy = this.rng.pick(candidates);
+      candidates.splice(candidates.indexOf(synergy), 1);
+      picked.push(synergy.id);
+      for (const member of synergy.members) {
+        const modifier = this.registry.getHazard(member);
+        if (modifier) this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId: roundId });
+      }
+    }
+    if (tripleVolatileDeck) {
+      const volatile = this.registry.getHazard('VOLATILE_DECK');
+      if (volatile) for (let index = 0; index < 3; index += 1) this.temporaryHazardInventory.push({ modifier: { ...volatile, temporary: true }, intruderId: roundId });
+    }
+    if (picked.length || tripleVolatileDeck) this.refreshOffersForEligibilityChange();
+    return picked;
+  }
   addRandomPermanentHazards(count: number): void {
     const pool = BLIGHT_CATALOG.filter(item => !item.temporary && item.id !== 'FOOL_S_BLIGHT');
     for (let index = 0; index < count && pool.length; index += 1) this.addHazardToInventory(this.rng.pick(pool).id);
@@ -514,8 +536,14 @@ export class DraftManager implements IShopDraftStub {
   randomizeActiveModifierOnClick(rolls = 1): number {
     let changes = 0;
     for (let roll = 0; roll < Math.max(0, rolls); roll += 1) {
-      const changed = this.rng.next() < 0.5 ? this.randomizeBoonInInventory() : this.randomizeBlightInInventory();
-      if (changed) changes += 1;
+      const runtime = new ModifierRuntime([...this.boonInventory, ...this.hazardInventory].map(modifier => ({ modifier })));
+      const chaotic = runtime.synergyActive('CHAOTIC_DECAY');
+      const changed = chaotic
+        ? Number(this.randomizeBoonInInventory()) + Number(this.randomizeBlightInInventory())
+        : Number(this.rng.next() < 0.5 ? this.randomizeBoonInInventory() : this.randomizeBlightInInventory());
+      if (chaotic && this.rng.next() < .1) changes += Number(this.convertBoonToBlight());
+      if (chaotic && this.rng.next() < .05) changes += Number(this.convertBlightToBoon());
+      changes += changed;
     }
     return changes;
   }
@@ -721,6 +749,34 @@ export class DraftManager implements IShopDraftStub {
     if (!pool.length) return false;
     const replacement = this.rng.pick(pool);
     this.hazardInventory[index] = replacement;
+    this.refreshOffersForEligibilityChange();
+    return true;
+  }
+  private convertBoonToBlight(): boolean {
+    if (!this.boonInventory.length) return false;
+    const index = this.rng.int(0, this.boonInventory.length);
+    const original = this.boonInventory[index]!;
+    const candidates = BLIGHT_CATALOG.filter(item => item.tier === original.tier && this.hazardInventory.filter(current => current.id === item.id).length < item.stackLimit);
+    if (!candidates.length) return false;
+    const replacement = this.rng.pick(candidates);
+    this.boonInventory.splice(index, 1);
+    this.boonCounts.set(original.id, Math.max(0, (this.boonCounts.get(original.id) ?? 1) - 1));
+    if (!this.boonCounts.get(original.id)) this.boonCounts.delete(original.id);
+    const payments = this.boonPayments.get(original.id) ?? []; payments.shift();
+    if (payments.length) this.boonPayments.set(original.id, payments); else this.boonPayments.delete(original.id);
+    this.hazardInventory.push(replacement);
+    this.refreshOffersForEligibilityChange();
+    return true;
+  }
+  private convertBlightToBoon(): boolean {
+    if (!this.hazardInventory.length) return false;
+    const index = this.rng.int(0, this.hazardInventory.length);
+    const original = this.hazardInventory[index]!;
+    const candidates = BOON_CATALOG.filter(item => item.tier === original.tier && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
+    if (!candidates.length) return false;
+    const replacement = this.rng.pick(candidates);
+    this.hazardInventory.splice(index, 1);
+    this.recordBoon(replacement, 0);
     this.refreshOffersForEligibilityChange();
     return true;
   }

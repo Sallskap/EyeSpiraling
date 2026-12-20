@@ -19,7 +19,7 @@ describe('synergy scanner and component reveal', () => {
     expect(full).toContain('Eye Lock (Unblinking Eye + Monochrome Lens)');
     expect(full).toContain('Rebound:');
     expect(full).toContain('Primary:');
-    expect(formatAllSynergies(['UNBLINKING_EYE', 'MONOCHROME_LENS'])).toHaveLength(30);
+    expect(formatAllSynergies(['UNBLINKING_EYE', 'MONOCHROME_LENS'])).toHaveLength(40);
   });
 
   it('lists every synergy on a shared component in separate vertical entries', () => {

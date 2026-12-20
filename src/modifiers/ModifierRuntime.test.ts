@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODIFIER_REGISTRY } from './ModifierCatalog';
 import { BOON_CATALOG, BLIGHT_CATALOG } from './ModifierCatalog';
 import { ModifierRuntime, NyaRnballRuntime } from './ModifierRuntime';
+import { SYNERGY_CATALOG } from './SynergyCatalog';
 import { SPEC_BLIGHT_DEFINITIONS } from './ModifierCatalogSpecData';
 
 describe('modifier runtime', () => {
@@ -36,6 +37,14 @@ describe('modifier runtime', () => {
     runtime.tick(1);
     expect(runtime.active(boon.id)).toBe(true);
   });
+  it('applies round-scoped temporary modifier grants and their Volatile Deck multiplier', () => {
+    const runtime = new ModifierRuntime([{ modifier: MODIFIER_REGISTRY.getBoon('STEADY_HAND')! }]);
+    runtime.grantTemporary(MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')!, 3);
+    expect(runtime.baseCount('VOLATILE_DECK')).toBe(3);
+    expect(runtime.count('STEADY_HAND')).toBe(3);
+    runtime.clearTemporary();
+    expect(runtime.count('STEADY_HAND')).toBe(1);
+  });
   it('moves the single yarnball and creates capped wall anchored tethers', () => {
     const yarn = new NyaRnballRuntime();
     yarn.reset(100, 100);
@@ -55,5 +64,18 @@ describe('modifier runtime', () => {
       expect(blight.roundTimerDeltaSeconds, `${id} flat round-time bonus`).toBe(blight.expiryDeltaSeconds);
     }
     expect(BOON_CATALOG.some(item => item.id === 'UNBLINKING_EYE')).toBe(true);
+  });
+  it('dispatches concrete named runtime hooks for every newly catalogued combo', () => {
+    const ids = ['OMNISCIENT_SIGHTLINE','ANCHORED_SANCTUARY','FORTUNE_OF_VAULT','ARCING_BARRAGE','RETICLE_LOCK','STATIC_SPOTTER','PROLIFERATING_SWARM','GIRLY_POP_GALVANIC','MIRAGE_FLOCK','CHAOTIC_DECAY'];
+    const all = [...BOON_CATALOG, ...BLIGHT_CATALOG];
+    const runtime = new ModifierRuntime(ids.flatMap(id => {
+      const combo = SYNERGY_CATALOG.find(item => item.id === id)!;
+      return combo.members.map(member => ({ modifier: all.find(item => item.id === member)! }));
+    }));
+    const called: string[] = [];
+    expect(runtime.executeComboHooks('tick', combo => called.push(combo.id))).toBe(6);
+    expect(called).toEqual(expect.arrayContaining(['OMNISCIENT_SIGHTLINE','RETICLE_LOCK','STATIC_SPOTTER']));
+    expect(runtime.executeComboHooks('round-start', combo => called.push(combo.id))).toBeGreaterThanOrEqual(1);
+    expect(called).toContain('CHAOTIC_DECAY');
   });
 });
