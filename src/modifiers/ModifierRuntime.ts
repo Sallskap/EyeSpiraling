@@ -108,6 +108,10 @@ export class ModifierRuntime {
     return called;
   }
   active(id: string): boolean { return this.count(id) > 0; }
+  rumpelBoonGrantCount(activeIntruders: number): number {
+    const intruders = Number.isFinite(activeIntruders) ? Math.max(0, Math.floor(activeIntruders)) : 0;
+    return intruders * this.count('RUMPEL_S_BARGAIN');
+  }
   tick(deltaMs: number): void {
     for (const [id, remaining] of this.disabledForMs) {
       const next = remaining - deltaMs;

@@ -355,6 +355,7 @@ export class RoundEngine {
   private humanClickCount = 0;
   private missedClickCount = 0;
   private pendingRumpelBoonGrants = 0;
+  private readonly rumpelResolvedEntityIds = new Set<string>();
   private kelvinFreezeRemainingMs = 0;
   private kelvinCooldownUntilMs = 0;
   private hoveredTargetId: string | null = null;
@@ -645,6 +646,8 @@ export class RoundEngine {
   startRound(width: number, height: number, cult: CultId = 'LILITH', deferInitialSpawns = this.deferredInitialSpawn): void {
     if (this.status !== 'READY') throw new Error('Round has already started');
     this.resizeField(width, height);
+    this.pendingRumpelBoonGrants = 0;
+    this.rumpelResolvedEntityIds.clear();
     this.cult = cult;
     const activated: CultId[] = [];
     const cultByActivatedMechanic: Readonly<Record<string, CultId>> = {
@@ -1781,7 +1784,7 @@ export class RoundEngine {
       this.soulWallet.spend(revoked);
       this.events.emit('SOUL_REVOKED', { amount: revoked, awardGroupId: entityId });
     }
-    this.pendingRumpelBoonGrants = this.modifierRuntime.count('RUMPEL_S_BARGAIN');
+    this.triggerRumpelBargain(entityId, 1);
     const lingeringStacks = this.modifierRuntime.count('LINGERING_CURSE');
     if (lingeringStacks && this.rng.next() < .25 * lingeringStacks) this.onTemporaryBlightsConverted?.(1);
     this.onIntruderResolved?.(entityId);
@@ -2811,6 +2814,7 @@ export class RoundEngine {
     this.events.emit('TARGET_EXCISED', { entityId });
     this.invokeSynergyHooks('target-clear', entityId);
     this.invokeSynergyHooks('clean-clear', entityId);
+    this.triggerRumpelBargain(entityId, this.activeTargetEntities().length);
     const thespianStacks = this.modifierRuntime.count('THESPIAN_S_GRACE');
     if (thespianStacks && this.rng.next() < .25 * thespianStacks) this.onScannerRefresh?.();
     for (const arrow of this.ambientEntities.filter(entity => entity.modifierMarker === 'SPOTOUT_ARROW' && entity.arrowTargetId === entityId)) {
@@ -2887,7 +2891,7 @@ export class RoundEngine {
     const foolBlightStacks = this.modifierRuntime.count('FOOL_S_BLIGHT');
     const missedIntruder = this.intrudingTargets.length > 0;
     if (foolBlightStacks) this.onPermanentBlightGenerated?.(foolBlightStacks);
-    this.pendingRumpelBoonGrants = this.activeTargetEntities().length * this.modifierRuntime.count('RUMPEL_S_BARGAIN');
+    this.triggerRumpelBargain(entityId, this.activeTargetEntities().length);
     this.events.emit('TARGET_EXPIRED', { entityId });
     this.invokeSynergyHooks('target-expire', entityId);
     this.invokeSynergyHooks('target-missed', entityId);
@@ -3482,6 +3486,12 @@ export class RoundEngine {
       }
       this.events.emit('SYNERGY_HOOK', { synergyId: active.synergy.id, hook: active.hook, groupStack: active.groupStack, entityId });
     });
+  }
+
+  private triggerRumpelBargain(entityId: string, activeIntruders: number): void {
+    if (this.rumpelResolvedEntityIds.has(entityId)) return;
+    this.rumpelResolvedEntityIds.add(entityId);
+    this.pendingRumpelBoonGrants += this.modifierRuntime.rumpelBoonGrantCount(activeIntruders);
   }
 
   private setBlindCompassMask(direction: UnlockDirection | SplitSide | null, groupStack: number): void {

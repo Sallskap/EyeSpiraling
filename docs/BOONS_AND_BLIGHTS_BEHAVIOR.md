@@ -198,7 +198,7 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 #### Lilith pool (1)
 
-- **💰 Rumpel's Bargain** — `RUMPEL_S_BARGAIN` · BOON · Other group · GOD_SPECIFIC scope · pool Lilith · Legendary; **parameters:** stack cap x3; 20 Souls. **In-game behavior:** When a target timer expires, grants temporary Boons based on how many intruders are on screen. More copies extend how long they last. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+- **💰 Rumpel's Bargain** — `RUMPEL_S_BARGAIN` · BOON · Other group · GOD_SPECIFIC scope · pool Lilith · Legendary; **parameters:** stack cap x3; 20 Souls. **In-game behavior:** Target/emoji expiry and successful clear both queue temporary Boon grants based on active intruders and Rumpel stacks. A resolved entity can trigger only once, even if clear and expiry callbacks meet on the same resolution tick. **Wiring:** Event-driven through the target lifecycle and `ModifierRuntime` grant evaluator; queued Boons are handed to DraftManager on the next target spawn. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/ModifierRuntime.ts`, `src/modifiers/DraftManager.ts`.
 
 #### Cthulhu pool (1)
 

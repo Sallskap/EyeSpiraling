@@ -286,8 +286,10 @@ describe('RoundEngine', () => {
     const locked = vi.fn();
     const converted = vi.fn();
     const engine = new RoundEngine(catalog, 'fracture-echo-target-clear', { rng: constantRng(0), onTemporaryBlightsLocked: locked, onTemporaryBlightsConverted: converted, modifiers: [{ modifier: halia }, { modifier: fool }, { modifier: lingering }] });
-    engine.startRound(800, 600, 'LILITH');
+    engine.startRound(800, 600, 'TECH');
     const target = engine.snapshot().target!;
+    const internals = engine as unknown as { intrudingTargets: { push: (entity: NonNullable<typeof engine['currentTarget']>) => void }; currentTarget: NonNullable<typeof engine['currentTarget']> | null };
+    internals.intrudingTargets.push({ ...internals.currentTarget!, id: 'fracture-echo-survivor' });
     engine.clickAt(target.x, target.y);
     expect(locked).toHaveBeenCalledWith(1);
     expect(converted).toHaveBeenCalledWith(1);
@@ -1622,6 +1624,23 @@ describe('RoundEngine', () => {
     expiring.startRound(800, 600, 'LILITH');
     expiring.tick(500);
     expect(expiryGrants).toEqual([4]);
+  });
+  it('triggers Rumpel on clear once per entity even if the same resolution is observed again', () => {
+    const grants: number[] = [];
+    const rumpel = MODIFIER_REGISTRY.getBoon('RUMPEL_S_BARGAIN')!;
+    const engine = new RoundEngine(catalog, 'rumpel-clear-once', {
+      shrinkDurationMs: 50_000, modifiers: [{ modifier: rumpel, stacks: 2 }],
+      onTemporaryBoonGranted: (_id, count) => grants.push(count),
+    });
+    engine.startRound(800, 600, 'TECH');
+    const entityId = engine.snapshot().target!.id;
+    const target = engine.snapshot().target!;
+    engine.clickAt(target.x, target.y);
+    expect(grants).toEqual([2]);
+    const internals = engine as unknown as { triggerRumpelBargain: (id: string, activeIntruders: number) => void; pendingRumpelBoonGrants: number };
+    internals.triggerRumpelBargain(entityId, 10);
+    expect(internals.pendingRumpelBoonGrants).toBe(0);
+    expect(grants).toEqual([2]);
   });
   it('applies Soul Tithe, Soul Tithe Debt, and Soul Ledger on real excisions', () => {
     const tithe = MODIFIER_REGISTRY.getBoon('SOUL_TITHE')!;
