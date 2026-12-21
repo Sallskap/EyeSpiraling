@@ -221,8 +221,8 @@ function ScannerUnit({ modeComposition, synergyIds = [], ownedModifierIds = [], 
   const effectiveMaskedBadges = applySubTagTether([...new Set([...maskedBadges, ...resolveBlindspotMaskedBadges(blindspotStacks, attributeLock, sealBreakerStacks, unitIndex)])], subTagScrambleStacks, subTagTetherStacks);
   const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLockAppliesToScanner(attributeLock, sealBreakerStacks, unitIndex)) : [];
   const blindspotMode = blindspotClues.length > 0;
-  const hasOddOut = scannerMechanics.includes('OddOut');
-  const hasEyeSpy = scannerMechanics.includes('EyeSpy');
+  const hasOddOut = modeComposition?.targetLayer === 'OddOut' || scannerMechanics.includes('OddOut');
+  const hasEyeSpy = modeComposition?.scannerLayer === 'EyeSpy' || scannerMechanics.includes('EyeSpy');
   const scannerVisible = visible && (!hasOddOut || oddOutVisible);
   const scannerClue = hasEyeSpy ? clue : 'COLOR';
   const localOddOutClues = hasOddOut ? oddOutClues : null;

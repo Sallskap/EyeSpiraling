@@ -2240,7 +2240,7 @@ describe('RoundEngine', () => {
     expect([ended.intrudingSpawnRemainingMs, ended.oddOutSpawnRemainingMs, ended.doubleAgentSpawnRemainingMs]).toEqual([0, 0, 0]);
   });
 
-  it('assigns OddOut and EyeSpy to separate scanner targets without sharing mechanic arrays', () => {
+  it('keeps OddOut shared-category clues on every EyeSpy scanner target', () => {
     const intruders = MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')!;
     const engine = new RoundEngine(oddOutCatalog, 'isolated-scanner-mechanics', {
       cultStack: ['HASTUR', 'NYARLATHOTEP'], modifiers: [{ modifier: intruders, stacks: 1 }],
@@ -2249,9 +2249,11 @@ describe('RoundEngine', () => {
     const scanners = engine.snapshot().targets;
 
     expect(scanners).toHaveLength(2);
-    expect(scanners.map(target => target.scannerMechanics)).toEqual([['OddOut'], ['EyeSpy']]);
+    expect(scanners.map(target => target.scannerMechanics)).toEqual([['OddOut', 'EyeSpy'], ['OddOut', 'EyeSpy']]);
     expect(scanners[0]!.scannerMechanics).not.toBe(scanners[1]!.scannerMechanics);
     expect(engine.snapshot().scannerOddOutClues).not.toBeNull();
+    expect(scanners.every(target => target.scannerMechanics?.includes('EyeSpy') && engine.snapshot().modeComposition.scannerLayer === 'EyeSpy'
+      && engine.snapshot().modeComposition.targetLayer === 'OddOut')).toBe(true);
   });
 
   it('keeps the shared timer advancing as Intruding Intruders are excised one by one', () => {

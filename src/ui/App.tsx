@@ -1220,7 +1220,7 @@ export function App() {
     : setup?.isGauntlet
       ? GAUNTLET_CULTS.slice(0, setup.round).includes('TECH')
       : setup?.isAzathoth === true;
-  const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive, cthulhuEncounter?.phase) || directionalRules.activatesSpotDifference;
+  const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive || round.modeComposition.spatialLayer === 'StD', cthulhuEncounter?.phase) || directionalRules.activatesSpotDifference;
   const arenaTheme = setup?.isGauntlet || setup?.isAzathoth ? 'HOMECOMING' : cult;
   const background = pixelBackground ?? fieldBackground(arenaTheme, entities.map((entity) => entity.emoji), monochromeField);
   const activeAbilityStacks = inventory.boons.filter(id => id === 'MINIGAME_TIME_DILATION').length;

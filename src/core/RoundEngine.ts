@@ -2135,12 +2135,16 @@ export class RoundEngine {
   }
 
   private assignScannerMechanics(): void {
-    const mechanics: ScannerMechanicId[] = this.activeCultIds.flatMap(cult => cult === 'HASTUR' ? ['OddOut' as const] : cult === 'NYARLATHOTEP' ? ['EyeSpy' as const] : []);
+    const composition = this.modeComposition();
+    const mechanics: ScannerMechanicId[] = [
+      ...(composition.targetLayer ? ['OddOut' as const] : []),
+      ...(composition.scannerLayer ? ['EyeSpy' as const] : []),
+    ];
     const targets = this.activeTargetEntities();
-    targets.forEach((target, index) => {
-      // With multiple scanner cards, distribute scanner-only mechanics in the
-      // configured cult order. A lone scanner retains every active mechanic.
-      target.scannerMechanics = targets.length <= 1 ? [...mechanics] : mechanics.length <= 1 ? [...mechanics] : [mechanics[index % mechanics.length]!];
+    targets.forEach(target => {
+      // Every scanner card reflects each active ownership layer. Distributing
+      // mechanics between targets would hide OddOut clues from EyeSpy cards.
+      target.scannerMechanics = [...mechanics];
     });
   }
 
