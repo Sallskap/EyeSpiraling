@@ -13,6 +13,7 @@ export interface GameEventMap {
   ROUND_ENDED: { round: number };
   PHASE_CHANGED: { phase: string };
   BOSS_PATTERN_CHANGED: { boss: string; pattern: number };
+  AZATHOTH_CYCLES_CHANGED: { phase: string; cycles: readonly string[]; evicted: readonly string[] };
   RANDOMIZE_INVENTORY: { cadenceMs: number };
   OVERDRIVE_STARTED: { source: string };
   OVERDRIVE_ENDED: { source: string };

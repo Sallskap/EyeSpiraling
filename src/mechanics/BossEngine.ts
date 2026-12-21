@@ -5,11 +5,12 @@ import { SeededRng } from '../core/Rng';
 import type { IHazardModifier, IModifierRegistry } from '../modifiers/ModifierHooks';
 import type { IRoundEffect } from './IRoundEffect';
 import { BLIGHT_CATALOG } from '../modifiers/ModifierCatalog';
+import { BOSS_BLUEPRINTS, CycleManager, type ActiveCycle, type PatronId } from './BossBlueprint';
 
 export type BossId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'DAGON' | 'NYARLATHOTEP' | 'AZATHOTH';
 export type BossPhase = 1 | 2 | 3;
 export interface BossEncounter { boss: BossId; phase: BossPhase; }
-export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; patternIndex: number; }
+export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; patternIndex: number; activeCycles: readonly ActiveCycle[]; evictedCycles: readonly string[]; }
 
 /** Implements shared phase timing and exposes boss actions through typed hooks/events. */
 export class BossEngine implements IRoundEffect {
@@ -27,6 +28,9 @@ export class BossEngine implements IRoundEffect {
   private readonly registry?: IModifierRegistry;
   private readonly eligibleHazards?: () => readonly string[];
   private readonly homecoming: boolean;
+  private readonly cycleManager = new CycleManager();
+  private azRotationRemainingMs = 5_000;
+  private azRotationIndex = -1;
 
   constructor(seed: string | number = 'boss', events = new EventBus(), registry?: IModifierRegistry, knownHazards: readonly string[] = [], homecoming = false, eligibleHazards?: () => readonly string[]) {
     this.rng = new SeededRng(seed); this.events = events;
@@ -56,10 +60,12 @@ export class BossEngine implements IRoundEffect {
     const phase: BossPhase = boss !== 'AZATHOTH' && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs ? 2 : 1;
     this.encounter = { boss, phase }; this.clearedIntruders = 0;
     this.patternIndex = 0; this.patternRemainingMs = 6_000;
+    this.cycleManager.clear(); this.azRotationRemainingMs = 5_000; this.azRotationIndex = -1;
     this.overdrive = this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
     if (boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs : 0 });
+    if (boss === 'AZATHOTH') this.rotateAzathothCycles(true);
   }
   onIntruderSpawned(): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
     const lilithPhaseOne = this.encounter.boss === 'LILITH' && this.encounter.phase === 1;
@@ -98,6 +104,7 @@ export class BossEngine implements IRoundEffect {
   tick(deltaMs: number, patternCadenceScale = 1): void {
     if (deltaMs <= 0) return;
     this.remainingMs = Math.max(0, this.remainingMs - deltaMs);
+    this.cycleManager.tick(deltaMs);
     const shouldOverdrive = this.encounter.boss === 'AZATHOTH'
       ? this.encounter.phase === 3 && GAME_CONFIG.azathoth.phase3UsesBossOverdrives
         && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs
@@ -109,6 +116,11 @@ export class BossEngine implements IRoundEffect {
     if (this.encounter.boss !== 'AZATHOTH' && this.encounter.phase === 1
       && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs) this.setPhase(2);
     if (this.encounter.boss === 'AZATHOTH') {
+      this.azRotationRemainingMs -= deltaMs;
+      while (this.azRotationRemainingMs <= 0) {
+        this.azRotationRemainingMs += this.encounter.phase === 2 ? 10_000 : 5_000;
+        this.rotateAzathothCycles(false);
+      }
       const scale = Number.isFinite(patternCadenceScale) ? Math.max(.1, Math.min(1, patternCadenceScale)) : 1;
       this.patternRemainingMs -= deltaMs * scale;
       while (this.patternRemainingMs <= 0) {
@@ -118,7 +130,7 @@ export class BossEngine implements IRoundEffect {
       }
       const phase = this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0] ? 1
         : this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1] ? 2 : 3;
-      if (phase !== this.encounter.phase) this.setPhase(phase);
+      if (phase !== this.encounter.phase) { this.setPhase(phase); this.azRotationIndex = -1; this.azRotationRemainingMs = phase === 2 ? 10_000 : 5_000; this.rotateAzathothCycles(true); }
     }
   }
   snapshot(): BossSnapshot {
@@ -126,8 +138,29 @@ export class BossEngine implements IRoundEffect {
     const passiveDrainPerSecond = boss === 'DAGON'
       ? this.encounter.phase === 1 ? GAME_CONFIG.dagon.p1DrainPerSec : this.homecoming ? GAME_CONFIG.dagon.overdriveDrainPerSec : GAME_CONFIG.dagon.p2DrainPerSec
       : 0;
+    const cycleSnapshot = boss === 'AZATHOTH' ? this.cycleManager.snapshot() : { active: [], evicted: [] };
     return { ...this.encounter, clearedIntruders: this.clearedIntruders, overdrive: this.overdrive, passiveDrainPerSecond, patternIndex: this.patternIndex,
+      activeCycles: cycleSnapshot.active, evictedCycles: cycleSnapshot.evicted,
       forcedHazardPicksRemaining: boss === 'NYARLATHOTEP' ? Math.max(0, GAME_CONFIG.nyarlathotep.forcedHazardPicks - this.clearedIntruders) : 0 };
+  }
+  private rotateAzathothCycles(initial: boolean): void {
+    if (this.encounter.boss !== 'AZATHOTH') return;
+    const phase = this.encounter.phase;
+    const count = phase === 1 ? 2 : phase === 2 ? 3 : 6;
+    if (!initial) this.azRotationIndex = (this.azRotationIndex + 1) % 6;
+    else this.azRotationIndex = 0;
+    const selected = phase === 1
+      ? [this.azRotationIndex % 6, (this.azRotationIndex + 1) % 6]
+      : phase === 2 ? Array.from({length:3},(_,i)=>(this.azRotationIndex+i)%6) : Array.from({length:6},(_,i)=>i);
+    const roster: PatronId[] = ['LoL','CoC','ToT','CoH','TB','NN'];
+    const sourcePhase = phase === 1 ? 0 : 1;
+    for (const index of selected.slice(0,count)) {
+      for (const cycle of BOSS_BLUEPRINTS[roster[index]!]!.phases[sourcePhase]!.cycles) {
+        this.cycleManager.inject(cycle, phase, 'standard', false);
+      }
+    }
+    const snap = this.cycleManager.snapshot();
+    this.events.emit('AZATHOTH_CYCLES_CHANGED', { phase: String(phase), cycles: snap.active.map(c=>c.id), evicted: snap.evicted });
   }
   private setPhase(phase: BossPhase): void {
     this.encounter = { ...this.encounter, phase };

@@ -79,6 +79,16 @@ describe('BossEngine', () => {
     expect(boss.snapshot().patternIndex).toBe(1);
     expect(changed).toHaveBeenCalledWith({ boss: 'AZATHOTH', pattern: 1 });
   });
+  it('injects Azathoth cycles on rotation cadence and expires them on native durations', () => {
+    const boss = new BossEngine('azathoth-cycle-schedule'); boss.start('AZATHOTH');
+    const initial = boss.snapshot().activeCycles;
+    expect(initial.length).toBeGreaterThan(0);
+    const shortest = Math.min(...initial.map(cycle => cycle.remainingMs));
+    boss.tick(shortest);
+    expect(boss.snapshot().activeCycles.some(cycle => cycle.remainingMs === 0)).toBe(false);
+    boss.tick(5_000);
+    expect(boss.snapshot().activeCycles.length).toBeLessThanOrEqual(2);
+  });
 
   it('creates two permanent Homecoming Phase 2 hazards on target spawn, not target resolution', () => {
     const events = new EventBus();

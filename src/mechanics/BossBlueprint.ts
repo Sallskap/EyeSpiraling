@@ -22,6 +22,7 @@ export class CycleManager {
   constructor(readonly caps: readonly [number,number,number] = [2,3,5]) {}
   inject(spec: CycleSpec, phase: 1|2|3, profile: DifficultyProfile = 'standard', pinned = false): boolean {
     if (spec.nightmareOnly && profile !== 'nightmare_insanity') return false;
+    if (this.active.some(c=>c.id===spec.id)) return true;
     if (spec.group && this.active.some(c=>c.group===spec.group)) return false;
     if (spec.id==='pay-to-win' && profile!=='nightmare_insanity') return false;
     this.active.push({...spec,startedAt:++this.seq,remainingMs:spec.durationMs,pinned});
