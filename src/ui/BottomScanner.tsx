@@ -1,4 +1,5 @@
 import type { FieldEntity, RoundStatus, SplitSide } from '../core/RoundEngine';
+import type { ActiveModeComposition } from '../modifiers/ModifierRuntime';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import type { RefObject } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -10,6 +11,7 @@ import { formatBlights } from './vitalSigns';
 import { formatAllSynergies } from '../modifiers/SynergyReveal';
 
 export interface BottomScannerProps {
+  readonly modeComposition?: ActiveModeComposition;
   readonly synergyIds?: readonly string[];
   readonly ownedModifierIds?: readonly string[];
   readonly target: FieldEntity | null;
@@ -209,7 +211,7 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
-function ScannerUnit({ synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ modeComposition, synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
@@ -225,7 +227,7 @@ function ScannerUnit({ synergyIds = [], ownedModifierIds = [], target, additiona
   const scannerClue = hasEyeSpy ? clue : 'COLOR';
   const localOddOutClues = hasOddOut ? oddOutClues : null;
   const localHint = hasOddOut ? hint : '';
-  const taxonomyMode = showTaxonomy || hasOddOut || hasEyeSpy || forceCategoryMode || blindspotMode;
+  const taxonomyMode = showTaxonomy || hasOddOut || hasEyeSpy || !!modeComposition?.scannerLayer || forceCategoryMode || blindspotMode;
   const targetSources = activeTargets.map(entity => assetRegistry.resolve(emojiAssetId(entity.emoji.hexcode))?.src);
   const clueSource = scannerEmoji ? assetRegistry.resolve(emojiAssetId(scannerEmoji.hexcode))?.src : undefined;
   const [targetIcons, setTargetIcons] = useState(targetSources);

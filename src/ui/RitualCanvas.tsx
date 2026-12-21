@@ -2,12 +2,13 @@ import { useEffect, useRef } from 'preact/hooks';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
 import { unlockSliderPositions, type CoralLineSnapshot, type FieldEntity, type UnlockDirection } from '../core/RoundEngine';
-import type { YarnballSnapshot } from '../modifiers/ModifierRuntime';
+import type { ActiveModeComposition, YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
 
 type ActiveRegion = { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
 
 export interface RitualCanvasProps {
+  readonly modeComposition?: ActiveModeComposition;
   readonly entities: readonly FieldEntity[];
   readonly synergyIds?: readonly string[];
   readonly bossPatternIndex?: number;
@@ -148,7 +149,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
@@ -565,6 +566,7 @@ export function RitualCanvas({ entities, synergyIds = [], bossPatternIndex = 0, 
       ref={canvasRef}
       class="ritual-canvas"
       data-synergies={synergyIds.join(' ')}
+      data-mode-composed={modeComposition?.composed ? 'true' : 'false'}
       style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {

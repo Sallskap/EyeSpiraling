@@ -813,6 +813,21 @@ describe('RoundEngine', () => {
     engine.tick(GAME_CONFIG.standardRound.durationMs);
     expect(engine.snapshot().souls).toBeGreaterThanOrEqual(35);
   });
+  it('keeps the three cult composition layers and converts click Heart damage into corruption', () => {
+    const leaking = MODIFIER_REGISTRY.getHazard('LEAKING_LIFE')!;
+    const engine = new RoundEngine(oddOutCatalog, 'composed-cult-click-corruption', {
+      cultStack: ['TECH', 'HASTUR', 'NYARLATHOTEP'], modifiers: [{ modifier: leaking, stacks: 3 }],
+    });
+    engine.startRound(800, 600, 'TECH');
+    const before = engine.snapshot();
+    expect(before.modeComposition).toMatchObject({ composed: true, spatialLayer: 'StD', targetLayer: 'OddOut', scannerLayer: 'EyeSpy', clickDamageToCorruption: true });
+    expect(before.splitField).toBe(true);
+    expect(before.scannerUsesTaxonomy).toBe(true);
+    expect(before.scannerOddOutClues).not.toBeNull();
+    engine.clickHeart((before.leakingLife!.heartIndex + 1) % before.hearts);
+    expect(engine.snapshot().hearts).toBe(before.hearts);
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+  });
   it('spawns Leaking Life apparitions at the stack-scaled cadence', () => {
     const leaking = MODIFIER_REGISTRY.getHazard('LEAKING_LIFE')!;
     const engine = new RoundEngine(catalog, 'leaking-life-cadence', { modifiers: [{ modifier: leaking, stacks: 2 }] });

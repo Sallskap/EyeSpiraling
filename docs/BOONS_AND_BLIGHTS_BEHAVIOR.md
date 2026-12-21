@@ -14,6 +14,10 @@ These ten combos are catalogued with their member lists and G-scaled hook descri
 
 ### Blight Combos
 
+### StD / OddOut / EyeSpy composition
+
+When any two or all three are active, `ModifierRuntime.resolveActiveModeComposition` assigns StD the base spatial and spawn layer, OddOut the outlier target definition and shared-category clue layer, and EyeSpy the scanner progression layer. EyeSpy converts click-caused Heart damage into corruption while expiry and other non-click damage retain the normal Heart-loss, Vessel Ward, and bad-end rules. The resolution is shared by `RoundEngine`, `RitualCanvas`, `BottomScanner`, and `App` through the round snapshot.
+
 - **Static Spotter** — Static Flicker, Chromatic Blindness, Seal Breaker, and Sub-Tag Scramble. Temporarily grants non-promotable Complete Eclipse while components remain active; overlap with temporary True Sight Matrix alternates 50/50 each second. Rolls each second for 1s Monochrome (1 / max(1, 6 − G)) and for a clarity-piercing blackout (1 / max(5, 22 − 2G), lasting 0.25G s).
 - **Proliferating Swarm** — Loki's 2 Cents, Wild Proliferation, Intruding Intruders, Addition, and Double Agent. Wild Proliferation adds the other spawn counts, Double Agent joins decoy clusters and ambient pools, and intruder misses cost a full Heart. Non-inverted misses revoke G² Souls; fewer than G manual target clicks in a round costs one Heart and 50G Souls.
 - **Girly Pop Galvanic** — Coral Corralling, Mirror Jitter, Corner Tendril, Bubble Drift, and Double Bubble. Coral/tendril deflect Bubble Drift; Jitter affects any emoji; coral lanes drift cardinally; Tendril sweeps within bounds; Bubble Drift spirals with randomized direction and radius. Mirror Snare hops apply tentacle overlays at min(0.8, 0.2G), hopping G times; Jitter and Tendril/coral contact each roll 5G% for a bubble layer.

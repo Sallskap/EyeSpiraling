@@ -8,7 +8,7 @@ import { CultMechanicRuntime } from '../mechanics/CultMechanics';
 import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
 import { chainLightningCandidates, chainLightningProfile, MODIFIER_REGISTRY, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
-import { ModifierRuntime, NyaRnballRuntime, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
+import { ModifierRuntime, NyaRnballRuntime, resolveActiveModeComposition, type ActiveModeComposition, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { blindCompassMaskedCategory } from '../modifiers/SynergyCatalog';
 
 export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
@@ -113,6 +113,7 @@ export interface FieldEntity {
 export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
 
 export interface RoundSnapshot {
+  readonly modeComposition: ActiveModeComposition;
   readonly status: RoundStatus;
   readonly cult: CultId;
   readonly roundNumber: number;
@@ -566,6 +567,7 @@ export class RoundEngine {
       oddOutDecoy: entity.modifierMarker === 'ODDOUT_DECOY',
     }) : null;
     return {
+      modeComposition: this.modeComposition(),
       status: this.status, cult: this.cult, roundNumber: this.roundNumber,
       hearts: this.hearts, maximumHearts: this.maximumHearts, souls: this.souls, roundRemainingMs: remaining, roundDurationMs: this.roundDurationMs, targetRemainingMs: targetRemaining,
       intrudingSpawnRemainingMs: this.intrudingSpawnRemainingMs,
@@ -1399,7 +1401,8 @@ export class RoundEngine {
     }
     if (this.status !== 'ACTIVE' || !this.modifierRuntime.active('LEAKING_LIFE')) return;
     if (index !== this.leakingLifeHeart || this.leakingLifeCount < Math.max(1, 8 - this.modifierRuntime.count('LEAKING_LIFE'))) {
-      this.loseHeartDirect();
+      if (this.modeComposition().clickDamageToCorruption) this.addModifierCorruption(1);
+      else this.loseHeartDirect();
       this.leakingLifeCount = 0;
       this.leakingLifeHeart = this.layoutRng.int(0, Math.max(1, this.hearts));
       this.leakingLifeRemainingMs = Math.max(1_000, 5_000 - this.modifierRuntime.count('LEAKING_LIFE') * 1_000);
@@ -1848,7 +1851,11 @@ export class RoundEngine {
   }
 
   private isSpotDifferenceSplit(): boolean {
-    return this.activeCultIds.includes('TECH') || this.modifierRuntime.active('W4Y') || this.modifierRuntime.count('DIRECTIONAL_INDICATION') >= 2;
+    return this.modeComposition().spatialLayer === 'StD' || this.modifierRuntime.active('W4Y') || this.modifierRuntime.count('DIRECTIONAL_INDICATION') >= 2;
+  }
+
+  private modeComposition(): ActiveModeComposition {
+    return resolveActiveModeComposition(this.activeCultIds.includes('TECH'), this.activeCultIds.includes('HASTUR'), this.activeCultIds.includes('NYARLATHOTEP'));
   }
 
   private oppositeSide(target: MutableFieldEntity): 0 | 1 {

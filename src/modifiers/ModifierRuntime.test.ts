@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { MODIFIER_REGISTRY } from './ModifierCatalog';
 import { BOON_CATALOG, BLIGHT_CATALOG } from './ModifierCatalog';
-import { ModifierRuntime, NyaRnballRuntime } from './ModifierRuntime';
+import { ModifierRuntime, NyaRnballRuntime, resolveActiveModeComposition } from './ModifierRuntime';
 import { SYNERGY_CATALOG } from './SynergyCatalog';
 import { SPEC_BLIGHT_DEFINITIONS } from './ModifierCatalogSpecData';
 
 describe('modifier runtime', () => {
+  it('resolves every pairwise and three-way cult composition into stable ownership layers', () => {
+    for (const [std, oddOut, eyeSpy] of [[true, true, false], [true, false, true], [false, true, true], [true, true, true]] as const) {
+      const result = resolveActiveModeComposition(std, oddOut, eyeSpy);
+      expect(result.composed).toBe(true);
+      expect(result.spatialLayer).toBe(std ? 'StD' : null);
+      expect(result.targetLayer).toBe(oddOut ? 'OddOut' : null);
+      expect(result.scannerLayer).toBe(eyeSpy ? 'EyeSpy' : null);
+      expect(result.clickDamageToCorruption).toBe(eyeSpy);
+    }
+    expect(resolveActiveModeComposition(true, false, false).composed).toBe(false);
+  });
   it('composes stat changes from current values and honors safety clamps', () => {
     const steady = MODIFIER_REGISTRY.getBoon('STEADY_HAND')!;
     const heavy = MODIFIER_REGISTRY.getHazard('HEAVY_HAND')!;

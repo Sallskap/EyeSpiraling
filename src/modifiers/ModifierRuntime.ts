@@ -3,6 +3,25 @@ import { applyModifierDelta } from './ModifierCatalog';
 import { SYNERGY_CATALOG, synergyGroupStack, type ModifierSynergy } from './SynergyCatalog';
 
 export interface ModifierLoadoutEntry { readonly modifier: IModifierDefinition; readonly stacks?: number; }
+export interface ActiveModeComposition {
+  readonly std: boolean;
+  readonly oddOut: boolean;
+  readonly eyeSpy: boolean;
+  readonly activeCount: number;
+  readonly composed: boolean;
+  readonly spatialLayer: 'StD' | null;
+  readonly targetLayer: 'OddOut' | null;
+  readonly scannerLayer: 'EyeSpy' | null;
+  readonly clickDamageToCorruption: boolean;
+}
+/** One precedence resolution shared by gameplay and presentation. */
+export function resolveActiveModeComposition(std: boolean, oddOut: boolean, eyeSpy: boolean): ActiveModeComposition {
+  const activeCount = Number(std) + Number(oddOut) + Number(eyeSpy);
+  const composed = activeCount >= 2;
+  return { std, oddOut, eyeSpy, activeCount, composed,
+    spatialLayer: std ? 'StD' : null, targetLayer: oddOut ? 'OddOut' : null,
+    scannerLayer: eyeSpy ? 'EyeSpy' : null, clickDamageToCorruption: composed && eyeSpy };
+}
 export interface YarnballSnapshot { readonly x: number; readonly y: number; readonly anchors: readonly { readonly x: number; readonly y: number }[]; }
 
 export class NyaRnballRuntime {
