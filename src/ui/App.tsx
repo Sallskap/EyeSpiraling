@@ -8,6 +8,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager';
 import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
 import { DraftManager } from '../modifiers/DraftManager';
+import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { formatComponentSynergies } from '../modifiers/SynergyReveal';
 import { shouldIgnoreHotkey } from './menuKeyboard';
@@ -1220,7 +1221,7 @@ export function App() {
     : setup?.isGauntlet
       ? GAUNTLET_CULTS.slice(0, setup.round).includes('TECH')
       : setup?.isAzathoth === true;
-  const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive || round.modeComposition.spatialLayer === 'StD', cthulhuEncounter?.phase) || directionalRules.activatesSpotDifference;
+  const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive || modeCompositionHas(round.modeComposition, 'StD') || round.modeComposition.spatialLayer === 'StD', cthulhuEncounter?.phase) || directionalRules.activatesSpotDifference;
   const arenaTheme = setup?.isGauntlet || setup?.isAzathoth ? 'HOMECOMING' : cult;
   const background = pixelBackground ?? fieldBackground(arenaTheme, entities.map((entity) => entity.emoji), monochromeField);
   const activeAbilityStacks = inventory.boons.filter(id => id === 'MINIGAME_TIME_DILATION').length;

@@ -22,6 +22,11 @@ export function resolveActiveModeComposition(std: boolean, oddOut: boolean, eyeS
     spatialLayer: std ? 'StD' : null, targetLayer: oddOut ? 'OddOut' : null,
     scannerLayer: eyeSpy ? 'EyeSpy' : null, clickDamageToCorruption: composed && eyeSpy };
 }
+/** Canonical composition query for the engine, field, scanner, and application HUD. */
+export function modeCompositionHas(composition: ActiveModeComposition | undefined, layer: 'StD'|'OddOut'|'EyeSpy'): boolean {
+  if (!composition || composition.activeCount < 2) return false;
+  return layer === 'StD' ? composition.spatialLayer === 'StD' : layer === 'OddOut' ? composition.targetLayer === 'OddOut' : composition.scannerLayer === 'EyeSpy';
+}
 export interface YarnballSnapshot { readonly x: number; readonly y: number; readonly anchors: readonly { readonly x: number; readonly y: number }[]; }
 
 export class NyaRnballRuntime {

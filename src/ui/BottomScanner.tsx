@@ -1,5 +1,6 @@
 import type { FieldEntity, RoundStatus, SplitSide } from '../core/RoundEngine';
 import type { ActiveModeComposition } from '../modifiers/ModifierRuntime';
+import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import type { RefObject } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -221,8 +222,8 @@ function ScannerUnit({ modeComposition, synergyIds = [], ownedModifierIds = [], 
   const effectiveMaskedBadges = applySubTagTether([...new Set([...maskedBadges, ...resolveBlindspotMaskedBadges(blindspotStacks, attributeLock, sealBreakerStacks, unitIndex)])], subTagScrambleStacks, subTagTetherStacks);
   const blindspotClues = !crispEffective && blindspotStacks > 0 && !showTaxonomy && !forceCategoryMode && target ? resolveBlindspotClues(target.emoji, activeTargets, emojiCatalog, blindspotStacks, attributeLockAppliesToScanner(attributeLock, sealBreakerStacks, unitIndex)) : [];
   const blindspotMode = blindspotClues.length > 0;
-  const hasOddOut = modeComposition?.targetLayer === 'OddOut' || scannerMechanics.includes('OddOut');
-  const hasEyeSpy = modeComposition?.scannerLayer === 'EyeSpy' || scannerMechanics.includes('EyeSpy');
+  const hasOddOut = modeCompositionHas(modeComposition, 'OddOut') || scannerMechanics.includes('OddOut');
+  const hasEyeSpy = modeCompositionHas(modeComposition, 'EyeSpy') || scannerMechanics.includes('EyeSpy');
   const scannerVisible = visible && (!hasOddOut || oddOutVisible);
   const scannerClue = hasEyeSpy ? clue : 'COLOR';
   const localOddOutClues = hasOddOut ? oddOutClues : null;

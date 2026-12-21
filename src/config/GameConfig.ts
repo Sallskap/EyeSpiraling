@@ -1,5 +1,6 @@
 /** All rule values are centralized so later gameplay milestones do not hard-code tuning. */
 export const GAME_CONFIG = {
+  difficultyProfile: { default: 'standard' as DifficultyProfile, active: ['standard', 'homecoming'] as readonly DifficultyProfile[], optIn: ['nightmare_insanity'] as readonly DifficultyProfile[] },
   presentation: { title: 'EyeSpiraling', canvasBackground: '#09090b' },
   hearts: { max: 3 },
   standardRound: { count: 5, durationMs: 48_000, intruderShrinkMs: 10_000 },
@@ -50,6 +51,11 @@ export const GAME_CONFIG = {
   modifiers: { shrinkExpiryMitigationUsesRegistryHook: true },
   endingCompositions: { useOpenMojiLayers: true, allowPositionedTextAsciiAndSvg: true },
 } as const;
+
+export type DifficultyProfile = 'standard' | 'homecoming' | 'nightmare_insanity';
+export function difficultyEnabled(profile: DifficultyProfile, gate: DifficultyProfile): boolean {
+  return profile === gate || (profile === 'homecoming' && gate === 'standard');
+}
 
 export type TargetExpiryEncounter = 'STANDARD' | 'BOSS' | 'AZATHOTH';
 /** Base target window before any active Boon, Blight, or mechanic adjustments. */

@@ -203,3 +203,10 @@ The catalog also contains Omniscient Sightline, Anchored Sanctuary, Fortune of V
 # Synergy Runtime
 
 Synergies activate only when all catalog members are owned. `ModifierRuntime.executeComboHooks` dispatches named combo callers at gameplay event boundaries and `RoundEngine` applies their gameplay effects. DraftManager owns temporary Blight synergy members for Chaotic Decay and expires them with their round token. App routes Fortune of Vault's guarded **1** and **2** casts, Nya-rcoleptic shop procs, and HUD state. RitualCanvas and BottomScanner render combo-driven target and scanner visuals. Blind Compass feeds directional masking into the scanner: left/down directions hide MAIN, up/right hide COLOR, and a flip preserves that mask for `1s × G`. Full component lists and effect values are in `BOONS_AND_BLIGHTS_BEHAVIOR.md`; implementation paths are audited in `BOONS_AND_BLIGHTS_CODE_AUDIT.md`.
+# Boss escalation runtime baseline
+
+Boss definitions are catalogued in `src/mechanics/BossBlueprint.ts`. The catalog separates phase labels, cycle definitions, intervention trigger classes, native durations, priorities, and mutual-exclusion groups from the encounter state machine. `CycleManager` advances native cycle durations independently, enforces configurable Azathoth phase caps, and reports evictions. `ModalPauseGate` provides a deduplicated FIFO slot for blocking prompts and reports active pause reasons. Standard and Homecoming are the enabled difficulty profiles; Nightmare/Insanity gated cycles remain opt-in.
+
+Azathoth phase timings remain owned by `BossEngine` (120s and 60s remaining boundaries). Rotation cadence is separate from each injected cycle lifetime. Standard Azathoth excludes Pay to Win; RuleFlip and Circle Hex-again's high-friction interactions are marked for Nightmare/Insanity gating.
+
+When StD, OddOut, and EyeSpy overlap, the canonical composition resolver assigns spatial spawning to StD, outlier selection to OddOut, and scanner/click-damage behavior to EyeSpy. `modeCompositionHas` is the shared UI/runtime query for composed layers.
