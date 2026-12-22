@@ -1,6 +1,6 @@
 # **EyeSpiraling — Game Design Bible**
 
-**Decision precedence:** Definitive owner answers in `docs/OPEN_QUESTIONS.md` override earlier provisional or conflicting wording in this Bible. Unanswered questions continue to use their documented provisional defaults.
+**Scope:** This file is lore and design canon. Runtime mechanics, configuration, active UI behavior, and balance values are defined by `src/config/GameConfig.ts`, the live engines, and the current mechanics documents. Narrative examples below do not override those sources.
 
 # **1\. Core Concept & Visual Identity**
 
@@ -175,8 +175,6 @@ The Final Stage comprises 6 consecutive 100-second encounters (5s per target). E
 
 ## **Final Stage Narrative Hooks**
 
-* `[TODO — Dialogue to be written later]`  
-  * **Trigger:** The first instance in the Final Stage where Nyarlathotep drastically reduces the visible on-screen emoji entity count.
 
 # **7\. Final Boss: Azathoth & The Two True Endings**
 

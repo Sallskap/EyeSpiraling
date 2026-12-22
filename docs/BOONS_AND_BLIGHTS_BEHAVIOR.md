@@ -434,7 +434,7 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 23 · Mythic: 10 · Legendary: 
 - **Scanner flash:** TECH forced-category mode doubles the adjusted image flash window after flash bonuses. Static Flicker's delay is a separate offset, not part of the multiplier.
 - **Shop separation:** Nya-rcoleptic Shop has independent Boon offers, prices, freezes, rerolls, and free-pick state; zero Blight slots/picks; and stack-scaled Heart recovery offers. The regular round-end shop keeps the standard mixed draft.
 - **Machine Learning:** round learning counters reset at round start; only target/ambient hits, chamber-edge misses, and target escapes enter the learning sample. Interior blanks/absorbed clicks do not.
-- **Spec parity:** This current docs reference and the active Codex prompting tab govern modifier roster, scope, tier, cost, stack cap, and modifier-specific behavior. The behavior index records audited runtime consumers and regressions; disagreements are summarized in `docs/BOONS_AND_BLIGHTS_CODE_AUDIT.md`. Reserved Dagon/Brotherhood slots and dialogue marked TODO remain documentation-only by design.
+- **Spec parity:** The runtime catalogs, `GameConfig`, and regression tests govern live mechanics. This behavior index records modifier consumers; boss and phase behavior is described in `GAME_SYSTEMS_AND_MECHANICS.md`. Lore-only design material in `attached_assets/docs/Game_Design_Bible.md` does not override runtime rules.
 
 ## Verification references
 

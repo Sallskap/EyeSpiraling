@@ -14,6 +14,7 @@ export interface RitualCanvasProps {
   readonly synergyIds?: readonly string[];
   readonly bossPatternIndex?: number;
   readonly bossCycleIds?: readonly string[];
+  readonly viewportFlipped?: boolean;
   readonly onFieldClick: (x: number, y: number) => void;
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
@@ -151,7 +152,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
@@ -572,27 +573,27 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
       data-mode-composed={modeComposition?.composed ? 'true' : 'false'}
       data-boss-cycles={bossCycleIds.join(' ')}
       data-composed-spatial-layer={composedSpatial ? 'std' : 'inactive'}
-      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined }}
+      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined, transform: viewportFlipped ? 'scaleX(-1)' : undefined }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
         canvas.setPointerCapture(event.pointerId);
-        onPointerDown?.(event.clientX - bounds.left, event.clientY - bounds.top);
+        onPointerDown?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top);
       }}
       onPointerUp={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
-        consumedSliderClickRef.current = onPointerUp?.(event.clientX - bounds.left, event.clientY - bounds.top) ?? false;
+        consumedSliderClickRef.current = onPointerUp?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top) ?? false;
       }}
       onClick={(event) => {
         if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
-        const x = event.clientX - bounds.left;
+        const x = viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left;
         const y = event.clientY - bounds.top;
         const line = coralLineRef.current;
         const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= 12;
@@ -603,7 +604,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
-        onPointerMove?.(event.clientX - bounds.left, event.clientY - bounds.top, event.pointerType);
+        onPointerMove?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top, event.pointerType);
       }}
       onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}
     />

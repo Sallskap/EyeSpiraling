@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { assetRegistry, emojiAssetId, registerEmojiAssets } from '../assets/AssetRegistry';
-import { GAME_CONFIG, targetExpiryMs } from '../config/GameConfig';
+import { GAME_CONFIG, dagonNonPinballDrainMultiplier, targetExpiryMs } from '../config/GameConfig';
 import { GameStateMachine } from '../core/GameStateMachine';
 import { EventBus } from '../core/EventBus';
 import type { GameState } from '../core/GameStateMachine';
@@ -29,6 +29,7 @@ import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { BottomScanner, blindspotOverridesScannerProtection, effectiveSubTagScrambleStacks, modifierPreviewState, scannerBlightsForceCategoryMode } from './BottomScanner';
 import { AssetGallery } from './AssetGallery';
 import { RitualCanvas } from './RitualCanvas';
+import { PuzzlePrison } from './PuzzlePrison';
 import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
 import { SaveFileFlow } from './SaveFileFlow';
@@ -101,6 +102,9 @@ export function App() {
   const [hideAllScanners, setHideAllScanners] = useState(readScannersHidden);
   const [paused, setPaused] = useState(false);
   const [bossPrompt, setBossPrompt] = useState<{ id: BlockingModalId; expiresAt: number } | null>(null);
+  const [puzzlePrisonActive, setPuzzlePrisonActive] = useState(false);
+  const [hasturViewportFlip, setHasturViewportFlip] = useState(false);
+  const [bossHud, setBossHud] = useState<{ phase: number; overdrive: boolean } | null>(null);
   const [shopOverlayOpen, setShopOverlayOpen] = useState(false);
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
   const [vaultProtectionSelection, setVaultProtectionSelection] = useState<readonly string[]>([]);
@@ -344,11 +348,17 @@ export function App() {
             }
             const ability = minigameAbilityRef.current;
             const minigameDelta = fixedStep * (ability.active ? minigameSlowFactor(currentModifierEntries().filter(entry => entry.modifier.id === 'MINIGAME_TIME_DILATION').length) : 1);
+            const bossAtStep = bossRef.current?.snapshot();
+            const nonPinballDrainScale = bossAtStep?.boss === 'DAGON'
+              ? dagonNonPinballDrainMultiplier(bossAtStep.phase, !!runSetupRef.current?.isGauntlet) : 1;
             engineRef.current.tick(fixedStep);
-            if (chessRef.current) engineRef.current.setChamberClockPaused(chessRef.current.chamberClockPaused);
+            const currentBoss = bossRef.current?.snapshot();
+            const dagonPoolPause = currentBoss?.boss === 'DAGON' && !!poolRef.current && poolRef.current.outcome === 'PLAYING';
+            engineRef.current.setDagonPoolPaused(dagonPoolPause);
+            engineRef.current.setChamberClockPaused(!!chessRef.current?.chamberClockPaused || dagonPoolPause);
             const pool = poolRef.current;
             if (pool && engineRef.current.snapshot().status === 'ACTIVE') {
-              pool.tick(minigameDelta);
+              pool.tick(minigameDelta * nonPinballDrainScale);
               if (pool.outcome === 'CLEAR' && !handledPoolOutcomesRef.current.has(pool) && firstTriggerGateRef.current.trigger === null) {
                 handledPoolOutcomesRef.current.add(pool);
                 resolveFirstMinigameTrigger(0, 'POOL_WIN');
@@ -743,11 +753,33 @@ export function App() {
             pausedRef.current = true; setPaused(true); setBossPrompt({ id: active.id, expiresAt: Date.now() + active.expiresAt - gate.snapshot().now });
           }
         }
-      } else engine.applyBossIntervention(event.id);
+      } else if (event.id === 'puzzle-prison') { bossEngine?.evictCycle('pin-cycle'); setPuzzlePrisonActive(true); }
+      else engine.applyBossIntervention(event.id);
     });
-    roundEvents.on('BOSS_CYCLE_STATE', event => engine.setBossCycleState(event.active.map(cycle => cycle.id), bossModalGateRef.current.paused));
+    roundEvents.on('PHASE_CHANGED', () => {
+      const boss = bossEngine?.snapshot();
+      if (boss) setBossHud({ phase: boss.phase, overdrive: boss.overdrive });
+      setPuzzlePrisonActive(boss?.boss === 'TECH' && boss.phase === 2);
+      setHasturViewportFlip(boss?.boss === 'HASTUR' && boss.phase === 2);
+    });
+    roundEvents.on('OVERDRIVE_STARTED', () => setBossHud(current => current ? { ...current, overdrive: true } : current));
+    roundEvents.on('OVERDRIVE_ENDED', () => setBossHud(current => current ? { ...current, overdrive: false } : current));
+    roundEvents.on('BOSS_CYCLE_STATE', event => {
+      const ids = event.active.map(cycle => cycle.id);
+      engine.setBossCycleState(ids, bossModalGateRef.current.paused);
+      if (ids.includes('pin-cycle')) {
+        setHasturViewportFlip(false);
+        if (bossEngine?.snapshot().boss === 'TECH' && bossEngine.snapshot().phase === 2) bossEngine.evictCycle('pin-cycle');
+      }
+      if (ids.includes('puzzle-prison')) { setPuzzlePrisonActive(false); setHasturViewportFlip(false); }
+    });
     roundEvents.on('AZATHOTH_CYCLES_CHANGED', event => engine.setBossCycleState(event.cycles, bossModalGateRef.current.paused));
     if (bossEngine) engine.setBossCycleState(bossEngine.snapshot().activeCycles.map(cycle => cycle.id), false);
+    const startsPuzzlePrison = bossEngine?.snapshot().boss === 'TECH' && bossEngine.snapshot().phase === 2;
+    setPuzzlePrisonActive(startsPuzzlePrison);
+    if (startsPuzzlePrison) bossEngine?.evictCycle('pin-cycle');
+    setHasturViewportFlip(bossEngine?.snapshot().boss === 'HASTUR' && bossEngine.snapshot().phase === 2);
+    setBossHud(bossEngine ? { phase: bossEngine.snapshot().phase, overdrive: bossEngine.snapshot().overdrive } : null);
     engine.subscribe(setRound);
     if (roundNumber === 1 || chosen === 'TEST') nyaRcolepticScheduleRef.current = initialNyaRcolepticSchedule;
     engine.startRound(fieldSizeRef.current.width, fieldSizeRef.current.height, chosen, deferInitialSpawns);
@@ -1415,11 +1447,14 @@ export function App() {
       <section class="game-layout">
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
-          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`}>
-            <RitualCanvas modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${hasturViewportFlip ? ' hastur-viewport-flipped' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`} style={{ '--phase-canvas-blur': godMachineHomecomingP2 ? `${GAME_CONFIG.godMachine.blurStrength * 4}px` : undefined }}>
+            {bossHud && <div class={`boss-phase-indicator${bossHud.overdrive ? ' overdrive' : ''}`} role="status">PHASE {bossHud.phase}{bossHud.overdrive ? ' · OVERDRIVE' : ''}</div>}
+            <RitualCanvas modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} viewportFlipped={hasturViewportFlip} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />
+            {puzzlePrisonActive && <PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns} onSolved={() => setPuzzlePrisonActive(false)} />}
+            {hasturViewportFlip && <button class="hastur-flip-toggle" type="button" onClick={() => setHasturViewportFlip(value => !value)}>FLIP VIEWPORT</button>}
             {((gamePhase === 'BOSS_ACTIVE' && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase >= 2) || godMachineHomecomingP2) && <div class="gm-points">POINTS · {round.souls}</div>}
             {ready && <div class="field-prompt"><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></div>}
             {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{gamePhase === 'ROUND_ENDING' ? <button onClick={openShop}>OPEN SHOP</button> : gamePhase === 'GAUNTLET_TRANSITION' ? <button onClick={() => { shopRef.current?.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[gauntletRound] ?? 0); transitionTo('SHOP'); }}>OPEN HOMECOMING SHOP</button> : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : <button onClick={goToTitle}>TITLE</button>}</div>}

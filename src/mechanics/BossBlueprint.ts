@@ -2,9 +2,17 @@ import type { DifficultyProfile } from '../config/GameConfig';
 
 export type PatronId = 'LoL' | 'CoC' | 'ToT' | 'CoH' | 'TB' | 'NN' | 'Azathoth';
 export interface CycleSpec { readonly id: string; readonly label: string; readonly durationMs: number; readonly priority: number; readonly group?: 'rule-disable' | 'control-viewport'; readonly nightmareOnly?: boolean; }
-export interface InterventionSpec { readonly id: string; readonly trigger: 'Action' | 'Random'; readonly label: string; readonly nightmareOnly?: boolean; readonly specStatus?: 'specified' | 'derived-baseline'; }
+export interface InterventionSpec { readonly id: string; readonly trigger: 'Action' | 'Random' | 'click' | 'miss' | 'clear' | 'expire' | 'corruption' | 'bubble-pop' | 'phase-transition' | 'last-second'; readonly label: string; readonly nightmareOnly?: boolean; readonly specStatus?: 'specified' | 'derived-baseline'; }
 const cycles = (entries: readonly (readonly [string, string, number, number, CycleSpec['group']?, boolean?])[]): readonly CycleSpec[] => entries.map(([id,label,durationMs,priority,group,nightmareOnly])=>({id,label,durationMs,priority,group,nightmareOnly}));
-const actions = (labels: readonly string[]): readonly InterventionSpec[] => labels.map((label,index)=>({id:label.toLowerCase().replace(/[^a-z0-9]+/g,'-'),label,trigger:index===0?'Action':'Random'}));
+const actionTriggers: Readonly<Record<string, InterventionSpec['trigger']>> = {
+  'hazy-loan':'clear','orphan-tax':'expire','severed-thread':'miss','swarm-dividend':'clear','copy-cull':'miss','halia-s-overdraft':'corruption',
+  'pressure-check':'bubble-pop','brackish-eddy':'click','shell-barnacle':'expire','trench-crunch':'expire','brine-snag':'click','straight-harpoon':'click','abyssal-backwash':'bubble-pop',
+  'bus-lock':'miss','laser-trace':'click','parity-check':'clear','puzzle-prison':'phase-transition','kernel-fault':'click','watchdog-trip':'expire','swipe-interrupt':'click',
+  'seekout':'clear','pickout':'click','all-illusion':'miss','stage-slip':'miss','drag-snap':'miss','bloom-snare':'miss','false-choir':'expire','encore-lock':'corruption',
+  'sign-surge':'click','drain-tax':'miss','forge-spark':'clear','socket-jam':'click','pocket-shuffle':'miss','quota-audit':'clear','meltdown-trim':'expire',
+  'ledger-audit':'clear','debt-ripple':'corruption','pay-to-win':'last-second','wild-reroll':'expire','covenant-break':'corruption',
+};
+const actions = (labels: readonly string[]): readonly InterventionSpec[] => labels.map((label)=>{ const id=label.toLowerCase().replace(/[^a-z0-9]+/g,'-'); return {id,label,trigger:actionTriggers[id]??'Random'}; });
 const derived = (labels: readonly string[]): readonly InterventionSpec[] => actions(labels).map(item => ({ ...item, specStatus: 'derived-baseline' }));
 export const BOSS_BLUEPRINTS: Readonly<Record<PatronId, { readonly phases: readonly { readonly title: string; readonly cycles: readonly CycleSpec[]; readonly interventions: readonly InterventionSpec[] }[] }>> = {
   LoL:{phases:[{title:'Proliferation & Tithe',cycles:cycles([['cohort-quota','Cohort Quota Check',7500,70],['cross-cult-ledger','Cross-Cult Ledger',15000,60]]),interventions:actions(['Fecund Spike','Hazy Loan','Mirror Debt','Orphan Tax','Severed Thread'])},{title:'Severed Bargain',cycles:cycles([['ambient-spill','Ambient Spill',7500,70],['tithe-conversion','Tithe Conversion',12500,60]]),interventions:actions(['Swarm Dividend','Bargain Audit','Copy Cull','Ledger Tax',"Halia’s Overdraft"])}]},
@@ -32,6 +40,7 @@ export class CycleManager {
     return this.active.some(c=>c.id===spec.id);
   }
   tick(ms:number): void { if(ms<=0)return; this.now+=ms; this.active=this.active.flatMap(c=>{const remainingMs=c.remainingMs-ms; return remainingMs>0?[{...c,remainingMs}]:[];}); }
+  evict(id:string): boolean { const before=this.active.length; this.active=this.active.filter(c=>c.id!==id); if(this.active.length===before)return false; this.evicted.push(id); return true; }
   snapshot(){return {active:this.active.map(c=>({...c})),evicted:this.evicted.splice(0),now:this.now};}
   clear(){this.active=[]; this.evicted=[];}
 }

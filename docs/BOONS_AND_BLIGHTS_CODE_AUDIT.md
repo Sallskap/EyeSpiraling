@@ -1,5 +1,7 @@
 # Boons and Blights: Code Audit
 
+This is a maintained source map and regression index, not a release-status log. Claims below should be read against the current source/tests named in each bullet; historical counts and feature rollout notes are not normative. Boss phase/UI behavior and mode composition are maintained in `GAME_SYSTEMS_AND_MECHANICS.md`.
+
 ## Tier, save-prompt, Pinball access, and scanner timing regression coverage
 - Pinball shop/editor access is free whenever a Pinball panel is available outside a live round. `PINBALL_PARTS_BOON` (Circuitwright) grants the live-round exception; `canEditPinballBoard` keeps the ordinary live lock when it is absent.
 - Fleeting Omen applies its stack-plus-one cap and 500 ms floor to scanner clue visibility, leaving target expiry timers unchanged.

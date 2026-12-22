@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_CONFIG, targetExpiryMs } from './GameConfig';
+import { GAME_CONFIG, dagonNonPinballDrainMultiplier, targetExpiryMs } from './GameConfig';
 
 describe('GameConfig', () => {
   it('centralizes the spec and answered open-question values', () => {
@@ -20,7 +20,7 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.fecundity.ambientCopyChance).toBe(0.5);
     expect(GAME_CONFIG.girlyPop).toEqual({ hitsToClearPerTarget: 2, soulsPerHit: 1 });
     expect(GAME_CONFIG.spotDifference).toEqual({ scannerFlashMs: 500, baseAnomalyCount: 1, extraCopiesStayOnOriginalSide: true });
-    expect(GAME_CONFIG.oddOut).toEqual({ clusterSize: 7, extraClustersForIntruderIncrease: true, nyarlathotepReducedClusterSize: 3, previousCategoryPenaltyMs: 100 });
+    expect(GAME_CONFIG.oddOut).toEqual({ clusterSize: 7, extraClustersForIntruderIncrease: true, previousCategoryPenaltyMs: 100 });
     expect(GAME_CONFIG.pinball).toEqual({ pointsPerSoul: 1_000, bumperPoints: 100, drainCooldownMs: 3_000, drainHeartPenalty: 1, zeroScoreHeartLoss: 1, scoreBufferAfterHeartLoss: 400 });
     expect(GAME_CONFIG.dagon).toEqual({ startingPoints: 200, p1ExciseBonusPoints: 100, p1DrainPerSec: 50, p2DrainPerSec: 100, overdriveDrainPerSec: 200, otherMinigameP2Multiplier: 2, otherMinigameOverdriveMultiplier: 4 });
     expect(GAME_CONFIG.hastur).toEqual({ p1ScannerWindowMs: 5_000, p2ScannerWindowMs: 1_000, homecomingP1ScannerWindowMs: 3_000, phase1ScannerCategoryIsAbsentFromCluster: true });
@@ -41,5 +41,10 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.azathoth.phase3UsesBossOverdrives).toBe(true);
     expect(GAME_CONFIG.azathoth.trueBadEndingAtZeroHearts).toBe(true);
     expect(GAME_CONFIG.shop.defaultModifierStackLimit).toBe(3);
+  });
+  it('uses configured Dagon non-Pinball multipliers by phase and profile', () => {
+    expect(dagonNonPinballDrainMultiplier(1, false)).toBe(1);
+    expect(dagonNonPinballDrainMultiplier(2, false)).toBe(2);
+    expect(dagonNonPinballDrainMultiplier(2, true)).toBe(4);
   });
 });

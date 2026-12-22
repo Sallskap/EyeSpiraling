@@ -13,7 +13,7 @@ export const GAME_CONFIG = {
   fecundity: { copies: 2, sharedShrinkTimer: true, ambientCopyChance: 0.5 },
   girlyPop: { hitsToClearPerTarget: 2, soulsPerHit: 1 },
   spotDifference: { scannerFlashMs: 500, baseAnomalyCount: 1, extraCopiesStayOnOriginalSide: true },
-  oddOut: { clusterSize: 7, extraClustersForIntruderIncrease: true, nyarlathotepReducedClusterSize: 3, previousCategoryPenaltyMs: 100 },
+  oddOut: { clusterSize: 7, extraClustersForIntruderIncrease: true, previousCategoryPenaltyMs: 100 },
   pinball: {
     pointsPerSoul: 1_000,
     bumperPoints: 100,
@@ -55,6 +55,11 @@ export const GAME_CONFIG = {
 export type DifficultyProfile = 'standard' | 'homecoming' | 'nightmare_insanity';
 export function difficultyEnabled(profile: DifficultyProfile, gate: DifficultyProfile): boolean {
   return profile === gate || (profile === 'homecoming' && gate === 'standard');
+}
+
+export function dagonNonPinballDrainMultiplier(phase: number, homecoming: boolean): number {
+  if (phase < 2) return 1;
+  return homecoming ? GAME_CONFIG.dagon.otherMinigameOverdriveMultiplier : GAME_CONFIG.dagon.otherMinigameP2Multiplier;
 }
 
 export type TargetExpiryEncounter = 'STANDARD' | 'BOSS' | 'AZATHOTH';

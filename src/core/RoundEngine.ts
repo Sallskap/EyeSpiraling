@@ -311,6 +311,7 @@ export class RoundEngine {
   private unlockDragInvalid = false;
   private chamberClockPaused = false;
   private bossModalPaused = false;
+  private dagonPoolPaused = false;
   private bossCycleIds = new Set<string>();
   private graceBufferMs: number;
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
@@ -819,8 +820,11 @@ export class RoundEngine {
       if (this.blindHorizonRemainingMs === 0) this.invokeSynergyHooks('blackout-clear');
     }
     this.tryStartKelvinFreeze();
-    const frozenForTwin = this.proliferatingTwinGraceRemainingMs > 0
-      ? new Set(['round', 'target-shrink', ...this.volatileTargetTimerIds.values()]) : undefined;
+    const frozenForTwin = new Set<string>();
+    if (this.proliferatingTwinGraceRemainingMs > 0 || this.dagonPoolPaused) {
+      frozenForTwin.add('round'); frozenForTwin.add('target-shrink');
+      for (const timerId of this.volatileTargetTimerIds.values()) frozenForTwin.add(timerId);
+    }
     this.timers.tick(deltaMs, frozenForTwin);
     this.proliferatingTwinGraceRemainingMs = Math.max(0, this.proliferatingTwinGraceRemainingMs - deltaMs);
     this.modifierRuntime.tick(deltaMs);
@@ -958,6 +962,7 @@ export class RoundEngine {
 
   clickAt(x: number, y: number, automatic = false): void {
     if (this.status !== 'ACTIVE' || this.unlockDirection || !automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) return;
+    if (!automatic) this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'click' });
     if (!automatic && this.bossCycleIds.has('ambient-spill')) for (let i = 0; i < 5 && this.hasAmbientSpace(); i++) this.spawnAmbient(true);
     this.membraneSynergyRerolls = 0;
     if (this.vesselWardStabilizeMs > 0) { this.notify(); return; }
@@ -988,6 +993,7 @@ export class RoundEngine {
       this.tryHairTriggerConversion();
     }
     else if (hit.kind === 'MISS') {
+      if (!automatic) this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'miss' });
       this.invokeSynergyHooks('miss');
       this.tryHairTriggerConversion();
     }
@@ -1038,7 +1044,7 @@ export class RoundEngine {
       const soapNeedle = this.modifierRuntime.count('SOAP_NEEDLE');
       const wasBubbled = !!target?.bubble;
       const wasShallowed = this.shallowSoulBonus.has(hit.entityId);
-      if (wasBubbled) this.invokeSynergyHooks('bubble-layer', hit.entityId);
+      if (wasBubbled) { this.invokeSynergyHooks('bubble-layer', hit.entityId); this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'bubble-pop', entityId: hit.entityId }); }
       const results = this.mechanics.map((mechanic) => mechanic.targetHit(hit.entityId, extraBubbleHits, soapNeedle));
       const result = {
         cleared: results.every((item) => item.cleared),
@@ -1324,6 +1330,7 @@ export class RoundEngine {
     this.chamberClockPaused = paused;
     this.syncChamberClockFreeze();
   }
+  setDagonPoolPaused(paused: boolean): void { this.dagonPoolPaused = paused; }
 
   /** Live boss-cycle state is consumed by the simulation, not only exposed as HUD telemetry. */
   setBossCycleState(ids: readonly string[], paused: boolean): void {
@@ -1370,7 +1377,7 @@ export class RoundEngine {
       case 'severed-thread': trim(800); break;
       case 'swarm-dividend': this.soulWallet.add(15); trim(250); break;
       case 'bargain-audit': this.scannerHint = 'BOON REFRESH LOCKED'; this.scannerHintRemainingMs = 5_000; break;
-      case 'copy-cull': { const copy = this.activeTargetEntities().at(-1); if (copy) { this.hitboxes.unregister(copy.id); copy.role = 'AMBIENT'; this.ambientEntities.push(copy); this.intrudingTargets = this.intrudingTargets.filter(item => item !== copy); } break; }
+      case 'copy-cull': { const copy = this.activeTargetEntities().at(-1); if (copy) { this.hitboxes.unregister(copy.id); const timerId = this.volatileTargetTimerIds.get(copy.id); if (timerId) { this.timers.unregisterChannel(timerId); this.volatileTargetTimerIds.delete(copy.id); } copy.role = 'AMBIENT'; copy.ambientElapsedMs = 0; copy.ambientLifetimeMs = 6_000; this.ambientEntities.push(copy); this.intrudingTargets = this.intrudingTargets.filter(item => item !== copy); } break; }
       case 'ledger-tax': trim(400); break;
       case 'halia-s-overdraft': this.addModifierCorruption(1 / 3); break;
       case 'current-shear': nudge(-1); break;
@@ -2145,6 +2152,7 @@ export class RoundEngine {
   }
 
   private addModifierCorruption(thirds: number): void {
+    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'corruption' });
     if (this.modifierRuntime.synergyActive('CHAOTIC_DECAY')) thirds *= 2;
     if (thirds > 0 && !(this.modifierRuntime.synergyActive('TITHE_LEDGER') && this.soulLedgerReserve > 0)) this.soulLedgerProgress = 0;
     this.modifierCorruptionThirds += Math.max(0, thirds);
@@ -2279,11 +2287,21 @@ export class RoundEngine {
     let missing = Math.min(this.minimumActiveTentacleOverlays(), entities.length) - entities.filter((entity) => entity.tentacled || entity.tentacleTelegraphing).length;
     for (const entity of entities) {
       if (missing <= 0) break;
-      if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs) {
+      const ambientChance = this.config.cthulhu.tentacledAmbientChance;
+      const ambientEligible = entity.role !== 'AMBIENT' || this.layoutRng.next() < ambientChance;
+      if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs && ambientEligible) {
         entity.tentacleTelegraphing = true;
         entity.telegraphUntilMs = this.simulationTimeMs + 500;
         entity.tentacledUntilMs = entity.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs;
         missing -= 1;
+      }
+    }
+    // Keep the minimum overlay guarantee even when chance rolls reject every ambient candidate.
+    if (missing > 0) for (const entity of entities) {
+      if (missing <= 0) break;
+      if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs) {
+        entity.tentacleTelegraphing = true; entity.telegraphUntilMs = this.simulationTimeMs + 500;
+        entity.tentacledUntilMs = entity.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs; missing -= 1;
       }
     }
   }
@@ -2943,6 +2961,7 @@ export class RoundEngine {
   }
 
   private exciseTarget(entityId: string, soulsAlreadyAwarded = 1, suppressSoul = false, forceSoul = false): void {
+    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'clear', entityId });
     const isPrimary = this.currentTarget?.id === entityId;
     const isCopy = this.fecundityCopy?.id === entityId;
     const isIntruding = this.intrudingTargets.some(entity => entity.id === entityId);
@@ -3020,6 +3039,7 @@ export class RoundEngine {
   }
 
   private expireTarget(entityId: string): void {
+    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'expire', entityId });
     if (!this.currentTarget || this.status !== 'ACTIVE') return;
     if (this.fecundityGroupId !== entityId) return;
     this.humanClickCount += 1;

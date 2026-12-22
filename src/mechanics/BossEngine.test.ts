@@ -43,6 +43,29 @@ describe('BossEngine', () => {
     for (let index = 0; index < 30; index++) boss.tick(1_000);
     expect(interventions).not.toContain('pay-to-win');
   });
+  it('dispatches Action interventions only from matching live gameplay triggers', () => {
+    const events = new EventBus();
+    const fired: string[] = [];
+    events.on('BOSS_INTERVENTION', event => fired.push(event.id));
+    const boss = new BossEngine('boss-action-hook', events);
+    boss.start('TECH');
+    events.emit('BOSS_ACTION_TRIGGER', { trigger: 'click' });
+    expect(fired).toContain('laser-trace');
+    expect(fired).not.toContain('baud-drop');
+  });
+  it('keeps Azathoth overdrive phase-derived instead of timer-derived', () => {
+    const events = new EventBus();
+    const starts = vi.fn(); events.on('OVERDRIVE_STARTED', starts);
+    const boss = new BossEngine('az-overdrive-source', events);
+    boss.start('AZATHOTH');
+    boss.tick(60_000);
+    expect(boss.snapshot().phase).toBe(2);
+    expect(boss.snapshot().overdrive).toBe(false);
+    boss.tick(60_000);
+    expect(boss.snapshot().phase).toBe(3);
+    expect(boss.snapshot().overdrive).toBe(true);
+    expect(starts).toHaveBeenCalledTimes(1);
+  });
   it('can enter Phase 2 immediately when initialized with 50 seconds remaining', () => {
     const boss = new BossEngine('phase-two-start');
     boss.start('LILITH', GAME_CONFIG.bossRound.phase2RemainingMs);
@@ -72,14 +95,10 @@ describe('BossEngine', () => {
     expect(boss.snapshot().phase).toBe(3);
   });
 
-  it('holds Azathoth overdrive until its final 50 seconds', () => {
+  it('activates Azathoth overdrive for the full final phase', () => {
     const boss = new BossEngine(); boss.start('AZATHOTH');
     boss.tick(GAME_CONFIG.azathoth.durationMs - GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1]);
     expect(boss.snapshot().phase).toBe(3);
-    expect(boss.snapshot().overdrive).toBe(false);
-    boss.tick(GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1] - GAME_CONFIG.bossRound.phase2RemainingMs - 1);
-    expect(boss.snapshot().overdrive).toBe(false);
-    boss.tick(1);
     expect(boss.snapshot().overdrive).toBe(true);
   });
   it('slows Azathoth pattern changes by the Flash Crier cadence multiplier', () => {

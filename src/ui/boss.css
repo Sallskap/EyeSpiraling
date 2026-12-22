@@ -1,4 +1,9 @@
-.god-machine-blur { --phase-canvas-blur: 1px; }
 .god-machine-blur .ritual-canvas { filter: blur(calc(var(--line-noise-blur, 0px) + var(--phase-canvas-blur, 0px) + var(--shop-canvas-blur, 0px))); }
+.puzzle-prison-overlay { position:absolute; z-index:8; inset:0; display:grid; gap:4px; padding:12px; background:#09090bea; touch-action:none; }
+.puzzle-prison-tile { border:1px solid #facc15; background:#2a2512; color:#fef3c7; font:clamp(24px,6vw,52px) 'DM Mono',monospace; cursor:grab; }
+.puzzle-prison-tile.dragging { outline:3px solid #facc15; transform:scale(.96); }
+.hastur-flip-toggle { position:absolute; z-index:9; top:10px; left:10px; border:1px solid #facc15; color:#fef3c7; background:#111015; padding:8px; font:9px 'DM Mono',monospace; cursor:pointer; }
+.boss-phase-indicator { position:absolute; z-index:3; left:12px; bottom:12px; border:1px solid #a855f7; background:#09090bee; color:#e9d5ff; padding:7px 9px; font:9px 'DM Mono',monospace; letter-spacing:.1em; pointer-events:none; }
+.boss-phase-indicator.overdrive { border-color:#fb7185; color:#fecdd3; box-shadow:0 0 14px #fb718555; }
 .gm-points { position: absolute; z-index: 2; top: 12px; right: 12px; padding: 8px 10px; border: 1px solid #d4d4d8; background: #09090bee; color: #fafafa; font: 10px 'DM Mono', monospace; letter-spacing: .12em; }
 .heart-slot { position: relative; cursor: pointer; }

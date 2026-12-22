@@ -16,6 +16,7 @@ export interface GameEventMap {
   AZATHOTH_CYCLES_CHANGED: { phase: string; cycles: readonly string[]; evicted: readonly string[] };
   BOSS_INTERVENTION: { boss: string; phase: number; id: string; label: string; specStatus?: 'specified' | 'derived-baseline' };
   BOSS_CYCLE_STATE: { active: readonly { id: string; remainingMs: number; priority: number; pinned: boolean }[]; evicted: readonly string[] };
+  BOSS_ACTION_TRIGGER: { trigger: string; entityId?: string };
   RANDOMIZE_INVENTORY: { cadenceMs: number };
   OVERDRIVE_STARTED: { source: string };
   OVERDRIVE_ENDED: { source: string };
