@@ -45,7 +45,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "Lilith",
     "stackLimit": 5,
-    "description": "- **Other — `(🔁 (Un/Re)cundity)`** (`Scope: CULT_SPECIFIC` | `Tier: Common` | `Cost: 4 Souls` | `Max Stack: x5`):\n  - Removes `1` target copy from the board. If removing a target copy would drop remaining target count below `1` (or `< 2` in Cult/Homecoming gauntlet play), immediately refunds this boon and its `4`-Soul purchase cost, and refreshes the Nyarlathotep shop with `+15%` Rare+ tier appearance chance and a `30%` chance for a `20%–30%` discount on a random shop item.\n  - **What Stacks:** Each stack increases Rare+ tier appearance (`+15%` per stack: `15% / 30% / 45% / 60% / 75%`) and random item discount chances up to a hard `90%` cap.\n  - **What Does Not Stack:** Statutory minimum target guardrails (`1` standard / `2` Cult & Homecoming) and refund cap (never refunds more than paid).",
+    "description": "- **Other — `(🔁 (Un/Re)cundity)`** (`Scope: CULT_SPECIFIC` | `Tier: Common` | `Cost: 4 Souls` | `Max Stack: x5`):\n  - Triggers at `1` copy outside Lilith/Fecundity and at `2` copies while Lilith/Fecundity is active. It removes an added target copy when one remains, refunds the purchase cost for every consumed copy, and refreshes the shop. If there is no added copy to remove, it still refunds and refreshes.\n  - **What Stacks:** Copies accumulate toward the trigger threshold; `2` copies are consumed per Lilith/Fecundity activation.\n  - **What Does Not Stack:** Starting target minimums are preserved; TEST manual editing does not trigger the effect.",
     "cost": 4
   },
   {
@@ -577,7 +577,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "SCANNER",
     "stackLimit": 1,
-    "description": "- **`🔒 Attribute Lock`** (`Rare` | `Cost: 11 Souls` | `Max Stack: x1`): Switches the scanner to category mode and permanently pins the `[MAIN]` category clue against ordinary obfuscation (`x1`).\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
+    "description": "- **`🔒 Attribute Lock`** (`Rare` | `Cost: 11 Souls` | `Max Stack: x1`): When category mode is already active, protects the `[MAIN]` category clue against ordinary obfuscation (`x1`). This Boon does not switch the scanner into category mode.\n  - **What Stacks:** Listed effect scales exactly as specified above at each stack, up to `x1`.\n  - **What Does Not Stack:** Trigger timing and interaction rules remain single-instance unless the listed effect explicitly says otherwise.",
     "cost": 11
   },
   {

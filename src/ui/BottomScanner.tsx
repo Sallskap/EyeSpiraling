@@ -57,13 +57,17 @@ export interface BottomScannerProps {
 export const SCANNER_Z_INDEX = 200;
 export const SCANNER_INSPECTION_Z_INDEX = 10_001;
 export const CATEGORY_MODE_BLIGHT_IDS = [
-  'ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE',
+  'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE',
   'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'SEAL_BREAKER',
   'DIRECTIONAL_INDICATION', 'STATIC_FLICKER',
 ] as const;
 const categoryModeBlightIds = new Set<string>(CATEGORY_MODE_BLIGHT_IDS);
 export function scannerBlightsForceCategoryMode(blights: readonly string[]): boolean {
   return blights.some(id => categoryModeBlightIds.has(id));
+}
+export function scannerInventoryForcesCategoryMode(boons: readonly string[], blights: readonly string[]): boolean {
+  void boons;
+  return scannerBlightsForceCategoryMode(blights);
 }
 
 export function effectiveSubTagScrambleStacks(scrambleStacks: number, tetherStacks: number): number {

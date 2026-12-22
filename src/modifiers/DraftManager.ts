@@ -304,17 +304,20 @@ export class DraftManager implements IShopDraftStub {
     this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
     return true;
   }
-  resolveOneShotBoon(id: string, refund: boolean): number {
-    let index = -1;
-    for (let i = this.boonInventory.length - 1; i >= 0; i -= 1) if (this.boonInventory[i]?.id === id) { index = i; break; }
-    if (index < 0) return 0;
-    const paymentIndex = this.boonInventory.slice(0, index).filter(item => item.id === id).length;
-    this.boonInventory.splice(index, 1);
+  resolveOneShotBoon(id: string, refund: boolean, consumedCopies = 1): number {
+    const indices: number[] = [];
+    for (let i = this.boonInventory.length - 1; i >= 0 && indices.length < Math.max(1, consumedCopies); i -= 1) {
+      if (this.boonInventory[i]?.id === id) indices.push(i);
+    }
+    if (!indices.length) return 0;
     const payments = this.boonPayments.get(id) ?? [];
-    const paid = payments.splice(paymentIndex, 1)[0] ?? 0;
+    const paymentIndices = indices.map(index => this.boonInventory.slice(0, index).filter(item => item.id === id).length);
+    const paid = paymentIndices.reduce((total, index) => total + (payments[index] ?? 0), 0);
+    for (const index of indices) this.boonInventory.splice(index, 1);
+    for (const index of paymentIndices.sort((a, b) => b - a)) payments.splice(index, 1);
     if (!payments.length) this.boonPayments.delete(id);
     else this.boonPayments.set(id, payments);
-    const remaining = Math.max(0, (this.boonCounts.get(id) ?? 1) - 1);
+    const remaining = Math.max(0, (this.boonCounts.get(id) ?? indices.length) - indices.length);
     if (remaining) this.boonCounts.set(id, remaining); else this.boonCounts.delete(id);
     if (refund) {
       this.soulWallet.add(paid);

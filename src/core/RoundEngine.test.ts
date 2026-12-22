@@ -2326,24 +2326,50 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().roundRemainingMs).toBe(roundBefore - 100);
   });
 
-  it('refunds Un/Re-cundity in Lilith when removing one of the two paired intruders would break the two-target minimum', () => {
+  it('triggers Un/Re-cundity at one copy outside Lilith and refunds plus refreshes when no extra remains', () => {
     const wallet = new SoulWallet(20);
     const inventory = new DraftManager('un-recundity-refund', wallet);
-    inventory.configureDraft(1, false, { cult: 'LILITH' });
+    inventory.configureDraft(1, false, { cult: 'CTHULHU' });
     expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
     expect(wallet.balance).toBe(16);
-    const resolved = vi.fn((id: string, refund: boolean) => inventory.resolveOneShotBoon(id, refund));
+    const resolved = vi.fn((id: string, refund: boolean, copies = 1) => inventory.resolveOneShotBoon(id, refund, copies));
     const engine = new RoundEngine(catalog, 'un-recundity-pair', {
+      soulWallet: wallet,
+      cultStack: ['CTHULHU'],
+      modifiers: [{ modifier: MODIFIER_REGISTRY.getBoon('UN_RE_CUNDITY')! }],
+      onOneShotBoonResolved: resolved,
+    });
+    engine.startRound(800, 600, 'CTHULHU');
+    expect(resolved).toHaveBeenCalledWith('UN_RE_CUNDITY', true, 1);
+    expect(wallet.balance).toBe(20);
+    expect(inventory.inventory().boons).toHaveLength(0);
+  });
+
+  it('waits for two Un/Re-cundity copies under Fecundity, then refunds and consumes both together', () => {
+    const wallet = new SoulWallet(20);
+    const inventory = new DraftManager('un-recundity-fecundity-two', wallet);
+    inventory.configureDraft(1, false, { cult: 'LILITH' });
+    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    const resolved = vi.fn((id: string, refund: boolean, copies = 1) => inventory.resolveOneShotBoon(id, refund, copies));
+    const engine = new RoundEngine(catalog, 'un-recundity-fecundity-two', {
       soulWallet: wallet,
       cultStack: ['LILITH'],
       modifiers: [{ modifier: MODIFIER_REGISTRY.getBoon('UN_RE_CUNDITY')! }],
       onOneShotBoonResolved: resolved,
     });
     engine.startRound(800, 600, 'LILITH');
-    expect(resolved).toHaveBeenCalledWith('UN_RE_CUNDITY', true);
+    expect(resolved).not.toHaveBeenCalled();
+    expect(inventory.inventory().boons).toHaveLength(1);
+    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
+    expect(resolved).toHaveBeenCalledTimes(1);
+    expect(resolved).toHaveBeenCalledWith('UN_RE_CUNDITY', true, 2);
     expect(wallet.balance).toBe(20);
     expect(inventory.inventory().boons).toHaveLength(0);
-    expect(engine.snapshot().additionalTargets).toHaveLength(1);
+    const persisted = inventory.inventory();
+    const resumed = new DraftManager('un-recundity-resume', new SoulWallet(wallet.balance));
+    resumed.restoreInventory({ boons: persisted.boons.map(item => item.id), hazards: persisted.hazards.map(item => item.id) });
+    expect(resumed.inventory().boons.some(item => item.id === 'UN_RE_CUNDITY')).toBe(false);
   });
 
   it('refunds Un/Re-cundity acquired during a live Lilith pair without leaving stale modifier state', () => {
@@ -2352,12 +2378,16 @@ describe('RoundEngine', () => {
     inventory.configureDraft(1, false, { cult: 'LILITH' });
     const engine = new RoundEngine(catalog, 'live-un-recundity-pair', {
       soulWallet: wallet,
-      onOneShotBoonResolved: (id, refund) => {
-        inventory.resolveOneShotBoon(id, refund);
+      onOneShotBoonResolved: (id, refund, copies = 1) => {
+        inventory.resolveOneShotBoon(id, refund, copies);
         engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
       },
     });
     engine.startRound(800, 600, 'LILITH');
+    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
+    expect(wallet.balance).toBe(16);
+    expect(inventory.inventory().boons).toHaveLength(1);
     expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
     engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
     expect(wallet.balance).toBe(20);

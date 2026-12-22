@@ -2,7 +2,7 @@
 export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   FOOL_S_BOON: 'Each active target grants one temporary Boon per copy when it appears. The Boons leave when that target is cleared or expires.',
   TIMECUNDITY: 'Targets added by Fecundity stay on the field 0.2 seconds longer per copy.',
-  UN_RE_CUNDITY: 'Removes an extra target copy added by Loki’s 2 Cents. It never removes your starting targets; if no added copy is available, you get your Souls back and the Nyarlathotep shop refreshes.',
+  UN_RE_CUNDITY: 'Triggers at one copy outside Fecundity, or two copies while Lilith/Fecundity is active. It removes an extra target copy when one remains, refunds the consumed copy costs, and refreshes the shop; if no extra copy remains, it still refunds and refreshes.',
   TWIN_RESONANCE: 'Each copy gives active targets and their twins half a second longer. With three copies, one click clears two targets at once.',
   BROOD_VITALITY: 'Adds 20 milliseconds of click grace per copy for every active intruder, helping prevent rapid clicks from counting twice.',
   SIGIL_SEVERANCE: 'Each copy has a 25% chance to cancel a new temporary Blight. With three copies, it also has a 25% chance to cancel a permanent Blight.',
@@ -48,7 +48,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   VESSEL_WARD: 'Once per run, prevents a full loss or bad ending. When fatal damage would remove your last Heart, restores you to 1 Heart, clears fatal corruption, and stabilizes the ritual briefly. Ordinary Heart losses do not use its charge.',
   CRISP_TELEMETRY: 'Keeps one color clue visible per copy, even when the scanner is hidden or a Blight masks color clues.',
   EARLY_WARNING_RING: 'At round start, pulses every emoji once. After that, each copy pulses a random emoji at a time, yellow for targets and blue for others; the pulse changes every three seconds minus your copies, with a half-second minimum.',
-  ATTRIBUTE_LOCK: 'Switches the scanner to category mode and protects the main category clue from ordinary masking. Seal Breaker or a fully stacked Blindspot can override it.',
+  ATTRIBUTE_LOCK: 'When a scanner is already showing category clues, protects the main category clue from ordinary masking. Seal Breaker or a fully stacked Blindspot can override it; this Boon does not force category mode.',
   SUB_TAG_TETHER: 'Restores one subcategory clue per copy against Sub-Tag Scramble, up to three restored clues.',
   OMNISCIENT_LENS: 'Reveals field labels in order: one copy shows the main category, two show the main and subcategory, and three or more also reveal color.',
   QUANTUM_RETICLE: 'Reduces the number of background emojis by three per copy, down to none.',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
+import { activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -16,6 +16,12 @@ describe('BottomScanner modifier hover preview', () => {
   it('forces category mode for every Blight that masks, hides, delays, or scrambles scanner clues', () => {
     for (const id of CATEGORY_MODE_BLIGHT_IDS) expect(scannerBlightsForceCategoryMode([id]), id).toBe(true);
     expect(scannerBlightsForceCategoryMode(['BRISK_DECAY', 'CORNER_TENDRIL'])).toBe(false);
+  });
+  it('never derives forced category mode from Boons, including Court Crier and scanner protection Boons', () => {
+    const boons = ['COURT_CRIER', 'ATTRIBUTE_LOCK', 'SUB_TAG_TETHER', 'CRISP_TELEMETRY', 'TRUE_SIGHT_MATRIX'];
+    expect(scannerInventoryForcesCategoryMode(boons, [])).toBe(false);
+    expect(scannerInventoryForcesCategoryMode(boons, ['STATIC_FLICKER'])).toBe(true);
+    expect(CATEGORY_MODE_BLIGHT_IDS).not.toContain('ATTRIBUTE_LOCK');
   });
   it('keeps scanner cards in a dedicated layer above ordinary HUD panels', () => {
     expect(SCANNER_Z_INDEX).toBeGreaterThan(99);

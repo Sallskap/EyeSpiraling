@@ -186,7 +186,7 @@ export interface RoundEngineOptions {
   readonly onTemporaryBoonGranted?: (intruderId: string, count: number) => void;
   readonly onPermanentBlightGenerated?: (count: number) => void;
   readonly onPlayerClick?: () => void;
-  readonly onOneShotBoonResolved?: (id: string, refund: boolean) => void;
+  readonly onOneShotBoonResolved?: (id: string, refund: boolean, consumedCopies?: number) => void;
   readonly onScannerRefresh?: () => void;
   readonly onTemporaryBlightsConverted?: (count: number) => void;
   readonly onTemporaryBlightsLocked?: (count: number) => void;
@@ -2701,18 +2701,14 @@ export class RoundEngine {
   }
 
   private resolveUnRecundity(): void {
+    if (this.cult === 'TEST') return;
     const stacks = this.modifierRuntime.baseCount('UN_RE_CUNDITY');
-    while (this.handledUnRecundityStacks < stacks && this.currentTarget) {
-      this.handledUnRecundityStacks += 1;
+    const fecundityActive = this.cult === 'LILITH' || this.activeCultIds.includes('LILITH');
+    const triggerCopies = fecundityActive ? 2 : 1;
+    while (this.handledUnRecundityStacks + triggerCopies <= stacks && this.currentTarget) {
+      this.handledUnRecundityStacks += triggerCopies;
       const remainingTargets = this.activeTargetEntities().length;
-      // Fecundity activated by Loki's 2 Cents is an added copy; native Lilith
-      // copies and the Homecoming pair are protected as the starting amount.
-      const minimum = this.homecoming || this.cult === 'LILITH' || this.requestedCultStack.includes('LILITH') ? 2 : 1;
-      const hasCopyAddingHazard = this.modifierRuntime.active('LOKI_S_2_CENTS') || this.modifierRuntime.active('INTRUDING_INTRUDERS');
-      if (!hasCopyAddingHazard || remainingTargets - 1 < minimum) {
-        this.onOneShotBoonResolved?.('UN_RE_CUNDITY', true);
-        continue;
-      }
+      const minimum = fecundityActive ? 2 : 1;
       const extraIntruder = this.intrudingTargets.pop();
       if (extraIntruder) {
         this.hitboxes.unregister(extraIntruder.id);
@@ -2726,7 +2722,9 @@ export class RoundEngine {
         this.onIntruderResolved?.(this.currentTarget.id);
         this.currentTarget = null;
       }
-      this.onOneShotBoonResolved?.('UN_RE_CUNDITY', false);
+      // Every activation pays back the consumed copy cost and refreshes the
+      // shop, whether or not an extra linked target remains to remove.
+      this.onOneShotBoonResolved?.('UN_RE_CUNDITY', true, triggerCopies);
       if (!this.currentTarget) this.spawnTarget();
     }
   }

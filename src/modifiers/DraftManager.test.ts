@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
@@ -10,6 +10,19 @@ import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
 import { CATEGORY_MODE_BLIGHT_IDS } from '../ui/BottomScanner';
 
 describe('modifier catalog and draft lifecycle', () => {
+  it('refunds all consumed Un/Re-cundity copies and refreshes offers in one resolution', () => {
+    const wallet = new SoulWallet(30);
+    const manager = new DraftManager('un-recundity-shop-refresh', wallet);
+    manager.configureDraft(1, false, { cult: 'LILITH' });
+    expect(manager.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    expect(manager.buyBoon('UN_RE_CUNDITY')).toBe(true);
+    const refresh = vi.spyOn(manager as unknown as { refreshAllOffers: () => void }, 'refreshAllOffers');
+    const returned = manager.resolveOneShotBoon('UN_RE_CUNDITY', true, 2);
+    expect(returned).toBe(12);
+    expect(wallet.balance).toBe(30);
+    expect(manager.inventory().boons.some(item => item.id === 'UN_RE_CUNDITY')).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
   it('scales Boon prices by owned stacks and sums bundle copies at their successive rates', () => {
     expect([0, 1, 2].map(owned => boonStackPrice(7, owned))).toEqual([7, 14, 21]);
     expect(boonBundlePrice(7, 1, 2)).toBe(35);
