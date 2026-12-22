@@ -65,6 +65,14 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(saveResumeDestination({ round: 2, lastRound: 2 })).toBe('SHOP');
     expect(saveResumeDestination({ round: 5, lastRound: 5 })).toBe('SHOP');
   });
+  it('persists the Homecoming opening-shop round and elapsed-time selection', () => {
+    let slots = createSaveFile([null, null, null], 100, 'homecoming').slots;
+    slots = updateSaveFile(slots, 'homecoming', { progress: { runActive: true, lastCult: 'HASTUR', round: 4, lastRound: 4, souls: 31, shopSoulsSnapshot: 45, homecomingRound: 4, homecomingTimePercent: 63 } });
+    expect(parseSaveSlots(JSON.stringify(slots))[0]?.progress).toMatchObject({ homecomingRound: 4, homecomingTimePercent: 63, shopSoulsSnapshot: 45 });
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('if (progress.runActive && progress.homecomingRound !== null)');
+    expect(app).toContain('homecomingTimePercent: openingShop.elapsedPercent');
+  });
   it('persists the impatient_patient milestone in a separate achievement registry', () => {
     const storage = new MemoryStorage();
     recordAchievementFlag('impatient_patient', storage);

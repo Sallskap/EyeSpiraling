@@ -13,6 +13,15 @@ describe('GameStateMachine', () => {
     expect(machine.state).toBe('ROUND_ACTIVE');
   });
 
+  it('opens Homecoming Shop from the unlocked ending and allows canceling back to Cult Select', () => {
+    const machine = new GameStateMachine('GOOD_END');
+    machine.transition('SHOP');
+    expect(machine.state).toBe('SHOP');
+    expect(stateFreezesTimers(machine.state)).toBe(true);
+    machine.transition('CULT_SELECT');
+    expect(machine.state).toBe('CULT_SELECT');
+  });
+
   it('follows the standard round and final-stage transitions', () => {
     const machine = new GameStateMachine();
     machine.transition('CULT_SELECT');

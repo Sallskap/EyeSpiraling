@@ -42,7 +42,7 @@ import { fieldBackground, fieldBackgroundFromAssets } from './fieldBackground';
 import { modifierInventoryPreviewItems, VITAL_SIGNS_BLIGHTS_LABEL } from './vitalSigns';
 import { shouldShowCoralLines } from '../mechanics/CthulhuRules';
 import { directionalIndicationRules, shouldShowSpotDifferenceDirection } from '../mechanics/CultMechanics';
-import { homecomingInitialRemainingMs, homecomingLaunchBlockReason } from './homecomingLaunch';
+import { beginHomecomingOpeningShop, cancelHomecomingOpeningShop as rollbackHomecomingOpeningShop, homecomingInitialRemainingMs, homecomingLaunchBlockReason, launchHomecomingOpeningShop, type HomecomingOpeningShop } from './homecomingLaunch';
 import { escapeMenuAction } from './menuKeyboard';
 import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, rollbackShopSouls, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, snapshotShopSouls, usesPricedBoonBundleShop, type NyaRcolepticSchedule } from './shopPause';
 import './boss.css';
@@ -128,6 +128,9 @@ export function App() {
   const soulWalletRef = useRef(new SoulWallet(GAME_CONFIG.shop.initialSouls));
   const vesselWardStateRef = useRef({ spent: false });
   const shopSoulsSnapshotRef = useRef<number>(GAME_CONFIG.shop.initialSouls);
+  const homecomingOpeningShopRef = useRef(false);
+  const homecomingOpeningPercentRef = useRef(0);
+  const homecomingOpeningCheckpointRef = useRef<HomecomingOpeningShop | null>(null);
   const bossRef = useRef<BossEngine | null>(null);
   const bossModalGateRef = useRef(new ModalPauseGate());
   const gauntletRef = useRef<GauntletManager | null>(null);
@@ -461,7 +464,7 @@ export function App() {
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -1029,20 +1032,47 @@ export function App() {
     }
     const manager = new GauntletManager();
     gauntletRef.current = manager;
-    const selectedRound = Math.max(1, Math.min(GAME_CONFIG.gauntlet.roundCount, homecomingStartRound));
+    const openingShop = beginHomecomingOpeningShop(homecomingStartRound, homecomingTimePercent, soulWalletRef.current.balance, GAME_CONFIG.gauntlet.roundCount);
+    const selectedRound = openingShop.round;
     nyaRcolepticScheduleRef.current = initialNyaRcolepticSchedule;
     manager.startAt(selectedRound, homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs));
     const carriedSouls = soulWalletRef.current.balance;
+    vesselWardStateRef.current = { spent: false };
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
-    transitionTo('GAUNTLET_ROUND');
     setCampaign(null);
     const startCult = GAUNTLET_CULTS[selectedRound - 1] ?? 'NYARLATHOTEP';
     setCult(startCult);
     if (!shopRef.current) shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+    const mechanics = [
+      'Fecundity', 'Girly-Pop', 'Spot the Difference', 'OddOut', 'Pinball', 'EyeSpy',
+    ].slice(0, selectedRound);
+    shopRef.current.configureDraft(selectedRound, true, { cult: startCult, mechanics });
+    shopRef.current.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[selectedRound - 1] ?? 0);
+    homecomingOpeningShopRef.current = true;
+    homecomingOpeningPercentRef.current = openingShop.elapsedPercent;
+    homecomingOpeningCheckpointRef.current = openingShop;
+    shopSoulsSnapshotRef.current = openingShop.shopSoulsSnapshot;
+    if (activeSaveId) {
+      const saved = loadSaveSlots().find(slot => slot?.id === activeSaveId);
+      updateStoredSaveFile(activeSaveId, { progress: {
+        ritualsStarted: (saved?.progress.ritualsStarted ?? 0) + 1,
+        lastCult: startCult,
+        lastRound: selectedRound,
+        round: selectedRound,
+        souls: shopSoulsSnapshotRef.current,
+        shopSoulsSnapshot: shopSoulsSnapshotRef.current,
+        homecomingRound: selectedRound,
+        homecomingTimePercent: openingShop.elapsedPercent,
+        runActive: true,
+        vesselWardSpent: false,
+      } });
+    }
     const items = shopRef.current.inventory();
     setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+    setRound({ ...emptyRound, status: 'READY', cult: startCult, roundNumber: selectedRound, souls: carriedSouls });
     setShowHomecomingSetup(false);
-    launchRound(startCult, selectedRound, carriedSouls, false, true, false, homecomingTimePercent);
+    transitionTo('SHOP');
+    setMessage(`Homecoming Shop · Round ${selectedRound}. Prepare your loadout before the ritual.`);
   };
 
   const continueGauntlet = () => {
@@ -1050,12 +1080,39 @@ export function App() {
     if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
     if (!manager || (gamePhase !== 'GAUNTLET_TRANSITION' && gamePhase !== 'SHOP')) return;
     if ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0) { setMessage(`Take ${shopRef.current?.hazardsRemainingToTake} required Hazard picks.`); return; }
+    if (homecomingOpeningShopRef.current) {
+      const checkpoint = homecomingOpeningCheckpointRef.current;
+      const launch = checkpoint ? launchHomecomingOpeningShop(checkpoint, soulWalletRef.current.balance, GAME_CONFIG.gauntlet.durationMs) : null;
+      const selectedRound = launch?.round ?? manager.snapshot().round;
+      const startCult = GAUNTLET_CULTS[selectedRound - 1] ?? 'NYARLATHOTEP';
+      homecomingOpeningShopRef.current = false;
+      homecomingOpeningCheckpointRef.current = null;
+      transitionTo('GAUNTLET_ROUND');
+      setCult(startCult);
+      launchRound(startCult, selectedRound, launch?.souls ?? soulWalletRef.current.balance, false, true, false, launch?.elapsedPercent ?? homecomingOpeningPercentRef.current);
+      return;
+    }
     if (gamePhase === 'SHOP') transitionTo('GAUNTLET_TRANSITION');
     const next = manager.advance();
     const nextCult = GAUNTLET_CULTS[next.round - 1] ?? 'NYARLATHOTEP';
     setCult(nextCult);
     transitionTo('GAUNTLET_ROUND');
     launchRound(nextCult, next.round, soulWalletRef.current.balance, false, true);
+  };
+
+  const cancelHomecomingOpeningShop = () => {
+    if (!homecomingOpeningShopRef.current || gamePhase !== 'SHOP') return;
+    const checkpoint = homecomingOpeningCheckpointRef.current;
+    soulWalletRef.current.set(checkpoint ? rollbackHomecomingOpeningShop(checkpoint) : rollbackShopSouls(shopSoulsSnapshotRef.current));
+    setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
+    homecomingOpeningShopRef.current = false;
+    homecomingOpeningCheckpointRef.current = null;
+    gauntletRef.current = null;
+    shopRef.current?.setForcedHazardPicks(0);
+    setInventory({ boons: shopRef.current?.inventory().boons.map(item => item.id) ?? [], hazards: shopRef.current?.inventory().hazards.map(item => item.id) ?? [] });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: null, lastRound: 0, round: 1, souls: soulWalletRef.current.balance, shopSoulsSnapshot: soulWalletRef.current.balance, homecomingRound: null, homecomingTimePercent: null, runActive: false, vesselWardSpent: vesselWardStateRef.current.spent } });
+    transitionTo('CULT_SELECT');
+    setMessage('Homecoming entry canceled. Shop Souls restored to the opening balance.');
   };
 
   const enterAzathoth = () => {
@@ -1376,6 +1433,32 @@ export function App() {
     } else pinballBoardRef.current = null;
     savedPinballFloorRef.current = progress.pinballFloor === 2 ? 2 : 1;
     pinballRef.current = null;
+    if (progress.runActive && progress.homecomingRound !== null) {
+      const openingShop = beginHomecomingOpeningShop(progress.homecomingRound, progress.homecomingTimePercent ?? 0, resumedSouls, GAME_CONFIG.gauntlet.roundCount);
+      const homecoming = new GauntletManager();
+      homecoming.startAt(openingShop.round, homecomingInitialRemainingMs(openingShop.elapsedPercent, GAME_CONFIG.gauntlet.durationMs));
+      gauntletRef.current = homecoming;
+      homecomingOpeningShopRef.current = true;
+      homecomingOpeningPercentRef.current = openingShop.elapsedPercent;
+      homecomingOpeningCheckpointRef.current = openingShop;
+      shopSoulsSnapshotRef.current = openingShop.shopSoulsSnapshot;
+      const homecomingCult = GAUNTLET_CULTS[openingShop.round - 1] ?? 'NYARLATHOTEP';
+      setCampaign(null);
+      setCult(homecomingCult);
+      const homecomingShop = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+      homecomingShop.restoreInventory({ boons: progress.boons ?? [], hazards: progress.blights ?? [] });
+      homecomingShop.configureDraft(openingShop.round, true, { cult: homecomingCult, mechanics: ['Fecundity', 'Girly-Pop', 'Spot the Difference', 'OddOut', 'Pinball', 'EyeSpy'].slice(0, openingShop.round) });
+      homecomingShop.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[openingShop.round - 1] ?? 0);
+      shopRef.current = homecomingShop;
+      setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
+      setRound({ ...emptyRound, status: 'READY', cult: homecomingCult, roundNumber: openingShop.round, souls: resumedSouls });
+      if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+      transitionTo('SHOP');
+      pausedRef.current = true;
+      setPaused(true);
+      setMessage(`Homecoming Shop · Round ${openingShop.round}. Prepare your loadout before the ritual.`);
+      return;
+    }
     if (saveResumeDestination(progress) === 'CULT_SELECT') {
       setCult(chosen);
       transitionTo('CULT_SELECT');
@@ -1415,7 +1498,9 @@ export function App() {
       round: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
       souls: soulWalletRef.current.balance,
       shopSoulsSnapshot: shopSoulsSnapshotRef.current,
-      runActive: !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
+      homecomingRound: homecomingOpeningShopRef.current ? round.roundNumber : null,
+      homecomingTimePercent: homecomingOpeningShopRef.current ? homecomingOpeningPercentRef.current : null,
+      runActive: homecomingOpeningShopRef.current || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
       vesselWardSpent: vesselWardStateRef.current.spent,
       boons: [...inventory.boons],
       blights: [...inventory.hazards],
@@ -1534,7 +1619,7 @@ export function App() {
               })}</div>}
               {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map(item => <button key={item.id} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
               {shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid heart-recovery-options" aria-label="Heart recovery options">{shopRef.current.heartRecoveryOffers.map(offer => <button key={`heart-recovery-${offer.slot}`} type="button" onClick={() => buyNyaHeartRecovery(offer.slot)} disabled={!shopRef.current?.canBuyHeartRecovery(offer.slot) || round.hearts >= (engineRef.current?.maximumHearts ?? GAME_CONFIG.hearts.max)}><strong>+1 HEART</strong><small>{offer.cost} SOULS</small></button>)}</div>}
-              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
+              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{homecomingOpeningShopRef.current && <button type="button" class="continue-campaign homecoming-cancel" onClick={cancelHomecomingOpeningShop}>CANCEL HOMECOMING ENTRY</button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
           </section>
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
