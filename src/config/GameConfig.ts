@@ -30,7 +30,7 @@ export const GAME_CONFIG = {
   nyarlathotep: { forcedHazardPicks: 10, phaseTwoHomecomingShuffleMs: 10_000, shopLongRogueliteStyleVisit: true, inventoryShownBelowHearts: true },
   shop: {
     firstRoundStartsImmediately: false,
-    initialSouls: 0,
+    initialSouls: 10,
     defaultModifierStackLimit: 3,
     preservesSoulsBetweenRounds: true,
   },

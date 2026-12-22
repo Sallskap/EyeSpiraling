@@ -20,10 +20,12 @@ export class CampaignManager {
   private readonly drafts = GAME_CONFIG.hazardCurve.draftsPerVisit;
 
   start(cult: CultId, souls: number = GAME_CONFIG.shop.initialSouls): CampaignSnapshot {
+    if (cult === 'TEST') throw new Error('TEST is sandbox-only and cannot start a patron campaign');
     this.cult = cult; this.round = 1; this.step = 'SHOP'; this.souls = souls; this.openingShop = true;
     return this.snapshot();
   }
   resumeBeforeRound(cult: CultId, round: number, souls: number): CampaignSnapshot {
+    if (cult === 'TEST') throw new Error('TEST saves cannot resume as patron campaigns');
     const targetRound = Math.max(1, Math.floor(round));
     this.cult = cult;
     this.round = Math.min(GAME_CONFIG.standardRound.count, Math.max(1, targetRound - 1));

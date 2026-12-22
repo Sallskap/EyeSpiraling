@@ -17,7 +17,7 @@ export interface PinballBoardEditorState {
   floorTwoPlaced: number;
   floorTwoRequired: number;
 }
-export interface PinballBoardSave { inventory: PinballPart[]; acquiredParts: PinballPart[]; floors: Record<1 | 2, PinballPart[]>; attachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; removedAttachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; secondFloor: boolean; requiredBlights: number; }
+export interface PinballBoardSave { inventory: PinballPart[]; acquiredParts: PinballPart[]; floors: Record<1 | 2, PinballPart[]>; attachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; removedAttachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; secondFloor: boolean; requiredBlights: number; seededBlightRoundKeys?: string[]; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
 const FLOOR_TWO_BOTTOM_HOLE_Y = .985;
@@ -49,8 +49,24 @@ export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flip
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };
 }
 export function pinballPartPrice(previousPurchases: number): number { return 4 + Math.max(0, Math.floor(previousPurchases)) * 2; }
-export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 : pinballPartPrice(previousPurchases); }
+export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 * 2 ** Math.max(0, Math.floor(previousPurchases)) : pinballPartPrice(previousPurchases); }
 export function requiredPinballBlights(cult: string): number { return cult === 'TEST' ? 0 : 1; }
+export function rollPinballBoonOffers(random: () => number = Math.random, count = 5): PinballPartSpec[] {
+  const pool = PINBALL_PARTS.filter(part => part.kind === 'BOON').slice();
+  for (let index = pool.length - 1; index > 0; index--) {
+    const target = Math.max(0, Math.min(index, Math.floor(random() * (index + 1))));
+    [pool[index], pool[target]] = [pool[target]!, pool[index]!];
+  }
+  return pool.slice(0, Math.max(0, Math.min(pool.length, Math.floor(count))));
+}
+export function rollPinballBlightParts(random: () => number = Math.random, count = 1): PinballPartType[] {
+  const pool = PINBALL_PARTS.filter(part => part.kind === 'BLIGHT').slice();
+  for (let index = pool.length - 1; index > 0; index--) {
+    const target = Math.max(0, Math.min(index, Math.floor(random() * (index + 1))));
+    [pool[index], pool[target]] = [pool[target]!, pool[index]!];
+  }
+  return pool.slice(0, Math.max(0, Math.min(pool.length, Math.floor(count)))).map(part => part.type);
+}
 const LIVE_PINBALL_PHASES = new Set(['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH']);
 export function isPinballRunLive(phase: string, roundStatus: string, paused: boolean, shopOverlayOpen: boolean): boolean {
   return !paused && !shopOverlayOpen && roundStatus === 'ACTIVE' && LIVE_PINBALL_PHASES.has(phase);
@@ -88,6 +104,7 @@ export class PinballBoard {
   secondFloor = false;
   editing = false;
   requiredBlights = 0;
+  readonly seededBlightRoundKeys = new Set<string>();
   private nextId = 1;
   private nextPointId = 12;
   private readonly defaultParts: PinballPart[] = [];
@@ -102,10 +119,17 @@ export class PinballBoard {
     }
   }
   setRequiredBlights(count: number): void { this.requiredBlights = Math.max(0, Math.floor(count)); }
+  seedBlightsForRound(roundKey: string, count: number, random: () => number = Math.random): PinballPart[] {
+    if (this.seededBlightRoundKeys.has(roundKey)) return [];
+    const seeded = rollPinballBlightParts(random, count).map(type => this.addPart(type));
+    this.seededBlightRoundKeys.add(roundKey);
+    this.requiredBlights = 0;
+    return seeded;
+  }
   serialize(): PinballBoardSave {
     const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
     const clonePoints = (points: PinballAttachmentPoint[]) => points.map(point => ({ ...point }));
-    return { inventory: cloneParts(this.inventory), acquiredParts: cloneParts(this.acquiredParts), floors: { 1: cloneParts(this.floors[1]), 2: cloneParts(this.floors[2]) }, attachmentPointsByFloor: { 1: clonePoints(this.attachmentPointsByFloor[1]), 2: clonePoints(this.attachmentPointsByFloor[2]) }, removedAttachmentPointsByFloor: { 1: clonePoints(this.removedAttachmentPointsByFloor[1]), 2: clonePoints(this.removedAttachmentPointsByFloor[2]) }, secondFloor: this.secondFloor, requiredBlights: this.requiredBlights };
+    return { inventory: cloneParts(this.inventory), acquiredParts: cloneParts(this.acquiredParts), floors: { 1: cloneParts(this.floors[1]), 2: cloneParts(this.floors[2]) }, attachmentPointsByFloor: { 1: clonePoints(this.attachmentPointsByFloor[1]), 2: clonePoints(this.attachmentPointsByFloor[2]) }, removedAttachmentPointsByFloor: { 1: clonePoints(this.removedAttachmentPointsByFloor[1]), 2: clonePoints(this.removedAttachmentPointsByFloor[2]) }, secondFloor: this.secondFloor, requiredBlights: this.requiredBlights, seededBlightRoundKeys: [...this.seededBlightRoundKeys] };
   }
   restore(saved: PinballBoardSave): void {
     const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
@@ -120,6 +144,8 @@ export class PinballBoard {
     }
     this.secondFloor = saved.secondFloor === true;
     this.requiredBlights = Math.max(0, Math.floor(saved.requiredBlights ?? 0));
+    this.seededBlightRoundKeys.clear();
+    for (const key of saved.seededBlightRoundKeys ?? []) if (typeof key === 'string') this.seededBlightRoundKeys.add(key);
     const ids = [...this.inventory, ...this.acquiredParts, ...this.floors[1], ...this.floors[2]].map(part => part.id);
     this.nextId = Math.max(1, ...ids) + 1;
     const pointIds = [...this.attachmentPointsByFloor[1], ...this.attachmentPointsByFloor[2], ...this.removedAttachmentPointsByFloor[1], ...this.removedAttachmentPointsByFloor[2]].map(point => point.id);

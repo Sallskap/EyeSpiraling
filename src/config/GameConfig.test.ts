@@ -41,6 +41,7 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.azathoth.phase3UsesBossOverdrives).toBe(true);
     expect(GAME_CONFIG.azathoth.trueBadEndingAtZeroHearts).toBe(true);
     expect(GAME_CONFIG.shop.defaultModifierStackLimit).toBe(3);
+    expect(GAME_CONFIG.shop.initialSouls).toBe(10);
   });
   it('uses configured Dagon non-Pinball multipliers by phase and profile', () => {
     expect(dagonNonPinballDrainMultiplier(1, false)).toBe(1);

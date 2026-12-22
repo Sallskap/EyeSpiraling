@@ -10,6 +10,11 @@ describe('boss escalation support',()=>{
     expect(BOSS_BLUEPRINTS.Azathoth.phases).toHaveLength(3);
     expect(BOSS_BLUEPRINTS.CoC.phases[1]!.interventions).toHaveLength(5);
   });
+  it('marks every Azathoth-only baseline intervention for debug telemetry',()=>{
+    const azathoth = BOSS_BLUEPRINTS.Azathoth.phases.flatMap(phase => phase.interventions);
+    expect(azathoth).toHaveLength(15);
+    expect(azathoth.every(intervention => intervention.specStatus === 'derived-baseline')).toBe(true);
+  });
   it('keeps native cycle expiry independent of injection cadence and applies lockouts/caps',()=>{
     const manager=new CycleManager([2,3,5]);
     manager.inject({id:'pin',label:'Pin Cycle',durationMs:12_000,priority:4,group:'control-viewport'},2);

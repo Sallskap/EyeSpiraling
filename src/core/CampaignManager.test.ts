@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CampaignManager, preBossBlightPicks } from './CampaignManager';
 
 describe('CampaignManager', () => {
+  it.each(['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP'] as const)('gives %s fresh campaigns 10 Souls and refuses TEST routing', cult => {
+    const campaign = new CampaignManager();
+    expect(campaign.start(cult).souls).toBe(10);
+    expect(() => campaign.start('TEST')).toThrow(/sandbox-only/);
+    expect(() => campaign.resumeBeforeRound('TEST', 2, 10)).toThrow(/TEST saves/);
+  });
   it('doubles a non-negative integer previous-round Blight quota for the pre-boss shop', () => {
     expect(preBossBlightPicks(0)).toBe(0);
     expect(preBossBlightPicks(3)).toBe(6);

@@ -21,7 +21,7 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, minigameSlowFactor } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
-import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
+import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, sortTestModifiers, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
 import { roundCounterText } from './roundCounter';
 import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
 import { initializeHudCollisionSetting, setHudCollisionEnabled, useDraggableDock } from './useDraggableDock';
@@ -34,7 +34,7 @@ import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
 import { SaveFileFlow } from './SaveFileFlow';
 import { loadSaveSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
-import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, type PinballBoardSave, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
+import { PinballBoard, pinballPartCenterLabel, rollPinballBoonOffers, type PinballBoardSave, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { canAccessPinballShop, canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
 import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
@@ -93,6 +93,7 @@ export function App() {
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
   const [pinballView, setPinballView] = useState({ score: 0, active: false, cooldownMs: 0 });
+  const [pinballShopOffers, setPinballShopOffers] = useState(() => rollPinballBoonOffers());
   const [inventory, setInventory] = useState<{ boons: readonly string[]; hazards: readonly string[] }>({ boons: [], hazards: [] });
   const [temporaryHazardIds, setTemporaryHazardIds] = useState<readonly string[]>([]);
   const [reselectionBoonsRemaining, setReselectionBoonsRemaining] = useState(0);
@@ -457,12 +458,14 @@ export function App() {
 
   const transitionTo = (next: GameState) => {
     if (machineRef.current.state !== next) machineRef.current.transition(next);
+    if (next === 'SHOP') setPinballShopOffers(rollPinballBoonOffers());
     setGamePhase(next);
     const freeze = next === 'SHOP' || next === 'DRAFT' || next === 'RESET' || next === 'ROUND_ENDING' || next === 'GAUNTLET_TRANSITION';
     if (!shopOverlayOpen) { pausedRef.current = freeze; setPaused(freeze); }
   };
 
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
+    if (chosen === 'TEST' && (isGauntlet || isAzathoth || isBoss)) throw new Error('TEST mode is isolated from patron and Homecoming encounters');
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
     if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
     firstTriggerGateRef.current.reset();
@@ -485,7 +488,7 @@ export function App() {
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? createPinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     pinball?.beginRound();
-    if (pinball) pinball.board.setRequiredBlights(requiredPinballBlights(chosen));
+    if (pinball) pinball.board.seedBlightsForRound(`${isGauntlet ? 'homecoming' : 'campaign'}:${chosen}:${roundNumber}`, requiredPinballBlights(chosen));
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
       setReselectionBoonsRemaining(Math.max(1, inventory.boons.length));
@@ -802,17 +805,20 @@ export function App() {
     const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
     const savedProgress = savedFile?.progress;
     vesselWardStateRef.current = { spent: false };
-    const manager = new CampaignManager();
+    const manager = chosen === 'TEST' ? null : new CampaignManager();
     campaignRef.current = manager;
     const startingSouls = GAME_CONFIG.shop.initialSouls;
-    const started = manager.start(chosen, startingSouls);
+    const started = manager?.start(chosen, startingSouls) ?? { souls: startingSouls };
     if (activeSaveId) {
       const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
       updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true, vesselWardSpent: false } });
     }
     soulWalletRef.current.set(started.souls);
+    setTestShopActive(false);
+    if (chosen !== 'TEST') setTestCultStack([]);
+    if (chosen !== 'TEST' && activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { testSetup: null } });
     shopSoulsSnapshotRef.current = started.souls;
-    setCampaign(started);
+    setCampaign(manager ? started as CampaignSnapshot : null);
     shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
     if (savedProgress?.ritualsStarted) {
       shopRef.current.restoreInventory({ boons: savedProgress.boons ?? [], hazards: savedProgress.blights ?? [] });
@@ -848,7 +854,7 @@ export function App() {
       return;
     }
     shopRef.current.configureDraft(1, false, { cult: chosen });
-    shopRef.current.setForcedHazardPicks(started.draftPicks);
+    shopRef.current.setForcedHazardPicks(manager ? (started as CampaignSnapshot).draftPicks : 0);
     setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: 1, souls: started.souls });
     transitionTo('SHOP');
     setMessage('Shop 1 · Round 1. Prepare your loadout before the first ritual.');
@@ -1031,6 +1037,8 @@ export function App() {
       return;
     }
     const manager = new GauntletManager();
+    setTestShopActive(false);
+    setTestCultStack([]);
     gauntletRef.current = manager;
     const openingShop = beginHomecomingOpeningShop(homecomingStartRound, homecomingTimePercent, soulWalletRef.current.balance, GAME_CONFIG.gauntlet.roundCount);
     const selectedRound = openingShop.round;
@@ -1312,6 +1320,8 @@ export function App() {
   const inventoryModifierItems = modifierInventoryPreviewItems(inventory.boons, inventory.hazards, temporaryHazardIds);
   const boonPreviewItems = inventoryModifierItems.filter(item => item.kind === 'BOON');
   const hazardPreviewItems = inventoryModifierItems.filter(item => item.kind === 'HAZARD');
+  const visibleBoonPreviewItems = cult === 'TEST' ? sortTestModifiers(boonPreviewItems.map(item => ({ ...item, name: item.modifier.name }))) : boonPreviewItems;
+  const visibleHazardPreviewItems = cult === 'TEST' ? sortTestModifiers(hazardPreviewItems.map(item => ({ ...item, name: item.modifier.name }))) : hazardPreviewItems;
   const heartSrc = assetRegistry.resolve('UI_HEART_FULL')?.src;
   const soulSrc = assetRegistry.resolve('UI_SOUL_ICON')?.src;
   const ready = round.status === 'READY';
@@ -1327,6 +1337,7 @@ export function App() {
     modifierTrigger: currentModifierEntries().some(({ modifier }) => modifier.opensShopMidRound === true),
   });
   const nyarlathotepOffers = nyarlathotepShopActive ? Array.from({ length: shopRef.current?.offerSlots.boons ?? 3 }, (_, index) => shopRef.current?.nyarlathotepOfferAt(index) ?? null) : [];
+  const sortedTestModifierCatalog = testModifierKind === 'boon' ? sortTestModifiers(BOON_CATALOG) : sortTestModifiers(BLIGHT_CATALOG);
   const gauntletRound = gauntletRef.current?.snapshot().round ?? 1;
   const testRunActive = cult === 'TEST' || runSetupRef.current?.cult === 'TEST';
   const currentRound = testRunActive ? round.roundNumber : (['GAUNTLET_ROUND', 'GAUNTLET_TRANSITION', 'AZATHOTH', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase) || (gamePhase === 'SHOP' && !!gauntletRef.current))
@@ -1403,7 +1414,7 @@ export function App() {
     setShowSaveFiles(false);
     const progress = slot.progress;
     const chosen = (progress.lastCult as CultId | null) ?? 'LILITH';
-    const savedTestSetup = progress.testSetup ?? (chosen === 'TEST' ? (() => {
+    const savedTestSetup = chosen === 'TEST' ? progress.testSetup ?? (() => {
       try {
         const legacy = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
         if (!legacy.boons.length && !legacy.hazards.length && !legacy.cultStack?.length) return null;
@@ -1412,7 +1423,8 @@ export function App() {
         localStorage.removeItem(TEST_INVENTORY_STORAGE_KEY);
         return migrated;
       } catch { return null; }
-    })() : null);
+    })() : null;
+    if (chosen !== 'TEST' && progress.testSetup) updateStoredSaveFile(slot.id, { progress: { testSetup: null } });
     setTestCultStack((savedTestSetup?.cultStack ?? []) as CultId[]);
     setTestShopActive(savedTestSetup?.shopActive ?? false);
     const savedRound = Math.max(1, progress.round ?? progress.lastRound ?? 1);
@@ -1433,6 +1445,25 @@ export function App() {
     } else pinballBoardRef.current = null;
     savedPinballFloorRef.current = progress.pinballFloor === 2 ? 2 : 1;
     pinballRef.current = null;
+    if (chosen === 'TEST' && progress.runActive) {
+      const testShop = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+      testShop.setTestCult(true);
+      testShop.restoreTestInventory(savedTestSetup ?? { boons: [], hazards: [] });
+      testShop.configureDraft(savedRound, false, { cult: 'TEST' });
+      testShop.setForcedHazardPicks(0);
+      shopRef.current = testShop;
+      campaignRef.current = null;
+      setCampaign(null);
+      setCult('TEST');
+      setTestShopActive(true);
+      setRound({ ...emptyRound, status: 'READY', cult: 'TEST', roundNumber: savedRound, souls: resumedSouls });
+      if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
+      transitionTo('SHOP');
+      pausedRef.current = true;
+      setPaused(true);
+      setMessage(`TEST round ${savedRound}. Restore this save's sandbox setup and continue.`);
+      return;
+    }
     if (progress.runActive && progress.homecomingRound !== null) {
       const openingShop = beginHomecomingOpeningShop(progress.homecomingRound, progress.homecomingTimePercent ?? 0, resumedSouls, GAME_CONFIG.gauntlet.roundCount);
       const homecoming = new GauntletManager();
@@ -1500,7 +1531,7 @@ export function App() {
       shopSoulsSnapshot: shopSoulsSnapshotRef.current,
       homecomingRound: homecomingOpeningShopRef.current ? round.roundNumber : null,
       homecomingTimePercent: homecomingOpeningShopRef.current ? homecomingOpeningPercentRef.current : null,
-      runActive: homecomingOpeningShopRef.current || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
+      runActive: cult === 'TEST' || homecomingOpeningShopRef.current || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
       vesselWardSpent: vesselWardStateRef.current.spent,
       boons: [...inventory.boons],
       blights: [...inventory.hazards],
@@ -1581,9 +1612,9 @@ export function App() {
             {round.activeSynergies.some(item => item.id === 'FORTUNE_OF_VAULT') && <div class="fortune-readout" aria-label="Fortune of Vault controls"><span>1 · HEAL {round.fortuneCooldowns?.healMs ? `${Math.ceil(round.fortuneCooldowns.healMs / 1000)}s` : 'READY'}</span><span>2 · FREEZE {round.fortuneCooldowns?.freezeMs ? `${Math.ceil(round.fortuneCooldowns.freezeMs / 1000)}s` : `${round.fortuneCooldowns?.freezeCost ?? 1000} SOULS`}</span></div>}
             <div class="inventory" aria-label="Active Boons and Blights">
               <span class="inventory-kind">BOONS</span>
-              <div class="inventory-modifiers">{boonPreviewItems.length ? boonPreviewItems.map(item => <button key={`${item.kind}:${item.id}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+              <div class="inventory-modifiers">{visibleBoonPreviewItems.length ? visibleBoonPreviewItems.map(item => <button key={`${item.kind}:${item.id}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
               <span class="inventory-kind">{VITAL_SIGNS_BLIGHTS_LABEL}</span>
-              <div class="inventory-modifiers" aria-label="Active Blights">{hazardPreviewItems.length ? hazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+              <div class="inventory-modifiers" aria-label="Active Blights">{visibleHazardPreviewItems.length ? visibleHazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
             </div>
           </section>
           <section ref={contractDock.panelRef} class="objective panel-card dockable-panel">
@@ -1600,7 +1631,7 @@ export function App() {
             {testShopActive && <div class="test-ritual-shop" aria-label="TEST ritual shop">
               <h3>TEST RITUAL SETUP</h3>
               <p>Ritual initialized · {round.hearts} Hearts · {round.souls} Souls · timer paused</p>
-              <div class="test-inventory-controls" aria-label="TEST cult inventory controls"><label>MODIFIER SIDE<select value={testModifierKind} onChange={event => setTestModifierKind((event.currentTarget as HTMLSelectElement).value as 'boon' | 'hazard')}><option value="boon">Boon</option><option value="hazard">Blight</option></select></label><select aria-label="Modifier" value={testModifierId} onChange={event => setTestModifierId((event.currentTarget as HTMLSelectElement).value)}><option value="">Choose any modifier</option>{(testModifierKind === 'boon' ? BOON_CATALOG : BLIGHT_CATALOG).map(item => <option value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => editTestInventory(false)} disabled={!testModifierId}>ADD ×1 · FREE</button><button type="button" onClick={() => editTestInventory(true)} disabled={!testModifierId}>REMOVE ×1</button></div>
+              <div class="test-inventory-controls" aria-label="TEST cult inventory controls"><label>MODIFIER SIDE<select value={testModifierKind} onChange={event => setTestModifierKind((event.currentTarget as HTMLSelectElement).value as 'boon' | 'hazard')}><option value="boon">Boon</option><option value="hazard">Blight</option></select></label><select aria-label="Modifier" value={testModifierId} onChange={event => setTestModifierId((event.currentTarget as HTMLSelectElement).value)}><option value="">Choose any modifier</option>{sortedTestModifierCatalog.map(item => <option value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => editTestInventory(false)} disabled={!testModifierId}>ADD ×1 · FREE</button><button type="button" onClick={() => editTestInventory(true)} disabled={!testModifierId}>REMOVE ×1</button></div>
               <fieldset class="test-active-cults"><legend>ACTIVE CULTS · {testCultStack.length}</legend>{CULTS.filter(entry => entry.id !== 'TEST').map(entry => <label key={`test-cult-${entry.id}`}><input type="checkbox" checked={testCultStack.includes(entry.id)} onChange={() => toggleTestCult(entry.id)} />{entry.name}</label>)}</fieldset>
               <p>BOONS × {inventory.boons.length} · BLIGHTS × {inventory.hazards.length}</p>
               <button class="continue-campaign" type="button" onClick={beginTestRitual}>START RITUAL <span>→</span></button>
@@ -1631,7 +1662,7 @@ export function App() {
           </section>
           {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel"><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />RANDALL'S FAVORITE GAME <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong>
             <PinballTable model={pinballRef.current} floor={pinballRef.current.floor} editMode={pinballEditMode && pinballEditorAllowed} interactionAllowed={pinballEditorAllowed} placingPartId={placingPinballPart} placingSocketId={placingPinballSocket} onPlacePart={placePinballPart} onPickupPart={pickupPinballPart} onMoveAttachmentPoint={movePinballAttachmentPoint} onRestoreSocket={restorePinballSocket} />
-            {pinballShopOpen && <div class="pinball-machine-shop"><header class="pinball-shop-header"><strong>IN-MACHINE PARTS SHOP</strong><button type="button" class="pinball-shop-toggle" aria-label={pinballShopExpanded ? 'Collapse Pinball parts shop' : 'Expand Pinball parts shop'} aria-expanded={pinballShopExpanded} onClick={() => setPinballShopExpanded(expanded => !expanded)}>{pinballShopExpanded ? '▾' : '▴'}</button></header><button type="button" class="pinball-edit-board-button" onClick={event => { event.stopPropagation(); togglePinballEditor(); }} disabled={!pinballEditorAllowed} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button>{pinballShopExpanded && <><small>Banked Souls · prices increase by 2 Souls per part; mounting sockets cost 2 Souls</small><div class="pinball-machine-shop-list">{PINBALL_PARTS.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartCost(part.type, count); const centered = pinballPartCenterLabel({ ...part, floor: pinballRef.current?.floor ?? 1 }); return <button type="button" key={part.type} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{centered.value && <strong>{centered.value}</strong>}<small>{centered.tag}</small></span><small>{cost} SOULS · {part.kind}</small></button>; })}</div></>}</div>}
+            {pinballShopOpen && <div class="pinball-machine-shop"><header class="pinball-shop-header"><strong>IN-MACHINE PARTS SHOP</strong><button type="button" class="pinball-shop-toggle" aria-label={pinballShopExpanded ? 'Collapse Pinball parts shop' : 'Expand Pinball parts shop'} aria-expanded={pinballShopExpanded} onClick={() => setPinballShopExpanded(expanded => !expanded)}>{pinballShopExpanded ? '▾' : '▴'}</button></header><button type="button" class="pinball-edit-board-button" onClick={event => { event.stopPropagation(); togglePinballEditor(); }} disabled={!pinballEditorAllowed} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button>{pinballShopExpanded && <><small>5 random Boon parts · other parts are seeded as round Blights · repeat part purchases increase by 2 Souls; Mounting Socket doubles in price</small><div class="pinball-machine-shop-list">{pinballShopOffers.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartCost(part.type, count); const centered = pinballPartCenterLabel({ ...part, floor: pinballRef.current?.floor ?? 1 }); return <button type="button" key={part.type} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{centered.value && <strong>{centered.value}</strong>}<small>{centered.tag}</small></span><small>{cost} SOULS · {part.kind}</small></button>; })}</div></>}</div>}
             {pinballEditMode && pinballEditorAllowed && pinballEditorState && <div class="pinball-editor"><strong>BOARD EDITOR · FLOOR {pinballEditorState.floor} · INVENTORY {pinballEditorState.inventoryParts.length} PARTS · BLIGHTS {pinballEditorState.inventoryBlights} · REQUIRED BLIGHTS {pinballEditorState.requiredBlights} · REQUIRED REMAINING {pinballEditorState.requiredBlightsRemaining}</strong>{pinballRef.current.board.secondFloor && <div class="pinball-floor-switch"><button type="button" class={pinballEditorState.floor === 1 ? 'active' : ''} aria-pressed={pinballEditorState.floor === 1} onClick={() => setPinballFloor(1)}>FLOOR 1</button><button type="button" class={pinballEditorState.floor === 2 ? 'active' : ''} aria-pressed={pinballEditorState.floor === 2} onClick={() => setPinballFloor(2)}>FLOOR 2 · {pinballEditorState.floorTwoPlaced}/{pinballEditorState.floorTwoRequired}</button></div>}
               {pinballEditorState.inventoryParts.length > 0 && <div class="pinball-part-inventory"><span>{pinballEditorState.floor === 2 ? 'FLOOR 2 INVENTORY' : 'INVENTORY'}</span>{pinballEditorState.inventoryParts.map(part => <button type="button" key={part.id} title={part.description} disabled={!pinballEditorAllowed} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onPointerDown={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} onClick={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} class={placingPinballPart === part.id ? 'selected' : ''}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.kind} · {part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span></button>)}</div>}
               {pinballEditorState.placedParts.map(part => <div class="pinball-part-tools" key={part.id}><span tabIndex={0} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'rotate')}>ROTATE</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button><button disabled={!pinballEditorAllowed} onClick={() => removePinballPart(part.id)}>REMOVE</button></div>)}

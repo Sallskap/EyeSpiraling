@@ -4,7 +4,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
@@ -144,16 +144,35 @@ describe('Pinball board shop and editor', () => {
     expect(placed.attachmentPointId).toBe(6);
   });
 
-  it('purchases and places the two-Soul mounting socket Boon', () => {
-    const wallet = new SoulWallet(2), board = new PinballBoard(), purchases = new Map();
-    expect(pinballPartCost('ATTACHMENT_POINT', 6)).toBe(2);
+  it('doubles the Mounting Socket price after every purchase', () => {
+    const wallet = new SoulWallet(14), board = new PinballBoard(), purchases = new Map();
+    expect([0, 1, 2, 3].map(count => pinballPartCost('ATTACHMENT_POINT', count))).toEqual([2, 4, 8, 16]);
     const socket = purchasePinballPart(board, wallet, purchases, 'ATTACHMENT_POINT')!;
-    expect(wallet.balance).toBe(0);
+    expect(wallet.balance).toBe(12);
     expect(board.attachmentPoints).toHaveLength(11);
     expect(board.place(socket.id, 1, .78, .4)).toBe(true);
     expect(board.attachmentPoints).toHaveLength(12);
     expect(board.attachmentPoints[11]).toMatchObject({ x: .78, y: .4 });
     expect(board.inventory).toHaveLength(0);
+  });
+
+  it('deals five random Boon parts and automatically seeds the required random Blight parts once per round', () => {
+    const offers = rollPinballBoonOffers(() => .31);
+    expect(offers).toHaveLength(5);
+    expect(offers.every(part => part.kind === 'BOON')).toBe(true);
+    const randomBlights = rollPinballBlightParts(() => .7, requiredPinballBlights('LILITH'));
+    expect(randomBlights).toHaveLength(requiredPinballBlights('LILITH'));
+    expect(randomBlights.every(type => PINBALL_PARTS.find(part => part.type === type)?.kind === 'BLIGHT')).toBe(true);
+    const board = new PinballBoard();
+    expect(board.seedBlightsForRound('campaign:LILITH:1', 1, () => .2)).toHaveLength(1);
+    expect(board.requiredBlights).toBe(0);
+    expect(board.seedBlightsForRound('campaign:LILITH:1', 1, () => .8)).toHaveLength(0);
+    const resumed = new PinballBoard(); resumed.restore(board.serialize());
+    expect(resumed.seedBlightsForRound('campaign:LILITH:1', 1)).toHaveLength(0);
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('setPinballShopOffers(rollPinballBoonOffers())');
+    expect(app).toContain('pinballShopOffers.map(part =>');
+    expect(app).toContain('seedBlightsForRound(`${isGauntlet ? \'homecoming\' : \'campaign\'}:${chosen}:${roundNumber}`');
   });
 
   it('places a new mounting socket at its drop position with board bounds and rail snapping', () => {

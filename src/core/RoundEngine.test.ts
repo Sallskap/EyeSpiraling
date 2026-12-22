@@ -739,7 +739,7 @@ describe('RoundEngine', () => {
     const before = engine.snapshot();
     expect(before.target?.bubble).toBe(true);
     engine.clickAt(before.target!.x, before.target!.y);
-    expect(engine.snapshot().souls).toBe(3);
+    expect(engine.snapshot().souls).toBe(13);
   });
   it('places W4Y targets in three distinct quadrants', () => {
     const fourWay = MODIFIER_REGISTRY.getHazard('W4Y')!;
@@ -1774,7 +1774,7 @@ describe('RoundEngine', () => {
     expect(before.ambient.some((entity) => entity.ambientCopyOfEntityId)).toBe(true);
     engine.clickAt(before.target!.x, before.target!.y);
     const after = engine.snapshot();
-    expect(after.souls).toBe(1);
+    expect(after.souls).toBe(11);
     expect(after.target?.id).not.toBe(before.target?.id);
   });
 
@@ -2146,11 +2146,11 @@ describe('RoundEngine', () => {
     expect(pair.additionalTargets).toHaveLength(1);
     expect(pair.target?.emoji.hexcode).toBe(pair.additionalTargets[0]?.emoji.hexcode);
     engine.clickAt(pair.target!.x, pair.target!.y);
-    expect(engine.snapshot().souls).toBe(1);
+    expect(engine.snapshot().souls).toBe(11);
     expect(engine.snapshot().target).not.toBeNull();
     expect(engine.snapshot().additionalTargets).toHaveLength(0);
     engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
-    expect(engine.snapshot().souls).toBe(0);
+    expect(engine.snapshot().souls).toBe(10);
     expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max - 1);
     expect(engine.snapshot().additionalTargets).toHaveLength(1);
   });
@@ -2396,12 +2396,12 @@ describe('RoundEngine', () => {
     const target = engine.snapshot().target!;
     engine.clickAt(target.x, target.y);
     expect(engine.snapshot().target?.bubble).toBe(true);
-    expect(engine.snapshot().souls).toBe(1);
+    expect(engine.snapshot().souls).toBe(11);
     engine.clickAt(target.x, target.y);
-    expect(engine.snapshot().souls).toBe(2);
+    expect(engine.snapshot().souls).toBe(12);
     engine.tick(GAME_CONFIG.input.graceBufferMs + 1);
     engine.clickAt(target.x, target.y);
-    expect(engine.snapshot().souls).toBe(2);
+    expect(engine.snapshot().souls).toBe(12);
     expect(engine.snapshot().target?.id).not.toBe(target.id);
   });
 
@@ -2420,13 +2420,13 @@ describe('RoundEngine', () => {
     engine.startRound(800, 600, 'LILITH');
     const firstCopy = engine.snapshot().target!;
     engine.clickAt(firstCopy.x, firstCopy.y);
-    expect(engine.snapshot().souls).toBe(1);
+    expect(engine.snapshot().souls).toBe(11);
     engine.tick(GAME_CONFIG.input.graceBufferMs + 1);
     engine.clickAt(firstCopy.x, firstCopy.y);
-    expect(engine.snapshot().souls).toBe(2);
+    expect(engine.snapshot().souls).toBe(12);
     expect(engine.snapshot().target).not.toBeNull();
     engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
-    expect(engine.snapshot().souls).toBe(0);
+    expect(engine.snapshot().souls).toBe(10);
   });
 
   it('takes a full heart on EyeSpy expiry, including a previously corrupted heart', () => {

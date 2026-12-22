@@ -2,6 +2,11 @@ import type { CultId } from '../core/RoundEngine';
 
 export const TEST_INVENTORY_STORAGE_KEY = 'eyespiraling-test-inventory:v1';
 export interface SavedTestInventory { readonly boons: readonly string[]; readonly hazards: readonly string[]; readonly cultStack?: readonly CultId[]; }
+export interface TestSortableModifier { readonly id: string; readonly name: string; }
+export function sortTestModifiers<T extends TestSortableModifier>(items: readonly T[]): T[] {
+  const compare = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
+  return [...items].sort((left, right) => compare(left.name, right.name) || compare(left.id, right.id));
+}
 
 export function parseSavedTestInventory(value: string | null): SavedTestInventory {
   if (!value) return { boons: [], hazards: [] };

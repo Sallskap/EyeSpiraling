@@ -127,7 +127,7 @@ Each emoji may carry one or more categories in each dimension: primary, sub-cate
 
 ## **Campaign Progression & Hazard Draft**
 
-* **Round Structure:** 5 Standard Rounds (48s round limit, 8s per intruder) culminating in 1 God Boss Encounter (100s round limit, 5s per intruder, no new hazards picked prior to encounter).  
+* **Round Structure:** 5 Standard Rounds (48s round limit) culminating in 1 God Boss Encounter (100s round limit). Runtime target windows are authoritative in GameConfig: standard 10s, campaign boss 7s, Homecoming Gauntlet 5s, and Azathoth 8s (7s boss base + 1s bonus). The Bible records lore and design intent; these runtime values are maintained in GAME_SYSTEMS_AND_MECHANICS.md and src/config/GameConfig.ts.
 * **Hazard Scaling Table:**  
   * Round 1: 0 Hazards (launches immediately).  
   * Round 2: \+1 Hazard (1 total).  
@@ -175,11 +175,13 @@ The Final Stage comprises 6 consecutive 100-second encounters (5s per target). E
 
 ## **Final Stage Narrative Hooks**
 
+The stacked pilgrimage is framed as a progression from intimate cult ritual to machine-scale convergence: every inherited mechanic becomes part of one increasingly unstable ceremony, while the exorcist's growing familiarity gives the player a narrative foothold amid rising pressure. This section is narrative canon; encounter timings and mechanics follow the live runtime configuration.
+
 
 # **7\. Final Boss: Azathoth & The Two True Endings**
 
 * **Total Encounter Duration:** 3 Minutes (180 Seconds)  
-* **Intruder Window:** 6.0 Seconds per target  
+* **Intruder Window:** 8 seconds per target (7-second boss base + 1-second configured Azathoth bonus; modifiers may alter this runtime value)
 * **Baseline State:** All 6 cult mechanics operate concurrently from start to finish.
 
 ## **Phase Progression**
