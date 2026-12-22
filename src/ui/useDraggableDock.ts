@@ -107,6 +107,7 @@ function overlap(a: DockRect, b: DockRect, gap: number): boolean {
 export function resolveDockCollisionPush(panels: readonly DockPanelState[], movedKey: string, proposed: DockRect, boundsWidth: number, boundsHeight: number, gap = 12): Record<string, SavedDock> {
   const positions: Record<string, SavedDock> = Object.fromEntries(panels.map(panel => [panel.key, { left: panel.left, top: panel.top }]));
   const sizes = new Map(panels.map(panel => [panel.key, { width: panel.width, height: panel.height }]));
+  sizes.set(movedKey, { width: proposed.width, height: proposed.height });
   positions[movedKey] = clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, boundsWidth, boundsHeight);
   const state = (key: string): DockRect => ({ ...positions[key]!, ...sizes.get(key)! });
   const keys = panels.map(panel => panel.key);
@@ -120,6 +121,17 @@ export function resolveDockCollisionPush(panels: readonly DockPanelState[], move
       { left: moving.left, top: blocker.top - moving.height - gap },
     ].map(position => clampDockPosition(position.left, position.top, moving.width, moving.height, boundsWidth, boundsHeight));
     const valid = options.filter(position => keys.every(key => key === movingKey || !overlap({ ...position, ...sizes.get(movingKey)! }, state(key), gap)));
+    // A peer can be blocked on all four sides after a large panel expands. Search
+    // the available bounds for the nearest legal slot instead of accepting overlap.
+    if (!valid.length) {
+      const step = Math.max(16, gap + 1);
+      for (let top = 0; top <= Math.max(0, boundsHeight - moving.height); top += step) {
+        for (let left = 0; left <= Math.max(0, boundsWidth - moving.width); left += step) {
+          const candidate = { left, top };
+          if (keys.every(key => key === movingKey || !overlap({ ...candidate, ...sizes.get(movingKey)! }, state(key), gap))) valid.push(candidate);
+        }
+      }
+    }
     const candidates = valid.length ? valid : options;
     candidates.sort((a, b) => distance(a, positions[movingKey]!) - distance(b, positions[movingKey]!));
     positions[movingKey] = candidates[0]!;
@@ -300,8 +312,23 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
     try { localStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
   };
   const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-    placeholder.style.width = `${panel.getBoundingClientRect().width}px`;
-    placeholder.style.height = `${panel.getBoundingClientRect().height}px`;
+    const size = panel.getBoundingClientRect();
+    const previousWidth = Number(placeholder.dataset.dockWidth ?? initial.width);
+    const previousHeight = Number(placeholder.dataset.dockHeight ?? initial.height);
+    placeholder.style.width = `${size.width}px`;
+    placeholder.style.height = `${size.height}px`;
+    placeholder.dataset.dockWidth = String(size.width);
+    placeholder.dataset.dockHeight = String(size.height);
+    // Re-run collision resolution when an editor expands or a dock changes size.
+    // This uses the record's coordinate space, so viewport scanners never push document docks.
+    if (!drag && (Math.abs(previousWidth - size.width) > .5 || Math.abs(previousHeight - size.height) > .5)) {
+      const bounds = boundsFor(space);
+      applyCollisionLayout(record, { ...position, width: size.width, height: size.height });
+      const current = positionInSpace(panel, space);
+      const clamped = clampDockPosition(current.left, current.top, size.width, size.height, bounds.width, bounds.height);
+      if (clamped.left !== current.left || clamped.top !== current.top) applyCollisionLayout(record, { ...clamped, width: size.width, height: size.height });
+      record.save();
+    }
   });
   resizeObserver?.observe(panel);
   handle.addEventListener('pointerdown', begin);

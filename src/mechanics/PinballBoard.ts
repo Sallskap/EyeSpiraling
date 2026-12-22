@@ -2,7 +2,7 @@ import type { ISoulWallet } from '../core/SoulWallet';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 export interface PinballBoardEditorState {
   floor: 1 | 2;
@@ -32,6 +32,8 @@ export function snapPinballPoint(x: number, y: number, threshold = SNAP_DISTANCE
 export function clampPinballPoint(x: number, y: number): { x: number; y: number } {
   return { x: Math.max(MIN, Math.min(MAX, x)), y: Math.max(TOP, Math.min(BOTTOM, y)) };
 }
+export function normalizeRotationDeg(degrees: number): number { return ((Math.round(Number.isFinite(degrees) ? degrees : 0) % 360) + 360) % 360; }
+export function pinballPartRotationDeg(part: { rotationDeg?: number; rotation?: number }): number { return normalizeRotationDeg(part.rotationDeg ?? part.rotation ?? 0); }
 export function secondFloorPlacementRequirement(count: number): number { return Math.ceil(Math.max(0, count) / 2); }
 export function secondFloorPartValue(part: PinballPartSpec): { points: number | null; movementKick: number } { return { points: part.points === null ? null : part.kind === 'BOON' ? part.points * 2 : part.points, movementKick: part.movement === null ? 0 : 1.5 }; }
 export function pinballPartPointValue(part: Pick<PinballPart, 'floor' | 'kind' | 'points'>): number | null { return part.floor === 2 && part.kind === 'BOON' && part.points !== null ? part.points * 2 : part.points; }
@@ -44,9 +46,15 @@ export function pinballPartPointLabel(part: Pick<PinballPart, 'floor' | 'kind' |
 export function pinballPartCenterLabel(part: Pick<PinballPart, 'floor' | 'kind' | 'points' | 'tag'>): { value: string; tag: string } {
   return { value: part.points === null ? '' : pinballPartPointLabel(part), tag: part.tag };
 }
-export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'>): { x: number; y: number } {
-  const angle = part.rotation * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
+export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flipX' | 'flipY'> & { rotationDeg?: number }): { x: number; y: number } {
+  const angle = pinballPartRotationDeg(part) * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };
+}
+export function pinballPartLinearSegment(part: Pick<PinballPart, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY' | 'type'> & { rotationDeg?: number }): [number, number, number, number] | null {
+  if (!['PASS_THROUGH', 'BOOST_RAIL', 'TWO_WAY_PISTON'].includes(part.type)) return null;
+  const direction = pinballPartKickVector(part);
+  const halfLength = part.type === 'BOOST_RAIL' ? .07 : .052;
+  return [part.x - direction.x * halfLength, part.y - direction.y * halfLength, part.x + direction.x * halfLength, part.y + direction.y * halfLength];
 }
 export function pinballPartPrice(previousPurchases: number): number { return 4 + Math.max(0, Math.floor(previousPurchases)) * 2; }
 export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 * 2 ** Math.max(0, Math.floor(previousPurchases)) : pinballPartPrice(previousPurchases); }
@@ -83,7 +91,8 @@ export function pinballPartFlipperSegment(part: PinballPart, progress: number): 
   const localAngle = part.flipperSide === 'left' ? -.08 - .46 * Math.max(0, Math.min(1, progress)) : Math.PI + .08 + .46 * Math.max(0, Math.min(1, progress));
   const localX = Math.cos(localAngle) * (part.flipX ? -1 : 1) * length;
   const localY = Math.sin(localAngle) * (part.flipY ? -1 : 1) * length;
-  const cosine = Math.cos(part.rotation * Math.PI / 180), sine = Math.sin(part.rotation * Math.PI / 180);
+  const angle = pinballPartRotationDeg(part) * Math.PI / 180;
+  const cosine = Math.cos(angle), sine = Math.sin(angle);
   return [part.x, part.y, part.x + localX * cosine - localY * sine, part.y + localX * sine + localY * cosine];
 }
 export function pinballSquidFlipperAppearance(part: PinballPart): { silhouette: 'curved-squid'; side: 'left' | 'right'; size: 'small' | 'large'; length: number; eyes: 2; tentacles: 5 } | null {
@@ -113,7 +122,7 @@ export class PinballBoard {
       const spec = PINBALL_PARTS.find(part => part.type === 'BUMPER')!;
       const point = this.attachmentPoints[index]!;
       const id = this.nextId++;
-      const part = { ...spec, id, floor: 1 as const, x: point.x, y: point.y, rotation: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id };
+      const part = { ...spec, id, floor: 1 as const, x: point.x, y: point.y, rotation: 0, rotationDeg: 0, flipX: false, flipY: false, placed: true, attachmentPointId: point.id };
       this.defaultParts.push(part);
       this.floors[1].push(part);
     }
@@ -127,12 +136,12 @@ export class PinballBoard {
     return seeded;
   }
   serialize(): PinballBoardSave {
-    const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
+    const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part, rotationDeg: pinballPartRotationDeg(part), rotation: pinballPartRotationDeg(part) }));
     const clonePoints = (points: PinballAttachmentPoint[]) => points.map(point => ({ ...point }));
     return { inventory: cloneParts(this.inventory), acquiredParts: cloneParts(this.acquiredParts), floors: { 1: cloneParts(this.floors[1]), 2: cloneParts(this.floors[2]) }, attachmentPointsByFloor: { 1: clonePoints(this.attachmentPointsByFloor[1]), 2: clonePoints(this.attachmentPointsByFloor[2]) }, removedAttachmentPointsByFloor: { 1: clonePoints(this.removedAttachmentPointsByFloor[1]), 2: clonePoints(this.removedAttachmentPointsByFloor[2]) }, secondFloor: this.secondFloor, requiredBlights: this.requiredBlights, seededBlightRoundKeys: [...this.seededBlightRoundKeys] };
   }
   restore(saved: PinballBoardSave): void {
-    const cloneParts = (parts: PinballPart[]) => parts.map(part => ({ ...part }));
+    const cloneParts = (parts: PinballPart[]) => parts.map(part => { const rotationDeg = pinballPartRotationDeg(part); return { ...part, rotationDeg, rotation: rotationDeg }; });
     const clonePoints = (points: PinballAttachmentPoint[]) => points.map(point => ({ ...point }));
     const defaultFloorOnePoints = clonePoints(this.attachmentPointsByFloor[1]);
     this.inventory.splice(0, this.inventory.length, ...cloneParts(saved.inventory ?? []));
@@ -213,7 +222,7 @@ export class PinballBoard {
   addPart(type: PinballPartType): PinballPart {
     const spec = PINBALL_PARTS.find(part => part.type === type);
     if (!spec) throw new Error(`Unknown pinball part: ${type}`);
-    const part: PinballPart = { ...spec, id: this.nextId++, floor: 1, x: .5, y: .5, rotation: 0, flipX: false, flipY: false, placed: false };
+    const part: PinballPart = { ...spec, id: this.nextId++, floor: 1, x: .5, y: .5, rotation: 0, rotationDeg: 0, flipX: false, flipY: false, placed: false };
     this.inventory.push(part);
     this.acquiredParts.push(part);
     if (this.secondFloor) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
@@ -305,9 +314,17 @@ export class PinballBoard {
   transform(id: number, action: 'rotate' | 'flipX' | 'flipY', floor: 1 | 2 = 1): boolean {
     const part = this.floors[floor].find(item => item.id === id);
     if (!part) return false;
-    if (action === 'rotate') part.rotation = (part.rotation + 90) % 360;
+    if (action === 'rotate') { part.rotationDeg = normalizeRotationDeg(pinballPartRotationDeg(part) + 90); part.rotation = part.rotationDeg; }
     else if (action === 'flipX') part.flipX = !part.flipX;
     else part.flipY = !part.flipY;
+    return true;
+  }
+  setRotationDeg(id: number, degrees: number, floor: 1 | 2 = 1): boolean {
+    const part = this.floors[floor].find(item => item.id === id);
+    if (!part) return false;
+    const rotationDeg = normalizeRotationDeg(degrees);
+    part.rotationDeg = rotationDeg;
+    part.rotation = rotationDeg;
     return true;
   }
   transitionFloor(ball: { x: number; y: number; vx: number; vy: number; ax?: number; ay?: number }, from: 1 | 2): 1 | 2 {

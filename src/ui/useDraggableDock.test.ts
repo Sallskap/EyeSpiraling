@@ -61,6 +61,26 @@ describe('HUD anchor layout', () => {
     expect(overlapping.vitals).toEqual({ left: 340, top: 100 });
   });
 
+  it('reconciles an expanded editor against same-space HUDs while keeping viewport scanners isolated', () => {
+    const documentPanels = [
+      { key: 'pinball-editor', left: 100, top: 80, width: 260, height: 180 },
+      { key: 'patron-signal', left: 380, top: 80, width: 200, height: 140 },
+      { key: 'vitals', left: 100, top: 280, width: 220, height: 120 },
+    ];
+    const expandedEditor = { left: 100, top: 80, width: 360, height: 340 };
+    const resolved = resolveDockLayout(documentPanels, 'pinball-editor', expandedEditor, 1_000, 800, true);
+    const editor = { ...resolved['pinball-editor']!, width: expandedEditor.width, height: expandedEditor.height };
+    for (const key of ['patron-signal', 'vitals']) {
+      const original = documentPanels.find(panel => panel.key === key)!;
+      const pushed = { ...original, ...resolved[key]! };
+      expect(pushed.left >= editor.left + editor.width + 12 || pushed.left + pushed.width + 12 <= editor.left
+        || pushed.top >= editor.top + editor.height + 12 || pushed.top + pushed.height + 12 <= editor.top).toBe(true);
+    }
+    // The live scanner occupies its own viewport collision group and is never part of this pass.
+    expect(resolveDockLayout(documentPanels, 'pinball-editor', expandedEditor, 1_000, 800, true)).not.toHaveProperty('scanner-1');
+    expect(dockPositionStorageKey('pinball', 'document')).not.toBe(dockPositionStorageKey('scanner-1', 'viewport'));
+  });
+
   it('persists the collision menu setting and defaults to enabled', () => {
     expect(readHudCollisionSetting(null)).toBe(true);
     expect(readHudCollisionSetting('true')).toBe(true);

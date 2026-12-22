@@ -240,7 +240,7 @@ describe('PinballWidget', () => {
     const railBoard = new PinballBoard(), rail = railBoard.addPart('BOOST_RAIL');
     expect(railBoard.place(rail.id, 1, .78, .4)).toBe(true);
     const placedRail = railBoard.floors[1].find(part => part.id === rail.id)!;
-    placedRail.rotation = 90;
+    placedRail.rotationDeg = 90;
     const railGame = new PinballWidget(0, railBoard);
     railGame.ballMode = 'PLAYFIELD';
     railGame.ball = { x: .78, y: .4, vx: -.2, vy: 0, ax: 0, ay: 0, radius: .021, angle: 0, spin: 0 };
@@ -306,7 +306,7 @@ describe('PinballWidget', () => {
     expect(PINBALL_PARTS.every(part => part.description.trim().length > 20)).toBe(true);
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     const scanner = readFileSync(new URL('../ui/BottomScanner.tsx', import.meta.url), 'utf8');
-    expect(app).toContain('const previewPinballPart = (part: PinballPartSpec)');
+    expect(app).toContain('const previewPinballPart = (part: PinballPartSpec & Partial<Pick<PinballPart');
     expect(app).toContain('onMouseEnter={() => previewPinballPart(part)}');
     expect(app).toContain('title={part.description}');
     expect(scanner).toContain('{modifierPreview && <div class="scanner-modifier-description"');

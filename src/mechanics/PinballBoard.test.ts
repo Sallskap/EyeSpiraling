@@ -4,7 +4,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartPointLabel, pinballPartPrice, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
@@ -205,12 +205,31 @@ describe('Pinball board shop and editor', () => {
     expect(board.transform(part.id, 'rotate')).toBe(true);
     expect(board.transform(part.id, 'flipX')).toBe(true);
     expect(board.transform(part.id, 'flipY')).toBe(true);
-    expect(board.floors[1].find(item => item.id === part.id)).toMatchObject({ rotation: 90, flipX: true, flipY: true });
+    expect(board.floors[1].find(item => item.id === part.id)).toMatchObject({ rotation: 90, rotationDeg: 90, flipX: true, flipY: true });
     expect(signedPartPoints(500)).toBe('+500');
     expect(signedPartPoints(-250)).toBe('-250');
     expect(signedPartPoints(null)).toBe('MOVEMENT ONLY');
     expect(pinballPartKickVector({ rotation: 90, flipX: false, flipY: false }).x).toBeCloseTo(0);
     expect(pinballPartKickVector({ rotation: 0, flipX: true, flipY: true })).toEqual({ x: -1, y: 0 });
+  });
+
+  it('persists normalized degree rotations, migrates legacy rotation, and applies degrees to segment transforms', () => {
+    const board = new PinballBoard(), part = board.addPart('FLIPPER_LEFT_SMALL');
+    board.addAttachmentPoint(.5, .7);
+    board.place(part.id, 1, .5, .7);
+    expect(board.setRotationDeg(part.id, 725)).toBe(true);
+    expect(board.floors[1].find(item => item.id === part.id)?.rotationDeg).toBe(5);
+    const segment = pinballPartFlipperSegment(board.floors[1].find(item => item.id === part.id)!, 0)!;
+    expect(segment[2]).toBeCloseTo(.5 + .115 * Math.cos(-.08 + 5 * Math.PI / 180));
+    const saved = board.serialize();
+    const restored = new PinballBoard(); restored.restore(saved);
+    expect(restored.floors[1].find(item => item.id === part.id)?.rotationDeg).toBe(5);
+    const legacy = { ...saved, floors: { 1: saved.floors[1].map(item => { const copy = { ...item, rotation: 361 }; delete (copy as Partial<typeof copy>).rotationDeg; return copy as typeof item; }), 2: saved.floors[2] } };
+    restored.restore(legacy);
+    expect(restored.floors[1].find(item => item.id === part.id)).toMatchObject({ rotation: 1, rotationDeg: 1 });
+    expect(pinballPartRotationDeg({ rotation: -1 })).toBe(359);
+    const rail = { ...part, type: 'BOOST_RAIL' as const, rotationDeg: 90 };
+    expect(pinballPartLinearSegment(rail)?.[3]).toBeGreaterThan(pinballPartLinearSegment({ ...rail, rotationDeg: 0 })![3]);
   });
 
   it('mirrors the purchased/acquired part pool to floor two and enforces ceil(N/2) placement', () => {

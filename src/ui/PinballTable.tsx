@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
-import { pinballPartCenterLabel, pinballPartFlipperSegment, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { pinballPartCenterLabel, pinballPartFlipperSegment, pinballPartRotationDeg, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
 export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
@@ -102,7 +102,7 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
     const squid = pinballSquidFlipperAppearance(part)!;
     drawSquidSilhouette(ctx,w,h,squid.side,segment,part.color,flipperProgress);
   } else {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(part.rotation * Math.PI / 180); ctx.scale(part.flipX ? -1 : 1, part.flipY ? -1 : 1);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(pinballPartRotationDeg(part) * Math.PI / 180); ctx.scale(part.flipX ? -1 : 1, part.flipY ? -1 : 1);
     const r = h * .028;
     switch (part.type) {
       case 'BUMPER': case 'NEGATIVE_BUMPER': ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = part.type === 'NEGATIVE_BUMPER' ? '#4b101d' : '#30164b'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * .52, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); break;

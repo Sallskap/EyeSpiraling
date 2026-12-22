@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import type { IMinigameDrain } from './IMinigameDrain';
-import { PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, type PinballPart } from '../mechanics/PinballBoard';
+import { PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, type PinballPart } from '../mechanics/PinballBoard';
 import { SeededRng, type ISeededRng } from '../core/Rng';
 
 export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; ax?: number; ay?: number; }
@@ -278,8 +278,11 @@ export class PinballWidget implements IMinigameDrain {
       }
       const currentX = this.ball.x * 1.5, currentY = this.ball.y;
       const previousX = previousBallX * 1.5, previousY = previousBallY;
-      const closest = closestPoint(part.x * 1.5, part.y, previousX, previousY, currentX, currentY);
-      let dx = closest.x - part.x * 1.5, dy = closest.y - part.y;
+      const linear = pinballPartLinearSegment(part);
+      const closest = linear
+        ? closestPoint(currentX, currentY, linear[0] * 1.5, linear[1], linear[2] * 1.5, linear[3])
+        : closestPoint(part.x * 1.5, part.y, previousX, previousY, currentX, currentY);
+      let dx = linear ? closest.x - currentX : closest.x - part.x * 1.5, dy = linear ? closest.y - currentY : closest.y - part.y;
       let distance = Math.hypot(dx, dy);
       const passThrough = part.type === 'PASS_THROUGH' || part.type === 'SPEED_KICK' || part.type === 'BOOST_RAIL' || part.type === 'DRAIN_HOLE' || part.type === 'SPEED_DAMPER';
       const partRadius = passThrough ? .04 : .03;

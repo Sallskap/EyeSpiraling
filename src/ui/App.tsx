@@ -34,7 +34,8 @@ import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
 import { SaveFileFlow } from './SaveFileFlow';
 import { loadSaveSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
-import { PinballBoard, pinballPartCenterLabel, rollPinballBoonOffers, type PinballBoardSave, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
+import { PinballBoard, pinballPartCenterLabel, pinballPartRotationDeg, rollPinballBoonOffers, type PinballBoardSave, type PinballPart, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
+import { beginRotationDial, finishRotationDial, rotationDialAngle, updateRotationDial, type PinballRotationDialState } from './pinballRotationDial';
 import { canAccessPinballShop, canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
 import { FirstTriggerGate, type MinigameTrigger } from '../mechanics/FirstTriggerGate';
@@ -110,7 +111,8 @@ export function App() {
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
   const [vaultProtectionSelection, setVaultProtectionSelection] = useState<readonly string[]>([]);
   const [runtimeError, setRuntimeError] = useState('');
-  const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string; componentSynergies?: readonly string[] } | null>(null);
+  const [modifierPreview, setModifierPreview] = useState<{ name: string; description: string; iconSrc?: string; componentSynergies?: readonly string[]; partPreview?: { icon: string; color: string; rotationDeg: number; flipX: boolean; flipY: boolean } } | null>(null);
+  const [rotationDial, setRotationDial] = useState<PinballRotationDialState | null>(null);
   const [testModifierKind, setTestModifierKind] = useState<'boon' | 'hazard'>('boon');
   const [testModifierId, setTestModifierId] = useState('');
   const [testCultStack, setTestCultStack] = useState<CultId[]>([]);
@@ -1189,6 +1191,33 @@ export function App() {
     const pinball = pinballRef.current;
     if (pinballEditorAllowed && pinball?.board.transform(id, action, pinball.floor)) setMinigameVersion(version => version + 1);
   };
+  const beginPartRotation = (part: PinballPart, event: PointerEvent) => {
+    if (!pinballEditorAllowed) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId);
+    const startDeg = pinballPartRotationDeg(part);
+    setRotationDial(beginRotationDial(part.id, startDeg));
+    previewPinballPart(part);
+  };
+  const movePartRotation = (part: PinballPart, event: PointerEvent) => {
+    if (!rotationDial || rotationDial.partId !== part.id) return;
+    const rect = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+    const raw = rotationDialAngle(event.clientX, event.clientY, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const next = updateRotationDial(rotationDial, raw, event.shiftKey);
+    setRotationDial(next);
+    pinballRef.current?.board.setRotationDeg(part.id, next.currentDeg, pinballRef.current.floor);
+    setMinigameVersion(version => version + 1);
+    previewPinballPart({ ...part, rotationDeg: next.currentDeg, rotation: next.currentDeg });
+  };
+  const finishPartRotation = (part: PinballPart, cancelled = false) => {
+    if (!rotationDial || rotationDial.partId !== part.id) return;
+    const result = finishRotationDial(rotationDial, cancelled);
+    if (result.restoreDeg !== undefined) {
+      pinballRef.current?.board.setRotationDeg(part.id, result.restoreDeg, pinballRef.current.floor);
+      setMinigameVersion(version => version + 1);
+    }
+    setRotationDial(null);
+  };
   const setPinballFloor = (floor: 1 | 2) => {
     const pinball = pinballRef.current;
     if (pinball?.board.secondFloor) { pinball.floor = floor; setMinigameVersion(version => version + 1); }
@@ -1399,7 +1428,7 @@ export function App() {
     const ownedSynergyIds = [...inventory.boons, ...inventory.hazards, ...temporaryHazardIds];
     setModifierPreview(modifierPreviewState({ ...modifier, description: mechanicNote ? `${description} ${mechanicNote}` : description === 'Changes the ritual rules while this modifier is in your inventory.' && inferred.length ? inferred.join(' ') : description }, iconForModifier(modifier.name), formatComponentSynergies(modifier.id ?? '', ownedSynergyIds)));
   };
-  const previewPinballPart = (part: PinballPartSpec) => setModifierPreview(modifierPreviewState({ name: part.label, description: part.description }));
+  const previewPinballPart = (part: PinballPartSpec & Partial<Pick<PinballPart, 'rotationDeg' | 'rotation' | 'flipX' | 'flipY'>>) => setModifierPreview({ ...modifierPreviewState({ name: part.label, description: part.description }), partPreview: { icon: part.icon, color: part.color, rotationDeg: pinballPartRotationDeg(part), flipX: part.flipX ?? false, flipY: part.flipY ?? false } });
   const pinballEditorState = pinballRef.current?.board.getEditorState(pinballRef.current.floor) ?? null;
   useEffect(() => { let current = true; void fieldBackgroundFromAssets(arenaTheme, entities.map((entity) => entity.emoji), monochromeField).then((value) => { if (current) setPixelBackground(value); }); return () => { current = false; }; }, [arenaTheme, entities.map((entity) => entity.emoji.hexcode).join(','), monochromeField]);
   useEffect(() => {
@@ -1665,7 +1694,7 @@ export function App() {
             {pinballShopOpen && <div class="pinball-machine-shop"><header class="pinball-shop-header"><strong>IN-MACHINE PARTS SHOP</strong><button type="button" class="pinball-shop-toggle" aria-label={pinballShopExpanded ? 'Collapse Pinball parts shop' : 'Expand Pinball parts shop'} aria-expanded={pinballShopExpanded} onClick={() => setPinballShopExpanded(expanded => !expanded)}>{pinballShopExpanded ? '▾' : '▴'}</button></header><button type="button" class="pinball-edit-board-button" onClick={event => { event.stopPropagation(); togglePinballEditor(); }} disabled={!pinballEditorAllowed} aria-pressed={pinballEditMode}>{pinballEditMode ? 'EXIT BOARD EDIT' : 'EDIT BOARD'}</button>{pinballShopExpanded && <><small>5 random Boon parts · other parts are seeded as round Blights · repeat part purchases increase by 2 Souls; Mounting Socket doubles in price</small><div class="pinball-machine-shop-list">{pinballShopOffers.map(part => { const count = pinballPartPurchasesRef.current.get(part.type) ?? 0; const cost = pinballPartCost(part.type, count); const centered = pinballPartCenterLabel({ ...part, floor: pinballRef.current?.floor ?? 1 }); return <button type="button" key={part.type} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onClick={() => buyPinballPart(part.type)} disabled={soulWalletRef.current.balance < cost}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{centered.value && <strong>{centered.value}</strong>}<small>{centered.tag}</small></span><small>{cost} SOULS · {part.kind}</small></button>; })}</div></>}</div>}
             {pinballEditMode && pinballEditorAllowed && pinballEditorState && <div class="pinball-editor"><strong>BOARD EDITOR · FLOOR {pinballEditorState.floor} · INVENTORY {pinballEditorState.inventoryParts.length} PARTS · BLIGHTS {pinballEditorState.inventoryBlights} · REQUIRED BLIGHTS {pinballEditorState.requiredBlights} · REQUIRED REMAINING {pinballEditorState.requiredBlightsRemaining}</strong>{pinballRef.current.board.secondFloor && <div class="pinball-floor-switch"><button type="button" class={pinballEditorState.floor === 1 ? 'active' : ''} aria-pressed={pinballEditorState.floor === 1} onClick={() => setPinballFloor(1)}>FLOOR 1</button><button type="button" class={pinballEditorState.floor === 2 ? 'active' : ''} aria-pressed={pinballEditorState.floor === 2} onClick={() => setPinballFloor(2)}>FLOOR 2 · {pinballEditorState.floorTwoPlaced}/{pinballEditorState.floorTwoRequired}</button></div>}
               {pinballEditorState.inventoryParts.length > 0 && <div class="pinball-part-inventory"><span>{pinballEditorState.floor === 2 ? 'FLOOR 2 INVENTORY' : 'INVENTORY'}</span>{pinballEditorState.inventoryParts.map(part => <button type="button" key={part.id} title={part.description} disabled={!pinballEditorAllowed} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onPointerDown={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} onClick={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} class={placingPinballPart === part.id ? 'selected' : ''}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.kind} · {part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span></button>)}</div>}
-              {pinballEditorState.placedParts.map(part => <div class="pinball-part-tools" key={part.id}><span tabIndex={0} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'rotate')}>ROTATE</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button><button disabled={!pinballEditorAllowed} onClick={() => removePinballPart(part.id)}>REMOVE</button></div>)}
+              {pinballEditorState.placedParts.map(part => <div class="pinball-part-tools" key={part.id}><span tabIndex={0} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span><button disabled={!pinballEditorAllowed} aria-label={`Rotate ${part.label}`} onPointerDown={event => beginPartRotation(part, event)} onPointerMove={event => movePartRotation(part, event)} onPointerUp={() => finishPartRotation(part)} onPointerCancel={() => finishPartRotation(part, true)} onKeyDown={event => { if (event.key === 'Escape') finishPartRotation(part, true); }} onMouseEnter={() => previewPinballPart(part)} onFocus={() => previewPinballPart(part)} onBlur={() => { if (!rotationDial) setModifierPreview(null); }}>{rotationDial?.partId === part.id ? `${rotationDial.currentDeg}°` : `ROTATE ${pinballPartRotationDeg(part)}°`}{rotationDial?.partId === part.id && <span class="pinball-rotation-dial" style={{ background: `conic-gradient(#67e8f9 0deg ${rotationDial.currentDeg}deg,#0b1720 ${rotationDial.currentDeg}deg 360deg)` }} role="status" aria-label={`Rotation ${rotationDial.currentDeg} degrees`}><span>{rotationDial.currentDeg}°</span></span>}</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button><button disabled={!pinballEditorAllowed} onClick={() => removePinballPart(part.id)}>REMOVE</button></div>)}
               <div class="pinball-socket-tools" aria-label="Board sockets"><span>SOCKETS · {pinballEditorState.sockets.length}</span>{pinballEditorState.sockets.map(point => <div key={point.id}><i style={{ color: point.color }}>{point.icon}</i><span>{point.label} · {point.x.toFixed(2)}, {point.y.toFixed(2)}</span><small>{pinballEditorState.placedParts.find(part => part.attachmentPointId === point.id)?.label ?? 'OPEN'}</small><button type="button" disabled={!pinballEditorAllowed} onClick={() => removePinballSocket(point.id)}>REMOVE</button></div>)}</div>
               {pinballEditorState.socketInventory.length > 0 && <div class="pinball-socket-tools removed-sockets" aria-label={pinballEditorState.floor === 2 ? 'Floor 2 socket inventory' : 'Removed sockets'}><span>{pinballEditorState.floor === 2 ? 'FLOOR 2 SOCKET INVENTORY · DRAG TO BOARD' : 'REMOVED SOCKETS · DRAG TO BOARD'}</span>{pinballEditorState.socketInventory.map(point => <button type="button" key={point.id} disabled={!pinballEditorAllowed} class={placingPinballSocket === point.id ? 'selected' : ''} onPointerDown={() => setPlacingPinballSocket(point.id)} onClick={() => setPlacingPinballSocket(point.id)}><i style={{ color: point.color }}>{point.icon}</i>{point.label} · PLACE SOCKET</button>)}</div>}
               {!pinballRef.current.board.canContinue && <p>Floor 1: {pinballRef.current.board.blightsRemaining} Blights in inventory, {pinballRef.current.board.requiredBlightsRemaining} required Blight placements remaining. Floor 2: {pinballEditorState.floorTwoPlaced}/{pinballEditorState.floorTwoRequired} required part placements.</p>}
