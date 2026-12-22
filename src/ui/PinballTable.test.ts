@@ -116,6 +116,21 @@ describe('Pinball board rendering and model persistence', () => {
     expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
   });
 
+  it('keeps socket scrolling on the editor rail and lets socket rows stretch with readable labels', () => {
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+    expect(app).toContain('class="pinball-socket-row"');
+    expect(app).toContain('pinball-inventory-bucket pinball-inventory-socket');
+    expect(css).toMatch(/\.pinball-editor\{[^}]*overflow-y:auto/);
+    expect(css).toMatch(/\.pinball-inventory-bucket\{[^}]*min-height:max-content/);
+    expect(css).toMatch(/\.pinball-socket-row>span\{[^}]*min-width:0/);
+    expect(css).toMatch(/\.pinball-socket-row>small\{[^}]*min-width:0/);
+    expect(css).toMatch(/\.pinball-socket-row>button\{[^}]*flex-shrink:0/);
+    const rowRule = css.match(/\.pinball-socket-row\{([^}]*)\}/)?.[1] ?? '';
+    expect(rowRule).not.toMatch(/overflow|(?:max|min)-height/);
+    expect(css).not.toContain('.pinball-socket-tools');
+  });
+
   it('keeps displayed Pinball score separate from Ritual Souls', () => {
     const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('score: pinball.score');

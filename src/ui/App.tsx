@@ -169,6 +169,12 @@ export function App() {
     pinball.setEnabled(false);
     return pinball;
   };
+  const seedPinballShopBlights = (chosen: CultId, shopRound: number, mode: 'campaign' | 'homecoming') => {
+    const board = pinballRef.current?.board ?? pinballBoardRef.current;
+    if (!board || chosen === 'TEST') return;
+    board.seedBlightsForRound(`${mode}:${chosen}:${shopRound}`, requiredPinballBlights(chosen, shopRound));
+    setMinigameVersion(version => version + 1);
+  };
   const closeBossPrompt = (accepted: boolean) => {
     const current = bossPrompt;
     if (!current) return;
@@ -510,7 +516,7 @@ export function App() {
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
       ? createPinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     pinball?.beginRound();
-    if (pinball) pinball.board.seedBlightsForRound(`${isGauntlet ? 'homecoming' : 'campaign'}:${chosen}:${roundNumber}`, requiredPinballBlights(chosen, roundNumber));
+    if (pinball) seedPinballShopBlights(chosen, roundNumber, isGauntlet ? 'homecoming' : 'campaign');
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
       setReselectionBoonsRemaining(Math.max(1, inventory.boons.length));
@@ -720,6 +726,7 @@ export function App() {
           } else if (progress?.step === 'TRANSITION') {
             const nextRound = roundNumber + 1;
             const nextCult = GAUNTLET_CULTS[nextRound - 1] ?? chosen;
+            seedPinballShopBlights(nextCult, nextRound, 'homecoming');
             const mechanics = GAUNTLET_CULTS.slice(0, nextRound).flatMap(activeCult => {
               const byCult: Partial<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy' };
               return byCult[activeCult] ? [byCult[activeCult]!] : [];
@@ -902,7 +909,11 @@ export function App() {
   };
 
   const openShop = () => {
-    if (machineRef.current.state === 'ROUND_ENDING') transitionTo('SHOP');
+    if (machineRef.current.state === 'ROUND_ENDING') {
+      const nextShopRound = campaignRef.current?.snapshot().shopRound ?? round.roundNumber + 1;
+      seedPinballShopBlights(cult, nextShopRound, 'campaign');
+      transitionTo('SHOP');
+    }
     else if (['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state)) { shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance); setShopOverlayOpen(true); pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); }
   };
   const closeShopOverlay = () => {
@@ -1027,6 +1038,7 @@ export function App() {
     const manager = campaignRef.current;
     const shop = shopRef.current;
     if (!manager || !shop || machineRef.current.state !== 'SHOP') return;
+    seedPinballShopBlights(cult, manager.snapshot().shopRound, 'campaign');
     if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
     if (shop.hazardsRemainingToTake > 0) {
       setMessage(`You must take ${shop.hazardsRemainingToTake} more Hazard pick${shop.hazardsRemainingToTake === 1 ? '' : 's'} before continuing.`);
@@ -1107,6 +1119,11 @@ export function App() {
 
   const continueGauntlet = () => {
     const manager = gauntletRef.current;
+    const nextPinballShopRound = homecomingOpeningShopRef.current
+      ? homecomingOpeningCheckpointRef.current?.round ?? manager?.snapshot().round ?? 1
+      : manager?.snapshot().step === 'TRANSITION' ? (manager.snapshot().round + 1) : manager?.snapshot().round ?? 1;
+    const nextPinballShopCult = GAUNTLET_CULTS[nextPinballShopRound - 1] ?? cult;
+    seedPinballShopBlights(nextPinballShopCult, nextPinballShopRound, 'homecoming');
     if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
     if (!manager || (gamePhase !== 'GAUNTLET_TRANSITION' && gamePhase !== 'SHOP')) return;
     if ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0) { setMessage(`Take ${shopRef.current?.hazardsRemainingToTake} required Hazard picks.`); return; }
@@ -1450,7 +1467,14 @@ export function App() {
   };
   const previewPinballPart = (part: PinballPartSpec & Partial<Pick<PinballPart, 'rotationDeg' | 'rotation' | 'flipX' | 'flipY'>>) => setModifierPreview({ ...modifierPreviewState({ name: part.label, description: part.description }), partPreview: { icon: part.icon, color: part.color, rotationDeg: pinballPartRotationDeg(part), flipX: part.flipX ?? false, flipY: part.flipY ?? false } });
   const pinballEditorState = pinballRef.current?.board.getEditorState(pinballRef.current.floor) ?? null;
-  const pinballShopNumber = gamePhase === 'SHOP' && campaign ? campaign.shopRound : runSetupRef.current?.round ?? round.roundNumber;
+  const homecomingShopRound = homecomingOpeningShopRef.current
+    ? homecomingOpeningCheckpointRef.current?.round ?? round.roundNumber
+    : gauntletRef.current?.snapshot().step === 'TRANSITION'
+      ? (gauntletRef.current.snapshot().round + 1)
+      : gauntletRef.current?.snapshot().round;
+  const pinballShopNumber = gamePhase === 'SHOP' && campaign ? campaign.shopRound
+    : gamePhase === 'SHOP' && homecomingShopRound ? homecomingShopRound
+      : runSetupRef.current?.round ?? round.roundNumber;
   const pinballBlightQuota = requiredPinballBlights(cult, pinballShopNumber);
   const currentPinballRailMode = pinballRailMode(pinballEditMode);
   const mountingSocketPart = PINBALL_PARTS.find(part => part.type === 'ATTACHMENT_POINT')!;
@@ -1522,6 +1546,7 @@ export function App() {
       const openingShop = beginHomecomingOpeningShop(progress.homecomingRound, progress.homecomingTimePercent ?? 0, resumedSouls, GAME_CONFIG.gauntlet.roundCount);
       const homecoming = new GauntletManager();
       homecoming.startAt(openingShop.round, homecomingInitialRemainingMs(openingShop.elapsedPercent, GAME_CONFIG.gauntlet.durationMs));
+      seedPinballShopBlights(GAUNTLET_CULTS[openingShop.round - 1] ?? 'NYARLATHOTEP', openingShop.round, 'homecoming');
       gauntletRef.current = homecoming;
       homecomingOpeningShopRef.current = true;
       homecomingOpeningPercentRef.current = openingShop.elapsedPercent;
@@ -1551,6 +1576,7 @@ export function App() {
     }
     const manager = new CampaignManager();
     const resumedCampaign = manager.resumeBeforeRound(chosen, savedRound, resumedSouls);
+    seedPinballShopBlights(chosen, resumedCampaign.shopRound, 'campaign');
     campaignRef.current = manager;
     setCampaign(resumedCampaign);
     soulWalletRef.current.set(resumedSouls);
@@ -1729,7 +1755,7 @@ export function App() {
                   <strong>{bucket === 'BLIGHT' ? `BLIGHT PARTS · ${parts.length}` : bucket === 'SOCKET' ? `SOCKETS · ${pinballEditorState.socketInventory.length} AVAILABLE · ${pinballEditorState.sockets.length} ON BOARD` : `BOON PARTS · ${parts.length}`}</strong>
                   {bucket === 'SOCKET' ? <>
                     {pinballEditorState.socketInventory.map(point => <button type="button" key={point.id} title={mountingSocketPart.description} disabled={!pinballEditorAllowed} class={`pinball-inventory-item${placingPinballSocket === point.id ? ' selected' : ''}`} onMouseEnter={() => previewPinballPart(mountingSocketPart)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(mountingSocketPart)} onBlur={() => setModifierPreview(null)} onPointerDown={() => setPlacingPinballSocket(point.id)} onClick={() => setPlacingPinballSocket(point.id)}><i class="pinball-part-icon" style={{ color: point.color }}>{point.icon}</i>{point.label} · PLACE SOCKET</button>)}
-                    {pinballEditorState.sockets.map(point => <div class="pinball-socket-tools" key={point.id}><i style={{ color: point.color }}>{point.icon}</i><span>{point.label} · {point.x.toFixed(2)}, {point.y.toFixed(2)}</span><small>{pinballEditorState.placedParts.find(part => part.attachmentPointId === point.id)?.label ?? 'OPEN'}</small><button type="button" disabled={!pinballEditorAllowed} onClick={() => removePinballSocket(point.id)}>REMOVE</button></div>)}
+                    {pinballEditorState.sockets.map(point => <div class="pinball-socket-row" key={point.id}><i style={{ color: point.color }}>{point.icon}</i><span>{point.label} · {point.x.toFixed(2)}, {point.y.toFixed(2)}</span><small>{pinballEditorState.placedParts.find(part => part.attachmentPointId === point.id)?.label ?? 'OPEN'}</small><button type="button" disabled={!pinballEditorAllowed} onClick={() => removePinballSocket(point.id)}>REMOVE</button></div>)}
                   </> : parts.map(part => <button type="button" key={part.id} title={part.description} disabled={!pinballEditorAllowed} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onPointerDown={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} onClick={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} class={`pinball-inventory-item${placingPinballPart === part.id ? ' selected' : ''}`}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span></button>)}
                 </section>;
               })}

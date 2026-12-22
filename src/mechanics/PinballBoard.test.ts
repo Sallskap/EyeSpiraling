@@ -171,6 +171,23 @@ describe('Pinball board shop and editor', () => {
     expect(reloaded.getEditorState(1).requiredBlightsRemaining).toBe(2);
   });
 
+  it('seeds and restores the matching incremental Pinball Blight quota for Shops 1–3', () => {
+    const board = new PinballBoard();
+    for (const shopNumber of [1, 2, 3]) {
+      const seeded = board.seedBlightsForRound(`campaign:LILITH:${shopNumber}`, requiredPinballBlights('LILITH', shopNumber), () => .37);
+      expect(seeded).toHaveLength(shopNumber);
+      expect(seeded.every(part => part.kind === 'BLIGHT')).toBe(true);
+      expect(board.requiredBlights).toBe(shopNumber);
+      expect(board.canContinue).toBe(false);
+      const reloaded = new PinballBoard();
+      reloaded.restore(board.serialize());
+      expect(reloaded.requiredBlights).toBe(shopNumber);
+      expect(reloaded.seedBlightsForRound(`campaign:LILITH:${shopNumber}`, shopNumber, () => .8)).toHaveLength(0);
+      expect(reloaded.getEditorState(1).requiredBlightsRemaining).toBe(shopNumber);
+      expect(reloaded.canContinue).toBe(false);
+    }
+  });
+
   it('rejects socket drops at or below the red line and migrates old saved sockets above it', () => {
     expect(PINBALL_SOCKET_RED_LINE_Y).toBeCloseTo(PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 4 * PINBALL_BALL_RADIUS);
     expect(PINBALL_SOCKET_RED_LINE_Y).toBeLessThanOrEqual(PINBALL_FLIPPER_HINGE_Y - 4 * PINBALL_BALL_RADIUS);
@@ -246,10 +263,12 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain('SEPARATE · ALWAYS AVAILABLE SLOT');
     expect(app).toContain("onClick={() => buyPinballPart('ATTACHMENT_POINT')}");
     expect(app).toContain('Mounting Socket is a separate slot and doubles in price');
-    expect(app).toContain('requiredPinballBlights(chosen, roundNumber)');
+    expect(app).toContain('requiredPinballBlights(chosen, shopRound)');
+    expect(app).toContain('manager.snapshot().shopRound');
+    expect(app).toContain('seedPinballShopBlights(chosen, resumedCampaign.shopRound, \'campaign\')');
     expect(app).toContain('Shop {pinballShopNumber} Blight quota: {pinballBlightQuota}');
     expect(app).toContain('REQUIRED BLIGHTS {pinballEditorState.requiredBlights}');
-    expect(app).toContain('seedBlightsForRound(`${isGauntlet ? \'homecoming\' : \'campaign\'}:${chosen}:${roundNumber}`');
+    expect(app).toContain('seedPinballShopBlights(chosen, roundNumber, isGauntlet ? \'homecoming\' : \'campaign\')');
   });
 
   it('places a new mounting socket at its drop position with board bounds and rail snapping', () => {
