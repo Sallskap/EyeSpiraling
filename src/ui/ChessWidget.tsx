@@ -10,9 +10,9 @@ export function chessPieceGlyph(side: 'white' | 'black', kind: ChessPieceKind): 
   return glyphs[kind];
 }
 
-export function ChessWidget({ game, onChange, panelRef, handleRef }: { game: ChesterChessGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement> }): JSX.Element {
+export function ChessWidget({ game, onChange, panelRef, handleRef, secondaryHandleRef }: { game: ChesterChessGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement>; secondaryHandleRef: RefObject<HTMLElement> }): JSX.Element {
   const [selected, setSelected] = useState<number | null>(null);
-  return <section ref={panelRef} class="chester-chess-widget panel-card dockable-panel" aria-label="Chess board">
+  return <section ref={panelRef} class="chester-chess-widget panel-card dockable-panel" aria-label="Chess board"><button ref={secondaryHandleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label="Alternate drag handle for Chess widget" onPointerDown={event => event.stopPropagation()}>⠿</button>
     <header class="panel-label"><button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag Chess widget">⠿</button>CHESTER'S FAVORITE GAME <span>{game.playerTurn ? 'YOUR MOVE' : `ENEMY · ${game.validClearProgress.toFixed(1)}/${game.movesPerEnemyTurn}`}</span></header>
     <div class="chess-board" role="grid" aria-label="Chess board">
       {game.board.map((piece, square) => <button type="button" role="gridcell" aria-label={`${String.fromCharCode(97 + square % 8)}${Math.floor(square / 8) + 1} ${piece?.side ?? 'empty'} ${piece?.kind ?? ''}`} class={`${(square % 8 + Math.floor(square / 8)) % 2 ? 'dark' : 'light'}${selected === square ? ' selected' : ''}`}

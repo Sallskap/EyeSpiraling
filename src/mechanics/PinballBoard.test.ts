@@ -89,6 +89,28 @@ describe('Pinball board shop and editor', () => {
     expect(pinballPartFlipperSegment(largePlaced, 0)).not.toEqual(largeSegment);
   });
 
+  it('keeps flipper rendered length and pivot fixed across degree rotations within board bounds', () => {
+    const pixelLength = (segment: number[]) => Math.hypot((segment[2]! - segment[0]!) * 640, (segment[3]! - segment[1]!) * 960);
+    for (const type of ['FLIPPER_LEFT_SMALL', 'FLIPPER_LEFT_LARGE', 'FLIPPER_RIGHT_SMALL', 'FLIPPER_RIGHT_LARGE'] as const) {
+      const board = new PinballBoard(), part = board.addPart(type);
+      const socket = board.addAttachmentPoint(.5, .4)!;
+      expect(board.place(part.id, 1, socket.x, socket.y)).toBe(true);
+      const placed = board.floors[1].find(item => item.id === part.id)!;
+      const baseline = pinballPartFlipperSegment(placed, .4)!;
+      const baselineLength = pixelLength(baseline);
+      for (const rotationDeg of [0, 45, 90, 135, 180, 225, 270, 315]) {
+        expect(board.setRotationDeg(placed.id, rotationDeg)).toBe(true);
+        const rotated = pinballPartFlipperSegment(placed, .4)!;
+        expect(rotated.slice(0, 2)).toEqual([socket.x, socket.y]);
+        expect(pixelLength(rotated)).toBeCloseTo(baselineLength, 8);
+        expect(Math.min(rotated[1], rotated[3])).toBeGreaterThan(0);
+        expect(Math.max(rotated[1], rotated[3])).toBeLessThan(PINBALL_SOCKET_RED_LINE_Y);
+        expect(Math.min(rotated[0], rotated[2])).toBeGreaterThan(0);
+        expect(Math.max(rotated[0], rotated[2])).toBeLessThan(1);
+      }
+    }
+  });
+
   it('gives each base and added socket an unmistakable badge and color', () => {
     const board = new PinballBoard();
     board.addAttachmentPoint(.4, .4);
@@ -552,6 +574,7 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain('outsideLiveShop, circuitwrightOwned, gamePhase, round.status, paused');
     expect(app).toContain("round.status === 'READY'");
     expect(app).toContain('event.stopPropagation(); togglePinballEditor();');
-    expect(app).toContain('{pinballEditMode && pinballEditorAllowed && pinballEditorState && <div class="pinball-editor"');
+    expect(app).toContain("currentPinballRailMode === 'board-editor' && pinballEditorAllowed && pinballEditorState && <div class=\"pinball-editor\"");
+    expect(app).toContain("pinballShopOpen && currentPinballRailMode === 'shop-board'");
   });
 });

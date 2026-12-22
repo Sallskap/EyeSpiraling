@@ -12,10 +12,15 @@ Floor 2's part tray shows its unplaced copies of Floor 1's four default bumpers 
 
 The Pinball editor derives its header, part/socket trays, placed-part controls, and Floor 2 quota from one selected-floor board snapshot. Inventory counts include all unplaced parts with Blight count shown separately; transform/Remove rows and canvas parts list only placed parts. Point labels use the same Floor 2 double-score value in the tray, controls, and canvas.
 
+The Pinball right rail switches exclusively between the in-machine Shop and the Board Editor. The table remains above the active rail content for placement. The docked Pinball panel contains the editor and is the collision-observed rectangle, so opening or resizing the editor updates the same HUD exclusion bounds as the full rail.
+
+Degree rotation turns board parts around their stored pivot. Flippers rotate in the table's physical pixel aspect so their rendered length and thickness remain constant; rotation does not change their socket, board scale, or preview/dial state.
+
 ## Dragging, snapping, and collisions
 
 - Dragging starts only on the panel's grip. Pointer movement for page panels is converted to document coordinates (`client + scroll`); scanner and menu movement stays in viewport coordinates. The active panel's actual `left` and `top` anchor is updated on every move, with no transient translate/transform layer.
-- Release within 12 CSS pixels of an edge, or release after pushing past it, snaps that edge flush. An interior release retains the dropped point. All axes clamp to the relevant document or viewport bounds.
+- The persisted **HUD WALL SNAP** setting defaults to enabled. When enabled, release within 12 CSS pixels of an edge, or release after pushing past it, snaps that edge flush. When disabled, panels keep their dropped point without edge magnetizing. Both modes clamp to document or viewport bounds, and the clamped anchor is restored without applying a snap on reload.
+- Every movable panel has a primary top-left grip and a compact alternate grip at the bottom-right. Both grips start the same drag, honor collision and snap settings, and stop pointer propagation so panel controls do not activate.
 - The menu's **HUD COLLISION** checkbox is persisted in local storage and defaults to enabled. When enabled, a moved page HUD pushes overlapping page HUDs to the nearest free side; scanners and other viewport panels push within their own viewport group. Page and viewport groups never push one another. When disabled, panels in the same group may overlap freely.
 - The menu's **SHOW ALL SCANNERS** checkmark is persisted in local storage. Clearing it hides every scanner panel while leaving each docked panel mounted, so scanner positions and drag state are preserved when the checkmark is restored.
 - Collision resolution runs only after a panel is moved, so turning it on does not unexpectedly rearrange an existing layout. Pushed panels are independently anchored and saved, so removing and restoring one does not lose its location.
@@ -33,7 +38,7 @@ Directional Indication shows category and direction at x1. At x2 it activates Sp
 
 ## Regression coverage
 
-`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, edge snap versus interior drop, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, and the collision setting wiring; `src/ui/testCultSetup.test.ts` and `src/ui/saveFiles.test.ts` cover per-save TEST setup persistence; `src/ui/RitualCanvas.test.ts` covers Omniscient Lens label layout and rendering.
+`src/ui/useDraggableDock.test.ts` covers fixed CSS-pixel defaults, wall-snap and no-snap release, persistence, clamping, page/viewport storage namespaces, re-add persistence, and collision push/overlap modes. `src/ui/BottomScanner.test.ts` covers scanner bounds across heights and target counts. `src/ui/hudLayering.test.ts` checks menu layering, Vital Signs visibility, collision and wall-snap settings, and alternate grips; `src/ui/testCultSetup.test.ts` and `src/ui/saveFiles.test.ts` cover per-save TEST setup persistence; `src/ui/RitualCanvas.test.ts` covers Omniscient Lens label layout and rendering.
 
 ## TEST ritual setup shop
 

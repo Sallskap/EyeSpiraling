@@ -19,10 +19,12 @@ interface DockRecord {
 }
 
 export const HUD_COLLISION_STORAGE_KEY = 'eyespiraling-hud-collision:v1';
+export const HUD_SNAP_STORAGE_KEY = 'eyespiraling-hud-snap:v1';
 const DOCK_STORAGE_PREFIX = 'eyespiraling-hud:v4';
 const records = new Map<HTMLElement, DockRecord>();
 let focusZIndex = 50;
 let collisionEnabled = true;
+let snapToWallsEnabled = true;
 
 export function readHudCollisionSetting(value: string | null): boolean {
   return value === null ? true : value === 'true';
@@ -37,11 +39,31 @@ export function persistHudCollisionSetting(enabled: boolean, storage: Pick<Stora
   storage.setItem(HUD_COLLISION_STORAGE_KEY, String(enabled));
 }
 
+export function readHudSnapSetting(value: string | null): boolean {
+  return value === null ? true : value === 'true';
+}
+
+export function initializeHudSnapSetting(): boolean {
+  try { return readHudSnapSetting(localStorage.getItem(HUD_SNAP_STORAGE_KEY)); }
+  catch { return true; }
+}
+
+export function persistHudSnapSetting(enabled: boolean, storage: Pick<Storage, 'setItem'>): void {
+  storage.setItem(HUD_SNAP_STORAGE_KEY, String(enabled));
+}
+
 collisionEnabled = typeof window === 'undefined' ? true : initializeHudCollisionSetting();
+snapToWallsEnabled = typeof window === 'undefined' ? true : initializeHudSnapSetting();
 
 export function setHudCollisionEnabled(enabled: boolean): void {
   collisionEnabled = enabled;
   try { persistHudCollisionSetting(enabled, localStorage); }
+  catch { /* The setting still applies for this session when storage is unavailable. */ }
+}
+
+export function setHudSnapToWallsEnabled(enabled: boolean): void {
+  snapToWallsEnabled = enabled;
+  try { persistHudSnapSetting(enabled, localStorage); }
   catch { /* The setting still applies for this session when storage is unavailable. */ }
 }
 
@@ -87,6 +109,12 @@ export function edgeSnapDockPosition(rect: DockRect, boundsWidth: number, bounds
   if (top <= threshold) top = 0;
   else if (bottom <= threshold) top = boundsHeight - rect.height;
   return clampDockPosition(left, top, rect.width, rect.height, boundsWidth, boundsHeight);
+}
+
+export function dockReleasePosition(rect: DockRect, boundsWidth: number, boundsHeight: number, snapToWalls: boolean): SavedDock {
+  return snapToWalls
+    ? edgeSnapDockPosition(rect, boundsWidth, boundsHeight)
+    : clampDockPosition(rect.left, rect.top, rect.width, rect.height, boundsWidth, boundsHeight);
 }
 
 export function defaultScannerPosition(index: number, width: number, height: number, panelWidth: number, panelHeight: number, columns = Math.max(1, Math.floor((Math.min(width - 24, 900) - 8 + 10) / (Math.min(panelWidth, 260) + 10)))): SavedDock {
@@ -203,7 +231,7 @@ function focus(panel: HTMLElement): void {
   panel.style.zIndex = String(focusZIndex++);
 }
 
-function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space: DockCoordinateSpace, defaultPosition?: DockOptions['defaultPosition']): () => void {
+function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: string, space: DockCoordinateSpace, defaultPosition?: DockOptions['defaultPosition']): () => void {
   const storageKey = dockPositionStorageKey(key, space);
   const previousStorageKey = `eyespiraling-hud:v3:${space}:${key}`;
   const initial = positionInSpace(panel, space);
@@ -271,7 +299,7 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
     panel.classList.add('is-dragging');
     focus(panel);
     panel.style.touchAction = 'none';
-    try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners remain active. */ }
+    try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* Window listeners remain active. */ }
   };
   const move = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
@@ -286,7 +314,7 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
     const client = panel.getBoundingClientRect();
     const bounds = boundsFor(space);
     const snapBounds = space === 'viewport' ? bounds : { width: window.innerWidth, height: window.innerHeight };
-    const snappedClient = edgeSnapDockPosition({ left: client.left, top: client.top, width: client.width, height: client.height }, snapBounds.width, snapBounds.height);
+    const snappedClient = dockReleasePosition({ left: client.left, top: client.top, width: client.width, height: client.height }, snapBounds.width, snapBounds.height, snapToWallsEnabled);
     const final = space === 'document'
       ? clampDockPosition(snappedClient.left + window.scrollX, snappedClient.top + window.scrollY, client.width, client.height, bounds.width, bounds.height)
       : clampDockPosition(snappedClient.left, snappedClient.top, client.width, client.height, bounds.width, bounds.height);
@@ -331,7 +359,7 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
     }
   });
   resizeObserver?.observe(panel);
-  handle.addEventListener('pointerdown', begin);
+  for (const handle of handles) handle.addEventListener('pointerdown', begin);
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
@@ -340,7 +368,7 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
   return () => {
     removeDock(panel);
     resizeObserver?.disconnect();
-    handle.removeEventListener('pointerdown', begin);
+    for (const handle of handles) handle.removeEventListener('pointerdown', begin);
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
@@ -353,13 +381,14 @@ function installDock(panel: HTMLElement, handle: HTMLElement, key: string, space
 export function useDraggableDock(storageKey: string, active = true, options: DockOptions = {}) {
   const panelRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLElement>(null);
+  const secondaryHandleRef = useRef<HTMLElement>(null);
   const defaultPositionRef = useRef(options.defaultPosition);
   defaultPositionRef.current = options.defaultPosition;
   useEffect(() => {
     const panel = panelRef.current;
-    const handle = handleRef.current;
-    if (!active || !panel || !handle) return;
-    return installDock(panel, handle, storageKey, options.coordinateSpace ?? 'document', defaultPositionRef.current);
+    const handles = [handleRef.current, secondaryHandleRef.current].filter((handle): handle is HTMLElement => !!handle);
+    if (!active || !panel || handles.length === 0) return;
+    return installDock(panel, handles, storageKey, options.coordinateSpace ?? 'document', defaultPositionRef.current);
   }, [storageKey, active, options.coordinateSpace]);
-  return { panelRef, handleRef };
+  return { panelRef, handleRef, secondaryHandleRef };
 }

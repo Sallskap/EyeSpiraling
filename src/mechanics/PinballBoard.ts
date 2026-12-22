@@ -112,7 +112,14 @@ export function pinballPartFlipperSegment(part: PinballPart, progress: number): 
   const localY = Math.sin(localAngle) * (part.flipY ? -1 : 1) * length;
   const angle = pinballPartRotationDeg(part) * Math.PI / 180;
   const cosine = Math.cos(angle), sine = Math.sin(angle);
-  return [part.x, part.y, part.x + localX * cosine - localY * sine, part.y + localX * sine + localY * cosine];
+  // Board x and y are rendered at different pixel scales. Rotate in the same
+  // 640×960 physical space used by PinballTable so a turn changes orientation,
+  // not the flipper's rendered length or thickness.
+  const boardAspect = 640 / 960;
+  const physicalX = localX * boardAspect, physicalY = localY;
+  const rotatedX = physicalX * cosine - physicalY * sine;
+  const rotatedY = physicalX * sine + physicalY * cosine;
+  return [part.x, part.y, part.x + rotatedX / boardAspect, part.y + rotatedY];
 }
 export function pinballSquidFlipperAppearance(part: PinballPart): { silhouette: 'curved-squid'; side: 'left' | 'right'; size: 'small' | 'large'; length: number; eyes: 2; tentacles: 5 } | null {
   if (!part.flipperSide || !part.flipperSize) return null;

@@ -37,6 +37,7 @@ describe('Chess and Pool widget presentation', () => {
       expect(source).toContain('panel-card dockable-panel');
       expect(source).toContain('class="drag-grip"');
       expect(source).toContain('ref={panelRef}');
+      expect(source).toContain('dock-secondary-grip');
     }
   });
 

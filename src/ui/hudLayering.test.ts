@@ -67,6 +67,18 @@ describe('HUD drag and menu layers', () => {
     expect(styles).toMatch(/\.hud-collision-toggle input\{[^}]*accent-color/);
   });
 
+  it('exposes persisted wall snapping and registers alternate bottom-right grips for movable panels', () => {
+    expect(appSource).toContain('checked={hudSnapToWalls}');
+    expect(appSource).toContain('setHudSnapToWallsEnabled(enabled)');
+    expect(dockSource).toContain('snapToWallsEnabled');
+    expect(dockSource).toContain('secondaryHandleRef');
+    expect(styles).toContain('.dockable-panel>.dock-secondary-grip');
+    for (const key of ['topbar', 'field', 'vitals', 'contract', 'patron', 'pinball', 'chess', 'pool', 'footer', 'menu']) {
+      expect(appSource).toContain(`${key}Dock.secondaryHandleRef`);
+    }
+    expect(appSource).toContain('onPointerDown={event => event.stopPropagation()}');
+  });
+
   it('wires all persistent page HUD panels through the same direct-anchor hook with fixed-size defaults', () => {
     for (const key of ['topbar', 'field', 'vitals', 'contract', 'patron', 'pinball', 'footer']) {
       expect(appSource).toContain(`useDraggableDock('${key}'`);

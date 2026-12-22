@@ -2,13 +2,13 @@ import type { JSX } from 'preact';
 import type { RefObject } from 'preact';
 import type { PaulPoolGame } from '../mechanics/TestMinigames';
 
-export function PoolWidget({ game, onChange, panelRef, handleRef }: { game: PaulPoolGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement> }): JSX.Element {
+export function PoolWidget({ game, onChange, panelRef, handleRef, secondaryHandleRef }: { game: PaulPoolGame; onChange: () => void; panelRef: RefObject<HTMLElement>; handleRef: RefObject<HTMLElement>; secondaryHandleRef: RefObject<HTMLElement> }): JSX.Element {
   const point = (event: PointerEvent) => {
     const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
     return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
   };
   const cue = game.cueStickGeometry;
-  return <section ref={panelRef} class="solo-pool-widget panel-card dockable-panel" aria-label={game.opponentBlight ? 'Pool opponent table and pocket scoreboard' : 'Solo pool table'}>
+  return <section ref={panelRef} class="solo-pool-widget panel-card dockable-panel" aria-label={game.opponentBlight ? 'Pool opponent table and pocket scoreboard' : 'Solo pool table'}><button ref={secondaryHandleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label="Alternate drag handle for Pool widget" onPointerDown={event => event.stopPropagation()}>⠿</button>
     <header class="panel-label"><button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag Pool widget">⠿</button>PAUL'S FAVORITE GAME <span>SHOT · {(game.shotRemainingMs / 1000).toFixed(1)}s</span></header>
     <svg viewBox="0 0 1000 560" role="application" aria-label="Pool table. Move to aim, press and drag to set power, release to shoot."
       onPointerMove={event => { const p = point(event); game.pointerMove(p.x, p.y); onChange(); }}

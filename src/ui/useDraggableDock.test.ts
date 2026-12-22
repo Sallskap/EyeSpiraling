@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDockPosition, defaultScannerPosition, dockCssPosition, dockPointerPoint, dockPositionStorageKey, edgeSnapDockPosition, HUD_COLLISION_STORAGE_KEY, persistHudCollisionSetting, readHudCollisionSetting, readSavedDockPosition, resolveDockLayout } from './useDraggableDock';
+import { clampDockPosition, defaultScannerPosition, dockCssPosition, dockPointerPoint, dockPositionStorageKey, dockReleasePosition, edgeSnapDockPosition, HUD_COLLISION_STORAGE_KEY, HUD_SNAP_STORAGE_KEY, persistHudCollisionSetting, persistHudSnapSetting, readHudCollisionSetting, readHudSnapSetting, readSavedDockPosition, resolveDockLayout } from './useDraggableDock';
 
 describe('HUD anchor layout', () => {
   it('uses stable CSS-pixel scanner dimensions across ordinary laptop and desktop heights', () => {
@@ -14,6 +14,18 @@ describe('HUD anchor layout', () => {
     expect(edgeSnapDockPosition({ left: 400, top: 300, width: 200, height: 120 }, bounds.width, bounds.height)).toEqual({ left: 400, top: 300 });
     expect(edgeSnapDockPosition({ left: -24, top: 900, width: 200, height: 120 }, bounds.width, bounds.height)).toEqual({ left: 0, top: 680 });
     expect(clampDockPosition(900, 750, 200, 120, bounds.width, bounds.height)).toEqual({ left: 800, top: 680 });
+  });
+
+  it('persists the wall-snap setting and clamps without magnetizing when disabled', () => {
+    expect(readHudSnapSetting(null)).toBe(true);
+    expect(readHudSnapSetting('false')).toBe(false);
+    expect(readHudSnapSetting('true')).toBe(true);
+    const storage = new Map<string, string>();
+    persistHudSnapSetting(false, { setItem: (key, value) => storage.set(key, value) });
+    expect(storage.get(HUD_SNAP_STORAGE_KEY)).toBe('false');
+    expect(dockReleasePosition({ left: 9, top: 140, width: 200, height: 120 }, 1_000, 800, false)).toEqual({ left: 9, top: 140 });
+    expect(dockReleasePosition({ left: 9, top: 140, width: 200, height: 120 }, 1_000, 800, true)).toEqual({ left: 0, top: 140 });
+    expect(readSavedDockPosition(JSON.stringify({ left: 9, top: 140 }), 1_000, 800, 200, 120)).toEqual({ left: 9, top: 140 });
   });
 
   it('keeps scanner positions viewport-bound and page HUD anchors document-bound', () => {
