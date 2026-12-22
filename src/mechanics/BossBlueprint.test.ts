@@ -30,6 +30,14 @@ describe('boss escalation support',()=>{
     expect(gate.snapshot().active?.id).toBe('down-payment');
     gate.close(); expect(gate.paused).toBe(false);
   });
+  it('expires queued prompts by TTL and promotes the next live slot in FIFO order',()=>{
+    const gate=new ModalPauseGate();
+    gate.request('pay-to-win',undefined,1000); gate.request('down-payment',undefined,5000);
+    gate.tick(1200);
+    expect(gate.snapshot().active?.id).toBe('down-payment');
+    gate.tick(5000);
+    expect(gate.paused).toBe(false);
+  });
   it('resolves all pairwise and three-way mode compositions through one layer map',()=>{
     for(const flags of [[true,true,false],[true,false,true],[false,true,true],[true,true,true]]){
       const composed=resolveActiveModeComposition(...flags as [boolean,boolean,boolean]);

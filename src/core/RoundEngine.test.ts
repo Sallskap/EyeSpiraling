@@ -2724,4 +2724,46 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().activeSynergies.some(item => item.id === 'GIRLY_POP_GALVANIC')).toBe(true);
     expect(hooks).toContain('tick');
   });
+  it('consumes scheduled boss interventions and freezes all simulation clocks behind the boss pause gate', () => {
+    const engine = new RoundEngine(catalog, 'boss-runtime-consumer');
+    engine.startRound(800, 600);
+    const before = engine.snapshot().targetRemainingMs;
+    engine.applyBossIntervention('trench-crunch');
+    expect(engine.snapshot().targetRemainingMs).toBeLessThan(before);
+    const pausedAt = engine.snapshot().targetRemainingMs;
+    engine.setBossCycleState(['ambient-spill'], true);
+    engine.tick(1_000);
+    expect(engine.snapshot().targetRemainingMs).toBe(pausedAt);
+    engine.setBossCycleState(['ambient-spill'], false);
+    engine.tick(1_000);
+    expect(engine.snapshot().targetRemainingMs).toBeLessThan(pausedAt);
+  });
+  it('applies active boss cycles to live click and timer behavior', () => {
+    const engine = new RoundEngine(catalog, 'boss-cycle-live-consumer');
+    engine.startRound(800, 600);
+    const ambientCount = engine.snapshot().ambient.length;
+    engine.setBossCycleState(['ambient-spill'], false);
+    engine.clickAt(-20, -20);
+    expect(engine.snapshot().ambient.length).toBeGreaterThan(ambientCount);
+  });
+  it('applies named boss interventions to their specific timer, scanner, and Heart behaviors', () => {
+    const engine = new RoundEngine(catalog, 'specific-boss-interventions');
+    engine.startRound(800, 600);
+    engine.applyBossIntervention('bus-lock');
+    expect(engine.snapshot().scannerHint).toContain('BUS LOCK');
+    const targetBefore = engine.snapshot().targetRemainingMs;
+    engine.applyBossIntervention('trench-crunch');
+    expect(engine.snapshot().targetRemainingMs).toBeLessThan(targetBefore);
+    const hearts = engine.snapshot().hearts;
+    engine.applyBossIntervention('covenant-break');
+    expect(engine.snapshot().hearts).toBe(hearts - 1);
+  });
+  it('resolves visible boss prompt choices with the specified clock and Soul outcomes', () => {
+    const engine = new RoundEngine(catalog, 'boss-modal-resolution', { initialSouls: 100 });
+    engine.startRound(800, 600);
+    const before = engine.snapshot().roundRemainingMs;
+    engine.resolveBossPrompt('down-payment', false);
+    expect(engine.snapshot().hearts).toBe(2);
+    expect(engine.snapshot().roundRemainingMs).toBe(before + 10_000);
+  });
 });

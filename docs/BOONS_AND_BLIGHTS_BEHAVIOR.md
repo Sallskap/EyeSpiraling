@@ -531,3 +531,8 @@ Blind Compass masks the indicated scanner edge category through the normal badge
 Boss-created temporary Blights continue to use the temporary inventory path and display `( )`; permanent Blights use the owned inventory path and display `[ ]`. Spawn grants must pass the current eligible hazard pool and modifier stack cap. Shared-timer cohorts count as complete only after every linked copy resolves; intervention counters should be attached to cohort identity and cleaned up when a cohort expires, is evicted, or is converted into a decoy.
 
 The boss blueprint catalog records Homecoming and Nightmare/Insanity-sensitive mechanics separately from inventory mutations. Any randomized Blight grant should snapshot the pre-operation inventory and restore that snapshot if the required reselection flow is interrupted.
+# Boss and composed-mode runtime notes
+
+Boss interventions are consumed by the live round engine through the shared event bus. They use deterministic runtime baselines where a detailed effect formula was unspecified; Azathoth-only baseline hooks carry `specStatus: 'derived-baseline'` in telemetry. Boss cycle state is forwarded into the round simulation so active cycles can alter click and timer behavior. Cycle lockouts and evictions are applied by the cycle manager. The exported modal pause gate provides FIFO, deduplication, and TTL state for prompt integration.
+
+When StD, OddOut, and EyeSpy overlap, the centralized composition resolver assigns spatial/spawn behavior to StD, target definition to OddOut, and scanner/damage behavior to EyeSpy. EyeSpy converts click Heart damage to corruption only when at least two composition layers are active; expiry and non-click damage keep their existing rules.

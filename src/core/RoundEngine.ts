@@ -310,6 +310,8 @@ export class RoundEngine {
   private unlockProgress = 0;
   private unlockDragInvalid = false;
   private chamberClockPaused = false;
+  private bossModalPaused = false;
+  private bossCycleIds = new Set<string>();
   private graceBufferMs: number;
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
   private activeCultIds: readonly CultId[] = ['LILITH'];
@@ -787,6 +789,7 @@ export class RoundEngine {
 
   tick(deltaMs: number): void {
     if (this.status !== 'ACTIVE' || this.deferredInitialSpawn || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
+    if (this.bossModalPaused) return;
     this.invokeSynergyHooks('tick');
     this.fortuneHealCooldownMs = Math.max(0, this.fortuneHealCooldownMs - deltaMs);
     this.fortuneFreezeCooldownMs = Math.max(0, this.fortuneFreezeCooldownMs - deltaMs);
@@ -822,6 +825,13 @@ export class RoundEngine {
     this.proliferatingTwinGraceRemainingMs = Math.max(0, this.proliferatingTwinGraceRemainingMs - deltaMs);
     this.modifierRuntime.tick(deltaMs);
     this.simulationTimeMs += deltaMs;
+    if (this.bossCycleIds.has('bubble-accretion') && Math.floor(this.simulationTimeMs / 1_000) !== Math.floor((this.simulationTimeMs - deltaMs) / 1_000)) {
+      for (const target of this.activeTargetEntities()) target.bubble = true;
+    }
+    if (this.bossCycleIds.has('spiral-undertow')) for (const target of this.activeTargetEntities()) {
+      const dx = target.x - this.fieldWidth / 2, dy = target.y - this.fieldHeight / 2;
+      const radius = Math.max(1, Math.hypot(dx, dy)); target.driftX += -dy / radius * 8; target.driftY += dx / radius * 8;
+    }
     this.advancePleaseHold(deltaMs);
     if (this.status !== 'ACTIVE') { this.notify(); return; }
     this.tickWarningPulses();
@@ -948,6 +958,7 @@ export class RoundEngine {
 
   clickAt(x: number, y: number, automatic = false): void {
     if (this.status !== 'ACTIVE' || this.unlockDirection || !automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) return;
+    if (!automatic && this.bossCycleIds.has('ambient-spill')) for (let i = 0; i < 5 && this.hasAmbientSpace(); i++) this.spawnAmbient(true);
     this.membraneSynergyRerolls = 0;
     if (this.vesselWardStabilizeMs > 0) { this.notify(); return; }
     if (!automatic) {
@@ -1312,6 +1323,120 @@ export class RoundEngine {
   setChamberClockPaused(paused: boolean): void {
     this.chamberClockPaused = paused;
     this.syncChamberClockFreeze();
+  }
+
+  /** Live boss-cycle state is consumed by the simulation, not only exposed as HUD telemetry. */
+  setBossCycleState(ids: readonly string[], paused: boolean): void {
+    this.bossCycleIds = new Set(ids);
+    this.bossModalPaused = paused;
+    this.timers.setGlobalFreeze(paused);
+    this.notify();
+  }
+
+  resolveBossPrompt(id: 'pay-to-win' | 'down-payment', accepted: boolean): void {
+    const round = this.timers.getChannel('round');
+    if (id === 'pay-to-win') {
+      if (accepted && this.soulWallet.spend(this.homecoming ? 99_666 : 9_666)) { if (round) round.remainingMs = 1; }
+      else if (!accepted && round) round.remainingMs = round.totalDurationMs;
+    } else if (accepted) {
+      if (this.soulWallet.spend(100)) this.restoreHeart();
+    } else {
+      this.loseHeartDirect();
+      if (round) { round.remainingMs += 10_000; round.totalDurationMs += 10_000; }
+    }
+    this.notify();
+  }
+
+  /** Applies the boss hook's gameplay mutation through entity, scanner, and timer state. */
+  applyBossIntervention(id: string): void {
+    if (this.status !== 'ACTIVE') return;
+    const trim = (ms: number) => {
+      for (const target of this.activeTargetEntities()) {
+        const channel = this.timers.getChannel(this.volatileTargetTimerIds.get(target.id) ?? 'target-shrink');
+        if (channel) channel.remainingMs = Math.max(1, channel.remainingMs - ms);
+      }
+    };
+    const addAmbient = (count: number, lifetimeMs = 6_000) => {
+      for (let i = 0; i < count && this.hasAmbientSpace(); i++) this.spawnAmbient(true);
+      for (const entity of this.ambientEntities.slice(-count)) entity.ambientLifetimeMs = Math.max(entity.ambientElapsedMs + 500, lifetimeMs);
+    };
+    const nudge = (factor: number) => { for (const entity of this.allFieldEntities()) { entity.driftX = (entity.driftX || 24) * factor; entity.driftY = (entity.driftY || 18) * factor; } };
+    const target = this.currentTarget;
+    switch (id) {
+      case 'fecund-spike': addAmbient(2, 5_000); trim(200); break;
+      case 'hazy-loan': this.scannerHint = 'HAZY LOAN · temporary Boon and Blight'; this.scannerHintRemainingMs = 10_000; break;
+      case 'mirror-debt': for (const entity of this.ambientEntities.slice(0, 1)) entity.opacity = .25; if (target) target.opacity = Math.min(1, (target.opacity ?? 1) + .25); break;
+      case 'orphan-tax': addAmbient(1, 6_000); break;
+      case 'severed-thread': trim(800); break;
+      case 'swarm-dividend': this.soulWallet.add(15); trim(250); break;
+      case 'bargain-audit': this.scannerHint = 'BOON REFRESH LOCKED'; this.scannerHintRemainingMs = 5_000; break;
+      case 'copy-cull': { const copy = this.activeTargetEntities().at(-1); if (copy) { this.hitboxes.unregister(copy.id); copy.role = 'AMBIENT'; this.ambientEntities.push(copy); this.intrudingTargets = this.intrudingTargets.filter(item => item !== copy); } break; }
+      case 'ledger-tax': trim(400); break;
+      case 'halia-s-overdraft': this.addModifierCorruption(1 / 3); break;
+      case 'current-shear': nudge(-1); break;
+      case 'raining-salty-octopus': nudge(1.8); break;
+      case 'pressure-check': if (target) { target.bubble = true; trim(300); } break;
+      case 'brackish-eddy': nudge(1.35); break;
+      case 'shell-barnacle': if (target) { target.size = Math.max(10, target.size - 3); this.registerHitbox(target); } break;
+      case 'trench-crunch': trim(1_000); break;
+      case 'kelp-curtain': this.scannerHint = 'KELP CURTAIN · outer lanes obscured'; this.scannerHintRemainingMs = 5_000; break;
+      case 'brine-snag': if (target) { target.tentacled = true; target.tentacledUntilMs = this.simulationTimeMs + 4_000; } break;
+      case 'straight-harpoon': for (const entity of this.activeTargetEntities()) entity.bubble = true; break;
+      case 'abyssal-backwash': if (target) target.bubble = true; trim(300); break;
+      case 'bus-lock': this.scannerHint = 'BUS LOCK · scanner delayed'; this.scannerHintRemainingMs = 5_000; break;
+      case 'laser-trace': if (target) { const channel = this.timers.getChannel(this.volatileTargetTimerIds.get(target.id) ?? 'target-shrink'); if (channel) channel.remainingMs += 400; } break;
+      case 'baud-drop': this.scannerHint = 'BAUD DROP · badge scrambled'; this.scannerHintRemainingMs = 4_000; break;
+      case 'parity-check': this.scannerHint = 'PARITY CHECK · staggered badges'; this.scannerHintRemainingMs = 3_000; break;
+      case 'clock-drift': trim(150); break;
+      case 'kernel-fault': trim(600); break;
+      case 'dma-drift': nudge(1.5); break;
+      case 'watchdog-trip': this.cursorPinLockUntilMs = this.simulationTimeMs + 1_500; break;
+      case 'swipe-interrupt': trim(400); break;
+      case 'seekout': case 'pickout': this.scannerHint = 'HASTUR · outlier arrows active'; this.scannerHintRemainingMs = 4_000; break;
+      case 'all-illusion': if (target) target.opacity = .5; addAmbient(2, 2_000); break;
+      case 'stage-slip': trim(400); break;
+      case 'curtain-call': addAmbient(1, 5_000); break;
+      case 'drag-snap': trim(300); nudge(1.4); break;
+      case 'bloom-snare': if (target) { target.size = Math.max(10, target.size - 3); this.registerHitbox(target); } break;
+      case 'false-choir': addAmbient(1, 4_000); break;
+      case 'mask-tear': this.scannerHint = ''; this.scannerHintRemainingMs = 4_000; break;
+      case 'encore-lock': nudge(1.5); break;
+      case 'sign-surge': trim(150); break;
+      case 'drain-tax': trim(500); break;
+      case 'forge-spark': addAmbient(1, 2_000); break;
+      case 'charter-shift': nudge(-1); trim(300); break;
+      case 'rivet-slip': trim(250); break;
+      case 'socket-jam': addAmbient(1, 5_000); break;
+      case 'pocket-shuffle': trim(300); break;
+      case 'arc-weld': nudge(1.4); trim(300); break;
+      case 'quota-audit': trim(250); break;
+      case 'meltdown-trim': trim(400); break;
+      case 'just-a-little-off-the-top': this.soulWallet.spend(Math.min(this.souls, Math.max(1, Math.ceil(this.souls * .05)))); break;
+      case 'pawned-clue': this.scannerHint = 'PAWNED CLUE · axis scrambled'; this.scannerHintRemainingMs = 5_000; trim(250); break;
+      case 'ledger-audit': this.scannerHint = 'SOUL PAYOUT IN ESCROW'; this.scannerHintRemainingMs = 5_000; break;
+      case 'static-bargain': this.scannerHint = 'STATIC BARGAIN'; this.scannerHintRemainingMs = 4_000; trim(300); break;
+      case 'debt-ripple': trim(350); break;
+      case 'wild-reroll': trim(500); break;
+      case 'facet-veil': this.scannerHint = 'FACET VEIL · mixed clue'; this.scannerHintRemainingMs = 5_000; trim(350); break;
+      case 'covenant-break': this.loseHeartDirect(); trim(700); break;
+      case 'pair-swap': this.scannerHint = 'AZATHOTH · cycle pair shifted'; this.scannerHintRemainingMs = 1_000; break;
+      case 'cross-pool-volley': addAmbient(2); break;
+      case 'cohort-bleed': trim(300); break;
+      case 'mirror-slip': trim(250); addAmbient(1, 1_000); break;
+      case 'court-debt': trim(200); break;
+      case 'trio-shift': this.scannerHint = 'AZATHOTH · patron trio shifted'; this.scannerHintRemainingMs = 1_000; break;
+      case 'twin-barrage': trim(200); addAmbient(2); break;
+      case 'stack-overload': trim(300); break;
+      case 'ransom-echo': trim(500); break;
+      case 'fracture-lock': this.cursorPinLockUntilMs = this.simulationTimeMs + 500; break;
+      case 'apogee-mesh': addAmbient(1, 2_000); break;
+      case 'hyper-volley': trim(250); break;
+      case 'viewport-whiplash': nudge(-1.6); this.scannerHint = 'VIEWPORT WHIPLASH'; this.scannerHintRemainingMs = 1_000; break;
+      case 'entropy-tax': trim(250); break;
+      case 'final-tithe': trim(500); this.soulWallet.spend(Math.min(10, this.souls)); break;
+      default: return;
+    }
+    this.notify();
   }
 
   notifyShopRefresh(): void { this.invokeSynergyHooks('shop-refresh'); }

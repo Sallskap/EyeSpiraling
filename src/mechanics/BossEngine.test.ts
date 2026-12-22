@@ -29,6 +29,20 @@ describe('BossEngine', () => {
     expect(boss.snapshot().overdrive).toBe(true);
     expect(phase).toHaveBeenLastCalledWith({ phase: '2' });
   });
+  it('publishes live intervention and cycle events while suppressing the Pay to Win denylist', () => {
+    const events = new EventBus();
+    const interventions: string[] = [];
+    const cycles: string[] = [];
+    events.on('BOSS_INTERVENTION', event => interventions.push(event.id));
+    events.on('BOSS_CYCLE_STATE', event => cycles.push(...event.active.map(cycle => cycle.id)));
+    const boss = new BossEngine('live-boss-events', events);
+    boss.start('LILITH'); boss.tick(1_000);
+    expect(interventions).toHaveLength(1);
+    expect(cycles).toContain('cohort-quota');
+    boss.start('NYARLATHOTEP', GAME_CONFIG.bossRound.phase2RemainingMs);
+    for (let index = 0; index < 30; index++) boss.tick(1_000);
+    expect(interventions).not.toContain('pay-to-win');
+  });
   it('can enter Phase 2 immediately when initialized with 50 seconds remaining', () => {
     const boss = new BossEngine('phase-two-start');
     boss.start('LILITH', GAME_CONFIG.bossRound.phase2RemainingMs);
