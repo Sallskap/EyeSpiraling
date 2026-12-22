@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
-import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
+import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, boonBundlePrice, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
@@ -413,8 +413,8 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.addTemporaryHazardToInventory('DOUBLE_BUBBLE', 'promoted');
     expect(manager.lockTemporaryHazardsForRound(1)).toBe(1);
     manager.removeTemporaryHazardForIntruder('locked');
-    expect(manager.temporaryHazards()).toHaveLength(3);
-    expect(manager.convertTemporaryHazardsToPermanent(2)).toBe(2);
+    expect(manager.temporaryHazards()).toHaveLength(2);
+    expect(manager.convertTemporaryHazardsToPermanent(2)).toBe(1);
     expect(manager.temporaryHazards()).toHaveLength(1);
     manager.clearTemporaryHazards();
     expect(manager.temporaryHazards()).toHaveLength(0);
@@ -693,14 +693,15 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isModifierEligible(fromTheShallows, { cult: 'LILITH' })).toBe(false);
     expect(isModifierEligible(fromTheShallows, { homecoming: true, mechanics: ['Girly-Pop'] })).toBe(true);
     const doubleBubble = BLIGHT_CATALOG.find(item => item.id === 'DOUBLE_BUBBLE')!;
-    expect(isModifierEligible(doubleBubble, { cult: 'LILITH' })).toBe(true);
+    expect(isModifierEligible(doubleBubble, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(doubleBubble, { cult: 'CTHULHU' })).toBe(true);
     expect(isModifierEligible(doubleBubble, { mechanics: ['Girly-Pop'] })).toBe(true);
     const wildProliferation = BLIGHT_CATALOG.find(item => item.id === 'WILD_PROLIFERATION')!;
     expect(isModifierEligible(wildProliferation, { cult: 'HASTUR' })).toBe(true);
     expect(isModifierEligible(wildProliferation, { mechanics: ['Fecundity'] })).toBe(true);
     expect(BLIGHT_CATALOG.find(item => item.id === 'POPIT_GIRL')?.activatesMechanic).toBe('Girly-Pop');
     const w4y = BLIGHT_CATALOG.find(item => item.id === 'W4Y')!;
-    expect(isModifierEligible(w4y, { cult: 'LILITH' })).toBe(true);
+    expect(isModifierEligible(w4y, { cult: 'LILITH' })).toBe(false);
     expect(isModifierEligible(w4y, { cult: 'TECH' })).toBe(true);
     expect(isModifierEligible(w4y, { mechanics: ['Spot the Difference'] })).toBe(true);
     const addition = BLIGHT_CATALOG.find(item => item.id === 'ADDITION')!;
@@ -709,6 +710,20 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isModifierEligible(addition, { cult: 'LILITH' })).toBe(true);
     expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'DIVISION')!, { cult: 'LILITH' })).toBe(false);
     expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'STEADY_HAND')!, {})).toBe(true);
+  });
+  it('treats w4y and Double Bubble as dependency-only without granting their activating Blights', () => {
+    expect(MECHANIC_DEPENDENCY_ONLY_IDS).toEqual(new Set(['DOUBLE_BUBBLE', 'W4Y']));
+    const manager = new DraftManager('dependency-only-blights', new SoulWallet(1_000));
+    manager.addHazardToInventory('DOUBLE_BUBBLE');
+    manager.addHazardToInventory('W4Y');
+    expect(manager.inventory().hazards.map(item => item.id)).toEqual(['DOUBLE_BUBBLE', 'W4Y']);
+    const temporary = new DraftManager('dependency-only-temporary-blight', new SoulWallet(0));
+    temporary.addTemporaryHazardToInventory('DOUBLE_BUBBLE', 'bubble-intruder');
+    expect(temporary.inventory().hazards.map(item => item.id)).toEqual(['DOUBLE_BUBBLE']);
+    expect(isModifierEligible(BLIGHT_CATALOG.find(item => item.id === 'DOUBLE_BUBBLE')!, { cult: 'LILITH' })).toBe(false);
+    expect(isModifierEligible(BLIGHT_CATALOG.find(item => item.id === 'W4Y')!, { cult: 'LILITH' })).toBe(false);
+    const priced = new ShopEngine().nyarlathotepOffers(1_000, 'Ancient', item => isModifierEligible(item, { cult: 'LILITH' }));
+    expect(priced.some(offer => offer.boon.id === 'FROM_THE_SHALLOWS')).toBe(false);
   });
   it('gates explicit mechanic, minigame, boss, and hazard prerequisites while preserving exemptions and Court Crier unlocks', () => {
     const dependent = { id: 'DEPENDENT_TEST', name: 'Dependent', scope: 'GLOBAL' as const, tier: 'Common' as const, group: 'Other' as const, stackLimit: 1, kind: 'BOON' as const, prerequisites: { mechanic: 'Pinball', minigame: 'Pool', boss: 'Hastur', hazard: 'STATIC_FLICKER' } };
@@ -813,14 +828,10 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.addHazardToInventory('TENT_SO_CRUEL');
     expect(manager.inventory().hazards.filter(item => item.id === 'TENT_SO_CRUEL')).toHaveLength(2);
   });
-  it.each([
-    ['DOUBLE_BUBBLE', 'POPIT_GIRL'],
-    ['W4Y', 'ADD_SPOT_DIFFERENCE_EXE'],
-    ['ABYSSAL_SWARM', 'TENT_SO_CRUEL'],
-  ])('automatically activates %s through %s', (source, activation) => {
-    const manager = new DraftManager(`activation-${source}`);
-    manager.addHazardToInventory(source);
-    expect(manager.inventory().hazards.map(item => item.id)).toContain(activation);
+  it('automatically activates ABYSSAL_SWARM through TENT_SO_CRUEL', () => {
+    const manager = new DraftManager('activation-abyssal-swarm');
+    manager.addHazardToInventory('ABYSSAL_SWARM');
+    expect(manager.inventory().hazards.map(item => item.id)).toContain('TENT_SO_CRUEL');
   });
   it('provides the boss with only Blights that remain eligible under current stack caps', () => {
     const manager = new DraftManager('boss-eligible-blight-pool', new SoulWallet(1_000));

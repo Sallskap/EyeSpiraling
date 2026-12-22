@@ -7,6 +7,23 @@ import type { PinballPartType } from '../data/pinballParts';
 import { PINBALL_BALL_RADIUS, PINBALL_FLIPPER_HINGE_Y, PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_ORIGIN_Y, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
+  it('keeps part and socket tags in standalone middle tracks, clear of non-shrinking controls', () => {
+    const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
+    expect(app).toContain('class="pinball-part-row-name"');
+    expect(app).toContain('class="pinball-part-center-badge"');
+    expect(app).toContain('class="pinball-part-actions"');
+    expect(app).toContain('class="pinball-socket-label"');
+    expect(styles).toContain('.pinball-part-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto');
+    expect(styles).toContain('.pinball-part-actions{display:flex;align-items:center;gap:5px;min-width:max-content;flex-shrink:0}');
+    expect(styles).toContain('.pinball-part-row-name>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');
+    expect(styles).toContain('.pinball-inventory-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content)');
+    expect(styles).toContain('.pinball-part-actions>button{flex-shrink:0}');
+    expect(styles).toContain('.pinball-socket-row>button{flex-shrink:0');
+    expect(styles).toContain('.pinball-socket-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto');
+    expect(styles).not.toMatch(/\.pinball-socket-row[^{}]*overflow(?:-y)?:\s*(?:auto|scroll)/);
+    expect(styles).toContain('.pinball-inventory-bucket{display:grid;align-content:start');
+  });
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
     const board = new PinballBoard();
     board.unlockSecondFloor();

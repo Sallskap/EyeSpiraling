@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { activateTitleAction, titleArtOpacity, titleBackgroundClickSkipsTransition, titleMenuOpacity, TITLE_MENU_ACTIONS, TITLE_MENU_ITEMS, TITLE_TRANSITION_COMPLETE_MS } from './titleScreen';
 import './titleScreen.css';
 
-export function TitleScreen({ onPlay, onSkip }: { onPlay: () => void; onSkip?: () => void }) {
+export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => void; onOpenRandall: () => void; onSkip?: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [exitMessage, setExitMessage] = useState('');
   const timerRef = useRef<number | null>(null);
@@ -24,6 +24,7 @@ export function TitleScreen({ onPlay, onSkip }: { onPlay: () => void; onSkip?: (
   const handle = (index: number) => {
     const action = TITLE_MENU_ACTIONS[index]!;
     if (action === 'play') { onPlay(); return; }
+    if (action === 'randall') { onOpenRandall(); return; }
     if (action === 'exit') {
       try {
         const result = activateTitleAction(action, () => window.close());

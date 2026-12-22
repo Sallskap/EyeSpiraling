@@ -6,6 +6,7 @@ export type AchievementId = 'impatient_patient';
 export interface SaveProgress {
   ritualsStarted: number;
   lastCult: string | null;
+  runCultId: string | null;
   lastRound: number;
   round: number;
   souls: number;
@@ -34,7 +35,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, homecomingRound: null, homecomingTimePercent: null, vesselWardSpent: false });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, runCultId: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, homecomingRound: null, homecomingTimePercent: null, vesselWardSpent: false });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -55,6 +56,9 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
         progress: {
           ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
           lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
+          runCultId: typeof progress?.runCultId === 'string' && progress.runCultId !== 'TEST'
+            ? progress.runCultId
+            : progress?.runActive === true && typeof progress?.lastCult === 'string' && progress.lastCult !== 'TEST' ? progress.lastCult : null,
           lastRound: Math.max(0, Number(progress?.lastRound) || 0),
           round: Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1),
           souls: Math.max(0, Number(progress?.souls) || 0),

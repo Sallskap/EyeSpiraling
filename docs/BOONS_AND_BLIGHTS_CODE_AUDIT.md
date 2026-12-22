@@ -20,7 +20,7 @@ The active modifier catalog contains 64 Boons and 66 Blights (130 regular modifi
 
 ## Behavior audit
 
-Recent mechanics: Fading Clue (`CLUE_WINDOW_FRACTION`) gates clue visibility to `1 / (1 + stacks)` of target expiry; Tent-So-Cruel x2 + Fecundity activates coral ropes independently of phase, while Cthulhu Boss Phase 2 activates them without the modifier. Both paths feed one RoundEngine scheduler. `MECHANIC_DEPENDENCIES` audits every explicitly tagged consumer; `MECHANIC_ACTIVATOR_BY_NAME` identifies polarity. Same-polarity Blight dependencies receive the activator on acquisition, and cross-polarity Boons stay ineligible until the mechanic is present from a cult or owned inventory. DraftManager applies that predicate to standard, forced, and ShopEngine priced offers and refreshes offers after grants/removals.
+Recent mechanics: Fading Clue (`CLUE_WINDOW_FRACTION`) gates clue visibility to `1 / (1 + stacks)` of target expiry; Tent-So-Cruel x2 + Fecundity activates coral ropes independently of phase, while Cthulhu Boss Phase 2 activates them without the modifier. Both paths feed one RoundEngine scheduler. `MECHANIC_DEPENDENCIES` audits every explicitly tagged consumer; `MECHANIC_ACTIVATOR_BY_NAME` identifies polarity. Same-polarity dependencies normally receive an activator on acquisition. `W4Y` and `DOUBLE_BUBBLE` are explicitly dependency-only: they do not grant `ADD_SPOT_DIFFERENCE_EXE` or `POPIT_GIRL`, and require Spot the Difference or Girly-Pop to be active before being eligible. DraftManager applies this predicate to standard, forced, temporary, and ShopEngine priced offers and refreshes offers after real activator grants/removals.
 
 The numbered status list in [BOONS_AND_BLIGHTS_BEHAVIOR.md](BOONS_AND_BLIGHTS_BEHAVIOR.md) is the item-by-item audit, with status labels tied to concrete consumers. Key additions in this pass:
 
@@ -30,7 +30,8 @@ The regression suite asserts the exact 64/66 catalog counts, one-sided Boon/Blig
 - `THESPIAN_S_GRACE`: successful target excisions roll the refresh chance; `App` calls the DraftManager scanner-Blight reroll hook and refreshes active modifiers.
 - `DEMAND_OF_KAREN_S`: each new shop initializes free picks from owned stacks; normal and Nyarlathotep purchases decrement the counter.
 - `FROM_THE_SHALLOWS`: successful spawn chance primes Girly-Pop hit state so the target has one bubble hit remaining and adds the shallowed bubble layers to its Soul payout.
-- `W4Y`: Spot the Difference is auto-granted; three target segments occupy three quadrants and reflect the source target's local coordinates across both axes. `RitualCanvas` draws matching horizontal/vertical guides; the fourth quadrant remains the target-free segment.
+- `W4Y`: requires Spot the Difference to already be active and never grants `ADD_SPOT_DIFFERENCE_EXE`; three target segments occupy three quadrants and reflect the source target's local coordinates across both axes. `RitualCanvas` draws matching horizontal/vertical guides; the fourth quadrant remains the target-free segment.
+- `DOUBLE_BUBBLE`: requires Girly-Pop to already be active and never grants `POPIT_GIRL`; its bubble-hit and timer effects run only after that mechanic is available.
 - `W4Y` ambient mirrors: `addAmbientEntity` produces reflected copies across all four quadrants and `removeAmbient` removes the mirror group together.
 - `TEST`: `testActiveRegion` and its clock constrain newly created entities, switch halves/quadrants without relocating existing entities, and are exposed in snapshots.
 - `QUADRANT_LOCK`: `targetHighlightRegions` selects the occupied target half/quadrants; `RitualCanvas` renders the highlights only while the split field is active.

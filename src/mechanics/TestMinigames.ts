@@ -281,6 +281,7 @@ export class PaulPoolGame {
     if (this.opponentBlight) this.pendingOpponentTurn = true;
     return true;
   }
+  cancelAim(): void { this.aiming = false; this.anchor = null; this.power = 0; }
   tick(deltaMs: number): void {
     if (this.outcome !== 'PLAYING' || deltaMs <= 0) return;
     if (!this.anyMoving && !this.aiming) {

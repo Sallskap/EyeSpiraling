@@ -80,6 +80,8 @@ export const MECHANIC_ACTIVATOR_BY_NAME: Readonly<Record<string, { readonly id: 
   EyeSpy: { id: 'EYED_SPIRAL', kind: 'BLIGHT' },
 };
 export const MECHANIC_DEPENDENCIES: Readonly<Record<string, string>> = MECHANIC_BY_ID;
+/** These modifiers may consume a mechanic without acquiring its Blight activator. */
+export const MECHANIC_DEPENDENCY_ONLY_IDS: ReadonlySet<string> = new Set(['DOUBLE_BUBBLE', 'W4Y']);
 const CULT_FOR_MECHANIC: Readonly<Record<string, string>> = { Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'BROTHERHOOD', EyeSpy: 'NYARLATHOTEP' };
 export const SCANNER_DISRUPTION_BLIGHT_IDS: ReadonlySet<string> = new Set([
   'STATIC_FLICKER', 'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'BLINDSPOT',
@@ -207,10 +209,9 @@ export function isModifierEligible(modifier: IModifierDefinition, context: { hom
   if (modifier.kind === 'BLIGHT' && modifier.activatesMechanic === modifier.mechanic) return true;
   const active = context.mechanics ?? [];
   const activator = MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic];
-  // A modifier sharing polarity with its mechanic's activator can be offered; its
-  // acquisition path grants that activator. Cross-polarity modifiers wait for the
-  // mechanic to be active in the run/inventory.
-  if (activator && modifier.kind === activator.kind) return true;
+  // Same-polarity dependencies are normally offered with their activator grant.
+  // Dependency-only modifiers require the mechanic to already be active.
+  if (activator && modifier.kind === activator.kind && !MECHANIC_DEPENDENCY_ONLY_IDS.has(modifier.id)) return true;
   return active.includes(modifier.mechanic)
     || CULT_FOR_MECHANIC[modifier.mechanic] === context.cult
     || modifier.scope === 'GOD_SPECIFIC' && modifier.mechanic === context.boss;

@@ -56,4 +56,19 @@ describe('Chess and Pool widget presentation', () => {
     expect(pool).toContain('class="pool-cue"');
     expect(styles).toContain('.solo-pool-widget svg{display:block;width:100%;aspect-ratio:25/14;height:auto');
   });
+
+  it('prevents Pool text selection and captures aim drags without changing dock grips or scoring wiring', () => {
+    expect(styles).toMatch(/\.solo-pool-widget,\.solo-pool-widget \*\{[^}]*user-select:none[^}]*-webkit-user-select:none/);
+    expect(styles).toContain('touch-action:none;cursor:crosshair');
+    expect(pool).toContain("addEventListener('selectstart', preventSelection)");
+    expect(pool).toContain("addEventListener('dragstart', preventSelection)");
+    expect(pool).toContain('setPointerCapture(event.pointerId)');
+    expect(pool).toContain('releasePointerCapture(pointerId)');
+    expect(pool).toContain('onPointerCancel=');
+    expect(pool).toContain('game.cancelAim()');
+    expect(pool).toContain('class="drag-grip dock-secondary-grip"');
+    expect(pool).toContain('class="drag-grip"');
+    expect(pool).toContain('game.scoreboard.playerScore');
+    expect(pool).toContain('game.shotRemainingMs');
+  });
 });

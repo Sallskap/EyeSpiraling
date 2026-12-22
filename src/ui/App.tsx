@@ -32,6 +32,7 @@ import { RitualCanvas } from './RitualCanvas';
 import { PuzzlePrison } from './PuzzlePrison';
 import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
+import { RandallsPinballDungeons } from './RandallsPinballDungeons';
 import { SaveFileFlow } from './SaveFileFlow';
 import { loadSaveSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
 import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, pinballPartRotationDeg, rollPinballBoonOffers, type PinballBoardSave, type PinballPart, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
@@ -83,9 +84,11 @@ function SecondaryDragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElem
 }
 
 export function App() {
+  const [titleDestination, setTitleDestination] = useState<'EYESPIRALING' | 'RANDALL_DUNGEONS'>('EYESPIRALING');
   const [catalog, setCatalog] = useState<EmojiEntity[]>([]);
   const [loadError, setLoadError] = useState('');
   const [cult, setCult] = useState<CultId>('LILITH');
+  const [runCultId, setRunCultId] = useState<CultId | null>(null);
   const [round, setRound] = useState<RoundSnapshot>(emptyRound);
   const [seed, setSeed] = useState('');
   const [message, setMessage] = useState('Choose a patron to begin your first ritual.');
@@ -495,7 +498,7 @@ export function App() {
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     if (chosen === 'TEST' && (isGauntlet || isAzathoth || isBoss)) throw new Error('TEST mode is isolated from patron and Homecoming encounters');
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, runCultId: runCultId ?? (chosen === 'TEST' ? null : chosen), lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -830,7 +833,7 @@ export function App() {
   };
 
   const startRound = (chosen: CultId) => {
-    if (!catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
+    if (gamePhase !== 'CULT_SELECT' || runCultId !== null || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
     const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
     const savedProgress = savedFile?.progress;
     vesselWardStateRef.current = { spent: false };
@@ -840,9 +843,10 @@ export function App() {
     const started = manager?.start(chosen, startingSouls) ?? { souls: startingSouls };
     if (activeSaveId) {
       const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
-      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true, vesselWardSpent: false } });
+      updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, runCultId: chosen === 'TEST' ? null : chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true, vesselWardSpent: false } });
     }
     soulWalletRef.current.set(started.souls);
+    setRunCultId(chosen === 'TEST' ? null : chosen);
     setTestShopActive(false);
     if (chosen !== 'TEST') setTestCultStack([]);
     if (chosen !== 'TEST' && activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { testSetup: null } });
@@ -1065,6 +1069,7 @@ export function App() {
   };
 
   const beginGauntlet = () => {
+    if (gamePhase !== 'CULT_SELECT' || runCultId !== null) return;
     const blockReason = homecomingLaunchBlockReason(catalog.length, fieldSizeRef.current.width);
     if (blockReason) {
       setHomecomingSetupError(blockReason);
@@ -1083,6 +1088,7 @@ export function App() {
     if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
     setCampaign(null);
     const startCult = GAUNTLET_CULTS[selectedRound - 1] ?? 'NYARLATHOTEP';
+    setRunCultId(startCult);
     setCult(startCult);
     if (!shopRef.current) shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
     const mechanics = [
@@ -1099,6 +1105,7 @@ export function App() {
       updateStoredSaveFile(activeSaveId, { progress: {
         ritualsStarted: (saved?.progress.ritualsStarted ?? 0) + 1,
         lastCult: startCult,
+        runCultId: startCult,
         lastRound: selectedRound,
         round: selectedRound,
         souls: shopSoulsSnapshotRef.current,
@@ -1157,7 +1164,8 @@ export function App() {
     gauntletRef.current = null;
     shopRef.current?.setForcedHazardPicks(0);
     setInventory({ boons: shopRef.current?.inventory().boons.map(item => item.id) ?? [], hazards: shopRef.current?.inventory().hazards.map(item => item.id) ?? [] });
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: null, lastRound: 0, round: 1, souls: soulWalletRef.current.balance, shopSoulsSnapshot: soulWalletRef.current.balance, homecomingRound: null, homecomingTimePercent: null, runActive: false, vesselWardSpent: vesselWardStateRef.current.spent } });
+    setRunCultId(null);
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: null, runCultId: null, lastRound: 0, round: 1, souls: soulWalletRef.current.balance, shopSoulsSnapshot: soulWalletRef.current.balance, homecomingRound: null, homecomingTimePercent: null, runActive: false, vesselWardSpent: vesselWardStateRef.current.spent } });
     transitionTo('CULT_SELECT');
     setMessage('Homecoming entry canceled. Shop Souls restored to the opening balance.');
   };
@@ -1282,7 +1290,7 @@ export function App() {
   };
 
   const startAgain = (destination: GameState = 'TITLE') => {
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { runActive: false } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { runActive: false, runCultId: null } });
     engineRef.current = null;
     bossRef.current = null;
     campaignRef.current = null;
@@ -1303,6 +1311,7 @@ export function App() {
     if (destination === 'CULT_SELECT') machineRef.current.returnToCultSelect();
     setGamePhase(machineRef.current.state);
     setCampaign(null);
+    setRunCultId(null);
     setRound(emptyRound);
     setInventory({ boons: [], hazards: [] });
     setTemporaryHazardIds([]);
@@ -1391,6 +1400,7 @@ export function App() {
   const heartSrc = assetRegistry.resolve('UI_HEART_FULL')?.src;
   const soulSrc = assetRegistry.resolve('UI_SOUL_ICON')?.src;
   const ready = round.status === 'READY';
+  const canChooseRunCult = ready && gamePhase === 'CULT_SELECT' && runCultId === null;
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
   const pinballShopOpen = canAccessPinballShop(!!pinballRef.current, inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase), circuitwrightOwned, gamePhase, round.status, paused);
@@ -1492,6 +1502,8 @@ export function App() {
     setShowSaveFiles(false);
     const progress = slot.progress;
     const chosen = (progress.lastCult as CultId | null) ?? 'LILITH';
+    const restoredRunCultId = (progress.runCultId ?? (progress.runActive && chosen !== 'TEST' ? chosen : null)) as CultId | null;
+    setRunCultId(restoredRunCultId);
     const savedTestSetup = chosen === 'TEST' ? progress.testSetup ?? (() => {
       try {
         const legacy = parseSavedTestInventory(localStorage.getItem(TEST_INVENTORY_STORAGE_KEY));
@@ -1605,6 +1617,7 @@ export function App() {
     const board = pinballRef.current?.board ?? pinballBoardRef.current;
     updateStoredSaveFile(activeSaveId, { progress: {
       lastCult: cult,
+      runCultId: runCultId ?? (cult === 'TEST' ? null : cult),
       lastRound: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
       round: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
       souls: soulWalletRef.current.balance,
@@ -1618,12 +1631,13 @@ export function App() {
       pinballBoard: board?.serialize() ?? null,
       pinballFloor: pinballRef.current?.floor ?? savedPinballFloorRef.current,
     } });
-  }, [activeSaveId, cult, campaign?.step, campaign?.round, round.status, round.roundNumber, round.souls, inventory.boons, inventory.hazards, pinballView, pinballEditMode, minigameVersion]);
+  }, [activeSaveId, cult, runCultId, campaign?.step, campaign?.round, round.status, round.roundNumber, round.souls, inventory.boons, inventory.hazards, pinballView, pinballEditMode, minigameVersion]);
 
   return (
   <main class="game-shell">
-      {gamePhase === 'TITLE' && <TitleScreen onPlay={() => setShowSaveFiles(true)} onSkip={() => recordAchievementFlag('impatient_patient')} />}
-      {gamePhase === 'TITLE' && showSaveFiles && <SaveFileFlow onClose={() => setShowSaveFiles(false)} onEnterRitual={enterSave} />}
+      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && <TitleScreen onPlay={() => setShowSaveFiles(true)} onOpenRandall={() => setTitleDestination('RANDALL_DUNGEONS')} onSkip={() => recordAchievementFlag('impatient_patient')} />}
+      {gamePhase === 'TITLE' && titleDestination === 'RANDALL_DUNGEONS' && <RandallsPinballDungeons onBack={() => setTitleDestination('EYESPIRALING')} />}
+      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && showSaveFiles && <SaveFileFlow onClose={() => setShowSaveFiles(false)} onEnterRitual={enterSave} />}
       {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
       {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
       <header ref={topbarDock.panelRef} class="topbar dockable-panel">
@@ -1739,10 +1753,10 @@ export function App() {
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
-            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} class={cult === entry.id ? 'selected' : ''} disabled={!ready || !catalog.length} onClick={() => setCult(entry.id)} aria-pressed={cult === entry.id}>{entry.name}</button>)}</div>
-            {ready && <button class="homecoming-button" type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
-            <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!ready || !catalog.length} onClick={() => setCult('TEST')} aria-pressed={cult === 'TEST'}>TEST</button>
-            <p>{ready ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
+            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} class={cult === entry.id ? 'selected' : ''} disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{entry.name}</button>)}</div>
+            {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult} onClick={startGauntlet}>Homecoming <span>→</span></button>}
+            <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult('TEST'); }} aria-pressed={cult === 'TEST'}>TEST</button>
+            <p>{runCultId ? `RUN LOCKED · ${runCultId}` : canChooseRunCult ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
             {round.activeSynergies.some(item => item.id === 'FORTUNE_OF_VAULT') && <small class="fortune-patron-signal">FORTUNE · {round.fortuneCooldowns?.healMs ? 'HEAL COOLING' : '1 HEAL READY'} · {round.fortuneCooldowns?.freezeMs ? 'FREEZE COOLING' : `2 FREEZE · ${round.fortuneCooldowns?.freezeCost ?? 1000} SOULS`}</small>}
           </section>
           {pinballRef.current && <section ref={pinballDock.panelRef} class="pinball-card panel-card dockable-panel" data-pinball-rail-mode={currentPinballRailMode}><SecondaryDragGrip handleRef={pinballDock.secondaryHandleRef} label="pinball" /><div class="panel-label"><DragGrip handleRef={pinballDock.handleRef} label="pinball" />RANDALL'S FAVORITE GAME <span>{pinballView.active ? 'BALL LIVE' : 'RELAUNCHING'}</span></div><strong class="pinball-score">{String(pinballView.score).padStart(5, '0')}</strong>
@@ -1754,12 +1768,12 @@ export function App() {
                 return <section class={bucket === 'BLIGHT' ? 'pinball-inventory-bucket pinball-inventory-blight' : bucket === 'SOCKET' ? 'pinball-inventory-bucket pinball-inventory-socket' : 'pinball-inventory-bucket pinball-inventory-boon'} aria-label={`${bucket === 'BLIGHT' ? 'Blight parts' : bucket === 'SOCKET' ? 'Sockets' : 'Boon parts'} inventory`} key={bucket}>
                   <strong>{bucket === 'BLIGHT' ? `BLIGHT PARTS · ${parts.length}` : bucket === 'SOCKET' ? `SOCKETS · ${pinballEditorState.socketInventory.length} AVAILABLE · ${pinballEditorState.sockets.length} ON BOARD` : `BOON PARTS · ${parts.length}`}</strong>
                   {bucket === 'SOCKET' ? <>
-                    {pinballEditorState.socketInventory.map(point => <button type="button" key={point.id} title={mountingSocketPart.description} disabled={!pinballEditorAllowed} class={`pinball-inventory-item${placingPinballSocket === point.id ? ' selected' : ''}`} onMouseEnter={() => previewPinballPart(mountingSocketPart)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(mountingSocketPart)} onBlur={() => setModifierPreview(null)} onPointerDown={() => setPlacingPinballSocket(point.id)} onClick={() => setPlacingPinballSocket(point.id)}><i class="pinball-part-icon" style={{ color: point.color }}>{point.icon}</i>{point.label} · PLACE SOCKET</button>)}
-                    {pinballEditorState.sockets.map(point => <div class="pinball-socket-row" key={point.id}><i style={{ color: point.color }}>{point.icon}</i><span>{point.label} · {point.x.toFixed(2)}, {point.y.toFixed(2)}</span><small>{pinballEditorState.placedParts.find(part => part.attachmentPointId === point.id)?.label ?? 'OPEN'}</small><button type="button" disabled={!pinballEditorAllowed} onClick={() => removePinballSocket(point.id)}>REMOVE</button></div>)}
+                    {pinballEditorState.socketInventory.map(point => <button type="button" key={point.id} title={mountingSocketPart.description} disabled={!pinballEditorAllowed} class={`pinball-inventory-item${placingPinballSocket === point.id ? ' selected' : ''}`} onMouseEnter={() => previewPinballPart(mountingSocketPart)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(mountingSocketPart)} onBlur={() => setModifierPreview(null)} onPointerDown={() => setPlacingPinballSocket(point.id)} onClick={() => setPlacingPinballSocket(point.id)}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: point.color }}>{point.icon}</i>{point.label}</span><span class="pinball-part-center-badge"><small>PLACE SOCKET</small></span></button>)}
+                    {pinballEditorState.sockets.map(point => <div class="pinball-socket-row" key={point.id}><span class="pinball-socket-label"><i style={{ color: point.color }}>{point.icon}</i>{point.label} · {point.x.toFixed(2)}, {point.y.toFixed(2)}</span><small>{pinballEditorState.placedParts.find(part => part.attachmentPointId === point.id)?.label ?? 'OPEN'}</small><button type="button" disabled={!pinballEditorAllowed} onClick={() => removePinballSocket(point.id)}>REMOVE</button></div>)}
                   </> : parts.map(part => <button type="button" key={part.id} title={part.description} disabled={!pinballEditorAllowed} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)} onPointerDown={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} onClick={() => { if (pinballEditorAllowed) setPlacingPinballPart(part.id); }} class={`pinball-inventory-item${placingPinballPart === part.id ? ' selected' : ''}`}><span class="pinball-part-card-name"><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span></button>)}
                 </section>;
               })}
-              {pinballEditorState.placedParts.map(part => <div class="pinball-part-tools" key={part.id}><span tabIndex={0} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i>{part.label}</span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span><button disabled={!pinballEditorAllowed} aria-label={`Rotate ${part.label}`} onPointerDown={event => beginPartRotation(part, event)} onPointerMove={event => movePartRotation(part, event)} onPointerUp={() => finishPartRotation(part)} onPointerCancel={() => finishPartRotation(part, true)} onKeyDown={event => { if (event.key === 'Escape') finishPartRotation(part, true); }} onMouseEnter={() => previewPinballPart(part)} onFocus={() => previewPinballPart(part)} onBlur={() => { if (!rotationDial) setModifierPreview(null); }}>{rotationDial?.partId === part.id ? `${rotationDial.currentDeg}°` : `ROTATE ${pinballPartRotationDeg(part)}°`}{rotationDial?.partId === part.id && <span class="pinball-rotation-dial" style={{ background: `conic-gradient(#67e8f9 0deg ${rotationDial.currentDeg}deg,#0b1720 ${rotationDial.currentDeg}deg 360deg)` }} role="status" aria-label={`Rotation ${rotationDial.currentDeg} degrees`}><span>{rotationDial.currentDeg}°</span></span>}</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button><button disabled={!pinballEditorAllowed} onClick={() => removePinballPart(part.id)}>REMOVE</button></div>)}
+              {pinballEditorState.placedParts.map(part => <div class="pinball-part-tools" key={part.id}><span class="pinball-part-row-name" tabIndex={0} title={part.description} onMouseEnter={() => previewPinballPart(part)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewPinballPart(part)} onBlur={() => setModifierPreview(null)}><i class="pinball-part-icon" style={{ color: part.color }}>{part.icon}</i><span>{part.label}</span></span><span class="pinball-part-center-badge">{pinballPartCenterLabel(part).value && <strong>{pinballPartCenterLabel(part).value}</strong>}<small>{pinballPartCenterLabel(part).tag}</small></span><span class="pinball-part-actions"><button disabled={!pinballEditorAllowed} aria-label={`Rotate ${part.label}`} onPointerDown={event => beginPartRotation(part, event)} onPointerMove={event => movePartRotation(part, event)} onPointerUp={() => finishPartRotation(part)} onPointerCancel={() => finishPartRotation(part, true)} onKeyDown={event => { if (event.key === 'Escape') finishPartRotation(part, true); }} onMouseEnter={() => previewPinballPart(part)} onFocus={() => previewPinballPart(part)} onBlur={() => { if (!rotationDial) setModifierPreview(null); }}>{rotationDial?.partId === part.id ? `${rotationDial.currentDeg}°` : `ROTATE ${pinballPartRotationDeg(part)}°`}{rotationDial?.partId === part.id && <span class="pinball-rotation-dial" style={{ background: `conic-gradient(#67e8f9 0deg ${rotationDial.currentDeg}deg,#0b1720 ${rotationDial.currentDeg}deg 360deg)` }} role="status" aria-label={`Rotation ${rotationDial.currentDeg} degrees`}><span>{rotationDial.currentDeg}°</span></span>}</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipX')}>FLIP H</button><button disabled={!pinballEditorAllowed} onClick={() => transformPinballPart(part.id,'flipY')}>FLIP V</button><button disabled={!pinballEditorAllowed} onClick={() => removePinballPart(part.id)}>REMOVE</button></span></div>)}
               {!pinballRef.current.board.canContinue && <p>Floor 1: {pinballRef.current.board.blightsRemaining} Blights in inventory, {pinballRef.current.board.requiredBlightsRemaining} required Blight placements remaining. Floor 2: {pinballEditorState.floorTwoPlaced}/{pinballEditorState.floorTwoRequired} required part placements.</p>}
             </div>}
             <div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}

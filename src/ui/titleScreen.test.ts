@@ -40,12 +40,23 @@ describe('phased title screen', () => {
     expect(source).toContain('setElapsed(TITLE_TRANSITION_COMPLETE_MS)');
     expect(source).toContain('onSkip?.()');
   });
-  it('routes Play to ritual setup, leaves placeholder actions inert and handles blocked Exit', () => {
+  it('routes Play and Randall, leaves Settings and Challenges inert and handles blocked Exit', () => {
     const close = vi.fn();
     expect(activateTitleAction('play', close)).toBe('SAVE_FILES');
     expect(activateTitleAction('settings', close)).toBe('INERT');
-    expect(activateTitleAction('randall', close)).toBe('INERT');
+    expect(activateTitleAction('randall', close)).toBe('RANDALLS_DUNGEONS');
     expect(activateTitleAction('exit', close)).toBe('CLOSE_BLOCKED');
     expect(close).toHaveBeenCalledOnce();
+  });
+  it('opens Randall’s screen from its title button without changing the title timing or skip behavior', () => {
+    const source = readFileSync(new URL('./TitleScreen.tsx', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("if (action === 'randall') { onOpenRandall(); return; }");
+    expect(app).toContain("titleDestination === 'RANDALL_DUNGEONS' && <RandallsPinballDungeons");
+    expect(app).toContain("onBack={() => setTitleDestination('EYESPIRALING')}");
+    expect(titleArtOpacity(0)).toBe(.25);
+    expect(titleArtOpacity(1_000)).toBe(.5);
+    expect(titleArtOpacity(2_000)).toBe(1);
+    expect(titleBackgroundClickSkipsTransition(false)).toBe(true);
   });
 });

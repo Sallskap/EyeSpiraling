@@ -148,6 +148,26 @@ describe("Paul's Favorite Game", () => {
     expect(game.scoreboard.opponentScore).toBeGreaterThan(0);
   });
 
+  it('cancels a captured Pool aim without firing and preserves shot timing until a valid release', () => {
+    const game = new PaulPoolGame(1);
+    const startingShotTime = game.shotRemainingMs;
+    game.pointerDown(game.striker.x, game.striker.y);
+    game.pointerMove(game.striker.x + .5, game.striker.y);
+    expect(game.aiming).toBe(true);
+    expect(game.power).toBe(1);
+    expect(game.shotRemainingMs).toBe(startingShotTime);
+    game.cancelAim();
+    expect(game.aiming).toBe(false);
+    expect(game.power).toBe(0);
+    expect(game.striker.vx).toBe(0);
+    expect(game.shotRemainingMs).toBe(startingShotTime);
+    game.pointerDown(game.striker.x, game.striker.y);
+    game.pointerMove(game.striker.x + .25, game.striker.y);
+    expect(game.pointerUp()).toBe(true);
+    expect(game.striker.vx).toBeGreaterThan(0);
+    expect(game.shotRemainingMs).toBe(game.shotSeconds * 1_000);
+  });
+
   it('applies bounded drag reduction and separate ball and wall restitution upgrades', () => {
     expect([1, 5].map(poolDragReductionPercent)).toEqual([10, 50]);
     expect(poolDragReductionPercent(100)).toBe(50);

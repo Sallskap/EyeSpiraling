@@ -3,7 +3,7 @@ import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { ModifierRuntime } from './ModifierRuntime';
 import { SYNERGY_CATALOG } from './SynergyCatalog';
-import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, SCANNER_DISRUPTION_BLIGHT_IDS, blightNegationChance, isModifierEligible } from './ModifierCatalog';
+import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCY_ONLY_IDS, MODIFIER_REGISTRY, SCANNER_DISRUPTION_BLIGHT_IDS, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
@@ -417,7 +417,7 @@ export class DraftManager implements IShopDraftStub {
     if (!modifier || chance > 0 && this.rng.next() < chance) return;
     this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId });
     const prerequisite = modifier.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic] : undefined;
-    if (prerequisite?.kind === modifier.kind && !this.temporaryHazardInventory.some(entry => entry.intruderId === intruderId && entry.modifier.id === prerequisite.id)) {
+      if (prerequisite?.kind === modifier.kind && !MECHANIC_DEPENDENCY_ONLY_IDS.has(modifier.id) && !this.temporaryHazardInventory.some(entry => entry.intruderId === intruderId && entry.modifier.id === prerequisite.id)) {
       const activated = this.registry.getHazard(prerequisite.id);
       if (activated) this.temporaryHazardInventory.push({ modifier: { ...activated, temporary: true }, intruderId });
     }
@@ -725,7 +725,7 @@ export class DraftManager implements IShopDraftStub {
       this.boonInventory.push(item); this.boonCounts.set(item.id, n + 1); this.boonPayments.set(item.id, [...(this.boonPayments.get(item.id) ?? []), paid]);
       this.ensureLedgerLockProtection();
       const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
-      if (prerequisite?.kind === item.kind && !this.boonInventory.some(active => active.id === prerequisite.id)) {
+      if (prerequisite?.kind === item.kind && !MECHANIC_DEPENDENCY_ONLY_IDS.has(item.id) && !this.boonInventory.some(active => active.id === prerequisite.id)) {
         const activated = this.registry.getBoon(prerequisite.id);
         if (activated) { this.boonInventory.push(activated); this.boonCounts.set(activated.id, (this.boonCounts.get(activated.id) ?? 0) + 1); this.boonPayments.set(activated.id, [...(this.boonPayments.get(activated.id) ?? []), 0]); }
       }
@@ -820,7 +820,7 @@ export class DraftManager implements IShopDraftStub {
         this.allowedHazardTiers = this.allowedTiers;
       }
       const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
-      const autoGrant = prerequisite?.kind === item.kind ? prerequisite.id
+      const autoGrant = prerequisite?.kind === item.kind && !MECHANIC_DEPENDENCY_ONLY_IDS.has(item.id) ? prerequisite.id
         : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL' : undefined;
       if (autoGrant && !this.hazardInventory.some(active => active.id === autoGrant)) {
         const activated = this.registry.getHazard(autoGrant);

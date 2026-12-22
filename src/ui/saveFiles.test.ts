@@ -48,6 +48,20 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(replacement.slot?.progress.boons).toEqual([]);
   });
 
+  it('persists the initialized run cult independently of Homecoming round cult changes and migrates active runs', () => {
+    let slots = createSaveFile(emptySaveSlots(), 20, 'locked-cult').slots;
+    slots = updateSaveFile(slots, 'locked-cult', { progress: { runActive: true, runCultId: 'LILITH', lastCult: 'BROTHERHOOD', round: 5 } });
+    const restored = parseSaveSlots(JSON.stringify(slots))[0]!;
+    expect(restored.progress.runCultId).toBe('LILITH');
+    expect(restored.progress.lastCult).toBe('BROTHERHOOD');
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('disabled={!canChooseRunCult || !catalog.length}');
+    expect(app).toContain("gamePhase !== 'CULT_SELECT' || runCultId !== null");
+    expect(app).toContain('runCultId: runCultId ?? (cult === \'TEST\' ? null : cult)');
+    const legacy = parseSaveSlots(JSON.stringify([{ id: 'old', name: 'Old', progress: { runActive: true, lastCult: 'HASTUR' } }]))[0]!;
+    expect(legacy.progress.runCultId).toBe('HASTUR');
+  });
+
   it('flips between Yahir and Nahia, confirms the matching name, and skips the prompt next time', () => {
     let slots = createSaveFile([null, null, null], 100, 'one').slots;
     expect(saveNeedsIdentityPrompt(slots[0]!)).toBe(true);

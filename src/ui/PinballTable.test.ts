@@ -123,7 +123,7 @@ describe('Pinball board rendering and model persistence', () => {
     expect(app).toContain('pinball-inventory-bucket pinball-inventory-socket');
     expect(css).toMatch(/\.pinball-editor\{[^}]*overflow-y:auto/);
     expect(css).toMatch(/\.pinball-inventory-bucket\{[^}]*min-height:max-content/);
-    expect(css).toMatch(/\.pinball-socket-row>span\{[^}]*min-width:0/);
+    expect(css).toMatch(/\.pinball-socket-row>\.pinball-socket-label\{[^}]*min-width:0/);
     expect(css).toMatch(/\.pinball-socket-row>small\{[^}]*min-width:0/);
     expect(css).toMatch(/\.pinball-socket-row>button\{[^}]*flex-shrink:0/);
     const rowRule = css.match(/\.pinball-socket-row\{([^}]*)\}/)?.[1] ?? '';
