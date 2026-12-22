@@ -8,6 +8,22 @@ import { PinballBoard } from '../mechanics/PinballBoard';
 import { SeededRng } from '../core/Rng';
 
 describe('PinballWidget', () => {
+  it('resets the Pinball score and score payout state at every round start', () => {
+    const pinball = new PinballWidget(200);
+    pinball.addScore(99_800);
+    expect(pinball.score).toBe(PINBALL_SCORE_AFTER_CLEAR);
+    expect(pinball.consumeScoreThreshold()).toBe(true);
+    pinball.addScore(120);
+    pinball.beginRound();
+    expect(pinball.score).toBe(200); // Keep Dagon's configured round-start balance.
+    expect(pinball.consumeScoreThreshold()).toBe(false);
+    expect(pinball.consumeSoulMilestones()).toBe(0);
+    const regular = new PinballWidget();
+    regular.addScore(600);
+    regular.beginRound();
+    expect(regular.score).toBe(0);
+  });
+
   it('teleports a nearly stationary playfield ball after the stuck window and resets its tracking', () => {
     const pinball = new PinballWidget(0, new PinballBoard(), new SeededRng('stuck-ball-test'));
     pinball.ballMode = 'PLAYFIELD';
@@ -91,6 +107,11 @@ describe('PinballWidget', () => {
     expect(canPinballAdvance(false, 0, 'ACTIVE', 'ROUND_ACTIVE')).toBe(false);
     expect(canPinballAdvance(false, 0, 'BAD_END', 'TRUE_BAD_END')).toBe(false);
     expect(canPinballAdvance(false, 2, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
+    expect(canPinballAdvance(false, 2, 'READY', 'ROUND_ACTIVE')).toBe(false);
+    expect(canPinballAdvance(false, 2, 'COMPLETE', 'ROUND_ENDING')).toBe(false);
+    expect(canPinballAdvance(false, 2, 'ACTIVE', 'SHOP')).toBe(false);
+    expect(canPinballAdvance(false, 2, 'ACTIVE', 'ROUND_ACTIVE', true)).toBe(false); // Settings, shop overlays, and modal gates.
+    expect(canPinballAdvance(false, 2, 'ACTIVE', 'GAUNTLET_ROUND')).toBe(true);
   });
 
   it('shares squid flipper pivots and endpoints with the collision geometry', () => {

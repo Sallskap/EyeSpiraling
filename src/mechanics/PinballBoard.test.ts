@@ -4,7 +4,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_PARTS, PinballBoard, canAccessPinballShop, canEditPinballBoard, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
@@ -132,6 +132,36 @@ describe('Pinball board shop and editor', () => {
     expect(testBoard.canContinue).toBe(true);
   });
 
+  it('counts Shop 1 as the first Pinball Blight quota and increments to the configured cap', () => {
+    expect(requiredPinballBlights('LILITH', 1)).toBe(1);
+    expect(requiredPinballBlights('LILITH', 2)).toBe(2);
+    expect(requiredPinballBlights('LILITH', 99)).toBe(Math.max(...[0, 1, 2, 3, 4]));
+    expect(requiredPinballBlights('TEST', 5)).toBe(0);
+    const board = new PinballBoard();
+    const seeded = board.seedBlightsForRound('campaign:LILITH:2', requiredPinballBlights('LILITH', 2), () => .4);
+    expect(seeded).toHaveLength(2);
+    expect(board.requiredBlights).toBe(2);
+    expect(board.getEditorState(1)).toMatchObject({ inventoryBlights: 2, requiredBlights: 2, requiredBlightsRemaining: 2 });
+  });
+
+  it('rejects socket drops at or below the red line and migrates old saved sockets above it', () => {
+    expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y - .001)).toBe(true);
+    expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y)).toBe(false);
+    expect(clampPinballSocketPoint(.5, .9).y).toBeLessThan(PINBALL_SOCKET_RED_LINE_Y);
+    const board = new PinballBoard();
+    expect(board.addAttachmentPoint(.5, PINBALL_SOCKET_RED_LINE_Y)).toBeNull();
+    const socket = board.attachmentPoints[0]!;
+    const prior = { x: socket.x, y: socket.y };
+    expect(board.moveAttachmentPoint(socket.id, .5, .9)).toBe(false);
+    expect(socket).toMatchObject(prior);
+    expect(board.removeAttachmentPoint(socket.id)).toBe(true);
+    expect(board.restoreAttachmentPoint(socket.id, .5, PINBALL_SOCKET_RED_LINE_Y)).toBeNull();
+    const saved = board.serialize();
+    saved.attachmentPointsByFloor[1][0]!.y = .92;
+    const restored = new PinballBoard(); restored.restore(saved);
+    expect(restored.attachmentPoints[0]!.y).toBeLessThan(PINBALL_SOCKET_RED_LINE_Y);
+  });
+
   it('snaps placements to board attachment points and keeps attached parts aligned when a point moves', () => {
     const board = new PinballBoard(), part = board.addPart('BUMPER');
     expect(board.attachmentPoints).toHaveLength(11);
@@ -165,13 +195,16 @@ describe('Pinball board shop and editor', () => {
     expect(randomBlights.every(type => PINBALL_PARTS.find(part => part.type === type)?.kind === 'BLIGHT')).toBe(true);
     const board = new PinballBoard();
     expect(board.seedBlightsForRound('campaign:LILITH:1', 1, () => .2)).toHaveLength(1);
-    expect(board.requiredBlights).toBe(0);
+    expect(board.requiredBlights).toBe(1);
     expect(board.seedBlightsForRound('campaign:LILITH:1', 1, () => .8)).toHaveLength(0);
     const resumed = new PinballBoard(); resumed.restore(board.serialize());
     expect(resumed.seedBlightsForRound('campaign:LILITH:1', 1)).toHaveLength(0);
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('setPinballShopOffers(rollPinballBoonOffers())');
     expect(app).toContain('pinballShopOffers.map(part =>');
+    expect(app).toContain('requiredPinballBlights(chosen, roundNumber)');
+    expect(app).toContain('Round {pinballQuotaRound} Blight quota: {pinballBlightQuota}');
+    expect(app).toContain('REQUIRED BLIGHTS {pinballEditorState.requiredBlights}');
     expect(app).toContain('seedBlightsForRound(`${isGauntlet ? \'homecoming\' : \'campaign\'}:${chosen}:${roundNumber}`');
   });
 
@@ -307,7 +340,7 @@ describe('Pinball board shop and editor', () => {
     expect(floorTwoBoon).toMatchObject({ placed: true, x: .5, y: .45 });
     expect(floorTwoBlight).toMatchObject({ placed: true, x: .39, y: .58 });
     const laterFloorOneSocket = board.addAttachmentPoint(.24, .72, 1);
-    expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket.id, x: .24, y: .72 }));
+    expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket?.id, x: .24, y: .72 }));
   });
 
   it('keeps each floor editor summary, inventory, placed rows, scaling labels, and canvas parts in sync', () => {
@@ -435,15 +468,15 @@ describe('Pinball board shop and editor', () => {
     expect(board.getEditorState(2).inventoryParts).toContain(mirrored);
   });
 
-  it('moves sockets freely without snapping, keeps mounted parts aligned, and clamps to board bounds', () => {
+  it('moves sockets freely without snapping and rejects drops at or below the red line', () => {
     const board = new PinballBoard(), part = board.addPart('SPEED_KICK');
     expect(board.place(part.id, 1, .78, .4)).toBe(true);
     const socketId = board.floors[1].find(item => item.id === part.id)!.attachmentPointId!;
     expect(board.moveAttachmentPoint(socketId, .091, .5)).toBe(true);
     expect(board.attachmentPoints.find(point => point.id === socketId)).toMatchObject({ x: .091, y: .5 });
     expect(board.floors[1].find(item => item.id === part.id)).toMatchObject({ x: .091, y: .5, attachmentPointId: socketId });
-    expect(board.moveAttachmentPoint(socketId, -1, 5)).toBe(true);
-    expect(board.attachmentPoints.find(point => point.id === socketId)).toMatchObject({ x: .09, y: .94 });
+    expect(board.moveAttachmentPoint(socketId, -1, 5)).toBe(false);
+    expect(board.attachmentPoints.find(point => point.id === socketId)).toMatchObject({ x: .091, y: .5 });
   });
 
   it('restores removed sockets at the released cursor position without auto-snapping', () => {

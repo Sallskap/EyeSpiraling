@@ -1,6 +1,7 @@
 /** Pinball stops when its host round is paused or has reached a bad ending. */
-export function canPinballAdvance(paused: boolean, hearts: number, status: string, phase: string): boolean {
-  return !paused && hearts > 0 && status !== 'BAD_END' && phase !== 'BAD_END' && phase !== 'TRUE_BAD_END';
+const ACTIVE_PINBALL_PHASES = new Set(['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH']);
+export function canPinballAdvance(paused: boolean, hearts: number, status: string, phase: string, modalOrOverlayPaused = false): boolean {
+  return !paused && !modalOrOverlayPaused && hearts > 0 && status === 'ACTIVE' && ACTIVE_PINBALL_PHASES.has(phase);
 }
 
 export interface PinballActivationSources {

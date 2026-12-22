@@ -17,6 +17,21 @@ describe('shop pause presentation and simulation', () => {
     expect(shopCanvasClass(shopPausesGameplay(phase, true))).toBe('shop-paused-blur');
     expect(canPinballAdvance(true, 3, 'ACTIVE', phase)).toBe(false);
   });
+  it('only enables Pinball simulation inside an active gameplay phase and explicitly gates menus, shops, and prompts', () => {
+    for (const phase of ['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH']) {
+      expect(canPinballAdvance(false, 3, 'ACTIVE', phase)).toBe(true);
+      expect(canPinballAdvance(false, 3, 'ACTIVE', phase, true)).toBe(false);
+    }
+    for (const phase of ['TITLE', 'CULT_SELECT', 'SHOP', 'DRAFT', 'RESET', 'ROUND_ENDING', 'GAUNTLET_TRANSITION']) {
+      expect(canPinballAdvance(false, 3, 'ACTIVE', phase)).toBe(false);
+    }
+    const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('const simulationAllowed = canPinballAdvance');
+    expect(source).toContain('if (simulationAllowed) {');
+    expect(source).toContain('pinball.tick(minigameDelta)');
+    expect(source).toContain('pinballMenuOpenRef.current || pinballShopOpenRef.current || bossModalGateRef.current.paused');
+    expect(source).toContain('pinball.setEnabled(false);');
+  });
   it('freezes intermission timers and removes pause and blur after the shop closes', () => {
     expect(stateFreezesTimers('SHOP')).toBe(true);
     expect(shopPausesGameplay('ROUND_ACTIVE', false)).toBe(false);

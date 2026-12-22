@@ -45,6 +45,7 @@ export function pinballNeedsCenterRescue(x: number, y: number): boolean {
 export class PinballWidget implements IMinigameDrain {
   readonly id = 'pinball';
   score: number;
+  private readonly roundStartingScore: number;
   baseDrainRatePerSecond = 0;
   currentMultiplier = 1;
   isActive = true;
@@ -71,10 +72,17 @@ export class PinballWidget implements IMinigameDrain {
   private stuckTeleportCountValue = 0;
   private physicsTravelledThisStep = 0;
 
-  constructor(startingScore = 0, board = new PinballBoard(), stuckRng: ISeededRng = new SeededRng(`pinball-stuck-${++pinballInstanceSeed}`)) { this.score = startingScore; this.board = board; this.stuckRng = stuckRng; this.launch(); }
+  constructor(startingScore = 0, board = new PinballBoard(), stuckRng: ISeededRng = new SeededRng(`pinball-stuck-${++pinballInstanceSeed}`)) { this.score = startingScore; this.roundStartingScore = startingScore; this.board = board; this.stuckRng = stuckRng; this.launch(); }
 
   /** Begin a new ritual on Floor 1 without changing either saved board layout. */
-  beginRound(): void { this.floor = 1; this.launch(); }
+  beginRound(): void {
+    this.floor = 1;
+    this.score = this.roundStartingScore;
+    this.soulRemainder = 0;
+    this.scoreThresholdReached = false;
+    this.partCooldowns.clear();
+    this.launch();
+  }
 
   tick(deltaMs: number): void {
     if (!this.enabled || deltaMs <= 0) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PINBALL_PARTS } from '../data/pinballParts';
-import { PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
+import { PINBALL_SOCKET_RED_LINE_Y, PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
 import { PinballWidget } from '../minigames/PinballWidget';
 import { pinballCanvasPoint, pinballFlipperCanvasMetrics } from './PinballTable';
 import { readFileSync } from 'node:fs';
@@ -119,6 +119,21 @@ describe('Pinball board rendering and model persistence', () => {
     expect(source).toContain('score: pinball.score');
     expect(source).toContain('pinball.consumeSoulMilestones()');
     expect(source).toContain('setRound(current => ({ ...current, souls: soulWalletRef.current.balance }))');
+  });
+
+  it('highlights the restricted socket zone below the red boundary and wires it into the board canvas', async () => {
+    const { drawPinballSocketRestrictedZone } = await import('./PinballTable');
+    const calls: Array<[string, ...unknown[]]> = [];
+    const ctx = {
+      save: () => calls.push(['save']), restore: () => calls.push(['restore']), fillRect: (...args: unknown[]) => calls.push(['fillRect', ...args]),
+      beginPath: () => calls.push(['beginPath']), moveTo: (...args: unknown[]) => calls.push(['moveTo', ...args]), lineTo: (...args: unknown[]) => calls.push(['lineTo', ...args]),
+      stroke: () => calls.push(['stroke']), fillText: (...args: unknown[]) => calls.push(['fillText', ...args]),
+    } as unknown as CanvasRenderingContext2D;
+    drawPinballSocketRestrictedZone(ctx, 640, 960);
+    expect(calls).toContainEqual(['fillText', 'NO SOCKETS BELOW RED LINE', expect.any(Number), expect.any(Number)]);
+    expect(calls.some(([name, _x, y]) => name === 'moveTo' && typeof y === 'number' && Math.abs(y - 960 * PINBALL_SOCKET_RED_LINE_Y) < .001)).toBe(true);
+    const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('drawPinballSocketRestrictedZone(ctx,w,h,g.leftWall,g.rightWall)');
   });
 
   it('supports free socket restoration and cursor-follow previews, while parts resolve only on release', () => {

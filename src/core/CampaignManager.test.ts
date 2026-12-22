@@ -24,6 +24,15 @@ describe('CampaignManager', () => {
     expect(resumed.resumeBeforeRound('HASTUR', 1, 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', souls: 7 });
     expect(resumed.finishShop(7)).toMatchObject({ round: 1, step: 'ROUND' });
   });
+  it('counts the opening shop in the one-per-shop Pinball Blight quota progression', () => {
+    const campaign = new CampaignManager();
+    const openingShop = campaign.start('LILITH');
+    expect(openingShop.shopRound).toBe(1);
+    expect(campaign.finishShop(openingShop.souls).round).toBe(1);
+    const secondShop = campaign.finishRound(openingShop.souls);
+    expect(secondShop.shopRound).toBe(2);
+    expect(secondShop.step).toBe('SHOP');
+  });
   it('resumes in the shop immediately before a saved Round 2+ and continues into that round', () => {
     const campaign = new CampaignManager();
     expect(campaign.resumeBeforeRound('HASTUR', 3, 42)).toMatchObject({ cult: 'HASTUR', round: 2, step: 'SHOP', souls: 42 });

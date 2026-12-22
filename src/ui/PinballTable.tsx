@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
-import { pinballPartCenterLabel, pinballPartFlipperSegment, pinballPartRotationDeg, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { PINBALL_SOCKET_RED_LINE_Y, pinballPartCenterLabel, pinballPartFlipperSegment, pinballPartRotationDeg, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
 export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
@@ -25,6 +25,7 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
         const g=PINBALL_GEOMETRY;
         // Wide playfield with a physically separate outer-right launcher lane.
         ctx.fillStyle='#0c1a22';ctx.fillRect(sx(g.leftWall),sy(g.topWall),sx(g.rightWall-g.leftWall),sy(.88));
+        drawPinballSocketRestrictedZone(ctx,w,h,g.leftWall,g.rightWall);
         ctx.strokeStyle='#164e63';ctx.lineWidth=3;ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(sx(.2),sy(.08));ctx.lineTo(sx(g.leftWall),sy(.2));ctx.lineTo(sx(g.leftWall),sy(.83));ctx.lineTo(sx(g.leftHinge[0]),sy(g.leftHinge[1]));ctx.moveTo(sx(.8),sy(.08));ctx.lineTo(sx(g.rightWall),sy(.2));ctx.lineTo(sx(g.rightWall),sy(.83));ctx.lineTo(sx(g.rightHinge[0]),sy(g.rightHinge[1]));ctx.stroke();
         ctx.strokeStyle='#38bdf866';ctx.lineWidth=1;ctx.strokeRect(sx(.12),sy(.1),sx(.74),sy(.79));
         // Glowing lanes and slingshots.
@@ -71,6 +72,22 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
   const pointerUp=(event:PointerEvent)=>{event.stopPropagation();const picked=draggingPart.current, point=position(event);try{if(!editMode||!interactionAllowed||!point)return;if(draggingPoint.current!==null)return;if(picked!==null)onPlacePart?.(picked,point.x,point.y);else if(placingSocketId!==undefined&&placingSocketId!==null)onRestoreSocket?.(placingSocketId,point.x,point.y);else if(placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);}finally{resetPointerSelection();}};
   const pointerCancel=(event:PointerEvent)=>{event.stopPropagation();resetPointerSelection();};
   return <canvas ref={canvasRef} class={`pinball-table${editMode?' editing':''}`} width={640} height={960} aria-label="Playable pinball table" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerCancel} onClick={event=>event.stopPropagation()} />;
+}
+
+export function drawPinballSocketRestrictedZone(ctx: CanvasRenderingContext2D, width: number, height: number, left = PINBALL_GEOMETRY.leftWall, right = PINBALL_GEOMETRY.rightWall): void {
+  const top = height * PINBALL_SOCKET_RED_LINE_Y;
+  ctx.save();
+  ctx.fillStyle = '#7f1d1d55';
+  ctx.fillRect(width * left, top, width * (right - left), height * (1 - PINBALL_SOCKET_RED_LINE_Y));
+  ctx.strokeStyle = '#fb3b55aa'; ctx.lineWidth = 1;
+  for (let x = width * left - height * .2; x < width * right; x += 18) {
+    ctx.beginPath(); ctx.moveTo(x, height); ctx.lineTo(x + height * .2, top); ctx.stroke();
+  }
+  ctx.strokeStyle = '#fb334f'; ctx.lineWidth = 3; ctx.shadowColor = '#fb334f'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.moveTo(width * left, top); ctx.lineTo(width * right, top); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#fecdd3'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+  ctx.fillText('NO SOCKETS BELOW RED LINE', width * (left + right) / 2, top + 16);
+  ctx.restore();
 }
 
 export function pinballFlipperCanvasMetrics(width:number,height:number,segment:readonly [number,number,number,number]){
