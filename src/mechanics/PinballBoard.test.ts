@@ -145,8 +145,8 @@ describe('Pinball board shop and editor', () => {
   });
 
   it('rejects socket drops at or below the red line and migrates old saved sockets above it', () => {
-    expect(PINBALL_SOCKET_RED_LINE_Y).toBeCloseTo(PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 2 * PINBALL_BALL_RADIUS);
-    expect(PINBALL_SOCKET_RED_LINE_Y).toBeLessThanOrEqual(PINBALL_FLIPPER_HINGE_Y - 2 * PINBALL_BALL_RADIUS);
+    expect(PINBALL_SOCKET_RED_LINE_Y).toBeCloseTo(PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 4 * PINBALL_BALL_RADIUS);
+    expect(PINBALL_SOCKET_RED_LINE_Y).toBeLessThanOrEqual(PINBALL_FLIPPER_HINGE_Y - 4 * PINBALL_BALL_RADIUS);
     expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y - .001)).toBe(true);
     expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y)).toBe(false);
     expect(clampPinballSocketPoint(.5, .9).y).toBeLessThan(PINBALL_SOCKET_RED_LINE_Y);
@@ -341,8 +341,8 @@ describe('Pinball board shop and editor', () => {
     expect(board.movePlacedPart(floorTwoBlight.id, 2, .39, .58)).toBe(true);
     expect(floorTwoBoon).toMatchObject({ placed: true, x: .5, y: .45 });
     expect(floorTwoBlight).toMatchObject({ placed: true, x: .39, y: .58 });
-    const laterFloorOneSocket = board.addAttachmentPoint(.24, .72, 1);
-    expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket?.id, x: .24, y: .72 }));
+    const laterFloorOneSocket = board.addAttachmentPoint(.24, .70, 1);
+    expect(board.getRemovedAttachmentPoints(2)).toContainEqual(expect.objectContaining({ id: laterFloorOneSocket?.id, x: .24, y: .70 }));
   });
 
   it('keeps each floor editor summary, inventory, placed rows, scaling labels, and canvas parts in sync', () => {
@@ -458,10 +458,10 @@ describe('Pinball board shop and editor', () => {
     expect(board.floors[1].find(part => part.id === attached.id)?.attachmentPointId).toBeDefined();
     expect(board.removeAttachmentPoint(attachedSocketId)).toBe(false);
     expect(board.removedAttachmentPoints).toContainEqual(expect.objectContaining({ id: attachedSocketId }));
-    expect(board.restoreAttachmentPoint(attachedSocketId, .31, .72)).toMatchObject({ id: attachedSocketId, x: .31, y: .72 });
+    expect(board.restoreAttachmentPoint(attachedSocketId, .31, .70)).toMatchObject({ id: attachedSocketId, x: .31, y: .70 });
     expect(board.removedAttachmentPoints.some(point => point.id === attachedSocketId)).toBe(false);
-    expect(board.restoreAttachmentPoint(attachedSocketId, .31, .72, 2)).toMatchObject({ id: attachedSocketId, x: .31, y: .72 });
-    expect(board.movePlacedPart(mirrored.id, 2, .31, .72)).toBe(true);
+    expect(board.restoreAttachmentPoint(attachedSocketId, .31, .70, 2)).toMatchObject({ id: attachedSocketId, x: .31, y: .70 });
+    expect(board.movePlacedPart(mirrored.id, 2, .31, .70)).toBe(true);
     expect(board.placedSecondFloorCount).toBe(1);
     expect(board.removeAttachmentPoint(attachedSocketId, 2)).toBe(true);
     expect(board.floors[2]).toContain(mirrored);
