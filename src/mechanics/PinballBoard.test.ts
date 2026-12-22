@@ -4,7 +4,7 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_BALL_RADIUS, PINBALL_FLIPPER_HINGE_Y, PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_ORIGIN_Y, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
   it('serializes and restores board placement, inventory, sockets, and floor unlock state', () => {
@@ -145,6 +145,8 @@ describe('Pinball board shop and editor', () => {
   });
 
   it('rejects socket drops at or below the red line and migrates old saved sockets above it', () => {
+    expect(PINBALL_SOCKET_RED_LINE_Y).toBeCloseTo(PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 2 * PINBALL_BALL_RADIUS);
+    expect(PINBALL_SOCKET_RED_LINE_Y).toBeLessThanOrEqual(PINBALL_FLIPPER_HINGE_Y - 2 * PINBALL_BALL_RADIUS);
     expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y - .001)).toBe(true);
     expect(isPinballSocketPositionAllowed(.5, PINBALL_SOCKET_RED_LINE_Y)).toBe(false);
     expect(clampPinballSocketPoint(.5, .9).y).toBeLessThan(PINBALL_SOCKET_RED_LINE_Y);

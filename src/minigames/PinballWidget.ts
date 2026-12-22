@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from '../config/GameConfig';
 import type { IMinigameDrain } from './IMinigameDrain';
-import { PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, type PinballPart } from '../mechanics/PinballBoard';
+import { PINBALL_BALL_RADIUS, PinballBoard, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, type PinballPart } from '../mechanics/PinballBoard';
 import { SeededRng, type ISeededRng } from '../core/Rng';
 
 export interface PinballBall { x: number; y: number; vx: number; vy: number; radius: number; angle: number; spin: number; ax?: number; ay?: number; }
@@ -25,7 +25,7 @@ export const PINBALL_BUMPERS = [
   { x: .50, y: .43, radius: .030 }, { x: .27, y: .52, radius: .028 },
 ] as const;
 
-const BALL_RADIUS = .021;
+const BALL_RADIUS = PINBALL_BALL_RADIUS;
 const LAUNCHER_RISE_SPEED = .9;
 const FLIPPER_SWING_RATE = 14;
 const FLIPPER_LENGTH = .22;

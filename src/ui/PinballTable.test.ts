@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PINBALL_PARTS } from '../data/pinballParts';
-import { PINBALL_SOCKET_RED_LINE_Y, PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
+import { PINBALL_BALL_RADIUS, PINBALL_SOCKET_RED_LINE_ORIGIN_Y, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, pinballPartFlipperSegment } from '../mechanics/PinballBoard';
 import { PinballWidget } from '../minigames/PinballWidget';
 import { pinballCanvasPoint, pinballFlipperCanvasMetrics } from './PinballTable';
 import { readFileSync } from 'node:fs';
@@ -130,6 +130,7 @@ describe('Pinball board rendering and model persistence', () => {
       stroke: () => calls.push(['stroke']), fillText: (...args: unknown[]) => calls.push(['fillText', ...args]),
     } as unknown as CanvasRenderingContext2D;
     drawPinballSocketRestrictedZone(ctx, 640, 960);
+    expect(PINBALL_SOCKET_RED_LINE_Y).toBeCloseTo(PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 2 * PINBALL_BALL_RADIUS);
     expect(calls).toContainEqual(['fillText', 'NO SOCKETS BELOW RED LINE', expect.any(Number), expect.any(Number)]);
     expect(calls.some(([name, _x, y]) => name === 'moveTo' && typeof y === 'number' && Math.abs(y - 960 * PINBALL_SOCKET_RED_LINE_Y) < .001)).toBe(true);
     const source = readFileSync(new URL('./PinballTable.tsx', import.meta.url), 'utf8');

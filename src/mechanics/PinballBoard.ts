@@ -21,7 +21,13 @@ export interface PinballBoardEditorState {
 export interface PinballBoardSave { inventory: PinballPart[]; acquiredParts: PinballPart[]; floors: Record<1 | 2, PinballPart[]>; attachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; removedAttachmentPointsByFloor: Record<1 | 2, PinballAttachmentPoint[]>; secondFloor: boolean; requiredBlights: number; seededBlightRoundKeys?: string[]; }
 const SNAP_DISTANCE = .0125;
 const MIN = .09, MAX = .89, TOP = .055, BOTTOM = .94;
-export const PINBALL_SOCKET_RED_LINE_Y = .8;
+export const PINBALL_BALL_RADIUS = .021;
+export const PINBALL_SOCKET_RED_LINE_ORIGIN_Y = .8;
+export const PINBALL_FLIPPER_HINGE_Y = .8;
+export const PINBALL_SOCKET_RED_LINE_Y = Math.min(
+  PINBALL_SOCKET_RED_LINE_ORIGIN_Y - 2 * PINBALL_BALL_RADIUS,
+  PINBALL_FLIPPER_HINGE_Y - 2 * PINBALL_BALL_RADIUS,
+);
 const MAX_SOCKET_Y = PINBALL_SOCKET_RED_LINE_Y - .01;
 const FLOOR_TWO_BOTTOM_HOLE_Y = .985;
 const FLOOR_TWO_HOLE_LAUNCH_SPEED = .9;
