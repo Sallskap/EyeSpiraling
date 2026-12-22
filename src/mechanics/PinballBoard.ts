@@ -3,6 +3,7 @@ import { GAME_CONFIG } from '../config/GameConfig';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
+export function pinballPartKindLabel(kind: 'BOON' | 'BLIGHT'): 'CHARM' | 'HEX' { return kind === 'BOON' ? 'CHARM' : 'HEX'; }
 export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 export interface PinballBoardEditorState {

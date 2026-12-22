@@ -4,9 +4,15 @@ import { SoulWallet } from '../core/SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { FirstTriggerGate } from './FirstTriggerGate';
 import type { PinballPartType } from '../data/pinballParts';
-import { PINBALL_BALL_RADIUS, PINBALL_FLIPPER_HINGE_Y, PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_ORIGIN_Y, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
+import { PINBALL_BALL_RADIUS, PINBALL_FLIPPER_HINGE_Y, PINBALL_PARTS, PINBALL_SOCKET_RED_LINE_ORIGIN_Y, PINBALL_SOCKET_RED_LINE_Y, PinballBoard, canAccessPinballShop, canEditPinballBoard, clampPinballSocketPoint, isPinballSocketPositionAllowed, isPinballRunLive, pinballPartCenterLabel, pinballPartCost, pinballPartFlipperSegment, pinballPartKindLabel, pinballPartKickVector, pinballPartLinearSegment, pinballPartPointLabel, pinballPartPrice, pinballPartRotationDeg, pinballSquidFlipperAppearance, purchasePinballPart, requiredPinballBlights, rollPinballBlightParts, rollPinballBoonOffers, secondFloorPartValue, secondFloorPlacementRequirement, signedPartPoints, snapPinballPoint } from './PinballBoard';
 
 describe('Pinball board shop and editor', () => {
+  it('shows Pinball Boon and Blight parts as Charms and Hexes while retaining internal kinds', () => {
+    expect(pinballPartKindLabel('BOON')).toBe('CHARM');
+    expect(pinballPartKindLabel('BLIGHT')).toBe('HEX');
+    expect(PINBALL_PARTS.find(part => part.type === 'BUMPER')?.kind).toBe('BOON');
+    expect(PINBALL_PARTS.find(part => part.type === 'DRAIN')?.kind).toBe('BLIGHT');
+  });
   it('keeps part and socket tags in standalone middle tracks, clear of non-shrinking controls', () => {
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
@@ -275,16 +281,18 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain('pinball-inventory-blight');
     expect(app).toContain('pinball-inventory-socket');
     expect(app).toContain('pinball-inventory-boon');
-    expect(app).toContain('BLIGHT PARTS · ${parts.length}');
-    expect(app).toContain('BOON PARTS · ${parts.length}');
+    expect(app).toContain('HEXES · ${parts.length}');
+    expect(app).toContain('CHARMS · ${parts.length}');
     expect(app).toContain('SEPARATE · ALWAYS AVAILABLE SLOT');
     expect(app).toContain("onClick={() => buyPinballPart('ATTACHMENT_POINT')}");
     expect(app).toContain('Mounting Socket is a separate slot and doubles in price');
     expect(app).toContain('requiredPinballBlights(chosen, shopRound)');
     expect(app).toContain('manager.snapshot().shopRound');
     expect(app).toContain('seedPinballShopBlights(chosen, resumedCampaign.shopRound, \'campaign\')');
-    expect(app).toContain('Shop {pinballShopNumber} Blight quota: {pinballBlightQuota}');
-    expect(app).toContain('REQUIRED BLIGHTS {pinballEditorState.requiredBlights}');
+    expect(app).toContain('Shop {pinballShopNumber} Hex quota: {pinballBlightQuota}');
+    expect(app).toContain('pinballPartKindLabel(part.kind)');
+    expect(app).toContain('pinballPartKindLabel');
+    expect(app).toContain('REQUIRED HEXES {pinballEditorState.requiredBlights}');
     expect(app).toContain('seedPinballShopBlights(chosen, roundNumber, isGauntlet ? \'homecoming\' : \'campaign\')');
   });
 
