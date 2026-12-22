@@ -79,7 +79,7 @@ export function requiredPinballBlights(cult: string, shopRound = 1): number {
   return Math.min(cap, Math.max(0, Math.floor(Number.isFinite(shopRound) ? shopRound : 0)));
 }
 export function rollPinballBoonOffers(random: () => number = Math.random, count = 5): PinballPartSpec[] {
-  const pool = PINBALL_PARTS.filter(part => part.kind === 'BOON').slice();
+  const pool = PINBALL_PARTS.filter(part => part.kind === 'BOON' && part.type !== 'ATTACHMENT_POINT').slice();
   for (let index = pool.length - 1; index > 0; index--) {
     const target = Math.max(0, Math.min(index, Math.floor(random() * (index + 1))));
     [pool[index], pool[target]] = [pool[target]!, pool[index]!];

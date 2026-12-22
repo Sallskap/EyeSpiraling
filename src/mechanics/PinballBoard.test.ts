@@ -177,21 +177,28 @@ describe('Pinball board shop and editor', () => {
   });
 
   it('doubles the Mounting Socket price after every purchase', () => {
-    const wallet = new SoulWallet(14), board = new PinballBoard(), purchases = new Map();
+    const wallet = new SoulWallet(30), board = new PinballBoard(), purchases = new Map();
     expect([0, 1, 2, 3].map(count => pinballPartCost('ATTACHMENT_POINT', count))).toEqual([2, 4, 8, 16]);
     const socket = purchasePinballPart(board, wallet, purchases, 'ATTACHMENT_POINT')!;
-    expect(wallet.balance).toBe(12);
+    expect(wallet.balance).toBe(28);
     expect(board.attachmentPoints).toHaveLength(11);
     expect(board.place(socket.id, 1, .78, .4)).toBe(true);
     expect(board.attachmentPoints).toHaveLength(12);
     expect(board.attachmentPoints[11]).toMatchObject({ x: .78, y: .4 });
     expect(board.inventory).toHaveLength(0);
+    const resumed = new PinballBoard(); resumed.restore(board.serialize());
+    const resumedPurchases = new Map<PinballPartType, number>();
+    for (const part of resumed.acquiredParts) resumedPurchases.set(part.type, (resumedPurchases.get(part.type) ?? 0) + 1);
+    expect(pinballPartCost('ATTACHMENT_POINT', resumedPurchases.get('ATTACHMENT_POINT') ?? 0)).toBe(4);
+    purchasePinballPart(resumed, wallet, resumedPurchases, 'ATTACHMENT_POINT');
+    expect(pinballPartCost('ATTACHMENT_POINT', resumedPurchases.get('ATTACHMENT_POINT') ?? 0)).toBe(8);
   });
 
   it('deals five random Boon parts and automatically seeds the required random Blight parts once per round', () => {
     const offers = rollPinballBoonOffers(() => .31);
     expect(offers).toHaveLength(5);
     expect(offers.every(part => part.kind === 'BOON')).toBe(true);
+    expect(offers.some(part => part.type === 'ATTACHMENT_POINT')).toBe(false);
     const randomBlights = rollPinballBlightParts(() => .7, requiredPinballBlights('LILITH'));
     expect(randomBlights).toHaveLength(requiredPinballBlights('LILITH'));
     expect(randomBlights.every(type => PINBALL_PARTS.find(part => part.type === type)?.kind === 'BLIGHT')).toBe(true);
@@ -204,6 +211,9 @@ describe('Pinball board shop and editor', () => {
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('setPinballShopOffers(rollPinballBoonOffers())');
     expect(app).toContain('pinballShopOffers.map(part =>');
+    expect(app).toContain('SEPARATE · ALWAYS AVAILABLE SLOT');
+    expect(app).toContain("onClick={() => buyPinballPart('ATTACHMENT_POINT')}");
+    expect(app).toContain('Mounting Socket is a separate slot and doubles in price');
     expect(app).toContain('requiredPinballBlights(chosen, roundNumber)');
     expect(app).toContain('Round {pinballQuotaRound} Blight quota: {pinballBlightQuota}');
     expect(app).toContain('REQUIRED BLIGHTS {pinballEditorState.requiredBlights}');
