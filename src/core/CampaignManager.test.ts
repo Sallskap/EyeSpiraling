@@ -18,10 +18,10 @@ describe('CampaignManager', () => {
   });
   it('opens Shop 1 before Round 1 and resumes that first shop directly', () => {
     const campaign = new CampaignManager();
-    expect(campaign.start('HASTUR', 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', souls: 7 });
+    expect(campaign.start('HASTUR', 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', draftPicks: 1, souls: 7 });
     expect(campaign.finishShop(9)).toMatchObject({ round: 1, step: 'ROUND', souls: 9 });
     const resumed = new CampaignManager();
-    expect(resumed.resumeBeforeRound('HASTUR', 1, 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', souls: 7 });
+    expect(resumed.resumeBeforeRound('HASTUR', 1, 7)).toMatchObject({ round: 1, shopRound: 1, step: 'SHOP', draftPicks: 1, souls: 7 });
     expect(resumed.finishShop(7)).toMatchObject({ round: 1, step: 'ROUND' });
   });
   it('counts the opening shop in the one-per-shop Pinball Blight quota progression', () => {
@@ -31,7 +31,10 @@ describe('CampaignManager', () => {
     expect(campaign.finishShop(openingShop.souls).round).toBe(1);
     const secondShop = campaign.finishRound(openingShop.souls);
     expect(secondShop.shopRound).toBe(2);
+    expect(secondShop.draftPicks).toBe(2);
     expect(secondShop.step).toBe('SHOP');
+    const reloaded = new CampaignManager();
+    expect(reloaded.resumeBeforeRound('LILITH', secondShop.shopRound, secondShop.souls)).toMatchObject({ shopRound: 2, draftPicks: 2 });
   });
   it('resumes in the shop immediately before a saved Round 2+ and continues into that round', () => {
     const campaign = new CampaignManager();
@@ -44,7 +47,7 @@ describe('CampaignManager', () => {
     campaign.finishShop(7);
     for (let round = 1; round <= 5; round += 1) {
       expect(campaign.finishRound(7 + round)).toMatchObject({ round, step: 'SHOP' });
-      expect(campaign.snapshot().draftPicks).toBe([1, 2, 3, 4, 8][round - 1]);
+      expect(campaign.snapshot().draftPicks).toBe([2, 3, 4, 5, 10][round - 1]);
       const next = campaign.finishShop(7 + round);
       expect(next.round).toBe(round === 5 ? 5 : round + 1);
       expect(next.step).toBe(round === 5 ? 'BOSS' : 'ROUND');

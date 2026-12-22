@@ -90,12 +90,12 @@ export function clampDockPosition(left: number, top: number, width: number, heig
   };
 }
 
-export function readSavedDockPosition(value: string | null, boundsWidth: number, boundsHeight: number, width = 0, height = 0): SavedDock | null {
+export function readSavedDockPosition(value: string | null, boundsWidth: number, boundsHeight: number, width = 0, height = 0, constrainToBounds = true): SavedDock | null {
   if (!value) return null;
   try {
     const saved = JSON.parse(value) as SavedDock;
     return Number.isFinite(saved.left) && Number.isFinite(saved.top)
-      ? clampDockPosition(saved.left, saved.top, width, height, boundsWidth, boundsHeight)
+      ? constrainToBounds ? clampDockPosition(saved.left, saved.top, width, height, boundsWidth, boundsHeight) : { left: saved.left, top: saved.top }
       : null;
   } catch { return null; }
 }
@@ -112,9 +112,7 @@ export function edgeSnapDockPosition(rect: DockRect, boundsWidth: number, bounds
 }
 
 export function dockReleasePosition(rect: DockRect, boundsWidth: number, boundsHeight: number, snapToWalls: boolean): SavedDock {
-  return snapToWalls
-    ? edgeSnapDockPosition(rect, boundsWidth, boundsHeight)
-    : clampDockPosition(rect.left, rect.top, rect.width, rect.height, boundsWidth, boundsHeight);
+  return snapToWalls ? edgeSnapDockPosition(rect, boundsWidth, boundsHeight) : { left: rect.left, top: rect.top };
 }
 
 export function defaultScannerPosition(index: number, width: number, height: number, panelWidth: number, panelHeight: number, columns = Math.max(1, Math.floor((Math.min(width - 24, 900) - 8 + 10) / (Math.min(panelWidth, 260) + 10)))): SavedDock {
@@ -132,11 +130,11 @@ function overlap(a: DockRect, b: DockRect, gap: number): boolean {
 }
 
 /** Resolve overlaps by keeping the moved panel fixed and pushing its peers to the nearest free side. */
-export function resolveDockCollisionPush(panels: readonly DockPanelState[], movedKey: string, proposed: DockRect, boundsWidth: number, boundsHeight: number, gap = 12): Record<string, SavedDock> {
+export function resolveDockCollisionPush(panels: readonly DockPanelState[], movedKey: string, proposed: DockRect, boundsWidth: number, boundsHeight: number, gap = 12, constrainToBounds = true): Record<string, SavedDock> {
   const positions: Record<string, SavedDock> = Object.fromEntries(panels.map(panel => [panel.key, { left: panel.left, top: panel.top }]));
   const sizes = new Map(panels.map(panel => [panel.key, { width: panel.width, height: panel.height }]));
   sizes.set(movedKey, { width: proposed.width, height: proposed.height });
-  positions[movedKey] = clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, boundsWidth, boundsHeight);
+  positions[movedKey] = constrainToBounds ? clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, boundsWidth, boundsHeight) : { left: proposed.left, top: proposed.top };
   const state = (key: string): DockRect => ({ ...positions[key]!, ...sizes.get(key)! });
   const keys = panels.map(panel => panel.key);
   const push = (movingKey: string, blockerKey: string) => {
@@ -147,14 +145,18 @@ export function resolveDockCollisionPush(panels: readonly DockPanelState[], move
       { left: blocker.left - moving.width - gap, top: moving.top },
       { left: moving.left, top: blocker.top + blocker.height + gap },
       { left: moving.left, top: blocker.top - moving.height - gap },
-    ].map(position => clampDockPosition(position.left, position.top, moving.width, moving.height, boundsWidth, boundsHeight));
+    ].map(position => constrainToBounds ? clampDockPosition(position.left, position.top, moving.width, moving.height, boundsWidth, boundsHeight) : position);
     const valid = options.filter(position => keys.every(key => key === movingKey || !overlap({ ...position, ...sizes.get(movingKey)! }, state(key), gap)));
     // A peer can be blocked on all four sides after a large panel expands. Search
     // the available bounds for the nearest legal slot instead of accepting overlap.
     if (!valid.length) {
       const step = Math.max(16, gap + 1);
-      for (let top = 0; top <= Math.max(0, boundsHeight - moving.height); top += step) {
-        for (let left = 0; left <= Math.max(0, boundsWidth - moving.width); left += step) {
+      const topStart = constrainToBounds ? 0 : Math.min(moving.top, blocker.top) - moving.height - gap;
+      const topEnd = constrainToBounds ? Math.max(0, boundsHeight - moving.height) : Math.max(moving.top, blocker.top) + moving.height + gap;
+      const leftStart = constrainToBounds ? 0 : Math.min(moving.left, blocker.left) - moving.width - gap;
+      const leftEnd = constrainToBounds ? Math.max(0, boundsWidth - moving.width) : Math.max(moving.left, blocker.left) + moving.width + gap;
+      for (let top = topStart; top <= topEnd; top += step) {
+        for (let left = leftStart; left <= leftEnd; left += step) {
           const candidate = { left, top };
           if (keys.every(key => key === movingKey || !overlap({ ...candidate, ...sizes.get(movingKey)! }, state(key), gap))) valid.push(candidate);
         }
@@ -180,11 +182,11 @@ export function resolveDockCollisionPush(panels: readonly DockPanelState[], move
   return positions;
 }
 
-export function resolveDockLayout(panels: readonly DockPanelState[], movedKey: string, proposed: DockRect, boundsWidth: number, boundsHeight: number, enabled: boolean): Record<string, SavedDock> {
-  if (enabled) return resolveDockCollisionPush(panels, movedKey, proposed, boundsWidth, boundsHeight);
+export function resolveDockLayout(panels: readonly DockPanelState[], movedKey: string, proposed: DockRect, boundsWidth: number, boundsHeight: number, enabled: boolean, constrainToBounds = true): Record<string, SavedDock> {
+  if (enabled) return resolveDockCollisionPush(panels, movedKey, proposed, boundsWidth, boundsHeight, 12, constrainToBounds);
   return {
     ...Object.fromEntries(panels.map(panel => [panel.key, { left: panel.left, top: panel.top }])),
-    [movedKey]: clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, boundsWidth, boundsHeight),
+    [movedKey]: constrainToBounds ? clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, boundsWidth, boundsHeight) : { left: proposed.left, top: proposed.top },
   };
 }
 
@@ -209,14 +211,14 @@ function applyCollisionLayout(active: DockRecord, proposed: DockRect): void {
   const sameSpace = [...records.values()].filter(record => record.space === active.space);
   if (!collisionEnabled || sameSpace.length < 2) {
     const bounds = active.bounds();
-    const next = clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, bounds.width, bounds.height);
+    const next = snapToWallsEnabled ? clampDockPosition(proposed.left, proposed.top, proposed.width, proposed.height, bounds.width, bounds.height) : { left: proposed.left, top: proposed.top };
     active.position = next;
     active.apply(next);
     return;
   }
   const panels = sameSpace.map(record => ({ key: record.key, ...positionInSpace(record.panel, record.space) }));
   const bounds = active.bounds();
-  const resolved = resolveDockLayout(panels, active.key, proposed, bounds.width, bounds.height, collisionEnabled);
+  const resolved = resolveDockLayout(panels, active.key, proposed, bounds.width, bounds.height, collisionEnabled, snapToWallsEnabled);
   for (const record of sameSpace) {
     const position = resolved[record.key];
     if (!position) continue;
@@ -281,7 +283,7 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
   const width = Math.min(initial.width, Math.max(1, (space === 'viewport' ? window.innerWidth : bounds.width) - 24));
   panel.style.width = `${width}px`;
   try {
-    const saved = readSavedDockPosition(localStorage.getItem(storageKey) ?? localStorage.getItem(previousStorageKey), bounds.width, bounds.height, initial.width, initial.height);
+    const saved = readSavedDockPosition(localStorage.getItem(storageKey) ?? localStorage.getItem(previousStorageKey), bounds.width, bounds.height, initial.width, initial.height, snapToWallsEnabled);
     position = saved ?? defaultPosition?.(bounds.width, bounds.height, width, initial.height) ?? position;
   } catch { position = defaultPosition?.(bounds.width, bounds.height, width, initial.height) ?? position; }
   apply(position);
@@ -315,9 +317,10 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
     const bounds = boundsFor(space);
     const snapBounds = space === 'viewport' ? bounds : { width: window.innerWidth, height: window.innerHeight };
     const snappedClient = dockReleasePosition({ left: client.left, top: client.top, width: client.width, height: client.height }, snapBounds.width, snapBounds.height, snapToWallsEnabled);
-    const final = space === 'document'
+    const final = snapToWallsEnabled && space === 'document'
       ? clampDockPosition(snappedClient.left + window.scrollX, snappedClient.top + window.scrollY, client.width, client.height, bounds.width, bounds.height)
-      : clampDockPosition(snappedClient.left, snappedClient.top, client.width, client.height, bounds.width, bounds.height);
+      : snapToWallsEnabled ? clampDockPosition(snappedClient.left, snappedClient.top, client.width, client.height, bounds.width, bounds.height)
+        : space === 'document' ? { left: client.left + window.scrollX, top: client.top + window.scrollY } : snappedClient;
     applyCollisionLayout(record, { ...final, width: client.width, height: client.height });
     panel.classList.remove('is-dragging');
     panel.style.touchAction = '';
@@ -328,7 +331,7 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
     if (drag) return;
     const updatedBounds = boundsFor(space);
     const size = panel.getBoundingClientRect();
-    const clamped = clampDockPosition(position.left, position.top, size.width, size.height, updatedBounds.width, updatedBounds.height);
+    const clamped = snapToWallsEnabled ? clampDockPosition(position.left, position.top, size.width, size.height, updatedBounds.width, updatedBounds.height) : position;
     apply(clamped);
     record.save();
   };
@@ -353,7 +356,7 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
       const bounds = boundsFor(space);
       applyCollisionLayout(record, { ...position, width: size.width, height: size.height });
       const current = positionInSpace(panel, space);
-      const clamped = clampDockPosition(current.left, current.top, size.width, size.height, bounds.width, bounds.height);
+      const clamped = snapToWallsEnabled ? clampDockPosition(current.left, current.top, size.width, size.height, bounds.width, bounds.height) : current;
       if (clamped.left !== current.left || clamped.top !== current.top) applyCollisionLayout(record, { ...clamped, width: size.width, height: size.height });
       record.save();
     }

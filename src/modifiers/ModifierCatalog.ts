@@ -68,6 +68,7 @@ const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
   ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',
   NARROWED_DECOY_TUNING: 'OddOut',
+  EYED_SPIRAL: 'EyeSpy',
 };
 /** Mechanics in this registry are introduced by these owned Blights. Modifiers tagged
  * with the mechanic genuinely consume that mechanic; polarity decides gating/grants. */
@@ -76,8 +77,20 @@ export const MECHANIC_ACTIVATOR_BY_NAME: Readonly<Record<string, { readonly id: 
   'Girly-Pop': { id: 'POPIT_GIRL', kind: 'BLIGHT' },
   'Spot the Difference': { id: 'ADD_SPOT_DIFFERENCE_EXE', kind: 'BLIGHT' },
   OddOut: { id: 'ADDITION', kind: 'BLIGHT' },
+  EyeSpy: { id: 'EYED_SPIRAL', kind: 'BLIGHT' },
 };
 export const MECHANIC_DEPENDENCIES: Readonly<Record<string, string>> = MECHANIC_BY_ID;
+const CULT_FOR_MECHANIC: Readonly<Record<string, string>> = { Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'BROTHERHOOD', EyeSpy: 'NYARLATHOTEP' };
+export const SCANNER_DISRUPTION_BLIGHT_IDS: ReadonlySet<string> = new Set([
+  'STATIC_FLICKER', 'BLIND_HORIZON', 'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'BLINDSPOT',
+  'SUB_TAG_SCRAMBLE', 'CHROMATIC_BLINDNESS', 'SEAL_BREAKER',
+]);
+export const SHOP_PREREQUISITE_EXEMPT_IDS: ReadonlySet<string> = new Set([
+  'POP_HELPER', 'CLANKER_THINK', 'MACHINE_LEARNING', 'ATTRIBUTE_LOCK', 'SUB_TAG_TETHER',
+  'EARLY_WARNING_RING', 'QUANTUM_RETICLE', 'TRUE_SIGHT_MATRIX', 'STATIC_FLICKER', 'DIRECTIONAL_INDICATION',
+  'CHROMATIC_BLINDNESS', 'BLINDSPOT', 'SUB_TAG_SCRAMBLE', 'SEAL_BREAKER', 'BLIND_HORIZON',
+  'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE',
+]);
 
 const canonicalName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 function addRuntimeDeltas<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
@@ -125,6 +138,7 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   UNBLINKING_EYE_BLIGHT: '👁️', BAZAAR_EXPANSION: '🛍️', OMEN_VARIETY: '⚖️', SCARCITY_CLAUSE: '🔒', NARROWED_FATE: '🫣',
   CLUE_WINDOW_FRACTION: '⌛',
   PLEASE_HOLD: '✋',
+  EYED_SPIRAL: '🌀',
   CHESTER_S_FAVORITE_GAME: '♟️', PAUL_S_FAVORITE_GAME: '🎱', EIGHT_BALL_BLIGHT: '🎱', POOL_POCKET_REMOVAL: '🕳️', POOL_OPPONENT: '🎱',
   CHESTER_RANDOM_PROMOTION_BOON: '♟️',
   CHESTER_BACKLINE_BOON: '🏰', CHESTER_PAWN_BOON: '🐣', CHESTER_BACKLINE_BLIGHT: '🏯', CHESTER_PAWN_BLIGHT: '🐥',
@@ -172,8 +186,23 @@ export function unlockedModifierTiers(round: number, homecoming = false): readon
   const count = Math.max(1, Math.min(6, homecoming ? round : round + 1));
   return tiers.slice(0, count);
 }
-export function isModifierEligible(modifier: IModifierDefinition, context: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] }): boolean {
-  if (modifier.thematic || !modifier.mechanic) return true;
+export function isModifierEligible(modifier: IModifierDefinition, context: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] }): boolean {
+  if (modifier.id === 'COURT_CRIER') {
+    const nativeTimedClueCult = ['TECH', 'HASTUR', 'NYARLATHOTEP'].includes(context.cult ?? '')
+      || ['The God-Machine', 'Hastur', 'Nyarlathotep'].includes(context.boss ?? '');
+    return nativeTimedClueCult || (context.hazards ?? []).some(id => SCANNER_DISRUPTION_BLIGHT_IDS.has(id));
+  }
+  if (modifier.scope === 'SCANNER' || SHOP_PREREQUISITE_EXEMPT_IDS.has(modifier.id) || modifier.thematic) return true;
+  const requirements = modifier.prerequisites;
+  if (requirements) {
+    if (requirements.mechanic && !(context.mechanics ?? []).includes(requirements.mechanic)
+      && CULT_FOR_MECHANIC[requirements.mechanic] !== context.cult
+      && !(modifier.scope === 'GOD_SPECIFIC' && requirements.mechanic === context.boss)) return false;
+    if (requirements.minigame && !(context.minigames ?? []).includes(requirements.minigame)) return false;
+    if (requirements.boss && context.boss !== requirements.boss && CULT_FOR_MECHANIC[requirements.boss] !== context.cult) return false;
+    if (requirements.hazard && !(context.hazards ?? []).includes(requirements.hazard)) return false;
+  }
+  if (!modifier.mechanic) return true;
   // A Blight that introduces its own mechanic must be available to activate it.
   if (modifier.kind === 'BLIGHT' && modifier.activatesMechanic === modifier.mechanic) return true;
   const active = context.mechanics ?? [];
@@ -182,8 +211,7 @@ export function isModifierEligible(modifier: IModifierDefinition, context: { hom
   // acquisition path grants that activator. Cross-polarity modifiers wait for the
   // mechanic to be active in the run/inventory.
   if (activator && modifier.kind === activator.kind) return true;
-  const cultForMechanic: Record<string, string> = { Fecundity: 'LILITH', 'Girly-Pop': 'CTHULHU', 'Spot the Difference': 'TECH', OddOut: 'HASTUR', Pinball: 'DAGON', EyeSpy: 'NYARLATHOTEP' };
   return active.includes(modifier.mechanic)
-    || cultForMechanic[modifier.mechanic] === context.cult
+    || CULT_FOR_MECHANIC[modifier.mechanic] === context.cult
     || modifier.scope === 'GOD_SPECIFIC' && modifier.mechanic === context.boss;
 }

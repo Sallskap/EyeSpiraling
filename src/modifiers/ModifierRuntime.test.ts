@@ -16,6 +16,7 @@ describe('modifier runtime', () => {
       expect(result.clickDamageToCorruption).toBe(eyeSpy);
     }
     expect(resolveActiveModeComposition(true, false, false).composed).toBe(false);
+    expect(resolveActiveModeComposition(false, false, true, true).clickDamageToCorruption).toBe(true);
   });
   it('composes stat changes from current values and honors safety clamps', () => {
     const steady = MODIFIER_REGISTRY.getBoon('STEADY_HAND')!;

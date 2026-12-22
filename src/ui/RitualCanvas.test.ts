@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldEntity } from '../core/RoundEngine';
-import { drawOmniscientLabelOverlay, lineNoiseBlurPixels, omniscientLabelLayout, omniscientLabelValues, targetHighlightRegions } from './RitualCanvas';
+import { drawOmniscientLabelOverlay, lineNoiseBlurPixels, omniscientLabelLayout, omniscientLabelValues, pleaseHoldRingProgress, targetHighlightRegions } from './RitualCanvas';
 
 const entity = (id: string, role: FieldEntity['role'], x: number, y: number, side?: FieldEntity['side']) => ({
   id, role, x, y, side,
@@ -25,6 +25,15 @@ describe('Line Noise canvas blur', () => {
     expect(lineNoiseBlurPixels(.3)).toBe(3);
     expect(lineNoiseBlurPixels(Number.NaN)).toBe(0);
     expect(lineNoiseBlurPixels(-.1)).toBe(0);
+  });
+});
+
+describe('Please Hold progress ring', () => {
+  it('keeps released progress attached and drains the visible arc until completion', () => {
+    expect(pleaseHoldRingProgress({ elapsedMs: 0, requiredMs: 500, active: true })).toBe(1);
+    expect(pleaseHoldRingProgress({ elapsedMs: 250, requiredMs: 500, active: false })).toBe(.5);
+    expect(pleaseHoldRingProgress({ elapsedMs: 0, requiredMs: 500, active: false })).toBeNull();
+    expect(pleaseHoldRingProgress({ elapsedMs: 500, requiredMs: 500, active: true })).toBe(0);
   });
 });
 

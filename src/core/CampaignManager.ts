@@ -59,10 +59,10 @@ export class CampaignManager {
     return this.snapshot();
   }
   snapshot(): CampaignSnapshot {
-    const nextRoundHazardPicks = this.step !== 'SHOP' ? 0
-      : this.round < GAME_CONFIG.standardRound.count ? this.drafts[this.round] ?? 0
-        : this.round === GAME_CONFIG.standardRound.count ? preBossBlightPicks(this.drafts[this.round - 1] ?? 0) : 0;
     const shopRound = this.step === 'SHOP' ? this.openingShop ? this.round : Math.min(GAME_CONFIG.standardRound.count + 1, this.round + 1) : this.round;
+    const nextRoundHazardPicks = this.step !== 'SHOP' ? 0
+      : shopRound <= GAME_CONFIG.standardRound.count ? this.drafts[shopRound - 1] ?? 0
+        : shopRound === GAME_CONFIG.standardRound.count + 1 ? preBossBlightPicks(this.drafts[shopRound - 2] ?? 0) : 0;
     return { cult: this.cult, round: this.round, step: this.step, draftPicks: nextRoundHazardPicks, souls: this.souls, shopRound };
   }
 }

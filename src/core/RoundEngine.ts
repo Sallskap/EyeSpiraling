@@ -87,6 +87,7 @@ export interface FieldEntity {
   readonly visualScale: number;
   readonly bubble?: boolean;
   readonly bubbleOpacity?: number;
+  readonly holdProgress?: { readonly elapsedMs: number; readonly requiredMs: number; readonly active: boolean };
   readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'MIRROR_MIRAGE' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   readonly arrowTargetId?: string;
   readonly arrowTargetX?: number;
@@ -554,6 +555,7 @@ export class RoundEngine {
       id: entity.id, emoji: entity.emoji, role: entity.role,
       x: entity.x, y: entity.y, size: entity.size, visualScale: entity.visualScale,
       bubble: entity.bubble, bubbleOpacity: entity.bubbleOpacity, modifierMarker: entity.modifierMarker, side: entity.side, tentacled: entity.tentacled,
+      holdProgress: this.modifierRuntime.active('PLEASE_HOLD') ? { elapsedMs: this.holdElapsedMs.get(entity.id) ?? 0, requiredMs: this.modifierRuntime.count('PLEASE_HOLD') * 500, active: this.heldTargetId === entity.id } : undefined,
       arrowTargetId: entity.arrowTargetId, arrowTargetX: entity.arrowTargetX, arrowTargetY: entity.arrowTargetY, arrowRemainingMs: entity.arrowRemainingMs,
       tentacledUntilMs: entity.tentacledUntilMs,
       tentacleImmuneUntilMs: entity.tentacleImmuneUntilMs,
@@ -1021,7 +1023,7 @@ export class RoundEngine {
     if (hit.kind === 'TARGET') {
       const target = this.activeTargetEntities().find(entity => entity.id === hit.entityId);
       const holdStacks = this.modifierRuntime.count('PLEASE_HOLD');
-      if (!automatic && !this.holdCompletionInProgress && holdStacks > 0 && target && !target.bubble
+      if (!automatic && !this.holdCompletionInProgress && holdStacks > 0 && target
         && (this.holdElapsedMs.get(target.id) ?? 0) < holdStacks * 500) { this.notify(); return; }
       if (target && this.tryMirrorJitter(target)) { this.lastOutcome = 'Mirror Jitter displaced the emoji'; this.notify(); return; }
       this.targetPasses.delete(hit.entityId);
@@ -1256,7 +1258,7 @@ export class RoundEngine {
     if (this.status === 'ACTIVE' && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       const target = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId) : undefined;
-      if (target && !target.bubble) {
+      if (target) {
         this.heldTargetId = target.id;
         const echoCount = this.modifierRuntime.count('ECHO_POP');
         const candidates = this.activeTargetEntities().filter(entity => entity.id !== target.id);
@@ -1268,17 +1270,25 @@ export class RoundEngine {
   private advancePleaseHold(deltaMs: number): void {
     const stacks = this.modifierRuntime.count('PLEASE_HOLD');
     const target = this.heldTargetId ? this.activeTargetEntities().find(item => item.id === this.heldTargetId) : undefined;
-    if (!stacks || !target || target.bubble) return;
+    if (!stacks || !target) return;
     const required = stacks * 500;
     const elapsed = Math.min(required, (this.holdElapsedMs.get(target.id) ?? 0) + deltaMs);
     this.holdElapsedMs.set(target.id, elapsed);
     for (const id of this.heldEchoTargetIds) if (this.activeTargetEntities().some(item => item.id === id && !item.bubble)) this.holdElapsedMs.set(id, elapsed);
     if (elapsed < required) return;
     this.heldTargetId = null;
-    this.heldEchoTargetIds = [];
     this.holdCompletionInProgress = true;
     this.clickAt(target.x, target.y, true);
     this.holdCompletionInProgress = false;
+    if (this.activeTargetEntities().some(entity => entity.id === target.id)) {
+      // Each remaining bubble layer starts a fresh hold instance. Keeping the
+      // held id lets one continuous press progress through every layer.
+      this.holdElapsedMs.set(target.id, 0);
+      this.heldTargetId = target.id;
+    } else {
+      this.holdElapsedMs.delete(target.id);
+      this.heldEchoTargetIds = [];
+    }
   }
 
   getHoldProgress(targetId: string): { elapsedMs: number; requiredMs: number } {
@@ -1987,7 +1997,7 @@ export class RoundEngine {
   }
 
   private modeComposition(): ActiveModeComposition {
-    return resolveActiveModeComposition(this.activeCultIds.includes('TECH'), this.activeCultIds.includes('HASTUR'), this.activeCultIds.includes('NYARLATHOTEP'));
+    return resolveActiveModeComposition(this.activeCultIds.includes('TECH'), this.activeCultIds.includes('HASTUR'), this.activeCultIds.includes('NYARLATHOTEP'), this.modifierRuntime.active('EYED_SPIRAL'));
   }
 
   private oppositeSide(target: MutableFieldEntity): 0 | 1 {
@@ -2967,6 +2977,8 @@ export class RoundEngine {
     const isIntruding = this.intrudingTargets.some(entity => entity.id === entityId);
     if (!isPrimary && !isCopy && !isIntruding) return;
     this.events.emit('TARGET_EXCISED', { entityId });
+    this.holdElapsedMs.delete(entityId);
+    if (this.heldTargetId === entityId) { this.heldTargetId = null; this.heldEchoTargetIds = []; }
     this.invokeSynergyHooks('target-clear', entityId);
     this.invokeSynergyHooks('clean-clear', entityId);
     this.triggerRumpelBargain(entityId, this.activeTargetEntities().length);
@@ -3039,6 +3051,9 @@ export class RoundEngine {
   }
 
   private expireTarget(entityId: string): void {
+    for (const target of this.activeTargetEntities()) this.holdElapsedMs.delete(target.id);
+    this.heldTargetId = null;
+    this.heldEchoTargetIds = [];
     this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'expire', entityId });
     if (!this.currentTarget || this.status !== 'ACTIVE') return;
     if (this.fecundityGroupId !== entityId) return;
@@ -3288,6 +3303,7 @@ export class RoundEngine {
     }
     this.heartTentacled = false;
     this.soulLedgerProgress = 0;
+    if (this.modifierRuntime.active('EYED_SPIRAL')) this.modifierCorruptionThirds = 0;
     this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
     const wasBelowHalf = this.hearts * 2 < this.maximumHearts;
     this.hearts = Math.max(0, this.hearts - 1);

@@ -3,7 +3,7 @@ import { SeededRng, type ISeededRng } from '../core/Rng';
 import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { ModifierRuntime } from './ModifierRuntime';
 import { SYNERGY_CATALOG } from './SynergyCatalog';
-import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, blightNegationChance, isModifierEligible } from './ModifierCatalog';
+import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MODIFIER_REGISTRY, SCANNER_DISRUPTION_BLIGHT_IDS, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
@@ -43,7 +43,7 @@ export class DraftManager implements IShopDraftStub {
   private forcedHazardPicksRemaining = 0;
   private allowedTiers: readonly ModifierTier[] = ['Common', 'Uncommon'];
   private allowedHazardTiers: readonly ModifierTier[] = ['Common', 'Uncommon'];
-  private eligibilityContext: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] } = {};
+  private eligibilityContext: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } = {};
   private testCult = false;
   private slots: ShopOfferSlots = { boons: 3, blights: 3 };
   private nyaSlots: ShopOfferSlots = { boons: 3, blights: 0 };
@@ -164,7 +164,7 @@ export class DraftManager implements IShopDraftStub {
     if (event === 'free-shop-pick' && runtime.synergyActive('BARGAIN_RACK')) this.bargainRackFreePickPending = true;
     runtime.invokeSynergyHooks(event, active => this.synergyHookListener?.(active.synergy.id, active.hook, active.groupStack));
   }
-  configureDraft(round: number, homecoming = false, context: { cult?: string; boss?: string; mechanics?: readonly string[] } = {}): void {
+  configureDraft(round: number, homecoming = false, context: { cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } = {}): void {
     this.nyaRcolepticShopOpen = false;
     this.purchasedHeartRecoverySlots.clear();
     this.resetNyaShopState();
@@ -218,7 +218,7 @@ export class DraftManager implements IShopDraftStub {
     const offers = this.nyaRcolepticShopOpen ? this.nyaPricedBoonOffers : this.pricedBoonOffers;
     const index = slotIndex ?? offers.findIndex(candidate => candidate === offer || candidate.boon.id === offer.boon.id && candidate.stacks === offer.stacks && candidate.price === offer.price);
     const currentOffer = this.nyarlathotepOfferAt(index);
-    if (!currentOffer || currentOffer.boon.id !== offer.boon.id || currentOffer.stacks !== offer.stacks || currentOffer.price !== offer.price
+    if (!currentOffer || !isModifierEligible(currentOffer.boon, this.modifierEligibilityContext()) || currentOffer.boon.id !== offer.boon.id || currentOffer.stacks !== offer.stacks || currentOffer.price !== offer.price
       || !this.canBuyNyarlathotepOffer(index)) return false;
     const freePicks = this.freeBoonOffersRemaining;
     const effectivePrice = freePicks > 0 ? 0 : offer.price;
@@ -238,13 +238,14 @@ export class DraftManager implements IShopDraftStub {
     if (!Number.isInteger(index) || index < 0 || index >= this.slots.blights) throw new Error('That Blight slot is empty');
     const selected = this.offeredHazards[index] ?? null;
     if (!selected) throw new Error('No Blight offers are available');
+    if (!this.testCult && !isModifierEligible(selected, this.modifierEligibilityContext())) throw new Error('That Blight offer is no longer eligible');
     this.recordHazard(selected); this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return selected;
   }
   draftBoonSlot(index: number): IBoonModifier {
     if (this.nyaRcolepticShopOpen) throw new Error('Regular Boon slots are unavailable in the Nya-rcoleptic Shop');
     if (!Number.isInteger(index) || index < 0 || index >= this.slots.boons) throw new Error('That Boon slot is empty');
     const selected = this.boonOfferAt(index);
-    if (!selected) throw new Error('That Boon slot is empty');
+    if (!selected || !this.testCult && !isModifierEligible(selected, this.modifierEligibilityContext())) throw new Error('That Boon offer is no longer eligible');
     const cost = this.boonPriceAt(index);
     if (this.soulWallet.balance < cost) throw new Error('Not enough Banked Souls');
     this.soulWallet.spend(cost); this.recordBoon(selected, cost); if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1; this.emptyBoonSlots.add(index); this.frozenBoonSlots.delete(index); this.frozenBoonPrices.delete(index); this.syncOfferSlots(); return selected;
@@ -254,7 +255,7 @@ export class DraftManager implements IShopDraftStub {
     if (this.testCult) return this.testAddModifier('boon', id);
     const item = this.registry.getBoon(id); const cost = price ?? (slotIndex !== undefined ? this.boonPriceAt(slotIndex) : this.freeBoonPicksRemaining > 0 ? 0 : item ? boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0) : 0);
     const volatile = this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK');
-    if (!item || this.soulWallet.balance < cost || !volatile && (this.boonCounts.get(item.id) ?? 0) >= item.stackLimit) return false;
+    if (!item || !isModifierEligible(item, this.modifierEligibilityContext()) || this.soulWallet.balance < cost || !volatile && (this.boonCounts.get(item.id) ?? 0) >= item.stackLimit) return false;
     const purchasedSlot = slotIndex !== undefined
       ? this.boonOfferAt(slotIndex)?.id === item.id ? slotIndex : -1
       : this.offeredBoons.findIndex((offer, index) => offer.id === item.id && !this.emptyBoonSlots.has(index));
@@ -268,7 +269,7 @@ export class DraftManager implements IShopDraftStub {
   private buyBoonBundle(id: string, stacks: number, price: number): boolean {
     const item = this.registry.getBoon(id);
     const volatile = this.hazardInventory.some(modifier => modifier.id === 'VOLATILE_DECK');
-    if (!item || !Number.isInteger(stacks) || stacks < 1 || !volatile && stacks > item.stackLimit) return false;
+    if (!item || !isModifierEligible(item, this.modifierEligibilityContext()) || !Number.isInteger(stacks) || stacks < 1 || !volatile && stacks > item.stackLimit) return false;
     if (!volatile && (this.boonCounts.get(item.id) ?? 0) + stacks > item.stackLimit || this.soulWallet.balance < price) return false;
     this.soulWallet.spend(price);
     const unitCost = Math.floor(price / stacks);
@@ -333,7 +334,7 @@ export class DraftManager implements IShopDraftStub {
   buyHazard(id: string): boolean {
     const item = this.registry.getHazard(id);
     if (this.testCult) return this.testAddModifier('hazard', id);
-    if (this.nyaRcolepticShopOpen || !item || this.forcedHazardPicksRemaining <= 0) return false;
+    if (this.nyaRcolepticShopOpen || !item || !isModifierEligible(item, this.modifierEligibilityContext()) || this.forcedHazardPicksRemaining <= 0) return false;
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
     this.recordHazard(item);
     const favorite = FAVORITE_GAME_BLIGHT_BY_BLIGHT[id];
@@ -413,12 +414,12 @@ export class DraftManager implements IShopDraftStub {
     if (!modifier || chance > 0 && this.rng.next() < chance) return;
     this.temporaryHazardInventory.push({ modifier: { ...modifier, temporary: true }, intruderId });
     const prerequisite = modifier.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[modifier.mechanic] : undefined;
-    let grantedMechanic = false;
     if (prerequisite?.kind === modifier.kind && !this.temporaryHazardInventory.some(entry => entry.intruderId === intruderId && entry.modifier.id === prerequisite.id)) {
       const activated = this.registry.getHazard(prerequisite.id);
-      if (activated) { this.temporaryHazardInventory.push({ modifier: { ...activated, temporary: true }, intruderId }); grantedMechanic = true; }
+      if (activated) this.temporaryHazardInventory.push({ modifier: { ...activated, temporary: true }, intruderId });
     }
-    if (modifier.activatesMechanic || grantedMechanic) this.refreshOffersForEligibilityChange();
+    if (modifier.activatesMechanic || this.temporaryHazardInventory.some(entry => entry.intruderId === intruderId && entry.modifier.activatesMechanic)) this.refreshOffersForEligibilityChange();
+    else if (this.hazardUnlocksOffers(id)) this.refreshBoonOffers();
   }
   addRandomTemporaryHazards(count: number, roundId: string): void {
     const pool = BLIGHT_CATALOG.filter(item => item.temporary);
@@ -448,10 +449,13 @@ export class DraftManager implements IShopDraftStub {
     for (let index = 0; index < count && pool.length; index += 1) this.addHazardToInventory(this.rng.pick(pool).id);
   }
   removeTemporaryHazardForIntruder(intruderId: string): void {
-    let mechanicsChanged = false;
     let clearedCount = 0;
+    let mechanicsChanged = false;
+    let unlockHazardCleared = false;
     for (let i = this.temporaryHazardInventory.length - 1; i >= 0; i--) if (this.temporaryHazardInventory[i]?.intruderId === intruderId && !this.temporaryHazardInventory[i]?.roundLocked) {
-      mechanicsChanged ||= !!this.temporaryHazardInventory[i]?.modifier.activatesMechanic;
+      const removed = this.temporaryHazardInventory[i]!.modifier;
+      mechanicsChanged ||= !!removed.activatesMechanic;
+      unlockHazardCleared ||= this.hazardUnlocksOffers(removed.id);
       this.temporaryHazardInventory.splice(i, 1);
       clearedCount += 1;
     }
@@ -466,8 +470,9 @@ export class DraftManager implements IShopDraftStub {
         const promoted = this.temporaryBoonInventory.shift()!.modifier;
         this.recordBoon(promoted, 0);
       }
-    }
-    if (mechanicsChanged) this.refreshOffersForEligibilityChange();
+      }
+      if (mechanicsChanged) this.refreshOffersForEligibilityChange();
+      else if (unlockHazardCleared) this.refreshBoonOffers();
   }
   addTemporaryBoonForIntruder(intruderId: string, count = 1): void {
     const pool = BOON_CATALOG.filter(item => isModifierEligible(item, this.modifierEligibilityContext()));
@@ -488,9 +493,11 @@ export class DraftManager implements IShopDraftStub {
   }
   clearTemporaryHazards(): void {
     const mechanicsChanged = this.temporaryHazardInventory.some(entry => !!entry.modifier.activatesMechanic);
+    const unlockHazardCleared = this.temporaryHazardInventory.some(entry => this.hazardUnlocksOffers(entry.modifier.id));
     if (!this.temporaryHazardInventory.length) return;
     this.temporaryHazardInventory.splice(0);
     if (mechanicsChanged) this.refreshOffersForEligibilityChange();
+    else if (unlockHazardCleared) this.refreshBoonOffers();
   }
   convertTemporaryHazardsToPermanent(count: number): number {
     const amount = Math.min(this.temporaryHazardInventory.filter(entry => !entry.roundLocked).length, Math.max(0, Math.floor(count)));
@@ -625,10 +632,22 @@ export class DraftManager implements IShopDraftStub {
     this.refreshBoonOffers();
     this.refreshBlightOffers();
   }
-  private modifierEligibilityContext(): { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[] } {
-    const ownedMechanics = [...this.boonInventory, ...this.hazardInventory, ...this.temporaryBoonInventory.map(entry => entry.modifier), ...this.temporaryHazardInventory.map(entry => entry.modifier)]
+  private hazardUnlocksOffers(id: string): boolean {
+    return SCANNER_DISRUPTION_BLIGHT_IDS.has(id) || BOON_CATALOG.some(item => item.prerequisites?.hazard === id);
+  }
+  private modifierEligibilityContext(): { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } {
+    const inventory = [...this.boonInventory, ...this.hazardInventory, ...this.temporaryBoonInventory.map(entry => entry.modifier), ...this.temporaryHazardInventory.map(entry => entry.modifier)];
+    const ownedMechanics = inventory
       .map(modifier => modifier.activatesMechanic).filter((mechanic): mechanic is string => !!mechanic);
-    return { ...this.eligibilityContext, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])] };
+    const hazards = inventory.filter(modifier => modifier.kind === 'BLIGHT').map(modifier => modifier.id);
+    const activeHazards = [...new Set([...(this.eligibilityContext.hazards ?? []), ...hazards])];
+    const cultMinigames = this.eligibilityContext.cult === 'DAGON' || this.eligibilityContext.cult === 'BROTHERHOOD' ? ['Pinball'] : [];
+    const inventoryMinigames = [
+      ...(activeHazards.includes('PINBALL_BLIGHT') ? ['Pinball'] : []),
+      ...(activeHazards.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []),
+      ...(activeHazards.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : []),
+    ];
+    return { ...this.eligibilityContext, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])], minigames: [...new Set([...(this.eligibilityContext.minigames ?? []), ...cultMinigames, ...inventoryMinigames])], hazards: activeHazards };
   }
   private syncOfferSlots(): void {
     if (this.nyaRcolepticShopOpen) return;
@@ -800,13 +819,13 @@ export class DraftManager implements IShopDraftStub {
       const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
       const autoGrant = prerequisite?.kind === item.kind ? prerequisite.id
         : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL' : undefined;
-      let grantedMechanic = false;
       if (autoGrant && !this.hazardInventory.some(active => active.id === autoGrant)) {
         const activated = this.registry.getHazard(autoGrant);
-        if (activated) { this.hazardInventory.push(activated); grantedMechanic = !!activated.activatesMechanic; }
+        if (activated) this.hazardInventory.push(activated);
       }
       this.syncOfferSlots();
-      if (item.activatesMechanic || grantedMechanic) this.refreshOffersForEligibilityChange();
+      if (item.activatesMechanic || autoGrant) this.refreshOffersForEligibilityChange();
+      else if (this.hazardUnlocksOffers(item.id)) this.refreshBoonOffers();
       if (item.id === 'VOLATILE_DECK') this.refreshAllOffers();
     }
   }

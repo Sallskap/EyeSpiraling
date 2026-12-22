@@ -157,13 +157,18 @@ describe('Pinball board shop and editor', () => {
   it('counts Shop 1 as the first Pinball Blight quota and increments to the configured cap', () => {
     expect(requiredPinballBlights('LILITH', 1)).toBe(1);
     expect(requiredPinballBlights('LILITH', 2)).toBe(2);
-    expect(requiredPinballBlights('LILITH', 99)).toBe(Math.max(...[0, 1, 2, 3, 4]));
+    expect(requiredPinballBlights('LILITH', 3)).toBe(3);
+    expect(requiredPinballBlights('LILITH', 99)).toBe(Math.max(...[1, 2, 3, 4, 5]));
     expect(requiredPinballBlights('TEST', 5)).toBe(0);
     const board = new PinballBoard();
     const seeded = board.seedBlightsForRound('campaign:LILITH:2', requiredPinballBlights('LILITH', 2), () => .4);
     expect(seeded).toHaveLength(2);
     expect(board.requiredBlights).toBe(2);
     expect(board.getEditorState(1)).toMatchObject({ inventoryBlights: 2, requiredBlights: 2, requiredBlightsRemaining: 2 });
+    const reloaded = new PinballBoard();
+    reloaded.restore(board.serialize());
+    expect(reloaded.requiredBlights).toBe(2);
+    expect(reloaded.getEditorState(1).requiredBlightsRemaining).toBe(2);
   });
 
   it('rejects socket drops at or below the red line and migrates old saved sockets above it', () => {
@@ -233,11 +238,16 @@ describe('Pinball board shop and editor', () => {
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('setPinballShopOffers(rollPinballBoonOffers())');
     expect(app).toContain('pinballShopOffers.map(part =>');
+    expect(app).toContain('pinball-inventory-blight');
+    expect(app).toContain('pinball-inventory-socket');
+    expect(app).toContain('pinball-inventory-boon');
+    expect(app).toContain('BLIGHT PARTS · ${parts.length}');
+    expect(app).toContain('BOON PARTS · ${parts.length}');
     expect(app).toContain('SEPARATE · ALWAYS AVAILABLE SLOT');
     expect(app).toContain("onClick={() => buyPinballPart('ATTACHMENT_POINT')}");
     expect(app).toContain('Mounting Socket is a separate slot and doubles in price');
     expect(app).toContain('requiredPinballBlights(chosen, roundNumber)');
-    expect(app).toContain('Round {pinballQuotaRound} Blight quota: {pinballBlightQuota}');
+    expect(app).toContain('Shop {pinballShopNumber} Blight quota: {pinballBlightQuota}');
     expect(app).toContain('REQUIRED BLIGHTS {pinballEditorState.requiredBlights}');
     expect(app).toContain('seedBlightsForRound(`${isGauntlet ? \'homecoming\' : \'campaign\'}:${chosen}:${roundNumber}`');
   });
@@ -415,7 +425,7 @@ describe('Pinball board shop and editor', () => {
     const table = readFileSync(new URL('../ui/PinballTable.tsx', import.meta.url), 'utf8');
     expect(app).toContain('board.getEditorState(pinballRef.current.floor)');
     expect(app).toContain('pinballEditorState.placedParts.map');
-    expect(app).toContain('pinballEditorState.inventoryParts.map');
+    expect(app).toContain('pinballEditorState.inventoryParts.filter(part => part.kind === bucket)');
     expect(app).toContain('pinballPartCenterLabel(part)');
     expect(table).toContain('model.board.floors[floor].filter(part=>part.placed).forEach');
     expect(table).toContain('model.board.floors[2].find(item => !item.placed');

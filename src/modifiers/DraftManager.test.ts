@@ -122,7 +122,7 @@ describe('modifier catalog and draft lifecycle', () => {
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
     const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK SUB_TAG_TETHER OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN CHESTER_BACKLINE_BOON CHESTER_PAWN_BOON CHESTER_RANDOM_PROMOTION_BOON POOL_DRAG_REDUCTION POOL_BALL_BOUNCE POOL_WALL_BOUNCE MINIGAME_TIME_DILATION PINBALL_PARTS_BOON PINBALL_SECOND_FLOOR_BOON`.split(' ');
-    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL PLEASE_HOLD CHESTER_S_FAVORITE_GAME PAUL_S_FAVORITE_GAME POOL_POCKET_REMOVAL POOL_OPPONENT EIGHT_BALL_BLIGHT CHESTER_BACKLINE_BLIGHT CHESTER_PAWN_BLIGHT PINBALL_BLIGHT OPPONENT_WHITE_BLIGHT W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN CLUE_WINDOW_FRACTION INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE SEAL_BREAKER BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE NARROWED_DECOY_TUNING`.split(' ');
+    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL PLEASE_HOLD CHESTER_S_FAVORITE_GAME PAUL_S_FAVORITE_GAME POOL_POCKET_REMOVAL POOL_OPPONENT EIGHT_BALL_BLIGHT CHESTER_BACKLINE_BLIGHT CHESTER_PAWN_BLIGHT PINBALL_BLIGHT OPPONENT_WHITE_BLIGHT W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN CLUE_WINDOW_FRACTION INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE SEAL_BREAKER BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE NARROWED_DECOY_TUNING EYED_SPIRAL`.split(' ');
     expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
     expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].some(item => /(?:BOON|BLIGHT)_DUD|\bDUD\b/i.test(item.id))).toBe(false);
@@ -235,6 +235,7 @@ describe('modifier catalog and draft lifecycle', () => {
   });
   it('stores the chosen Vault Lock Boon protection set for the boss reset', () => {
     const manager = new DraftManager('vault-protection', new SoulWallet(100));
+    manager.configureDraft(1, false, { cult: 'LILITH' });
     for (let stack = 0; stack < 3; stack += 1) expect(manager.buyBoon('VAULT_LOCK', 0)).toBe(true);
     expect(manager.buyBoon('TWIN_RESONANCE', 0)).toBe(true);
     manager.setProtectedBoons(['TWIN_RESONANCE'], manager.protectedBoonCapacity());
@@ -586,7 +587,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
     expect(BOON_CATALOG).toHaveLength(64);
-    expect(BLIGHT_CATALOG).toHaveLength(66);
+    expect(BLIGHT_CATALOG).toHaveLength(67);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
     expect(BOON_CATALOG.find(modifier => modifier.id === 'SUB_TAG_TETHER')).toMatchObject({ tier: 'Rare', stackLimit: 3, cost: 12, kind: 'BOON' });
@@ -695,6 +696,37 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isModifierEligible(addition, { cult: 'LILITH' })).toBe(true);
     expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'DIVISION')!, { cult: 'LILITH' })).toBe(false);
     expect(isModifierEligible(BOON_CATALOG.find(item => item.id === 'STEADY_HAND')!, {})).toBe(true);
+  });
+  it('gates explicit mechanic, minigame, boss, and hazard prerequisites while preserving exemptions and Court Crier unlocks', () => {
+    const dependent = { id: 'DEPENDENT_TEST', name: 'Dependent', scope: 'GLOBAL' as const, tier: 'Common' as const, group: 'Other' as const, stackLimit: 1, kind: 'BOON' as const, prerequisites: { mechanic: 'Pinball', minigame: 'Pool', boss: 'Hastur', hazard: 'STATIC_FLICKER' } };
+    expect(isModifierEligible(dependent, {})).toBe(false);
+    expect(isModifierEligible(dependent, { mechanics: ['Pinball'], minigames: ['Pool'], boss: 'Hastur', hazards: ['STATIC_FLICKER'] })).toBe(true);
+    for (const id of ['POP_HELPER','CLANKER_THINK','MACHINE_LEARNING','STATIC_FLICKER','BLIND_HORIZON','SCRAMBLED_FREQUENCIES','COMPLETE_ECLIPSE','BLINDSPOT','SUB_TAG_SCRAMBLE','CHROMATIC_BLINDNESS','SEAL_BREAKER','ATTRIBUTE_LOCK','SUB_TAG_TETHER','EARLY_WARNING_RING','QUANTUM_RETICLE','TRUE_SIGHT_MATRIX','DIRECTIONAL_INDICATION']) {
+      const item = [...BOON_CATALOG, ...BLIGHT_CATALOG].find(modifier => modifier.id === id)!;
+      expect(isModifierEligible(item, { cult: 'LILITH' }), id).toBe(true);
+    }
+    const crier = BOON_CATALOG.find(item => item.id === 'COURT_CRIER')!;
+    expect(isModifierEligible(crier, { cult: 'LILITH' })).toBe(false);
+    for (const id of ['STATIC_FLICKER','BLIND_HORIZON','SCRAMBLED_FREQUENCIES','COMPLETE_ECLIPSE','BLINDSPOT','SUB_TAG_SCRAMBLE','CHROMATIC_BLINDNESS','SEAL_BREAKER']) {
+      expect(isModifierEligible(crier, { cult: 'LILITH', hazards: [id] }), id).toBe(true);
+    }
+    expect(isModifierEligible(crier, { cult: 'HASTUR' })).toBe(true);
+  });
+  it('keeps EyedSpiral directly offerable and activates EyeSpy without a Soul price', () => {
+    const blight = BLIGHT_CATALOG.find(item => item.id === 'EYED_SPIRAL')!;
+    expect(blight).toMatchObject({ kind: 'BLIGHT', tier: 'Rare', stackLimit: 3, activatesMechanic: 'EyeSpy', mechanic: 'EyeSpy' });
+    expect(blight.cost).toBeUndefined();
+    expect(isModifierEligible(blight, { cult: 'LILITH' })).toBe(true);
+    expect(PLAIN_DESCRIPTIONS.EYED_SPIRAL).toMatch(/main category.*subcategory.*color/i);
+    expect(MECHANIC_ACTIVATOR_BY_NAME.EyeSpy).toEqual({ id: 'EYED_SPIRAL', kind: 'BLIGHT' });
+  });
+  it('refreshes Court Crier offers when an eligible scanner-disruption Blight enters inventory', () => {
+    const manager = new DraftManager('court-crier-scanner-unlock', new SoulWallet(1_000_000));
+    manager.configureDraft(5, false, { cult: 'LILITH' });
+    expect(manager.offeredBoons.some(item => item.id === 'COURT_CRIER')).toBe(false);
+    manager.addHazardToInventory('STATIC_FLICKER');
+    for (let i = 0; i < 300 && !manager.offeredBoons.some(item => item.id === 'COURT_CRIER'); i += 1) expect(manager.rerollBoons()).toBe(true);
+    expect(manager.offeredBoons.some(item => item.id === 'COURT_CRIER')).toBe(true);
   });
   it('reveals mechanic-dependent offers only when a cult or an active Blight enables their mechanic', () => {
     const manager = new DraftManager('blight-mechanic-shop-unlock', new SoulWallet(1_000_000));

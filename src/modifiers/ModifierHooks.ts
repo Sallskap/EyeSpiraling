@@ -11,6 +11,8 @@ export interface IModifierDefinition {
   /** Concise HUD copy. `description` retains the complete canonical mechanics text. */
   readonly summary?: string;
   readonly mechanic?: string; readonly activatesMechanic?: string; readonly opensShopMidRound?: boolean; readonly thematic?: boolean; readonly expiryDeltaSeconds?: number;
+  /** Optional live-state gates for offers that consume a specific encounter feature. */
+  readonly prerequisites?: { readonly mechanic?: string; readonly minigame?: string; readonly boss?: string; readonly hazard?: string };
   readonly roundTimerDeltaSeconds?: number; readonly statDeltas?: Readonly<Record<string, number>>;
 }
 export interface IBoonModifier extends IModifierDefinition {

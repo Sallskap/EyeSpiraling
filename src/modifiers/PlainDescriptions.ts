@@ -26,6 +26,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   OUTLIER_INTUITION: 'Briefly highlights a number of OddOut group emojis equal to your copies when a group appears; each highlight lasts half a second per copy.',
   THESPIAN_S_GRACE: 'Each copy adds half a second to target time. Clearing a target has a 25% chance per copy to refresh the scanner and reshuffle scanner-obscuring Blights.',
   COURT_CRIER: 'Keeps the boss’s clue visible for longer before it changes.',
+  EYED_SPIRAL: 'Activates EyeSpy: ordinary misclicks reveal main category, subcategory, then color. Ordinary click damage adds one third of a Heart of corruption. Losing a Heart resets corruption and clue progress, and each new target starts at the main category.',
   WHISPERING_DECOY: 'Each ambient emoji has a 20% chance per copy to appear at 10% lower opacity per copy.',
   DEMAND_OF_KAREN_S: 'Each copy gives you one free Boon purchase in every newly generated shop.',
   GROUP_MENTALITY: 'Makes target spawn positions cluster closer together; more copies pull targets into a tighter group.',

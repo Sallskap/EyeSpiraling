@@ -44,8 +44,8 @@ Circuitwright (`PINBALL_PARTS_BOON`) is an Uncommon, x1 Boon (9 Souls). It does 
 
 | | Boons | Blights | Total |
 |---|---:|---:|---:|
-| Catalog entries | 64 | 66 | 130 |
-| Tiered within Common–Ancient | 64 | 66 | 130 |
+| Catalog entries | 64 | 67 | 131 |
+| Tiered within Common–Ancient | 64 | 67 | 131 |
 
 Audit method: compare catalog fields and every roster entry to stack aggregation, modifier-specific event paths, draft/shop consumers, and renderer/snapshot consumers. “Fully wired” means every declared effect has an executable consumer; it does not certify every old long-form spec sentence. `LINE_NOISE` applies both its flat expiry/round-time bonuses and additive canvas blur. No entry was found wholly unwired. Cost is omitted on Blights by design; temporary=true denotes round-scoped inventory unless a behavior says otherwise. “Pool” is the canonical roster label, separate from scope and mechanic tags.
 
@@ -240,7 +240,9 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 ## Blights
 
-Tier counts: Common: 11 · Uncommon: 14 · Rare: 23 · Mythic: 10 · Legendary: 6 · Ancient: 2 (total 66).
+Tier counts: Common: 11 · Uncommon: 14 · Rare: 24 · Mythic: 10 · Legendary: 6 · Ancient: 2 (total 67).
+
+`EYED_SPIRAL` (EyedSpiral) is a globally scoped Rare Blight with a three-stack cap and no purchase cost. It is directly offerable because it activates EyeSpy itself; it does not require Nyarlathotep to be selected. Each ordinary misclick advances the target clue through MAIN, SUB, and COLOR and adds one third of corruption. Heart loss resets corruption and clue progress, and a new target resets its clue to MAIN. It participates in the shared StD/OddOut/EyeSpy resolver, preserving StD layout, OddOut target/category selection, and scanner cards for every active target.
 
 ### Common (11)
 
@@ -304,7 +306,7 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 23 · Mythic: 10 · Legendary: 
 
 - **🙈 Chromatic Blindness** — `CHROMATIC_BLINDNESS` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Uncommon; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one color clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 
-### Rare (23)
+### Rare (24)
 
 #### Lilith pool (1)
 
@@ -357,6 +359,7 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 23 · Mythic: 10 · Legendary: 
 - **🔀 Sub-Tag Scramble** — `SUB_TAG_SCRAMBLE` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Switches the scanner to category mode and excludes one subcategory clue per copy for each target. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 - **🔓 Seal Breaker** — `SEAL_BREAKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Rare; **parameters:** stack cap x1; temporary=false. **In-game behavior:** Hides the MAIN clue across scanner panels and overrides Attribute Lock. True Sight Matrix still protects clues until Blindspot reaches x3. **Wiring:** Event-driven scanner rendering. **Code path:** `src/ui/App.tsx`, `src/ui/BottomScanner.tsx`.
 - **🧵 Narrowed Decoy Tuning** — `NARROWED_DECOY_TUNING` · BLIGHT · Other group · CULT_SPECIFIC scope · pool Hastur · Rare; **parameters:** stack cap x1; temporary=false; requires OddOut. **In-game behavior:** OddOut ambient emojis match all three scanner categories; each decoy independently matches exactly one randomized scanner category instead of two. The OddOut target remains distinct from all three. **Wiring:** Event-driven cluster construction in `src/mechanics/CultMechanics.ts` and `src/core/RoundEngine.ts`.
+- **🌀 EyedSpiral** — `EYED_SPIRAL` · BLIGHT · Other group · GLOBAL scope · pool GLOBAL · Rare; **parameters:** stack cap x3; no catalog Soul cost; activates EyeSpy. **In-game behavior:** Directly offerable without Nyarlathotep selected. Ordinary misclicks reveal MAIN, SUB, then COLOR and add one third of corruption; each new target resets to MAIN, and Heart loss clears clue progress and corruption. **Wiring:** `src/modifiers/ModifierCatalog.ts`, `src/modifiers/ModifierRuntime.ts`, `src/core/RoundEngine.ts`, `src/mechanics/CultMechanics.ts`.
 
 ### Mythic (10)
 
@@ -449,7 +452,7 @@ Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and plac
 ## TEST cult and experimental rules
 
 - **TEST cult:** appears after Nyarlathotep in the patron list, below the Homecoming entry. Its inventory editor can add any catalog Boon or Blight and remove any owned copy. These controls bypass offer slots, tier and prerequisite eligibility, stack caps, and Soul prices; every added copy costs zero Souls. The normal round shop remains available as usual.
-- **Please Hold** — `PLEASE_HOLD` · BLIGHT · Other group · GLOBAL scope · Uncommon; **parameters:** stack cap x5. Holding on an unbubbled target for `0.5s × stacks` completes its final target layer. Bubble clicks remain immediate. Hold progress is stored by target and pauses when the pointer leaves; returning resumes it. Echo Pop's selected extra targets accumulate the same hold progress as the held target.
+- **Please Hold** — `PLEASE_HOLD` · BLIGHT · Other group · GLOBAL scope · Uncommon; **parameters:** stack cap x5. A circular ring attached to the emoji drains over `0.5s × stacks`; releasing or leaving preserves the remaining progress and re-entry resumes it. Each bubble layer receives a fresh hold interval, and one continuous press can complete successive layers; the press ends when the final layer clears. Echo Pop's selected extra targets accumulate the same hold progress as the held target.
 - Pinball keyboard flippers use **A** for left and **D** for right; the on-screen flipper buttons remain available.
 - `MinigameRules.ts` defines the requested cadence, timer, hold, and reward profiles: chess valid-clear cadence `max(2, 10 − stacks)`, pool shot timer `max(4, 10 − stacks)` seconds, Please Hold `0.5 × stacks` seconds, chess win reward `40 × stacks`, and pool clear reward `30 × stacks`.
 

@@ -461,11 +461,28 @@ describe('RoundEngine', () => {
     engine.tick(250);
     engine.pointerLeave();
     expect(engine.getHoldProgress(target.id).elapsedMs).toBe(250);
+    expect(engine.snapshot().target?.holdProgress).toMatchObject({ elapsedMs: 250, requiredMs: 500, active: false });
     engine.clickAt(target.x, target.y);
     expect(engine.snapshot().target?.id).toBe(target.id);
     engine.pointerDown(target.x, target.y);
     engine.tick(250);
     expect(engine.snapshot().target?.id).not.toBe(target.id);
+  });
+
+  it('refills Please Hold for each bubble layer and clears on one continuous press', () => {
+    const pleaseHold = MODIFIER_REGISTRY.getHazard('PLEASE_HOLD')!;
+    const doubleBubble = MODIFIER_REGISTRY.getHazard('DOUBLE_BUBBLE')!;
+    const engine = new RoundEngine(catalog, 'please-hold-bubble-layers', { modifiers: [{ modifier: pleaseHold }, { modifier: doubleBubble }] });
+    engine.startRound(800, 600, 'CTHULHU');
+    const target = engine.snapshot().target!;
+    engine.pointerDown(target.x, target.y);
+    engine.tick(500);
+    expect(engine.snapshot().target).toMatchObject({ id: target.id, bubble: true, holdProgress: { elapsedMs: 0, requiredMs: 500, active: true } });
+    engine.tick(500);
+    expect(engine.snapshot().target).toMatchObject({ id: target.id, bubble: true, holdProgress: { elapsedMs: 0, requiredMs: 500, active: true } });
+    engine.tick(500);
+    expect(engine.snapshot().target?.id).not.toBe(target.id);
+    expect(engine.snapshot().hearts).toBe(GAME_CONFIG.hearts.max);
   });
 
   it('pauses only the ritual chamber clock and routes mini-game rewards and Heart loss through round effects', () => {
@@ -2445,6 +2462,25 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().corruption).toBe(0);
     engine.tick(GAME_CONFIG.standardRound.intruderShrinkMs);
     expect(engine.snapshot().hearts).toBe(first.hearts - 2);
+  });
+
+  it('activates EyedSpiral EyeSpy clue cadence and click corruption without changing OddOut/StD composition', () => {
+    const eyedSpiral = MODIFIER_REGISTRY.getHazard('EYED_SPIRAL')!;
+    const leaking = MODIFIER_REGISTRY.getHazard('LEAKING_LIFE')!;
+    const engine = new RoundEngine(catalog, 'eyed-spiral-runtime', { cultStack: ['TECH', 'HASTUR'], modifiers: [{ modifier: eyedSpiral }, { modifier: leaking, stacks: 3 }] });
+    engine.startRound(800, 600, 'TECH');
+    expect(engine.snapshot().modeComposition).toMatchObject({ std: true, oddOut: true, eyeSpy: true, spatialLayer: 'StD', targetLayer: 'OddOut', scannerLayer: 'EyeSpy', clickDamageToCorruption: true });
+    expect(engine.snapshot().scannerClue).toBe('MAIN');
+    const ambient = engine.snapshot().ambient.find(entity => Math.hypot(entity.x - engine.snapshot().target!.x, entity.y - engine.snapshot().target!.y) > (entity.size + engine.snapshot().target!.size) / 2)!;
+    engine.clickAt(ambient.x, ambient.y);
+    expect(engine.snapshot().scannerClue).toBe('SUB');
+    expect(engine.snapshot().corruption).toBeCloseTo(1 / 3);
+    engine.tick(GAME_CONFIG.input.graceBufferMs + 1);
+    engine.clickHeart((engine.snapshot().leakingLife!.heartIndex + 1) % engine.snapshot().hearts);
+    expect(engine.snapshot().corruption).toBeCloseTo(2 / 3);
+    engine.loseExternalHearts(1);
+    expect(engine.snapshot().corruption).toBe(0);
+    expect(engine.snapshot().scannerClue).toBe('MAIN');
   });
 
   it('keeps Cthulhu overlays active in Phase 1 and refreshes them after one second', () => {

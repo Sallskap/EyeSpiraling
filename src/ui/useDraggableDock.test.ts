@@ -26,6 +26,12 @@ describe('HUD anchor layout', () => {
     expect(dockReleasePosition({ left: 9, top: 140, width: 200, height: 120 }, 1_000, 800, false)).toEqual({ left: 9, top: 140 });
     expect(dockReleasePosition({ left: 9, top: 140, width: 200, height: 120 }, 1_000, 800, true)).toEqual({ left: 0, top: 140 });
     expect(readSavedDockPosition(JSON.stringify({ left: 9, top: 140 }), 1_000, 800, 200, 120)).toEqual({ left: 9, top: 140 });
+    const outside = { left: -340, top: 940 };
+    expect(dockReleasePosition({ ...outside, width: 200, height: 120 }, 1_000, 800, false)).toEqual(outside);
+    expect(readSavedDockPosition(JSON.stringify(outside), 1_000, 800, 200, 120, false)).toEqual(outside);
+    expect(readSavedDockPosition(JSON.stringify(outside), 1_000, 800, 200, 120, true)).toEqual({ left: 0, top: 680 });
+    const offscreen = resolveDockLayout([], 'contract', { ...outside, width: 200, height: 120 }, 1_000, 800, false, false);
+    expect(offscreen.contract).toEqual(outside);
   });
 
   it('keeps scanner positions viewport-bound and page HUD anchors document-bound', () => {

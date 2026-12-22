@@ -105,6 +105,12 @@ export function lineNoiseBlurPixels(canvasBlur: number): number {
   return (Number.isFinite(canvasBlur) ? Math.max(0, canvasBlur) : 0) * 10;
 }
 
+export function pleaseHoldRingProgress(hold?: FieldEntity['holdProgress']): number | null {
+  if (!hold || hold.requiredMs <= 0 || !Number.isFinite(hold.requiredMs) || !Number.isFinite(hold.elapsedMs)
+    || !hold.active && hold.elapsedMs <= 0) return null;
+  return Math.max(0, Math.min(1, 1 - hold.elapsedMs / hold.requiredMs));
+}
+
 const imageCache = new Map<string, HTMLImageElement>();
 const pendingImages = new Set<string>();
 const failedImages = new Set<string>();
@@ -413,6 +419,20 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
           context.strokeStyle = 'rgba(165, 243, 252, .84)';
           context.lineWidth = 2;
           context.beginPath(); context.arc(entity.x, entity.y, size * 0.72, 0, Math.PI * 2); context.fill(); context.stroke();
+        }
+        const holdRemaining = pleaseHoldRingProgress(entity.holdProgress);
+        if (holdRemaining !== null) {
+          context.save();
+          context.globalAlpha = Math.max(.25, entity.opacity ?? 1);
+          context.strokeStyle = '#67e8f9';
+          context.shadowColor = '#22d3ee';
+          context.shadowBlur = 8;
+          context.lineWidth = Math.max(2, size * .045);
+          context.lineCap = 'round';
+          context.beginPath();
+          context.arc(entity.x, entity.y, size * .84, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRemaining);
+          context.stroke();
+          context.restore();
         }
         if (entity.tentacled || entity.tentacleTelegraphing) {
           const markerSize = Math.max(18, size * 0.56);

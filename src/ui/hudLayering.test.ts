@@ -77,6 +77,9 @@ describe('HUD drag and menu layers', () => {
       expect(appSource).toContain(`${key}Dock.secondaryHandleRef`);
     }
     expect(appSource).toContain('onPointerDown={event => event.stopPropagation()}');
+    expect(appSource).toContain('RESET HUD POSITIONS · RECOVERY');
+    expect(appSource).toContain('Allow free placement beyond the viewport');
+    expect(dockSource).toContain('constrainToBounds');
   });
 
   it('wires all persistent page HUD panels through the same direct-anchor hook with fixed-size defaults', () => {

@@ -15,12 +15,12 @@ export interface ActiveModeComposition {
   readonly clickDamageToCorruption: boolean;
 }
 /** One precedence resolution shared by gameplay and presentation. */
-export function resolveActiveModeComposition(std: boolean, oddOut: boolean, eyeSpy: boolean): ActiveModeComposition {
+export function resolveActiveModeComposition(std: boolean, oddOut: boolean, eyeSpy: boolean, eyeSpyStandaloneCorruption = false): ActiveModeComposition {
   const activeCount = Number(std) + Number(oddOut) + Number(eyeSpy);
   const composed = activeCount >= 2;
   return { std, oddOut, eyeSpy, activeCount, composed,
     spatialLayer: std ? 'StD' : null, targetLayer: oddOut ? 'OddOut' : null,
-    scannerLayer: eyeSpy ? 'EyeSpy' : null, clickDamageToCorruption: composed && eyeSpy };
+    scannerLayer: eyeSpy ? 'EyeSpy' : null, clickDamageToCorruption: eyeSpy && (composed || eyeSpyStandaloneCorruption) };
 }
 /** Canonical composition query for the engine, field, scanner, and application HUD. */
 export function modeCompositionHas(composition: ActiveModeComposition | undefined, layer: 'StD'|'OddOut'|'EyeSpy'): boolean {

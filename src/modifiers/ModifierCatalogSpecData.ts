@@ -1558,5 +1558,19 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "kind": "BLIGHT",
     "description": "In Chester's Favorite Game, the opponent plays White and makes the opening move. White still moves first; all opponent-only pieces follow the opponent's actual color and rank.",
     "temporary": false
+  },
+  {
+    "id": "EYED_SPIRAL",
+    "name": "EyedSpiral",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "kind": "BLIGHT",
+    "mechanic": "EyeSpy",
+    "activatesMechanic": "EyeSpy",
+    "description": "Activates EyeSpy. Ordinary misclicks reveal the next clue in order: main category, subcategory, then color. Ordinary click damage adds one third of a Heart of corruption; a Heart loss resets corruption and clue progress. Each new target starts again at the main category.",
+    "temporary": false
   }
 ];
