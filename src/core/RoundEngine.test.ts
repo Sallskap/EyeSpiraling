@@ -1359,10 +1359,11 @@ describe('RoundEngine', () => {
     const engine = new RoundEngine(catalog, 'machine-laser-sweep', { modifiers: [{ modifier: laser, stacks: 2 }] });
     engine.startRound(800, 600, 'TECH');
     expect(engine.snapshot().laserX).toBeNull();
-    engine.tick(1_799);
+    engine.tick(2_599);
     expect(engine.snapshot().laserX).toBeNull();
     engine.tick(1);
     expect(engine.snapshot().laserX).toBe(0);
+    expect(engine.snapshot().laserHalf).toBe('UPPER');
     expect(engine.snapshot().laserTelegraphing).toBe(true);
     engine.pointerMove(0, 300, 'touch');
     engine.pointerMove(0, 300, 'pen');
@@ -1378,7 +1379,7 @@ describe('RoundEngine', () => {
     const stationaryMouse = new RoundEngine(catalog, 'machine-laser-stationary-mouse', { modifiers: [{ modifier: laser }] });
     stationaryMouse.startRound(800, 600, 'TECH');
     stationaryMouse.pointerMove(10, 300, 'mouse');
-    stationaryMouse.tick(2_000);
+    stationaryMouse.tick(3_000);
     expect(stationaryMouse.snapshot().laserX).toBe(0);
     expect(stationaryMouse.snapshot().corruption).toBe(0);
     for (let tick = 0; tick < 40; tick += 1) stationaryMouse.tick(20);
@@ -1386,9 +1387,35 @@ describe('RoundEngine', () => {
 
     const noMouse = new RoundEngine(catalog, 'machine-laser-empty-field', { modifiers: [{ modifier: laser }] });
     noMouse.startRound(800, 600, 'TECH');
-    noMouse.tick(2_200);
+    noMouse.tick(3_200);
     noMouse.clickAt(-100, -100);
     expect(noMouse.snapshot().corruption).toBe(0);
+  });
+  it('always leaves one half of the field clear of the Machine laser, and swaps halves', () => {
+    const laser = MODIFIER_REGISTRY.getHazard('THE_MACHINE_IS_A_DEADLY_LASER')!;
+    const engine = new RoundEngine(catalog, 'machine-laser-halves', { modifiers: [{ modifier: laser }] });
+    engine.startRound(800, 600, 'TECH');
+    for (let step = 0; step < 750; step += 1) {
+      const live = engine.snapshot();
+      engine.pointerMove(400, live.laserX === null ? 300 : live.laserHalf === 'UPPER' ? 450 : 150, 'mouse');
+      engine.tick(16);
+    }
+    expect(engine.snapshot().corruption).toBe(0);
+  });
+  it('blanks the scanner on Static Flicker\'s beat, faster per copy, and lets True Sight hold it steady', () => {
+    const id = (name: string) => MODIFIER_REGISTRY.getBoon(name) ?? MODIFIER_REGISTRY.getHazard(name)!;
+    const blanks = (...entries: { modifier: ReturnType<typeof id>; stacks?: number }[]) => {
+      const engine = new RoundEngine(catalog, 'static-flicker', { modifiers: entries });
+      engine.startRound(800, 600, 'BROTHERHOOD');
+      const at: number[] = []; let was = false;
+      for (let ms = 10; ms <= 6_000; ms += 10) { engine.tick(10); const now = !!engine.snapshot().scannerFlicker?.blank; if (now) expect(engine.snapshot().scannerVisible).toBe(false); if (now && !was) at.push(ms); was = now; }
+      return at;
+    };
+    expect(blanks({ modifier: id('STATIC_FLICKER') })).toEqual([2_150, 4_650]);
+    expect(blanks({ modifier: id('STATIC_FLICKER'), stacks: 2 })).toEqual([1_650, 3_650, 5_650]);
+    expect(blanks({ modifier: id('STATIC_FLICKER') }, { modifier: id('TRUE_SIGHT_MATRIX') })).toEqual([]);
+    expect(blanks({ modifier: id('STATIC_FLICKER') }, { modifier: id('TRUE_SIGHT_MATRIX') }, { modifier: id('BLINDSPOT'), stacks: 3 })).toHaveLength(2);
+    expect(blanks({ modifier: id('STATIC_FLICKER') }, { modifier: id('SEAL_BREAKER') }, { modifier: id('BLIND_HORIZON') })).toHaveLength(2);
   });
   it('fires Ra-nya-omizer randomization once for each player click and not for automatic clicks', () => {
     const randomizer = MODIFIER_REGISTRY.getHazard('RA_NYA_OMIZER_RUN')!;
@@ -2724,7 +2751,7 @@ describe('RoundEngine', () => {
   it('adds Homecoming Phase 2 permanent hazards on target spawn, never on an ambient click', () => {
     const boss = new BossEngine('phase-two-hazard-spawn', undefined, undefined, ['BRISK_DECAY'], true);
     const inventory = new DraftManager('phase-two-hazard-spawn');
-    boss.start('NYARLATHOTEP');
+    boss.start('LILITH');
     const engine = new RoundEngine(catalog, 'phase-two-hazard-spawn', {
       onIntruderSpawned: () => boss.onIntruderSpawned().permanentHazards.forEach((id) => inventory.addHazardToInventory(id)),
       onTargetExcised: () => { boss.onIntruderCleared(); },
@@ -2815,14 +2842,17 @@ describe('RoundEngine', () => {
   it('applies named boss interventions to their specific timer, scanner, and Heart behaviors', () => {
     const engine = new RoundEngine(catalog, 'specific-boss-interventions');
     engine.startRound(800, 600);
-    engine.applyBossIntervention('bus-lock');
-    expect(engine.snapshot().scannerHint).toContain('BUS LOCK');
+    engine.applyBossIntervention('bus-lock', 'Bus Lock', 'The scanner lags 0.4s for 5s');
+    expect(engine.snapshot().boss?.notice).toEqual({ title: 'Bus Lock', text: 'The scanner lags 0.4s for 5s' });
     const targetBefore = engine.snapshot().targetRemainingMs;
     engine.applyBossIntervention('trench-crunch');
     expect(engine.snapshot().targetRemainingMs).toBeLessThan(targetBefore);
-    const hearts = engine.snapshot().hearts;
+    const hearts = engine.snapshot().hearts, full = engine.snapshot().targetRemainingMs;
     engine.applyBossIntervention('covenant-break');
-    expect(engine.snapshot().hearts).toBe(hearts - 1);
+    expect(engine.snapshot().hearts).toBe(hearts);
+    expect(engine.snapshot().targetRemainingMs).toBe(full);
+    for (const target of engine.snapshot().targets) engine.clickAt(target.x, target.y);
+    expect(engine.snapshot().targetRemainingMs).toBe(GAME_CONFIG.standardRound.intruderShrinkMs - 700);
   });
   it('resolves visible boss prompt choices with the specified clock and Soul outcomes', () => {
     const engine = new RoundEngine(catalog, 'boss-modal-resolution', { initialSouls: 100 });

@@ -76,3 +76,9 @@ Round snapshots include active synergies and their shared `G` value for the ritu
 When Blind Compass is active, directional clues mask the scanner category on the indicated edge: left/down hides MAIN, while up/right hides COLOR. A direction flip keeps the newly indicated category masked for `1s × G`. Blind Horizon blackouts suppress the direction readout. RoundEngine snapshots these states and App merges the temporary category mask into the existing scanner badge mask path, so other scanner protections and reveal rules continue to compose.
 
 HUD Wall Snap is a persisted placement and recovery boundary setting. When enabled, drag release, resize, collision resolution, restore, and re-add clamp anchors into the relevant viewport/document bounds, with 12 px edge snapping on release. When disabled, anchors retain their placed coordinates even outside those bounds; collision push still operates among panels in the same coordinate-space group without pulling them back into the viewport. Use **RESET HUD POSITIONS · RECOVERY** from Menu to return movable panels to their initial anchors. Pinball Board Editor inventory is split into separate Hexes, Sockets, and Charms buckets; each bucket retains its own count and item previews.
+
+# Boss HUD
+
+`BossCyclePanel` sits at the bottom of the chamber and lists each live cycle with its rule in one line and a bar for the time left; past two cycles it shows names only. A trick shows its name and effect above the list for 2.6 seconds. The panel never takes clicks. SOULS BANKED becomes a button while a Soul drain runs. The chamber turns a full 180 degrees when flipped, and pointer input is mapped back.
+
+Puzzle Prison cuts the live chamber into tiles. A tile dropped near the middle of its own cell locks and opens that part of the field, so targets there can be clicked while the rest is still scrambled.

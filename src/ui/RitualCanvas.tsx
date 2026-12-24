@@ -4,7 +4,9 @@ import { openMojiLineArtSvg } from '../assets/openmoji_variant';
 import { unlockSliderPositions, type CoralLineSnapshot, type FieldEntity, type UnlockDirection } from '../core/RoundEngine';
 import type { ActiveModeComposition, YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
-import { isPointOnCoralLine } from '../mechanics/CthulhuRules';
+import { coralChainPoint, isPointOnCoralLine } from '../mechanics/CthulhuRules';
+import type { BossView } from '../mechanics/BossRules';
+import { drawBossEntity, drawBossField } from './bossFieldDraw';
 
 type ActiveRegion = { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
 
@@ -18,7 +20,8 @@ export interface RitualCanvasProps {
   readonly onFieldClick: (x: number, y: number) => void;
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
-  readonly onCoralClick?: () => void;
+  readonly boss?: BossView;
+  readonly onCoralClick?: (x: number, y: number) => void;
   readonly showCoralLines: boolean;
   readonly coralLine?: CoralLineSnapshot | null;
   readonly cornerTendrilProgress?: number | null;
@@ -35,6 +38,8 @@ export interface RitualCanvasProps {
   readonly cursorLocked?: boolean;
   readonly laserX?: number | null;
   readonly laserTelegraphing?: boolean;
+  readonly laserHalf?: 'UPPER' | 'LOWER';
+  readonly coralReachPx?: number;
   readonly unlockDirection?: UnlockDirection | null;
   readonly unlockProgress?: number;
   readonly unlockHandleRadiusPx?: number;
@@ -107,7 +112,7 @@ export function lineNoiseBlurPixels(canvasBlur: number): number {
 
 export function pleaseHoldRingProgress(hold?: FieldEntity['holdProgress']): number | null {
   if (!hold || hold.requiredMs <= 0 || !Number.isFinite(hold.requiredMs) || !Number.isFinite(hold.elapsedMs)
-    || !hold.active && hold.elapsedMs <= 0) return null;
+    || !hold.active && hold.elapsedMs <= 0 && !hold.always) return null;
   return Math.max(0, Math.min(1, 1 - hold.elapsedMs / hold.requiredMs));
 }
 
@@ -158,11 +163,13 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
+  const bossViewRef = useRef(boss);
+  bossViewRef.current = boss;
   const drawRef = useRef<() => void>(() => {});
   const clickRef = useRef(onFieldClick);
   const resizeRef = useRef(onFieldResize);
@@ -181,6 +188,10 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
   const cursorLockedRef = useRef(cursorLocked);
   const laserXRef = useRef(laserX);
   const laserTelegraphRef = useRef(laserTelegraphing);
+  const laserHalfRef = useRef(laserHalf);
+  laserHalfRef.current = laserHalf;
+  const coralReachRef = useRef(coralReachPx);
+  coralReachRef.current = coralReachPx;
   const unlockDirectionRef = useRef(unlockDirection);
   const unlockProgressRef = useRef(unlockProgress);
   const unlockHandleRadiusRef = useRef(unlockHandleRadiusPx);
@@ -275,7 +286,8 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
       }
       if (laserXRef.current !== null) {
         context.save(); if (laserTelegraphRef.current) context.globalAlpha = .3; context.strokeStyle = 'rgba(248, 40, 58, .9)'; context.shadowColor = '#ff263b'; context.shadowBlur = 14; context.lineWidth = 4;
-        context.beginPath(); context.moveTo(laserXRef.current, 0); context.lineTo(laserXRef.current, bounds.height); context.stroke(); context.restore();
+        context.beginPath(); const laserTop = laserHalfRef.current === 'UPPER' ? 0 : bounds.height / 2;
+        context.moveTo(laserXRef.current, laserTop); context.lineTo(laserXRef.current, laserTop + bounds.height / 2); context.stroke(); context.restore();
       }
       if (coralLinesRef.current && tentacled.length > 1) {
         context.save();
@@ -289,7 +301,8 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
           const count = Math.max(1, Math.floor(distance / 15));
           for (let step = 1; step < count; step += 1) {
             const t = step / count;
-            context.fillText('🪸', from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            const at = coralChainPoint(from, to, t, bossViewRef.current?.coralWave ?? null);
+            context.fillText('🪸', at.x, at.y);
           }
         }
         context.restore();
@@ -434,6 +447,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
           context.stroke();
           context.restore();
         }
+        if (entity.fx) drawBossEntity(context, entity, size);
         if (entity.tentacled || entity.tentacleTelegraphing) {
           const markerSize = Math.max(18, size * 0.56);
           if (entity.tentacleTelegraphing) context.globalAlpha = .3;
@@ -443,6 +457,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
         }
         context.restore();
       }
+      if (bossViewRef.current) drawBossField(context, bossViewRef.current, bounds.width, bounds.height, line => drawCoralEmojiLine(context, line, () => drawRef.current()));
       const flag = prideFlagRef.current;
       if (flag) {
         const src = assetRegistry.resolve(emojiAssetId('1F3F3-FE0F-200D-1F308'))?.src;
@@ -593,20 +608,20 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
       data-mode-composed={modeComposition?.composed ? 'true' : 'false'}
       data-boss-cycles={bossCycleIds.join(' ')}
       data-composed-spatial-layer={composedSpatial ? 'std' : 'inactive'}
-      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined, transform: viewportFlipped ? 'scaleX(-1)' : undefined }}
+      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined, transform: viewportFlipped ? 'scale(-1, -1)' : undefined }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
         canvas.setPointerCapture(event.pointerId);
-        onPointerDown?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top);
+        onPointerDown?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top);
       }}
       onPointerUp={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
-        consumedSliderClickRef.current = onPointerUp?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top) ?? false;
+        consumedSliderClickRef.current = onPointerUp?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top) ?? false;
       }}
       onClick={(event) => {
         if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
@@ -614,17 +629,17 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
         const x = viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left;
-        const y = event.clientY - bounds.top;
+        const y = viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top;
         const line = coralLineRef.current;
-        const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= 12;
-        const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current);
-        if (hitCoral) onCoralClick?.(); else clickRef.current(x, y);
+        const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= coralReachRef.current;
+        const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current, coralReachRef.current, bossViewRef.current?.coralWave ?? null);
+        if (hitCoral) onCoralClick?.(x, y); else clickRef.current(x, y);
       }}
       onPointerMove={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const bounds = canvas.getBoundingClientRect();
-        onPointerMove?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, event.clientY - bounds.top, event.pointerType);
+        onPointerMove?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top, event.pointerType);
       }}
       onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}
     />

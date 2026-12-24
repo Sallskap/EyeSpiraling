@@ -117,7 +117,7 @@ describe('BottomScanner modifier hover preview', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(app).toContain('blindspotStacks={scannerImmune ? 0 : blindspotStacks}');
     expect(app).toContain('sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks}');
-    expect(app).toContain("inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons");
+    expect(app).toContain("liveInventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons");
   });
   it('uses Directional Indication x2 to suppress non-directional clue readouts', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');

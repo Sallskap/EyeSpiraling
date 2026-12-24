@@ -43,6 +43,9 @@ export function pinballNeedsCenterRescue(x: number, y: number): boolean {
 }
 
 /** Deterministic pinball score and physics model used by the Brotherhood HUD. */
+export interface PinballBossRules { readonly signFlip: boolean; readonly charmsOff: boolean; readonly ruleShift: boolean; readonly half: boolean; readonly jitter: boolean; }
+export type PinballBossEvent = 'flipped-gain' | 'flipped-loss' | 'drain' | 'floors-2' | 'jam' | 'score-beat';
+
 export class PinballWidget implements IMinigameDrain {
   readonly id = 'pinball';
   score: number;
@@ -74,6 +77,30 @@ export class PinballWidget implements IMinigameDrain {
   private physicsTravelledThisStep = 0;
   /** The Charms and Hexes this table shares with Randall's Pinball Dungeons. */
   readonly extras: PinballExtraParts;
+  /** The Brotherhood's boss rules, set by the round every step. */
+  private bossRules: PinballBossRules = { signFlip: false, charmsOff: false, ruleShift: false, half: false, jitter: false };
+  private readonly shiftedValues = new Map<number, number>();
+  private readonly flippedParts = new Set<number>();
+  private bossEvents: PinballBossEvent[] = [];
+  private floorMoves = 0;
+  private jamAtMs = 0;
+  setBossRules(rules: PinballBossRules): void {
+    if (rules.ruleShift && !this.bossRules.ruleShift) this.shiftValues();
+    if (!rules.ruleShift) this.shiftedValues.clear();
+    this.bossRules = rules;
+    this.extras.charmsOff = rules.charmsOff;
+  }
+  /** Every scoring part swaps its value with another's, and may change sign. */
+  shiftValues(): void {
+    const scoring = [...this.board.floors[1], ...this.board.floors[2]].filter(part => part.placed && part.points !== null);
+    for (const part of scoring) this.shiftedValues.set(part.id, scoring[Math.floor(this.stuckRng.next() * scoring.length)]!.points! * (this.stuckRng.next() < .5 ? -1 : 1));
+  }
+  flipOnePart(): void {
+    const parts = this.board.floors[this.floor].filter(part => part.placed && part.points !== null);
+    const part = parts[Math.floor(this.stuckRng.next() * parts.length)];
+    if (part && !this.flippedParts.delete(part.id)) this.flippedParts.add(part.id);
+  }
+  consumeBossEvents(): readonly PinballBossEvent[] { const events = this.bossEvents; this.bossEvents = []; return events; }
 
   constructor(startingScore = 0, board = new PinballBoard(), stuckRng: ISeededRng = new SeededRng(`pinball-stuck-${++pinballInstanceSeed}`)) { this.score = startingScore; this.roundStartingScore = startingScore; this.board = board; this.stuckRng = stuckRng; this.extras = new PinballExtraParts(this.extrasHost()); this.launch(); }
 
@@ -84,6 +111,7 @@ export class PinballWidget implements IMinigameDrain {
     this.soulRemainder = 0;
     this.scoreThresholdReached = false;
     this.partCooldowns.clear();
+    this.flippedParts.clear(); this.shiftedValues.clear(); this.bossEvents = []; this.floorMoves = 0;
     this.extras.beginRound();
     this.launch();
   }
@@ -97,12 +125,21 @@ export class PinballWidget implements IMinigameDrain {
     }
     if (!this.isActive) return;
     const before = { x: this.ball.x, y: this.ball.y };
-    if (this.extras.holdBall(deltaMs)) this.resetStuckTracking();
+    const floorBefore = this.floor, scoreBefore = this.score;
+    const caught = this.extras.holdBall(deltaMs);
+    if (this.bossRules.jitter && !caught && this.ballMode === 'PLAYFIELD') { this.ball.vx += (this.stuckRng.next() - .5) * deltaMs * .0025; this.ball.vy += (this.stuckRng.next() - .5) * deltaMs * .0025; }
+    this.jamAtMs = Math.max(0, this.jamAtMs - deltaMs);
+    if (this.bossRules.charmsOff && this.jamAtMs === 0 && this.board.floors[this.floor].some(part => part.placed && part.kind === 'BOON' && Math.hypot((part.x - this.ball.x) * 1.5, part.y - this.ball.y) < .05)) { this.jamAtMs = 1_500; this.bossEvents.push('jam'); }
+    if (caught) this.resetStuckTracking();
     else { this.stepPhysics(deltaMs / 1000); this.updateStuckBallWatchdog(deltaMs, before); }
+    if (this.floor !== floorBefore && ++this.floorMoves % 2 === 0) this.bossEvents.push('floors-2');
+    // The score clock waits while a catch or hole holds the ball.
+    if (caught && this.baseDrainRatePerSecond > 0) return;
     this.drainRemainder += this.baseDrainRatePerSecond * this.currentMultiplier * deltaMs / 1_000;
     const drain = Math.floor(this.drainRemainder);
     this.drainRemainder -= drain;
-    if (drain > 0 && this.score > 0) {
+    if (this.baseDrainRatePerSecond > 0 && Math.floor(this.score / 500) > Math.floor(scoreBefore / 500)) this.bossEvents.push('score-beat');
+    if (drain > 0 && (this.score > 0 || scoreBefore > 0)) {
       this.score = Math.max(0, this.score - drain);
       if (this.score === 0) {
         this.heartLosses += GAME_CONFIG.pinball.zeroScoreHeartLoss;
@@ -125,7 +162,10 @@ export class PinballWidget implements IMinigameDrain {
   /** Pays one part hit: doubled for Charms on Floor 2, then the Combo arch and Circuit links have their say. */
   private scorePart(part: PinballPart, base = part.points): void {
     if (base === null) return;
-    this.addScore(this.extras.adjust(part, part.floor === 2 && part.kind === 'BOON' ? base * 2 : base));
+    const value = this.shiftedValues.get(part.id) ?? base;
+    let points = this.extras.adjust(part, part.floor === 2 && part.kind === 'BOON' ? value * 2 : value);
+    if (this.bossRules.signFlip !== this.flippedParts.has(part.id)) { points = -points; if (points) this.bossEvents.push(points > 0 ? 'flipped-gain' : 'flipped-loss'); }
+    this.addScore(this.bossRules.half ? Math.trunc(points / 2) : points);
   }
   /** Fires a ball held by a Magnetic catch, ending the building window early. */
   releaseCatch(): boolean { return this.extras.releaseCatch(); }
@@ -378,18 +418,20 @@ export class PinballWidget implements IMinigameDrain {
         const speed = Math.hypot(this.ball.vx * 1.5, this.ball.vy);
         const directionX = speed > 1e-8 ? this.ball.vx * 1.5 / speed : 0;
         const directionY = speed > 1e-8 ? this.ball.vy / speed : -1;
-        this.ball.vx += directionX * .18 * kick / 1.5;
-        this.ball.vy += directionY * .18 * kick;
+        const boost = this.bossRules.signFlip ? -Math.min(speed * .5, .18 * kick) : .18 * kick;
+        this.ball.vx += directionX * boost / 1.5;
+        this.ball.vy += directionY * boost;
       } else if (part.type === 'BOOST_RAIL') {
         const kick = part.floor === 2 ? 1.5 : 1;
         const direction = pinballPartKickVector(part);
-        const speed = Math.hypot(this.ball.vx * 1.5, this.ball.vy) + .18 * kick;
+        const speed = Math.max(.05, Math.hypot(this.ball.vx * 1.5, this.ball.vy) + (this.bossRules.signFlip ? -.18 : .18) * kick);
         this.ball.vx = direction.x * speed / 1.5;
         this.ball.vy = direction.y * speed;
       } else if (part.type === 'SPEED_DAMPER') {
         const slowdown = .45 * (part.floor === 2 ? 1.5 : 1);
-        this.ball.vx *= 1 - slowdown;
-        this.ball.vy *= 1 - slowdown;
+        const factor = this.bossRules.signFlip ? 1 + slowdown * .5 : 1 - slowdown;
+        this.ball.vx *= factor;
+        this.ball.vy *= factor;
       } else if (part.type === 'PASS_THROUGH') {
         const kick = part.floor === 2 ? 1.5 : 1;
         const direction = pinballPartKickVector(part);
@@ -488,6 +530,7 @@ export class PinballWidget implements IMinigameDrain {
   drainBall(): boolean {
     if (!this.enabled || !this.isActive || this.cooldownMs > 0) return false;
     this.heartLosses += GAME_CONFIG.pinball.drainHeartPenalty;
+    this.bossEvents.push('drain');
     this.extras.ghosts.length = 0;
     this.cooldownMs = GAME_CONFIG.pinball.drainCooldownMs;
     this.isActive = false;

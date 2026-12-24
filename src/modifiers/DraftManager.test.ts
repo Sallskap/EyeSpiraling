@@ -83,6 +83,8 @@ describe('modifier catalog and draft lifecycle', () => {
   it('auto-grants the paired Chess Blight from either matching Boon, but never grants a Boon from a Blight', () => {
     const normal = new DraftManager('paired-chess-boon-draft', new SoulWallet(500));
     normal.configureDraft(4, false, { cult: 'LILITH' });
+    expect(normal.buyBoon('CHESTER_BACKLINE_BOON', 0)).toBe(false); // No Chess board yet.
+    normal.addHazardToInventory('CHESTER_S_FAVORITE_GAME');
     expect(normal.buyBoon('CHESTER_BACKLINE_BOON', 0)).toBe(true);
     expect(normal.inventory().hazards.map(item => item.id)).toContain('CHESTER_BACKLINE_BLIGHT');
     expect(normal.inventory().boons.map(item => item.id)).toContain('CHESTER_BACKLINE_BOON');
@@ -739,6 +741,50 @@ describe('modifier catalog and draft lifecycle', () => {
       expect(isModifierEligible(crier, { cult: 'LILITH', hazards: [id] }), id).toBe(true);
     }
     expect(isModifierEligible(crier, { cult: 'HASTUR' })).toBe(true);
+  });
+  it('offers side-game and mechanic Boons only once they would do something', () => {
+    const boon = (id: string) => BOON_CATALOG.find(item => item.id === id)!;
+    const cases: [string, Parameters<typeof isModifierEligible>[1]][] = [
+      ['CHESTER_PAWN_BOON', { minigames: ['Chess'] }], ['POOL_WALL_BOUNCE', { minigames: ['Pool'] }], ['PINBALL_PARTS_BOON', { minigames: ['Pinball'] }], ['PINBALL_SECOND_FLOOR_BOON', { minigames: ['Pinball'] }],
+      ['MINIGAME_TIME_DILATION', { minigames: ['Pool'] }], ['QUADRANT_LOCK', { mechanics: ['Spot the Difference'] }], ['MONOCHROME_LENS', { cult: 'TECH' }],
+      ['TIDAL_WARD', { hazards: ['TENT_SO_CRUEL'] }], ['TIDAL_WARD', { cult: 'CTHULHU' }], ['R_LYEH_BENEDICTION', { hazards: ['BUBBLE_DRIFT'] }],
+    ];
+    for (const [id, context] of cases) { expect(isModifierEligible(boon(id), { cult: 'LILITH' }), id).toBe(false); expect(isModifierEligible(boon(id), context), id).toBe(true); }
+    const homecoming = new DraftManager('pinball-by-cult-stack'); homecoming.configureDraft(5, true, { cult: 'BROTHERHOOD', mechanics: ['Fecundity', 'Pinball'] });
+    expect(homecoming.buyBoon('PINBALL_PARTS_BOON', 0)).toBe(true);
+  });
+  it('brings the side game along with any of its Blights, however the Blight arrives', () => {
+    for (const [id, game] of [['OPPONENT_WHITE_BLIGHT', 'CHESTER_S_FAVORITE_GAME'], ['EIGHT_BALL_BLIGHT', 'PAUL_S_FAVORITE_GAME'], ['POOL_OPPONENT', 'PAUL_S_FAVORITE_GAME']] as const) {
+      const manager = new DraftManager(`side-game-${id}`); manager.addHazardToInventory(id);
+      expect(manager.inventory().hazards.map(item => item.id)).toEqual([id, game]);
+    }
+  });
+  it('shuffles the loadout into same-tier modifiers from the whole pool and keeps its counts true', () => {
+    const manager = new DraftManager('nyarlathotep-shuffle'); manager.configureDraft(5, false, { cult: 'NYARLATHOTEP' });
+    for (const id of ['BRISK_DECAY', 'BRISK_DECAY', 'MIRROR_MIRAGE']) manager.addHazardToInventory(id);
+    for (const id of ['STEADY_HAND', 'SOUL_LEDGER', 'LUCID_ANCHOR']) manager.applyBossAction({ kind: 'permanent-boon', count: id ? 1 : 0 });
+    const before = manager.inventory(), offered = new Set(manager.offeredBoons.map(item => item.id));
+    let fresh = false;
+    for (let shuffle = 0; shuffle < 12; shuffle += 1) {
+      manager.randomizeInventory(); const after = manager.inventory();
+      expect(after.boons.map(item => item.tier).sort()).toEqual(before.boons.map(item => item.tier).sort());
+      expect(after.hazards).toHaveLength(before.hazards.length);
+      for (const item of after.boons) expect(after.boons.filter(other => other.id === item.id).length).toBeLessThanOrEqual(item.stackLimit);
+      fresh ||= after.boons.some(item => !offered.has(item.id));
+    }
+    expect(fresh).toBe(true);
+  });
+  it('carries out boss loadout rules without handing out side games or leaving borrowed modifiers behind', () => {
+    const manager = new DraftManager('boss-actions'); manager.configureDraft(5, false, { cult: 'LILITH' });
+    for (let index = 0; index < 40; index += 1) {
+      manager.applyBossAction({ kind: 'temp-blight', count: 1, tag: 'x', notFrom: 'Lilith' }); manager.applyBossAction({ kind: 'temp-boon', count: 1, tag: 'x', notFrom: 'Lilith' });
+      for (const item of [...manager.inventory().boons, ...manager.inventory().hazards]) { expect(item.id).not.toMatch(/FAVORITE_GAME|PINBALL/); expect(item.opensShopMidRound).toBeFalsy(); }
+      manager.applyBossAction({ kind: 'clear', tag: 'x' });
+      expect(manager.inventory().boons).toHaveLength(0); expect(manager.inventory().hazards).toHaveLength(0);
+    }
+    manager.applyBossAction({ kind: 'permanent-blight', count: 1 }); const owned = manager.inventory().hazards.length;
+    expect(owned).toBeGreaterThan(0);
+    manager.applyBossAction({ kind: 'mutate-blight', count: 1 }); expect(manager.inventory().hazards).toHaveLength(owned);
   });
   it('keeps EyedSpiral directly offerable and activates EyeSpy without a Soul price', () => {
     const blight = BLIGHT_CATALOG.find(item => item.id === 'EYED_SPIRAL')!;

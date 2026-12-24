@@ -4,7 +4,8 @@ import { SoulWallet, type ISoulWallet } from '../core/SoulWallet';
 import { ModifierRuntime } from './ModifierRuntime';
 import { SYNERGY_CATALOG } from './SynergyCatalog';
 import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCY_ONLY_IDS, MODIFIER_REGISTRY, SCANNER_DISRUPTION_BLIGHT_IDS, blightNegationChance, isModifierEligible } from './ModifierCatalog';
-import type { IHazardModifier, IBoonModifier, IShopDraftStub, IModifierRegistry, ModifierTier } from './ModifierHooks';
+import type { BossInventoryAction } from '../mechanics/BossRules';
+import { MODIFIER_TIERS, type IHazardModifier, type IBoonModifier, type IShopDraftStub, type IModifierRegistry, type ModifierTier } from './ModifierHooks';
 import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
 
@@ -18,7 +19,7 @@ const FAVORITE_GAME_BLIGHT_BY_BLIGHT: Readonly<Record<string, string>> = {
   CHESTER_PAWN_BLIGHT: 'CHESTER_S_FAVORITE_GAME',
   PAUL_S_FAVORITE_GAME: 'PAUL_S_FAVORITE_GAME',
   EIGHT_BALL_BLIGHT: 'PAUL_S_FAVORITE_GAME',
-  OPPONENT_WHITE_BLIGHT: 'PAUL_S_FAVORITE_GAME',
+  OPPONENT_WHITE_BLIGHT: 'CHESTER_S_FAVORITE_GAME',
   POOL_POCKET_REMOVAL: 'PAUL_S_FAVORITE_GAME',
   POOL_OPPONENT: 'PAUL_S_FAVORITE_GAME',
 };
@@ -340,13 +341,7 @@ export class DraftManager implements IShopDraftStub {
     if (this.nyaRcolepticShopOpen || !item || !isModifierEligible(item, this.modifierEligibilityContext()) || this.forcedHazardPicksRemaining <= 0) return false;
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
     this.recordHazard(item);
-    const favorite = FAVORITE_GAME_BLIGHT_BY_BLIGHT[id];
-    let unlockedFavorite = false;
-    if (favorite && favorite !== id && !this.hazardInventory.some(active => active.id === favorite)) {
-      const paired = this.registry.getHazard(favorite);
-      if (paired) { this.recordHazard(paired); unlockedFavorite = true; }
-    }
-    this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); if (unlockedFavorite) this.refreshBoonOffers(); return true;
+    this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return true;
   }
   setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = this.testCult ? 0 : count; }
   addHazardToInventory(id: string): void { const item = this.registry.getHazard(id); if (item) this.recordHazard(item); }
@@ -542,7 +537,89 @@ export class DraftManager implements IShopDraftStub {
     for (const id of permanentHazardIds) this.addHazardToInventory(id);
     this.soulWallet.add(refund); if (this.soulWallet.balance < 5) this.soulWallet.add(5 - this.soulWallet.balance); this.refreshAllOffers(); return refund;
   }
-  randomizeInventory(): void { for (let i = 0; i < this.boonInventory.length; i++) if (this.offeredBoons.length) this.boonInventory[i] = this.rng.pick(this.offeredBoons); for (let i = 0; i < this.hazardInventory.length; i++) if (this.offeredHazards.length) this.hazardInventory[i] = this.rng.pick(this.offeredHazards); this.refreshOffersForEligibilityChange(); }
+  /** Every owned Boon and Blight becomes another of its tier, drawn from what this run can use. */
+  randomizeInventory(): void {
+    const boons = this.boonInventory.map(item => item.tier), blights = this.hazardInventory.map(item => item.tier);
+    const context = this.modifierEligibilityContext();
+    this.boonInventory.splice(0); this.hazardInventory.splice(0);
+    this.boonCounts.clear(); this.boonPayments.clear(); this.protectedBoonIds.clear();
+    const drawFrom = <T extends IBoonModifier | IHazardModifier>(catalog: readonly T[], tier: ModifierTier, owned: readonly T[]): T | undefined => {
+      const pool = catalog.filter(item => !item.opensShopMidRound && item.id !== 'VOLATILE_DECK' && isModifierEligible(item, context) && owned.filter(other => other.id === item.id).length < item.stackLimit);
+      const sameTier = pool.filter(item => item.tier === tier);
+      return sameTier.length ? this.rng.pick(sameTier) : pool.length ? this.rng.pick(pool) : undefined;
+    };
+    for (const tier of blights) { const item = drawFrom(BLIGHT_CATALOG, tier, this.hazardInventory); if (item) this.hazardInventory.push(item); }
+    for (const tier of boons) {
+      const item = drawFrom(BOON_CATALOG, tier, this.boonInventory);
+      if (!item) continue;
+      this.boonInventory.push(item); this.boonCounts.set(item.id, (this.boonCounts.get(item.id) ?? 0) + 1);
+      this.boonPayments.set(item.id, [...(this.boonPayments.get(item.id) ?? []), 0]);
+    }
+    this.refreshOffersForEligibilityChange();
+  }
+  /** Carries out what a boss rule does to the loadout. Returns how many modifiers it touched. */
+  applyBossAction(action: BossInventoryAction): number {
+    const context = this.modifierEligibilityContext();
+    // Side games and mid-round shops never appear for a few seconds at a time.
+    const brief = (item: IBoonModifier | IHazardModifier) => !item.opensShopMidRound && !item.id.includes('FAVORITE_GAME') && item.id !== 'PINBALL_BLIGHT' && item.id !== 'VOLATILE_DECK' && !item.id.startsWith('PINBALL_')
+      && isModifierEligible(item, context);
+    switch (action.kind) {
+      case 'temp-blight': case 'temp-boon': {
+        let added = 0;
+        for (let index = 0; index < action.count; index += 1) {
+          if (action.kind === 'temp-boon') {
+            const pool = BOON_CATALOG.filter(item => brief(item) && item.roster !== action.notFrom);
+            if (pool.length) { this.temporaryBoonInventory.push({ modifier: this.rng.pick(pool), intruderId: action.tag }); added += 1; }
+          } else {
+            const open = new Set(this.eligibleBlightIds());
+            const pool = BLIGHT_CATALOG.filter(item => open.has(item.id) && brief(item) && item.roster !== action.notFrom);
+            if (pool.length) { const before = this.temporaryHazardInventory.length; this.addTemporaryHazardToInventory(this.rng.pick(pool).id, action.tag); added += Number(this.temporaryHazardInventory.length > before); }
+          }
+        }
+        return added;
+      }
+      case 'clear': {
+        const before = this.temporaryBoonInventory.length + this.temporaryHazardInventory.length;
+        this.removeTemporaryBoonForIntruder(action.tag);
+        if (this.temporaryHazardInventory.some(entry => entry.intruderId === action.tag)) this.removeTemporaryHazardForIntruder(action.tag);
+        return before - this.temporaryBoonInventory.length - this.temporaryHazardInventory.length;
+      }
+      case 'permanent-blight': {
+        const weight: Record<ModifierTier, number> = { Common: 8, Uncommon: 6, Rare: 4, Mythic: 1, Legendary: .5, Ancient: .5 };
+        for (let index = 0; index < action.count; index += 1) {
+          const open = new Set(this.eligibleBlightIds());
+          const pool = BLIGHT_CATALOG.filter(item => open.has(item.id) && brief(item));
+          let roll = this.rng.next() * pool.reduce((sum, item) => sum + weight[item.tier], 0);
+          const chosen = pool.find(item => (roll -= weight[item.tier]) < 0);
+          if (chosen) this.addHazardToInventory(chosen.id);
+        }
+        return action.count;
+      }
+      case 'permanent-boon': {
+        for (let index = 0; index < action.count; index += 1) {
+          const pool = BOON_CATALOG.filter(item => brief(item) && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
+          if (pool.length) this.recordBoon(this.rng.pick(pool), 0);
+        }
+        return action.count;
+      }
+      case 'strip-blight': {
+        let stripped = 0;
+        for (; stripped < action.count; stripped += 1) {
+          const worst = this.temporaryHazardInventory.filter(entry => !entry.roundLocked).sort((a, b) => MODIFIER_TIERS.indexOf(b.modifier.tier) - MODIFIER_TIERS.indexOf(a.modifier.tier))[0];
+          if (!worst) break;
+          this.temporaryHazardInventory.splice(this.temporaryHazardInventory.indexOf(worst), 1);
+        }
+        return stripped;
+      }
+      case 'grow-blight': {
+        const growing = [...new Set(this.hazardInventory)].filter(item => this.hazardInventory.filter(other => other.id === item.id).length < this.hazardStackLimit(item.id));
+        if (!growing.length) return 0;
+        this.addHazardToInventory(this.rng.pick(growing).id); return 1;
+      }
+      case 'mutate-blight': return Number(this.randomizeBlightInInventory());
+      case 'shuffle': this.randomizeInventory(); return 1;
+    }
+  }
   randomizeActiveModifierOnClick(rolls = 1): number {
     let changes = 0;
     for (let roll = 0; roll < Math.max(0, rolls); roll += 1) {
@@ -561,7 +638,8 @@ export class DraftManager implements IShopDraftStub {
   get temporaryHazardCount(): number { return this.temporaryHazardInventory.length; }
   eligibleBlightIds(): readonly string[] {
     const active = [...this.hazardInventory, ...this.temporaryHazardInventory.map(entry => entry.modifier)];
-    return BLIGHT_CATALOG.filter(item => isModifierEligible(item, this.modifierEligibilityContext())
+    // Bosses hand these out for seconds at a time; a whole side game popping in and out would be noise.
+    return BLIGHT_CATALOG.filter(item => !(item.id in FAVORITE_GAME_BLIGHT_BY_BLIGHT) && item.id !== 'PINBALL_BLIGHT' && isModifierEligible(item, this.modifierEligibilityContext())
       && active.filter(existing => existing.id === item.id).length < this.hazardStackLimit(item.id)).map(item => item.id);
   }
   boonStackLimit(id: string): number { return this.registry.getBoon(id)?.stackLimit ?? 0; }
@@ -636,7 +714,7 @@ export class DraftManager implements IShopDraftStub {
     this.refreshBlightOffers();
   }
   private hazardUnlocksOffers(id: string): boolean {
-    return SCANNER_DISRUPTION_BLIGHT_IDS.has(id) || BOON_CATALOG.some(item => item.prerequisites?.hazard === id);
+    return SCANNER_DISRUPTION_BLIGHT_IDS.has(id) || id === 'PINBALL_BLIGHT' || id in FAVORITE_GAME_BLIGHT_BY_BLIGHT || BOON_CATALOG.some(item => item.prerequisites?.hazard === id);
   }
   private modifierEligibilityContext(): { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } {
     const inventory = [...this.boonInventory, ...this.hazardInventory, ...this.temporaryBoonInventory.map(entry => entry.modifier), ...this.temporaryHazardInventory.map(entry => entry.modifier)];
@@ -646,7 +724,7 @@ export class DraftManager implements IShopDraftStub {
     const activeHazards = [...new Set([...(this.eligibilityContext.hazards ?? []), ...hazards])];
     const cultMinigames = this.eligibilityContext.cult === 'DAGON' || this.eligibilityContext.cult === 'BROTHERHOOD' ? ['Pinball'] : [];
     const inventoryMinigames = [
-      ...(activeHazards.includes('PINBALL_BLIGHT') ? ['Pinball'] : []),
+      ...(activeHazards.includes('PINBALL_BLIGHT') || (this.eligibilityContext.mechanics ?? []).includes('Pinball') ? ['Pinball'] : []),
       ...(activeHazards.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []),
       ...(activeHazards.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : []),
     ];
@@ -821,7 +899,9 @@ export class DraftManager implements IShopDraftStub {
       }
       const prerequisite = item.mechanic ? MECHANIC_ACTIVATOR_BY_NAME[item.mechanic] : undefined;
       const autoGrant = prerequisite?.kind === item.kind && !MECHANIC_DEPENDENCY_ONLY_IDS.has(item.id) ? prerequisite.id
-        : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL' : undefined;
+        : item.id === 'ABYSSAL_SWARM' ? 'TENT_SO_CRUEL'
+          // However a side-game Blight arrives, its game comes with it, so it is never dead weight.
+          : FAVORITE_GAME_BLIGHT_BY_BLIGHT[item.id] !== item.id ? FAVORITE_GAME_BLIGHT_BY_BLIGHT[item.id] : undefined;
       if (autoGrant && !this.hazardInventory.some(active => active.id === autoGrant)) {
         const activated = this.registry.getHazard(autoGrant);
         if (activated) this.hazardInventory.push(activated);

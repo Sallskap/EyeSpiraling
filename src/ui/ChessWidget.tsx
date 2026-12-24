@@ -20,6 +20,7 @@ export function ChessWidget({ game, onChange, panelRef, handleRef, secondaryHand
         {piece ? <span class={`chess-piece ${piece.side} ${piece.kind}`} aria-hidden="true">{chessPieceGlyph(piece.side, piece.kind)}</span> : ''}
       </button>)}
     </div>
+    {game.shift && <p class="chess-shift" role="status">RULESHIFT · your {(['Q', 'R', 'B', 'N'] as const).map(kind => `${chessPieceGlyph(game.playerSide, kind)} moves like ${chessPieceGlyph(game.playerSide, game.shift![game.playerSide][kind])}`).join(' · ')}</p>}
     <p>You play {game.playerSide === 'white' ? 'White' : 'Black'}; White opens. Clear {game.movesPerEnemyTurn} valid ritual targets after your move to trigger the enemy response.</p>
   </section>;
 }

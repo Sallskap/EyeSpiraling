@@ -47,6 +47,8 @@ export const GAME_CONFIG = {
   },
   azathoth: { durationMs: 180_000, intruderExpiryBonusMs: 1_000, phaseBoundariesRemainingMs: [120_000, 60_000], phase3UsesBossOverdrives: true, trueBadEndingAtZeroHearts: true },
   impostor: { clueOrder: ['MAIN', 'SUB', 'COLOR'], skipAlreadyShownClues: true, sharesClusterTraits: true },
+  /** Static Flicker blanks every scanner on a fixed beat; more copies bring the blanks closer together. */
+  staticFlicker: { periodMs: 3_000, perStackMs: 500, minimumPeriodMs: 1_000, blankMs: 350 },
   audio: { implementation: 'stub' },
   modifiers: { shrinkExpiryMitigationUsesRegistryHook: true },
   endingCompositions: { useOpenMojiLayers: true, allowPositionedTextAsciiAndSvg: true },

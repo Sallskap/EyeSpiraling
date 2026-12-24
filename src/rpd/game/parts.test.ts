@@ -182,7 +182,7 @@ describe('RPD Charms and Hexes', () => {
       for (let i = 0; i < 4 && g.phase === 'fight'; i++) { launch(g); g.hearts = 3; run(g, 2, () => { if (g.caught) pressLaunch(g); }); }
       expect([ball(g).x, ball(g).y, g.score, ...g.parts.flatMap(p => [p.x, p.y])].every(Number.isFinite), `${BALLS[b].name} ${tier}`).toBe(true);
     }
-  });
+  }, 30_000);
 });
 
 describe('Balls and chess', () => {

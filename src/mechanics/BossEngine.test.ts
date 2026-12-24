@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GAME_CONFIG } from '../config/GameConfig';
 import { EventBus } from '../core/EventBus';
 import { BossEngine } from './BossEngine';
+import { VOLLEY_POOL, cycleSpec } from './BossBlueprint';
 import { DraftManager } from '../modifiers/DraftManager';
 import { formatHazards } from '../ui/vitalSigns';
 
@@ -29,7 +30,7 @@ describe('BossEngine', () => {
     expect(boss.snapshot().overdrive).toBe(true);
     expect(phase).toHaveBeenLastCalledWith({ phase: '2' });
   });
-  it('publishes live intervention and cycle events while suppressing the Pay to Win denylist', () => {
+  it('spaces a lone patron\'s random tricks out and offers Pay to Win once, in the last second', () => {
     const events = new EventBus();
     const interventions: string[] = [];
     const cycles: string[] = [];
@@ -37,11 +38,21 @@ describe('BossEngine', () => {
     events.on('BOSS_CYCLE_STATE', event => cycles.push(...event.active.map(cycle => cycle.id)));
     const boss = new BossEngine('live-boss-events', events);
     boss.start('LILITH'); boss.tick(1_000);
-    expect(interventions).toHaveLength(1);
+    expect(interventions).toHaveLength(0);
     expect(cycles).toContain('cohort-quota');
+    for (let second = 0; second < 30; second += 1) boss.tick(1_000);
+    expect(interventions.length).toBeGreaterThanOrEqual(3);
+    expect(interventions.length).toBeLessThanOrEqual(6);
+    interventions.length = 0;
     boss.start('NYARLATHOTEP', GAME_CONFIG.bossRound.phase2RemainingMs);
-    for (let index = 0; index < 30; index++) boss.tick(1_000);
+    for (let index = 0; index < 48; index++) boss.tick(1_000);
     expect(interventions).not.toContain('pay-to-win');
+    expect(interventions.filter(id => id === 'down-payment').length).toBeLessThanOrEqual(2);
+    boss.tick(1_000);
+    expect(interventions.filter(id => id === 'pay-to-win')).toHaveLength(1);
+    boss.tick(16, 1, 50_000); // The player refused and the clock ran back.
+    for (let index = 0; index < 49; index++) boss.tick(1_000);
+    expect(interventions.filter(id => id === 'pay-to-win')).toHaveLength(1);
   });
   it('dispatches Action interventions only from matching live gameplay triggers', () => {
     const events = new EventBus();
@@ -72,7 +83,8 @@ describe('BossEngine', () => {
     expect(boss.snapshot().phase).toBe(2);
     expect(boss.snapshot().overdrive).toBe(true);
     expect(boss.onIntruderSpawned().temporaryHazards).toHaveLength(0);
-    expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
+    expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(1);
+    expect(boss.onIntruderSpawned(false).permanentHazards).toHaveLength(0);
   });
   it('advances instant clears by one boss phase and returns null on the final phase', () => {
     const standard = new BossEngine('instant-clear-phase'); standard.start('LILITH');
@@ -112,26 +124,62 @@ describe('BossEngine', () => {
     expect(boss.snapshot().patternIndex).toBe(1);
     expect(changed).toHaveBeenCalledWith({ boss: 'AZATHOTH', pattern: 1 });
   });
-  it('injects Azathoth cycles on rotation cadence and expires them on native durations', () => {
+  it('runs every cycle of an Azathoth pair at once and lets each end on its own clock', () => {
     const boss = new BossEngine('azathoth-cycle-schedule'); boss.start('AZATHOTH');
-    const initial = boss.snapshot().activeCycles;
-    expect(initial.length).toBeGreaterThan(0);
-    const shortest = Math.min(...initial.map(cycle => cycle.remainingMs));
-    boss.tick(shortest);
-    expect(boss.snapshot().activeCycles.some(cycle => cycle.remainingMs === 0)).toBe(false);
-    boss.tick(5_000);
-    expect(boss.snapshot().activeCycles.length).toBeLessThanOrEqual(2);
+    expect(boss.snapshot().patrons).toEqual({ LoL: 1, CoC: 1 });
+    expect(boss.snapshot().activeCycles.map(cycle => cycle.id).sort()).toEqual(['bubble-accretion', 'cohort-quota', 'cross-cult-ledger', 'spiral-undertow']);
+    boss.tick(4_999);
+    const undertow = boss.snapshot().activeCycles.find(cycle => cycle.id === 'spiral-undertow')!.remainingMs;
+    boss.tick(1); // The pair rotates.
+    expect(boss.snapshot().patrons).toEqual({ CoC: 1, ToT: 1 });
+    expect(boss.snapshot().activeCycles.find(cycle => cycle.id === 'spiral-undertow')?.remainingMs).toBe(undertow - 1);
+    for (let step = 0; step < 100; step += 1) { boss.tick(500); expect(boss.snapshot().activeCycles.length).toBeLessThanOrEqual(6); }
+    boss.tick(10_000);
+    expect(Object.values(boss.snapshot().patrons)).toEqual([2, 2, 2]);
+    boss.tick(60_000);
+    expect(Object.keys(boss.snapshot().patrons)).toHaveLength(6);
+  });
+  it('keeps a lone patron on one cycle at a time and follows the rulebook arrows forever', () => {
+    for (const patron of ['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'DAGON', 'NYARLATHOTEP'] as const) for (const start of [100_000, 50_000]) {
+      const boss = new BossEngine(`arrows-${patron}-${start}`); boss.start(patron, start);
+      let last = '';
+      for (let step = 0; step < 95; step += 1) {
+        boss.tick(500);
+        const active = boss.snapshot().activeCycles;
+        expect(active).toHaveLength(1);
+        const id = active[0]!.id;
+        if (last && id !== last) expect(cycleSpec(last)!.next).toContain(id);
+        last = id;
+      }
+    }
+  });
+  it('plays volleys at the rulebook rate and never opens a prompt or a puzzle with one', () => {
+    const events = new EventBus(); const fired: string[] = [];
+    events.on('BOSS_INTERVENTION', event => fired.push(event.id));
+    const boss = new BossEngine('azathoth-volleys', events); boss.start('AZATHOTH');
+    const rate = () => { fired.length = 0; for (let step = 0; step < 100; step += 1) boss.tick(100); return fired.filter(id => VOLLEY_POOL.some(item => item.id === id)).length; };
+    expect(rate()).toBeGreaterThanOrEqual(9);
+    expect(fired).not.toContain('down-payment');
+    boss.tick(110_000);
+    expect(boss.snapshot().phase).toBe(3);
+    expect(rate()).toBeGreaterThanOrEqual(36);
+    expect(fired.some(id => ['down-payment', 'puzzle-prison', 'pay-to-win'].includes(id))).toBe(false);
+  });
+  it('stops a trick that causes its own trigger from looping', () => {
+    const events = new EventBus(); let fired = 0;
+    const boss = new BossEngine('overdraft-loop', events); boss.start('LILITH', 50_000);
+    events.on('BOSS_INTERVENTION', event => { if (event.id === 'halia-s-overdraft') { fired += 1; events.emit('BOSS_ACTION_TRIGGER', { trigger: 'corruption' }); } });
+    events.emit('BOSS_ACTION_TRIGGER', { trigger: 'corruption' });
+    expect(fired).toBe(1);
   });
 
-  it('creates two permanent Homecoming Phase 2 hazards on target spawn, not target resolution', () => {
-    const events = new EventBus();
-    const boss = new BossEngine('seed', events, undefined, ['BRISK_DECAY'], true);
-    const randomized = vi.fn(); events.on('RANDOMIZE_INVENTORY', randomized);
-    boss.start('NYARLATHOTEP');
-    boss.tick(GAME_CONFIG.bossRound.durationMs - GAME_CONFIG.bossRound.phase2RemainingMs);
-    expect(randomized).toHaveBeenCalledWith({ cadenceMs: 10_000 });
+  it('gives Homecoming Lilith two permanent Blights a wave, and only Lilith', () => {
+    const boss = new BossEngine('seed', new EventBus(), undefined, ['BRISK_DECAY'], true);
+    boss.start('LILITH', GAME_CONFIG.bossRound.phase2RemainingMs);
     expect(boss.onIntruderCleared()).not.toHaveProperty('permanentHazards');
     expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
+    boss.start('NYARLATHOTEP', GAME_CONFIG.bossRound.phase2RemainingMs);
+    expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(0);
   });
   it('shuffles Nyarlathotep inventory on standard Phase 2 entry without a repeat cadence', () => {
     const events = new EventBus();

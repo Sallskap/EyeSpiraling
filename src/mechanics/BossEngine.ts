@@ -5,13 +5,13 @@ import { SeededRng } from '../core/Rng';
 import type { IHazardModifier, IModifierRegistry } from '../modifiers/ModifierHooks';
 import type { IRoundEffect } from './IRoundEffect';
 import { BLIGHT_CATALOG } from '../modifiers/ModifierCatalog';
-import { BOSS_BLUEPRINTS, CycleManager, type ActiveCycle, type PatronId } from './BossBlueprint';
+import { BOSS_BLUEPRINTS, CycleManager, PATRON_ORDER, VOLLEY_POOL, cycleSpec, type ActiveCycle, type CycleSpec, type InterventionSpec, type PatronId } from './BossBlueprint';
 import type { DifficultyProfile } from '../config/GameConfig';
 
 export type BossId = 'LILITH' | 'CTHULHU' | 'TECH' | 'HASTUR' | 'DAGON' | 'NYARLATHOTEP' | 'AZATHOTH';
 export type BossPhase = 1 | 2 | 3;
 export interface BossEncounter { boss: BossId; phase: BossPhase; }
-export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; patternIndex: number; activeCycles: readonly ActiveCycle[]; evictedCycles: readonly string[]; }
+export interface BossSnapshot extends BossEncounter { clearedIntruders: number; overdrive: boolean; passiveDrainPerSecond: number; forcedHazardPicksRemaining: number; patternIndex: number; activeCycles: readonly ActiveCycle[]; evictedCycles: readonly string[]; /** Patrons whose rules are live, and which phase of theirs. */ patrons: Readonly<Partial<Record<PatronId, 1 | 2>>>; }
 
 /** Implements shared phase timing and exposes boss actions through typed hooks/events. */
 export class BossEngine implements IRoundEffect {
@@ -30,6 +30,9 @@ export class BossEngine implements IRoundEffect {
   private readonly eligibleHazards?: () => readonly string[];
   private readonly homecoming: boolean;
   private readonly cycleManager = new CycleManager();
+  private readonly cooldowns = new Map<string, number>();
+  private clockMs = 0;
+  private lastSecondUsed = false;
   private azRotationRemainingMs = 5_000;
   private azRotationIndex = -1;
   private interventionRemainingMs = 1_000;
@@ -47,8 +50,8 @@ export class BossEngine implements IRoundEffect {
   getEventBus(): EventBus { return this.events; }
   evictCycle(id: string): void {
     if (!this.cycleManager.evict(id)) return;
-    const snapshot = this.cycleManager.snapshot();
-    this.events.emit('BOSS_CYCLE_STATE', { active: snapshot.active.map(({id: cycleId,remainingMs,priority,pinned})=>({id:cycleId,remainingMs,priority,pinned})), evicted: snapshot.evicted });
+    if (this.encounter.boss !== 'AZATHOTH') this.chainFrom(id);
+    this.publishCycles();
   }
   private drawHazard(excluded: readonly string[] = []): string | null {
     const source = this.eligibleHazards?.() ?? (this.knownHazards.length ? this.knownHazards : BLIGHT_CATALOG.map(item => item.id));
@@ -72,7 +75,8 @@ export class BossEngine implements IRoundEffect {
     this.encounter = { boss, phase }; this.clearedIntruders = 0;
     this.patternIndex = 0; this.patternRemainingMs = 6_000;
     this.cycleManager.clear(); this.azRotationRemainingMs = 5_000; this.azRotationIndex = -1;
-    this.interventionRemainingMs = 1_000;
+    this.cooldowns.clear(); this.clockMs = 0; this.lastSecondUsed = false;
+    this.interventionRemainingMs = boss === 'AZATHOTH' ? 1_000 : 3_000;
     this.overdrive = this.shouldBeOverdrive();
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
@@ -80,10 +84,11 @@ export class BossEngine implements IRoundEffect {
     if (boss === 'AZATHOTH') this.rotateAzathothCycles(true);
     else this.applyBossCycles();
   }
-  onIntruderSpawned(): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
-    const lilithPhaseOne = this.encounter.boss === 'LILITH' && this.encounter.phase === 1;
-    const phaseTwoHazards = (this.encounter.boss === 'LILITH' || this.homecoming) && this.encounter.phase === 2
-      ? this.drawHazards(2) : [];
+  /** Lilith's own rule: every target and copy brings a temporary Blight, then every wave a permanent one (two in Homecoming). */
+  onIntruderSpawned(primary = true): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
+    const lilith = this.patrons().LoL ?? 0;
+    const lilithPhaseOne = lilith === 1;
+    const phaseTwoHazards = lilith === 2 && primary ? this.drawHazards(this.homecoming && this.encounter.boss === 'LILITH' ? 2 : 1) : [];
     return {
       temporaryHazards: lilithPhaseOne ? this.drawHazards(1) : [],
       permanentHazards: phaseTwoHazards,
@@ -107,21 +112,25 @@ export class BossEngine implements IRoundEffect {
     this.setPhase(next);
     return this.remainingMs;
   }
-  tick(deltaMs: number, patternCadenceScale = 1): void {
+  /** `roundRemainingMs` keeps the boss on the ritual's own clock, which prompts and modifiers can move. */
+  tick(deltaMs: number, patternCadenceScale = 1, roundRemainingMs?: number): void {
     if (deltaMs <= 0) return;
-    this.remainingMs = Math.max(0, this.remainingMs - deltaMs);
-    this.cycleManager.tick(deltaMs);
+    this.clockMs += deltaMs;
+    this.remainingMs = Math.max(0, roundRemainingMs ?? this.remainingMs - deltaMs);
+    const ended = this.cycleManager.tick(deltaMs);
+    if (ended.length) {
+      if (this.encounter.boss !== 'AZATHOTH') for (const cycle of ended) this.chainFrom(cycle.id);
+      this.dispatchActionTrigger('cycle-end');
+    }
     this.interventionRemainingMs -= deltaMs;
     while (this.interventionRemainingMs <= 0) {
-      const cadence = this.encounter.boss === 'AZATHOTH' && this.encounter.phase === 3 ? 500 : 1_000;
-      this.interventionRemainingMs += cadence;
-      const phaseSpec = BOSS_BLUEPRINTS[this.toPatronId(this.encounter.boss)].phases[this.encounter.phase - 1];
-      const pool = phaseSpec?.interventions.filter(i => i.trigger === 'Random' && (!i.nightmareOnly || this.difficultyProfile === 'nightmare_insanity')
-        && (i.id !== 'pay-to-win' || this.difficultyProfile === 'nightmare_insanity')) ?? [];
-      const count = this.encounter.boss === 'AZATHOTH' && this.encounter.phase > 1 ? 2 : 1;
-      for (let n = 0; n < count && pool.length; n++) {
-        const intervention = this.rng.pick(pool);
-        this.events.emit('BOSS_INTERVENTION', { boss: this.encounter.boss, phase: this.encounter.phase, id: intervention.id, label: intervention.label, specStatus: intervention.specStatus });
+      if (this.encounter.boss === 'AZATHOTH') {
+        this.interventionRemainingMs += this.encounter.phase === 3 ? 500 : 1_000;
+        for (let n = 0; n < (this.encounter.phase > 1 ? 2 : 1); n += 1) this.playFrom(VOLLEY_POOL);
+      } else {
+        // The rulebook gives lone patrons no rate; a trick every 5-8 s leaves room to answer each one.
+        this.interventionRemainingMs += this.rng.int(5_000, 8_001);
+        this.playFrom(this.phaseSpec()?.interventions.filter(item => item.trigger === 'Random') ?? []);
       }
     }
     const shouldOverdrive = this.shouldBeOverdrive();
@@ -133,6 +142,7 @@ export class BossEngine implements IRoundEffect {
       && this.remainingMs <= GAME_CONFIG.bossRound.phase2RemainingMs) this.setPhase(2);
     if (this.encounter.boss === 'AZATHOTH') {
       this.azRotationRemainingMs -= deltaMs;
+      if (this.encounter.phase === 2 && this.azRotationRemainingMs <= 1_500) this.dispatchActionTrigger('closing');
       while (this.azRotationRemainingMs <= 0) {
         this.azRotationRemainingMs += this.encounter.phase === 2 ? 10_000 : 5_000;
         this.rotateAzathothCycles(false);
@@ -144,45 +154,44 @@ export class BossEngine implements IRoundEffect {
         this.patternIndex = (this.patternIndex + 1) % 3;
         this.events.emit('BOSS_PATTERN_CHANGED', { boss: 'AZATHOTH', pattern: this.patternIndex });
       }
-      const phase = this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0] ? 1
+      const reached = this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[0] ? 1
         : this.remainingMs > GAME_CONFIG.azathoth.phaseBoundariesRemainingMs[1] ? 2 : 3;
+      const phase = Math.max(reached, this.encounter.phase) as BossPhase; // Extra time never walks a phase back.
       if (phase !== this.encounter.phase) { this.azRotationIndex = -1; this.azRotationRemainingMs = phase === 2 ? 10_000 : 5_000; this.setPhase(phase); }
     }
-    if (this.remainingMs <= 1_000 && this.remainingMs > 0 && this.encounter.boss === 'NYARLATHOTEP' && this.encounter.phase === 2) this.dispatchActionTrigger('last-second');
-    const cycles = this.cycleManager.snapshot();
-    this.events.emit('BOSS_CYCLE_STATE', { active: cycles.active.map(({id,remainingMs,priority,pinned})=>({id,remainingMs,priority,pinned})), evicted: cycles.evicted });
+    if (this.remainingMs <= 1_000 && this.remainingMs > 0 && !this.lastSecondUsed && (this.encounter.boss === 'NYARLATHOTEP' && this.encounter.phase === 2 || this.encounter.boss === 'AZATHOTH' && this.encounter.phase === 3)) {
+      // One offer per fight: after a second lap, time simply runs out and the fight is won.
+      this.lastSecondUsed = true;
+      this.dispatchActionTrigger('last-second');
+    }
+    this.publishCycles();
   }
   snapshot(): BossSnapshot {
     const boss = this.encounter.boss;
-    const passiveDrainPerSecond = boss === 'DAGON'
+    const passiveDrainPerSecond = boss === 'AZATHOTH' ? this.patrons().TB ? GAME_CONFIG.dagon.p1DrainPerSec : 0 : boss === 'DAGON'
       ? this.encounter.phase === 1 ? GAME_CONFIG.dagon.p1DrainPerSec : this.homecoming ? GAME_CONFIG.dagon.overdriveDrainPerSec : GAME_CONFIG.dagon.p2DrainPerSec
       : 0;
     const cycleSnapshot = this.cycleManager.snapshot();
     return { ...this.encounter, clearedIntruders: this.clearedIntruders, overdrive: this.overdrive, passiveDrainPerSecond, patternIndex: this.patternIndex,
-      activeCycles: cycleSnapshot.active, evictedCycles: cycleSnapshot.evicted,
+      patrons: this.patrons(), activeCycles: cycleSnapshot.active, evictedCycles: cycleSnapshot.evicted,
       forcedHazardPicksRemaining: boss === 'NYARLATHOTEP' ? Math.max(0, GAME_CONFIG.nyarlathotep.forcedHazardPicks - this.clearedIntruders) : 0 };
   }
   private rotateAzathothCycles(initial: boolean): void {
     if (this.encounter.boss !== 'AZATHOTH') return;
     const phase = this.encounter.phase;
-    const count = phase === 1 ? 2 : phase === 2 ? 3 : 6;
-    if (!initial) this.azRotationIndex = (this.azRotationIndex + 1) % 6;
-    else this.azRotationIndex = 0;
-    const selected = phase === 1
-      ? [this.azRotationIndex % 6, (this.azRotationIndex + 1) % 6]
-      : phase === 2 ? Array.from({length:3},(_,i)=>(this.azRotationIndex+i)%6) : Array.from({length:6},(_,i)=>i);
-    const roster: PatronId[] = ['LoL','CoC','ToT','CoH','TB','NN'];
-    const sourcePhase = phase === 1 ? 0 : 1;
-    for (const index of selected.slice(0,count)) {
-      for (const cycle of BOSS_BLUEPRINTS[roster[index]!]!.phases[sourcePhase]!.cycles) {
-        this.cycleManager.inject(cycle, phase, this.difficultyProfile, false);
-      }
-    }
+    this.azRotationIndex = initial ? 0 : (this.azRotationIndex + 1) % 6;
+    if (phase === 3) {
+      // Three cycles to open, then two more every 5 s, from every page of the rulebook.
+      const roster = this.rng.shuffle(PATRON_ORDER.flatMap(patron => BOSS_BLUEPRINTS[patron].phases.flatMap(item => item.cycles)).filter(cycle => !this.cycleManager.has(cycle.id)));
+      for (const cycle of roster.slice(0, initial ? 3 : 2)) this.injectCycle(cycle);
+    } else for (const patron of this.azathothPatrons()) for (const cycle of BOSS_BLUEPRINTS[patron].phases[phase - 1]!.cycles) this.injectCycle(cycle);
+    if (!initial) this.dispatchActionTrigger('rotate');
     const snap = this.cycleManager.snapshot();
     this.events.emit('AZATHOTH_CYCLES_CHANGED', { phase: String(phase), cycles: snap.active.map(c=>c.id), evicted: snap.evicted });
   }
   private setPhase(phase: BossPhase): void {
-    this.cycleManager.clear();
+    // Azathoth's cycles always end on their own clocks, even across a phase.
+    if (this.encounter.boss !== 'AZATHOTH') this.cycleManager.clear();
     this.encounter = { ...this.encounter, phase };
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     this.dispatchActionTrigger('phase-transition');
@@ -199,19 +208,54 @@ export class BossEngine implements IRoundEffect {
       ? this.encounter.phase === 3 && GAME_CONFIG.azathoth.phase3UsesBossOverdrives
       : this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
   }
+  private phaseSpec() { return BOSS_BLUEPRINTS[this.toPatronId(this.encounter.boss)].phases[this.encounter.phase - 1]; }
+  private azathothPatrons(): readonly Exclude<PatronId, 'Azathoth'>[] {
+    const count = this.encounter.phase === 1 ? 2 : this.encounter.phase === 2 ? 3 : 6;
+    return Array.from({ length: count }, (_, offset) => PATRON_ORDER[(Math.max(0, this.azRotationIndex) + offset) % 6]!);
+  }
+  private patrons(): BossSnapshot['patrons'] {
+    if (this.encounter.boss !== 'AZATHOTH') return { [this.toPatronId(this.encounter.boss)]: Math.min(2, this.encounter.phase) as 1 | 2 };
+    return Object.fromEntries(this.azathothPatrons().map(patron => [patron, this.encounter.phase === 1 ? 1 : 2]));
+  }
+  private playFrom(pool: readonly InterventionSpec[]): void {
+    const ready = pool.filter(item => this.isReady(item));
+    if (ready.length) this.play(this.rng.pick(ready));
+  }
+  private isReady(item: InterventionSpec): boolean {
+    return (this.cooldowns.get(item.id) ?? 0) <= this.clockMs && (!item.nightmareOnly || this.difficultyProfile === 'nightmare_insanity');
+  }
+  private play(item: InterventionSpec): void {
+    // The cooldown starts first, so a trick that causes its own trigger cannot loop.
+    this.cooldowns.set(item.id, this.clockMs + (item.cooldownMs ?? 0));
+    if (item.id === 'severed-thread') this.interventionRemainingMs = 0;
+    this.events.emit('BOSS_INTERVENTION', { boss: this.encounter.boss, phase: this.encounter.phase, id: item.id === 'final-tithe' ? 'pay-to-win' : item.id, label: item.label, text: item.text });
+  }
   private dispatchActionTrigger(trigger: string): void {
-    const spec = BOSS_BLUEPRINTS[this.toPatronId(this.encounter.boss)].phases[this.encounter.phase - 1];
-    for (const intervention of spec?.interventions ?? []) {
-      if (intervention.trigger !== trigger || intervention.id === 'pay-to-win' && this.difficultyProfile !== 'nightmare_insanity') continue;
-      this.events.emit('BOSS_INTERVENTION', { boss: this.encounter.boss, phase: this.encounter.phase, id: intervention.id, label: intervention.label, specStatus: intervention.specStatus });
-    }
+    for (const item of this.phaseSpec()?.interventions ?? []) if (item.trigger === trigger && this.isReady(item)) this.play(item);
   }
   private toPatronId(boss: BossId): PatronId { return ({ LILITH:'LoL', CTHULHU:'CoC', TECH:'ToT', HASTUR:'CoH', DAGON:'TB', NYARLATHOTEP:'NN', AZATHOTH:'Azathoth' } as const)[boss]; }
+  /** A lone patron runs one cycle at a time and hands over by the rulebook's arrows. */
   private applyBossCycles(): void {
-    const phase = this.encounter.phase;
-    for (const cycle of BOSS_BLUEPRINTS[this.toPatronId(this.encounter.boss)].phases[phase - 1]?.cycles ?? []) this.cycleManager.inject(cycle, phase as 1|2|3, this.difficultyProfile);
+    const first = this.phaseSpec()?.cycles[0];
+    if (first) this.injectCycle(first);
+    this.publishCycles();
+  }
+  private chainFrom(id: string): void {
+    const next = cycleSpec(id)?.next ?? [];
+    for (const candidate of this.rng.shuffle([...next, id].filter((item, index, all) => all.indexOf(item) === index && (item !== id || next.includes(id))))) {
+      const spec = cycleSpec(candidate);
+      if (spec && this.injectCycle(spec)) return;
+    }
+    const same = cycleSpec(id);
+    if (same) this.injectCycle(same);
+  }
+  private injectCycle(spec: CycleSpec): boolean {
+    const low = spec.minMs ?? spec.durationMs;
+    return this.cycleManager.inject(spec, this.encounter.phase, this.difficultyProfile, false, low < spec.durationMs ? this.rng.int(low, spec.durationMs + 1) : spec.durationMs);
+  }
+  private publishCycles(): void {
     const snapshot = this.cycleManager.snapshot();
-    this.events.emit('BOSS_CYCLE_STATE', { active: snapshot.active.map(({id,remainingMs,priority,pinned})=>({id,remainingMs,priority,pinned})), evicted: snapshot.evicted });
+    this.events.emit('BOSS_CYCLE_STATE', { active: snapshot.active.map(({ id, remainingMs, priority, pinned }) => ({ id, remainingMs, priority, pinned })), evicted: snapshot.evicted });
   }
 }
 

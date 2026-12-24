@@ -178,7 +178,7 @@ Tier counts: Common: 7 · Uncommon: 16 · Rare: 22 · Mythic: 8 · Legendary: 9 
 
 #### Cthulhu pool (1)
 
-- **🌊 Tidal Ward** — `TIDAL_WARD` · BOON · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; 16 Souls; per-stack stat deltas: invulnerabilitySeconds +0.75. **In-game behavior:** Adds three quarters of a second of target safety per copy after a squid effect, and makes coral hazards easier to click. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`.
+- **🌊 Tidal Ward** — `TIDAL_WARD` · BOON · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; 16 Souls; per-stack stat deltas: invulnerabilitySeconds +0.75. **In-game behavior:** Adds three quarters of a second of target safety per copy after a squid effect, and coral has to be clicked 3 px closer per copy before it grabs a Heart.
 
 #### The God-Machine pool (1)
 
@@ -268,7 +268,7 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 24 · Mythic: 10 · Legendary: 
 
 #### SCANNER pool (1)
 
-- **📺 Static Flicker** — `STATIC_FLICKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; per-stack stat deltas: scannerDelaySeconds +0.2. **In-game behavior:** Switches the scanner to category mode and delays clue updates by 0.2 seconds per copy. **Wiring:** Data-driven: ModifierRuntime scales the declared deltas by owned stacks and the corresponding simulation/UI reads those stat keys. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`, `src/ui/BottomScanner.tsx`.
+- **📺 Static Flicker** — `STATIC_FLICKER` · BLIGHT · Other group · SCANNER scope · pool SCANNER · Common; **parameters:** stack cap x5; no catalog Soul cost; temporary=false; per-stack stat deltas: scannerDelaySeconds +0.2. **In-game behavior:** Switches the scanner to category mode, delays clue updates by 0.2 seconds per copy, and blanks the scanner for a third of a second on a steady beat: every 2.5 seconds, half a second sooner per extra copy. True Sight Matrix and Crisp Telemetry stop the blanks.
 
 ### Uncommon (15)
 
@@ -373,11 +373,11 @@ Tier counts: Common: 11 · Uncommon: 14 · Rare: 24 · Mythic: 10 · Legendary: 
 
 - **🐙 Tent-So-Cruel** — `TENT_SO_CRUEL` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x2; no catalog Soul cost; temporary=false. **In-game behavior:** Activates five Squid/Octopus overlays; with Fecundity, the second stack adds two overlays and speeds their cadence. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`, `src/modifiers/DraftManager.ts`.
 
-- **🦑 Abyssal Swarm** — `ABYSSAL_SWARM` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Automatically activates Tent-So-Cruel, keeps squid and octopus overlays visible longer per copy, and shortens the post-tentacle safety period per copy. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/modifiers/DraftManager.ts`.
+- **🦑 Abyssal Swarm** — `ABYSSAL_SWARM` · BLIGHT · Other group · GOD_SPECIFIC scope · pool Cthulhu · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Automatically activates Tent-So-Cruel. Each copy keeps squid and octopus overlays visible a quarter longer and shortens the post-tentacle safety period by a fifth.
 
 #### The God-Machine pool (1)
 
-- **🔴 The Machine is a Deadly Laser** — `THE_MACHINE_IS_A_DEADLY_LASER` · BLIGHT · Other group · GOD_SPECIFIC scope · pool The God-Machine · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every 2.0 / 1.8 / 1.6 seconds, a faint laser warning appears for half a second before it sweeps across the field. If the active laser crosses the mouse cursor, it adds one third of a Heart in corruption. **Wiring:** Event-driven: modifier-specific round, mechanic, shop/draft, or UI handler; no scalar stat delta declared. **Code path:** `src/core/RoundEngine.ts`.
+- **🔴 The Machine is a Deadly Laser** — `THE_MACHINE_IS_A_DEADLY_LASER` · BLIGHT · Other group · GOD_SPECIFIC scope · pool The God-Machine · Mythic; **parameters:** stack cap x3; no catalog Soul cost; temporary=false. **In-game behavior:** Every 3.0 / 2.6 / 2.2 seconds, a faint laser warning appears in one half of the field for half a second, then sweeps across it. The laser takes the upper half, then the lower half, in turn. If it crosses the mouse cursor, it adds one third of a Heart in corruption.
 
 #### Nyarlathotep pool (3)
 
@@ -447,7 +447,7 @@ Relevant regression files include `src/core/RoundEngine.test.ts`, `src/modifiers
 
 The editor's selected-floor snapshot drives its counters, inventory/socket trays, and placed-part controls. Its part inventory count includes all unplaced items, with Blights counted separately; only placed items appear in transform/Remove rows or on the canvas. Floor 2 Boon point labels consistently show their doubled value in the inventory, controls, and canvas.
 
-Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and placed parts are not mounted there. Floor 1's four default bumpers and all acquired Boon and Blight parts appear as unplaced Floor 2 part copies; its active or removed sockets appear in Floor 2's socket inventory. Restore/place those copies onto Floor 2 to build its independent layout; newly acquired parts and newly added Floor 1 sockets are also added to the corresponding Floor 2 inventory. The `ceil(N / 2)` quota counts all part copies, including the four default bumpers, and excludes sockets.
+Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and placed parts are not mounted there. Floor 1's four default bumpers and all acquired Boon and Hexes appear as unplaced Floor 2 part copies; its active or removed sockets appear in Floor 2's socket inventory. Restore/place those copies onto Floor 2 to build its independent layout; newly acquired parts and newly added Floor 1 sockets are also added to the corresponding Floor 2 inventory. The `ceil(N / 2)` quota counts all part copies, including the four default bumpers, and excludes sockets.
 
 ## TEST cult and experimental rules
 
@@ -471,7 +471,7 @@ Floor 2 opens with an empty canvas: Floor 1's sockets, default bumpers, and plac
 
 **Borrowed Seconds** (`MINIGAME_TIME_DILATION`) is a Legendary, x3 active Boon: activate it from its HUD button to slow Pool and Pinball timers and simulation movement by 20% per stack (up to 60%) for three seconds. It can be activated once per cooldown; cooldown duration is the encounter's initial target-expiry duration.
 
-**8-Ball Blight** — `EIGHT_BALL_BLIGHT` · BLIGHT · Other group · GLOBAL scope · Common; stack cap x5. Without this companion Blight the 8-ball scores normally at any point. With it, pocketing the 8 before the other object balls costs one Heart and restarts the round with the remaining Hearts.
+**8-Ball Blight** — `EIGHT_BALL_BLIGHT` · BLIGHT · Other group · GLOBAL scope · Common; stack cap x1. Without this companion Blight the 8-ball scores normally at any point. With it, pocketing the 8 before the other object balls costs one Heart and restarts the round with the remaining Hearts.
 
 - Pinball Speed Kick is a swept, pass-through trigger that adds velocity along the ball’s current travel direction. Directional Boost Rail is also pass-through; its rotated and flipped orientation sets the ball’s direction while preserving speed and applying the Floor 2 1.5× movement kick. Both parts are available in the board editor and expose their behavior through the standard scanner hover preview.
 

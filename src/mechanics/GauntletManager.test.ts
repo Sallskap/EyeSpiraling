@@ -34,7 +34,7 @@ describe('GauntletManager', () => {
     const boss = new BossEngine('homecoming-entry', new EventBus(), undefined, ['BRISK_DECAY'], true);
     boss.start('HASTUR', started.remainingMs);
     expect(boss.snapshot().phase).toBe(2);
-    expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(2);
+    expect(boss.snapshot().patrons).toEqual({ CoH: 2 });
   });
   it('starts at an arbitrary remaining time selected by the Homecoming slider', () => {
     const manager = new GauntletManager();

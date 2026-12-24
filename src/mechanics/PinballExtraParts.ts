@@ -87,7 +87,9 @@ export class PinballExtraParts {
   of(id: number): PartMemory { let m = this.memory.get(id); if (!m) this.memory.set(id, m = fresh()); return m; }
   /** Broken walls and savers stay gone until the next round. */
   broken(part: PinballPart): boolean { const limit = { POCKET_SAVER: 2, FRAGILE_WALL: 2, BARRIER_TAPE: 3 }[part.type as string]; return limit !== undefined && (this.memory.get(part.id)?.hits ?? 0) >= limit; }
-  isMuted(part: PinballPart): boolean { return this.muted.has(part.id); }
+  /** Circle Hex-again switches every Charm off at once. */
+  charmsOff = false;
+  isMuted(part: PinballPart): boolean { return this.muted.has(part.id) || this.charmsOff && part.kind === 'BOON'; }
   /** A working Pocket saver on the same socket plugs a hole. */
   covered(part: PinballPart): boolean { return isHolePart(part.type) && this.host.board.floors[this.host.floor].some(q => q.type === 'POCKET_SAVER' && q.placed && q.attachmentPointId === part.attachmentPointId && !this.broken(q) && !this.muted.has(q.id)); }
   decayValue(part: PinballPart): number { return this.memory.get(part.id)?.value ?? 500; }
@@ -121,7 +123,7 @@ export class PinballExtraParts {
     const parts = this.host.board.floors[this.host.floor], sockets = this.host.board.getAttachmentPoints(this.host.floor);
     let total = points;
     if (part.type !== 'CIRCUIT_LINK') for (const wire of parts) {
-      if (!wire.placed || wire.type !== 'CIRCUIT_LINK' || this.muted.has(wire.id)) continue;
+      if (!wire.placed || wire.type !== 'CIRCUIT_LINK' || this.isMuted(wire)) continue;
       const ends = [wire.attachmentPointId, secondSocket(wire, sockets)?.id], mine = ends.indexOf(part.attachmentPointId);
       if (mine < 0 || !parts.some(p => p.placed && p.kind === 'BOON' && p.type !== 'CIRCUIT_LINK' && p.attachmentPointId === ends[1 - mine])) continue;
       total += (wire.points ?? 0) * (wire.floor === 2 ? 2 : 1); this.of(wire.id).t = this.time;
@@ -179,7 +181,7 @@ export class PinballExtraParts {
       const m = this.of(part.id);
       // A Decay bumper heals on its own clock, wherever the ball is.
       if (part.type === 'DECAY_BUMPER' && m.value < 500 && this.time - m.t > 10) m.value = 500;
-      if (this.muted.has(part.id) || this.broken(part) || this.covered(part)) { m.inside = false; continue; }
+      if (this.isMuted(part) || this.broken(part) || this.covered(part)) { m.inside = false; continue; }
       this.touch(part, m, dt, extraPartLine(part, sockets, part.type === 'SPINNING_SWEEPER' ? this.sweeperTurn(part) : 0));
       if (this.caughtBy !== null) return;
     }

@@ -143,3 +143,22 @@ The checked catalog contains 64 regular Boons and 67 regular Blights (131 total)
 - Arcing Barrage grants temporary x1 Thickened Membrane, Double Bubble, and Popit-Girl! through the runtime while its combo is active; Sigil Sever or Proliferating Swarm suppress those grants. Under Inversion, the target-spawn caller adds ten intruders per G. Harpoon cadence is one second, Chain Lightning remains on the ordinary spawn path, Yarnball remains attached to its component, and Pop Helper uses G extra helpers with a 0.5-second cadence floor and intruder priority.
 - Girly Pop Galvanic adds a per-second Jitter roll, cardinal coral movement, spiral drift, coral/tendril deflection, tentacle hops, and bubble-layer rolls to tick, coral-cross, corner-sweep, and jitter-teleport callers. Mirage Flock removes the ambient cap, marks spawned ambients/decoys as Mirror Mirage, and handles miss-driven next-wave intruders and ambients. Static Spotter, Reticle Lock, and Proliferating Swarm publish their visual, expiry, and round quota effects from tick/target/round hooks.
 - Chaotic Decay requests G temporary Blight synergies at round start and requests temporary x3 Volatile Deck at G=3. DraftManager stores them under a round token and removes them when the round ends. Fevered Whispers corruption is doubled under the combo and Lazing Chaos uses the combo G duration. The live modifier randomizer performs both side rolls under the combo and applies the 10%/5% cross-side conversion rolls.
+
+## 2026-12-24 audit
+
+Fixed stubs and partial effects:
+
+- Arcing Barrage looked its three Blights up as Boons and granted nothing.
+- Overpressure only widened bubbled targets; it now widens every target.
+- Monochrome Lens x3, Abyssal Swarm's per-copy timings and Tidal Ward's coral clause had text but no code.
+- Cursor Pin was not armed when gained mid-round. Blights that switch a mechanic on or off mid-round now do so with the next wave.
+- Static Flicker only delayed the clue; it now also blanks the scanner on a fixed beat (`GAME_CONFIG.staticFlicker`, `RoundSnapshot.scannerFlicker`). True Sight Matrix and Crisp Telemetry stop it, Blindspot x3 overrides them, and Seal Breaker and Blind Horizon stack with it.
+- 8-Ball Blight allowed five copies with no added effect; the cap is now one.
+- White King's Gambit unlocked Pool instead of Chess. Any side-game Blight now brings its own game however it arrives.
+- Nyarlathotep's shuffle drew only from the three Boons on offer and left stack counts wrong; it now redraws each item from its own tier.
+
+Balance: the Deadly Laser crossed the whole field every 2 seconds and could not be dodged. It now takes one half at a time, every 3.0 / 2.6 / 2.2 seconds.
+
+Gating: `PREREQUISITES_BY_ID` holds Boons back until their side game, mechanic or Blight is in play. Same-side dependencies still arrive with their activator. Bosses never hand out side games.
+
+Still missing: the four `RESERVED_MODIFIER_SLOTS` for Dagon & Brotherhood have no content.

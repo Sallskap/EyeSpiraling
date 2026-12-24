@@ -64,11 +64,19 @@ const SPEC_ID_ALIASES: Readonly<Record<string, string>> = {
 };
 const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   TIMECUNDITY: 'Fecundity', TWIN_RESONANCE: 'Fecundity', WILD_PROLIFERATION: 'Fecundity',
-  DOUBLE_BUBBLE: 'Girly-Pop', FROM_THE_SHALLOWS: 'Girly-Pop', SOAP_NEEDLE: 'Girly-Pop',
+  THICKENED_MEMBRANE: 'Girly-Pop', DOUBLE_BUBBLE: 'Girly-Pop', FROM_THE_SHALLOWS: 'Girly-Pop', SOAP_NEEDLE: 'Girly-Pop',
   ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
   ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',
   NARROWED_DECOY_TUNING: 'OddOut',
   EYED_SPIRAL: 'EyeSpy',
+};
+/** Boons that do nothing until something else is in play. `Any` minigame means Pinball, Chess or Pool. */
+const PREREQUISITES_BY_ID: Readonly<Record<string, NonNullable<IModifierDefinition['prerequisites']>>> = {
+  CHESTER_BACKLINE_BOON: { minigame: 'Chess' }, CHESTER_PAWN_BOON: { minigame: 'Chess' }, CHESTER_RANDOM_PROMOTION_BOON: { minigame: 'Chess' },
+  POOL_DRAG_REDUCTION: { minigame: 'Pool' }, POOL_BALL_BOUNCE: { minigame: 'Pool' }, POOL_WALL_BOUNCE: { minigame: 'Pool' },
+  PINBALL_PARTS_BOON: { minigame: 'Pinball' }, PINBALL_SECOND_FLOOR_BOON: { minigame: 'Pinball' }, MINIGAME_TIME_DILATION: { minigame: 'Any' },
+  QUADRANT_LOCK: { mechanic: 'Spot the Difference' }, MONOCHROME_LENS: { mechanic: 'Spot the Difference' },
+  TIDAL_WARD: { hazard: 'TENT_SO_CRUEL', orCult: 'CTHULHU' }, R_LYEH_BENEDICTION: { hazard: 'BUBBLE_DRIFT', orCult: 'CTHULHU' },
 };
 /** Mechanics in this registry are introduced by these owned Blights. Modifiers tagged
  * with the mechanic genuinely consume that mechanic; polarity decides gating/grants. */
@@ -105,6 +113,7 @@ function addRuntimeDeltas<T extends IModifierDefinition>(items: readonly T[]): r
     return {
       ...item, id,
       ...(item.mechanic || !MECHANIC_BY_ID[id] ? {} : { mechanic: MECHANIC_BY_ID[id], thematic: false }),
+      ...(PREREQUISITES_BY_ID[id] ? { prerequisites: PREREQUISITES_BY_ID[id] } : {}),
       statDeltas: { ...item.statDeltas, ...runtimeDeltas },
       ...(expiryDeltaSeconds !== undefined ? { expiryDeltaSeconds } : {}),
       ...(roundTimerDeltaSeconds !== undefined ? { roundTimerDeltaSeconds } : {}),
@@ -196,11 +205,12 @@ export function isModifierEligible(modifier: IModifierDefinition, context: { hom
   }
   if (modifier.scope === 'SCANNER' || SHOP_PREREQUISITE_EXEMPT_IDS.has(modifier.id) || modifier.thematic) return true;
   const requirements = modifier.prerequisites;
-  if (requirements) {
+  if (requirements && !(requirements.orCult && requirements.orCult === context.cult)) {
     if (requirements.mechanic && !(context.mechanics ?? []).includes(requirements.mechanic)
       && CULT_FOR_MECHANIC[requirements.mechanic] !== context.cult
       && !(modifier.scope === 'GOD_SPECIFIC' && requirements.mechanic === context.boss)) return false;
-    if (requirements.minigame && !(context.minigames ?? []).includes(requirements.minigame)) return false;
+    const games = context.minigames ?? [];
+    if (requirements.minigame && (requirements.minigame === 'Any' ? !games.length : !games.includes(requirements.minigame))) return false;
     if (requirements.boss && context.boss !== requirements.boss && CULT_FOR_MECHANIC[requirements.boss] !== context.cult) return false;
     if (requirements.hazard && !(context.hazards ?? []).includes(requirements.hazard)) return false;
   }

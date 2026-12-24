@@ -8,7 +8,7 @@ describe('minigame active ability HUD integration', () => {
   it('exposes an activation control and applies the shared slow factor to Pool and Pinball ticks', () => {
     expect(app).toContain('Activate Borrowed Seconds');
     expect(app).toContain('expiryTimerStartDuration = targetExpiryMs(encounter)');
-    expect(app).toContain('pool.tick(minigameDelta * nonPinballDrainScale)');
+    expect(app).toContain('pool.tick(minigameDelta)');
     expect(app).toContain('pinball.tick(minigameDelta)');
     expect(app).toContain('chess.validTargetCleared(minigameAbilityRef.current.active ? minigameSlowFactor(slowStacks) : 1)');
     expect(app).toContain('COOLDOWN');

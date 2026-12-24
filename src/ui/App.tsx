@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { assetRegistry, emojiAssetId, registerEmojiAssets } from '../assets/AssetRegistry';
+import { BossCyclePanel } from './BossCyclePanel';
 import { GAME_CONFIG, dagonNonPinballDrainMultiplier, targetExpiryMs } from '../config/GameConfig';
 import { GameStateMachine } from '../core/GameStateMachine';
 import { EventBus } from '../core/EventBus';
@@ -72,7 +73,7 @@ const emptyRound: RoundSnapshot = {
   modeComposition: { std: false, oddOut: false, eyeSpy: false, activeCount: 0, composed: false, spatialLayer: null, targetLayer: null, scannerLayer: null, clickDamageToCorruption: false },
   status: 'READY', cult: 'LILITH', roundNumber: 1, hearts: GAME_CONFIG.hearts.max, maximumHearts: GAME_CONFIG.hearts.max,
   souls: GAME_CONFIG.shop.initialSouls, roundRemainingMs: 0, roundDurationMs: GAME_CONFIG.standardRound.durationMs, targetRemainingMs: 0, intrudingSpawnRemainingMs: 0, oddOutSpawnRemainingMs: 0, doubleAgentSpawnRemainingMs: 0, target: null, additionalTargets: [], scannerAdditionalTargets: [], targets: [], ambient: [], lastOutcome: '',
-  scannerClue: 'COLOR', scannerVisible: true, scannerOddOutVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', synergyMaskedBadges: [], directionalClueMasked: false, scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, laserTelegraphing: false, unlockDirection: null, unlockProgress: 0, unlockHandleRadiusPx: 36, canvasBlur: 0, coralLineY: null, coralLine: null, cornerTendrilProgress: null, cornerTendrilTelegraph: false, heartTentacled: false, activeSynergies: [],
+  scannerClue: 'COLOR', scannerVisible: true, scannerOddOutVisible: true, scannerOpacity: 0, corruption: 0, scannerHint: '', synergyMaskedBadges: [], directionalClueMasked: false, scannerUsesTaxonomy: false, scannerOddOutClues: null, scannerEmoji: null, splitField: false, quadrantSplit: false, cursorLocked: false, laserX: null, laserTelegraphing: false, laserHalf: 'UPPER', scannerFlicker: null, coralReachPx: 12, unlockDirection: null, unlockProgress: 0, unlockHandleRadiusPx: 36, canvasBlur: 0, coralLineY: null, coralLine: null, cornerTendrilProgress: null, cornerTendrilTelegraph: false, heartTentacled: false, activeSynergies: [],
 };
 
 function DragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElement>; label: string }) {
@@ -114,7 +115,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [bossPrompt, setBossPrompt] = useState<{ id: BlockingModalId; expiresAt: number } | null>(null);
   const [puzzlePrisonActive, setPuzzlePrisonActive] = useState(false);
-  const [hasturViewportFlip, setHasturViewportFlip] = useState(false);
+  const [hollowEnding, setHollowEnding] = useState(false);
   const [bossHud, setBossHud] = useState<{ phase: number; overdrive: boolean } | null>(null);
   const [shopOverlayOpen, setShopOverlayOpen] = useState(false);
   const [vaultProtectionOpen, setVaultProtectionOpen] = useState(false);
@@ -178,6 +179,11 @@ export function App() {
     board.seedBlightsForRound(`${mode}:${chosen}:${shopRound}`, requiredPinballBlights(chosen, shopRound));
     setMinigameVersion(version => version + 1);
   };
+  /** Hands the live cycles and patrons to the field in one place, so no listener can leave half of it behind. */
+  const syncBossRules = (paused = bossModalGateRef.current.paused) => {
+    const boss = bossRef.current?.snapshot(), setup = runSetupRef.current;
+    if (boss) engineRef.current?.setBossCycleState(boss.activeCycles.map(cycle => cycle.id), paused, { patrons: boss.patrons, azathoth: boss.boss === 'AZATHOTH', homecoming: !!setup?.isGauntlet });
+  };
   const closeBossPrompt = (accepted: boolean) => {
     const current = bossPrompt;
     if (!current) return;
@@ -187,7 +193,7 @@ export function App() {
     const next = gate.snapshot().active;
     setBossPrompt(next ? { id: next.id, expiresAt: Date.now() + next.expiresAt - gate.snapshot().now } : null);
     const stillPaused = gate.paused;
-    engineRef.current?.setBossCycleState(bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? [], stillPaused);
+    syncBossRules(stillPaused);
     if (!stillPaused) { pausedRef.current = false; setPaused(false); }
   };
   useEffect(() => {
@@ -197,8 +203,9 @@ export function App() {
       gate.tick(250);
       const active = gate.snapshot().active;
       if (active?.id !== bossPrompt.id) {
+        engineRef.current?.resolveBossPrompt(bossPrompt.id, false); // No answer counts as no.
         setBossPrompt(active ? { id: active.id, expiresAt: Date.now() + active.expiresAt - gate.snapshot().now } : null);
-        if (!active) { engineRef.current?.setBossCycleState(bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? [], false); pausedRef.current = false; setPaused(false); }
+        if (!active) { syncBossRules(false); pausedRef.current = false; setPaused(false); }
       }
     }, 250);
     return () => window.clearInterval(interval);
@@ -252,7 +259,7 @@ export function App() {
     if (!poolStacks) poolRef.current = null;
     else if (poolRef.current?.stacks !== poolStacks || poolRef.current.eightBallBlight !== eight || poolRef.current.opponentBlight !== poolOpponent || poolRef.current.pockets.length !== Math.max(1, 6 - Math.min(5, pocketRemovalStacks)) || poolRef.current.physics.dragStacks !== dragStacks || poolRef.current.physics.ballBounceStacks !== ballBounceStacks || poolRef.current.physics.wallBounceStacks !== wallBounceStacks || round.roundNumber !== poolRoundRef.current) {
       poolRef.current = new PaulPoolGame(poolStacks, eight, () => {
-        if (firstTriggerGateRef.current.trigger === null) engineRef.current?.loseExternalHearts(1);
+        if (firstTriggerGateRef.current.trigger === null) loseHeartToBoard(1);
       }, amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'), () => {
         if (firstTriggerGateRef.current.claim('POOL_LOSS')) restartCurrentRound(engineRef.current?.snapshot().hearts);
       }, { dragStacks, ballBounceStacks, wallBounceStacks }, poolOpponent, pocketRemovalStacks);
@@ -300,6 +307,7 @@ export function App() {
   const pinballShopOpenRef = useRef(shopOverlayOpen);
   pinballMenuOpenRef.current = showMenu;
   pinballShopOpenRef.current = shopOverlayOpen;
+  const puzzlePrisonRef = useRef(false);
   const bossPhaseRef = useRef(0);
   const nyarlaRandomizeMsRef = useRef(0);
   const nyaRcolepticScheduleRef = useRef<NyaRcolepticSchedule>(initialNyaRcolepticSchedule);
@@ -379,17 +387,18 @@ export function App() {
             }
             const ability = minigameAbilityRef.current;
             const minigameDelta = fixedStep * (ability.active ? minigameSlowFactor(currentModifierEntries().filter(entry => entry.modifier.id === 'MINIGAME_TIME_DILATION').length) : 1);
-            const bossAtStep = bossRef.current?.snapshot();
-            const nonPinballDrainScale = bossAtStep?.boss === 'DAGON'
-              ? dagonNonPinballDrainMultiplier(bossAtStep.phase, !!runSetupRef.current?.isGauntlet) : 1;
             engineRef.current.tick(fixedStep);
-            const currentBoss = bossRef.current?.snapshot();
-            const dagonPoolPause = currentBoss?.boss === 'DAGON' && !!poolRef.current && poolRef.current.outcome === 'PLAYING';
-            engineRef.current.setDagonPoolPaused(dagonPoolPause);
-            engineRef.current.setChamberClockPaused(!!chessRef.current?.chamberClockPaused || dagonPoolPause);
+            const bossNow = bossRef.current?.snapshot();
+            const brotherhood = bossNow?.patrons.TB ?? 0;
+            const boards = engineRef.current.bossBoards;
+            engineRef.current.setChamberClockPaused(!!chessRef.current?.chamberClockPaused && !bossNow);
+            chessRef.current?.setRuleShift(boards.ruleShift);
             const pool = poolRef.current;
             if (pool && engineRef.current.snapshot().status === 'ACTIVE') {
-              pool.tick(minigameDelta * nonPinballDrainScale);
+              pool.setRuleShift(boards.ruleShift);
+              pool.tick(minigameDelta);
+              if (brotherhood && bossNow && pool.drainBossScore(minigameDelta, boards.poolDrain * dagonNonPinballDrainMultiplier(bossNow.phase, !!runSetupRef.current?.isGauntlet))) loseHeartToBoard(1);
+              if (pool.consumeMissedTurn()) engineRef.current.bossTrigger('drain');
               if (pool.outcome === 'CLEAR' && !handledPoolOutcomesRef.current.has(pool) && firstTriggerGateRef.current.trigger === null) {
                 handledPoolOutcomesRef.current.add(pool);
                 resolveFirstMinigameTrigger(0, 'POOL_WIN');
@@ -426,14 +435,12 @@ export function App() {
               }
             }
             const bossPatternScale = bossRef.current?.snapshot().boss === 'AZATHOTH' ? engineRef.current?.bossPatternCadenceScale() ?? 1 : 1;
-            bossRef.current?.tick(fixedStep, bossPatternScale);
+            bossRef.current?.tick(fixedStep, bossPatternScale, engineRef.current.roundRemainingMs);
             const bossSnapshot = bossRef.current?.snapshot();
             if (bossSnapshot?.boss === 'NYARLATHOTEP') {
               if (bossSnapshot.phase !== bossPhaseRef.current) {
                 if (bossSnapshot.phase === 2) {
-                  shopRef.current?.randomizeInventory();
-                  const items = shopRef.current?.inventory();
-                  if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+                  shuffleInventory();
                 }
                 bossPhaseRef.current = bossSnapshot.phase;
                 nyarlaRandomizeMsRef.current = 0;
@@ -442,9 +449,7 @@ export function App() {
                 const shuffleIntervalMs = GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs;
                 if (nyarlaRandomizeMsRef.current >= shuffleIntervalMs) {
                   nyarlaRandomizeMsRef.current -= shuffleIntervalMs;
-                  shopRef.current?.randomizeInventory();
-                  const items = shopRef.current?.inventory();
-                  if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
+                  shuffleInventory();
                 }
               }
             }
@@ -458,7 +463,10 @@ export function App() {
               pinball.setEnabled(simulationAllowed);
               if (simulationAllowed) {
                 const boss = bossRef.current?.snapshot();
-                if (boss?.boss === 'DAGON') pinball.baseDrainRatePerSecond = boss.passiveDrainPerSecond;
+                const drainRate = (boss?.passiveDrainPerSecond ?? 0) * boards.pinballDrain;
+                if (drainRate > 0 && pinball.baseDrainRatePerSecond === 0) pinball.score = Math.max(pinball.score, GAME_CONFIG.dagon.startingPoints);
+                pinball.baseDrainRatePerSecond = drainRate;
+                pinball.setBossRules(boards);
                 const wasCaught = pinball.ballCaught;
                 pinball.tick(minigameDelta);
                 if (pinball.ballCaught !== wasCaught) { setPinballEditMode(pinball.ballCaught); if (!pinball.ballCaught) setPlacingPinballPart(null); setMinigameVersion(version => version + 1); }
@@ -466,7 +474,11 @@ export function App() {
                 const soulMilestones = pinball.consumeSoulMilestones();
                 if (soulMilestones) engineRef.current.awardSouls(soulMilestones, 'PINBALL');
                 const heartLosses = pinball.consumeHeartLosses();
-                if (heartLosses) engineRef.current.loseExternalHearts(heartLosses);
+                if (heartLosses) loseHeartToBoard(heartLosses);
+                for (const event of pinball.consumeBossEvents()) {
+                  if (event === 'flipped-gain' || event === 'flipped-loss') { signSurgeRef.current = event === 'flipped-gain' ? 15 : -15; engineRef.current.bossTrigger('flipped-hit'); }
+                  else engineRef.current.bossTrigger(event);
+                }
               }
             }
             ability.tick(fixedStep);
@@ -489,6 +501,19 @@ export function App() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  const signSurgeRef = useRef(15);
+  /** Side games cost Hearts, except while RuleFlip turns losing into winning. */
+  const loseHeartToBoard = (amount: number) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (engine.bossBoards.ruleFlip) engine.awardSouls(1 + Math.floor(Math.random() * 15), 'RULEFLIP');
+    else engine.loseExternalHearts(amount);
+  };
+  const shuffleInventory = () => {
+    shopRef.current?.randomizeInventory();
+    engineRef.current?.setModifiers(currentModifierEntries());
+    syncInventory();
+  };
   const transitionTo = (next: GameState) => {
     if (machineRef.current.state !== next) machineRef.current.transition(next);
     if (next === 'SHOP') setPinballShopOffers(rollPinballBoonOffers());
@@ -516,10 +541,10 @@ export function App() {
     setSeed(nextSeed);
     const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, roundEvents, undefined, BLIGHT_CATALOG.map(item => item.id), isGauntlet || isAzathoth, () => shopRef.current?.eligibleBlightIds() ?? BLIGHT_CATALOG.map(item => item.id)) : null;
     const initialRemainingMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : undefined;
-    if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = 1; nyarlaRandomizeMsRef.current = 0; }
+    if (bossEngine) { const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = bossEngine.snapshot().phase; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
-      ? createPinballWidget(isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
+      ? createPinballWidget(isAzathoth || isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     pinball?.beginRound();
     if (pinball) seedPinballShopBlights(chosen, roundNumber, isGauntlet ? 'homecoming' : 'campaign');
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
@@ -536,13 +561,13 @@ export function App() {
       const volatileStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'VOLATILE_DECK').length;
       const protectedBoons = shopRef.current.protectedBoons();
       const preserveOneBoon = protectedBoons.length ? protectedBoons : vaultStacks ? currentInventory?.boons.filter(item => item.id !== 'VAULT_LOCK').slice(0, 1).map(item => item.id) ?? [] : [];
-      shopRef.current.refundAndClearInventory(permanent, preserveOneBoon);
+      shopRef.current.refundAndClearInventory([], preserveOneBoon);
       if (vaultStacks >= 3) soulWalletRef.current.add(100 * Math.max(1, volatileStacks));
       if (soulWalletRef.current.balance < 5) soulWalletRef.current.set(5);
-      shopRef.current.setForcedHazardPicks(GAME_CONFIG.nyarlathotep.forcedHazardPicks);
+      shopRef.current.setForcedHazardPicks(permanent.length);
       setTemporaryHazardIds([]);
       syncInventory();
-      setMessage('Nyarlathotep refunds your inventory. Re-draft Boons and Hazards before the encounter ends.');
+      setMessage(`Nyarlathotep strips your loadout. Pick ${permanent.length} new Blight${permanent.length === 1 ? '' : 's'} and buy your Boons back.`);
     }
     pinballRef.current = pinball;
     if (pinball) applyPinballBoardModifiers(pinball, inventory.boons);
@@ -562,7 +587,7 @@ export function App() {
     const poolOpponent = currentModifierEntries().some(entry => entry.modifier.id === 'POOL_OPPONENT');
     chessRef.current = chesterStacks ? new ChesterChessGame(chesterStacks, undefined, backlineStacks, pawnStacks, opponentWhite ? 'black' : 'white', boonBacklineStacks, boonPawnStacks, promotionStacks) : null;
     poolRef.current = paulStacks ? new PaulPoolGame(paulStacks, eightBallPenalty,
-      () => { if (firstTriggerGateRef.current.trigger === null) engineRef.current?.loseExternalHearts(1); },
+      () => { if (firstTriggerGateRef.current.trigger === null) loseHeartToBoard(1); },
       amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
       () => { if (firstTriggerGateRef.current.claim('POOL_LOSS')) restartCurrentRound(engineRef.current?.snapshot().hearts); }, { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }, poolOpponent, pocketRemovalStacks) : null;
     setPinballView({ score: pinball?.score ?? 0, active: pinball?.isActive ?? false, cooldownMs: 0 });
@@ -624,14 +649,20 @@ export function App() {
       } : {}),
       ...((isBoss && chosen === 'HASTUR') || (isGauntlet && chosen === 'HASTUR') ? { hasturBossEncounter: true } : {}),
       ...(isGauntlet && chosen === 'HASTUR' ? { homecoming: true } : {}),
-      ...(((isBoss || isGauntlet) && chosen === 'CTHULHU' && bossEngine)
-        ? { cthulhuTentaclesActive: () => (bossEngine?.snapshot().phase ?? 0) >= 1 } : {}),
-      onIntruderSpawned: (intruderId) => {
-        const boss = bossEngine?.snapshot();
-        const lilithPhaseOne = boss?.phase === 1 && ((isBoss && chosen === 'LILITH') || (isGauntlet && roundNumber === 1));
-        const spawnRewards = bossEngine?.onIntruderSpawned();
-        if (shopRef.current && spawnRewards) {
-          if (lilithPhaseOne) spawnRewards.temporaryHazards.forEach((id) => shopRef.current?.addTemporaryHazardToInventory(id, intruderId));
+      ...(bossEngine ? { cthulhuTentaclesActive: () => !!bossEngine.snapshot().patrons.CoC } : {}),
+      onBossInventory: action => {
+        const touched = shopRef.current?.applyBossAction(action) ?? 0;
+        if (touched) { engineRef.current?.setModifiers(currentModifierEntries()); syncInventory(); }
+        return touched;
+      },
+      onBossBoard: action => {
+        if (action === 'flip-one-sign') pinballRef.current?.flipOnePart();
+        else if (action === 'move-pocket') poolRef.current?.movePocket();
+      },
+      onIntruderSpawned: (intruderId, primary) => {
+        const spawnRewards = bossEngine?.onIntruderSpawned(primary);
+        if (shopRef.current && spawnRewards && spawnRewards.temporaryHazards.length + spawnRewards.permanentHazards.length) {
+          spawnRewards.temporaryHazards.forEach((id) => shopRef.current?.addTemporaryHazardToInventory(id, intruderId));
           if (isBoss || isGauntlet || isAzathoth) spawnRewards.permanentHazards.forEach((id) => shopRef.current?.addHazardToInventory(id));
           engineRef.current?.setModifiers(currentModifierEntries());
           syncInventory();
@@ -676,7 +707,7 @@ export function App() {
       },
       onTargetExcised: () => {
         bossEngine?.onIntruderCleared();
-        if (bossEngine?.snapshot().boss === 'DAGON' && bossEngine.snapshot().phase === 1) {
+        if (bossEngine?.snapshot().patrons.TB && (bossEngine.snapshot().phase === 1 || isAzathoth)) {
           pinball?.addScore(GAME_CONFIG.dagon.p1ExciseBonusPoints);
           if (pinball?.consumeScoreThreshold()) resolveFirstMinigameTrigger(0);
         }
@@ -689,6 +720,7 @@ export function App() {
           else if (!handledChessOutcomes.has(chess) && result === 'CHECKMATE_LOSS' && firstTriggerGateRef.current.claim('CHESS_LOSS')) {
             handledChessOutcomes.add(chess);
             const losingEngine = engineRef.current;
+            if (losingEngine?.bossBoards.ruleFlip) { chess.reset(); handledChessOutcomes.delete(chess); firstTriggerGateRef.current.reset(); losingEngine.awardSouls(chess.rewardSouls, 'RULEFLIP'); return; }
             losingEngine?.loseExternalHearts(1);
             const remainingHearts = losingEngine?.snapshot().hearts;
             window.setTimeout(() => restartCurrentRound(remainingHearts), 0);
@@ -715,7 +747,7 @@ export function App() {
         }
         if (isAzathoth) {
           shopRef.current?.clearInventory(); syncInventory();
-          gauntletRef.current?.finishAzathoth(engineRef.current?.snapshot().hearts ?? 0, true);
+          gauntletRef.current?.finishAzathoth(engineRef.current?.endedByFlippedRules ? 1 : engineRef.current?.snapshot().hearts ?? 0, true);
           transitionTo('TRUE_GOOD_END');
           setMessage('The Final Stage is complete.');
           return;
@@ -724,7 +756,7 @@ export function App() {
           shopRef.current?.clearTemporaryHazards(); setTemporaryHazardIds([]);
           const items = shopRef.current?.inventory();
           if (items) setInventory({ boons: items.boons.map((item) => item.id), hazards: items.hazards.map((item) => item.id) });
-          const progress = gauntletRef.current?.finishRound(engineRef.current?.snapshot().hearts ?? 0);
+          const progress = gauntletRef.current?.finishRound(engineRef.current?.endedByFlippedRules ? 1 : engineRef.current?.snapshot().hearts ?? 0);
           if (progress?.step === 'AZATHOTH') {
             transitionTo('AZATHOTH');
             setMessage('Six rounds survived. Azathoth awaits.');
@@ -764,7 +796,9 @@ export function App() {
           shopRef.current?.clearInventory(); syncInventory();
           setCampaign(campaignRef.current?.finishBoss(true) ?? null);
           transitionTo('GOOD_END');
-          setMessage('The boss has fallen. Your campaign is complete.');
+          const hollow = !!engineRef.current?.endedByFlippedRules;
+          setHollowEnding(hollow);
+          setMessage(hollow ? 'You lost while the rules were flipped, so you won. It unlocks nothing.' : 'The boss has fallen. Your campaign is complete.');
         } else {
           const earnedSouls = engineRef.current?.snapshot().souls ?? souls;
           soulWalletRef.current.set(earnedSouls);
@@ -782,43 +816,41 @@ export function App() {
       },
     });
     engineRef.current = engine;
+    const puzzleOpen = () => bossEngine?.snapshot().boss === 'TECH' && puzzlePrisonRef.current;
+    const setPuzzle = (open: boolean) => { puzzlePrisonRef.current = open; setPuzzlePrisonActive(open); };
     roundEvents.on('BOSS_INTERVENTION', event => {
       if (event.id === 'pay-to-win' || event.id === 'down-payment') {
+        if (event.id === 'down-payment' && engine.snapshot().hearts <= 1 && soulWalletRef.current.balance < 100) return; // Never an offer with no way out.
         const id = event.id as BlockingModalId;
         const gate = bossModalGateRef.current;
         if (gate.request(id, undefined, 10_000)) {
           const active = gate.snapshot().active;
           if (active) {
-            engine.setBossCycleState(bossEngine?.snapshot().activeCycles.map(cycle => cycle.id) ?? [], true);
+            syncBossRules(true);
             pausedRef.current = true; setPaused(true); setBossPrompt({ id: active.id, expiresAt: Date.now() + active.expiresAt - gate.snapshot().now });
           }
         }
-      } else if (event.id === 'puzzle-prison') { bossEngine?.evictCycle('pin-cycle'); setPuzzlePrisonActive(true); }
-      else engine.applyBossIntervention(event.id);
+        return;
+      }
+      if (event.id === 'puzzle-prison') { setPuzzle(true); bossEngine?.evictCycle('pin-cycle'); return; }
+      if (event.id === 'sign-surge') { if (signSurgeRef.current > 0) engine.awardSouls(15, 'SIGN_SURGE'); else engine.spendSouls(Math.min(15, soulWalletRef.current.balance)); }
+      engine.applyBossIntervention(event.id, event.label, event.text);
     });
     roundEvents.on('PHASE_CHANGED', () => {
       const boss = bossEngine?.snapshot();
       if (boss) setBossHud({ phase: boss.phase, overdrive: boss.overdrive });
-      setPuzzlePrisonActive(boss?.boss === 'TECH' && boss.phase === 2);
-      setHasturViewportFlip(boss?.boss === 'HASTUR' && boss.phase === 2);
+      if (boss?.boss !== 'TECH' || boss.phase !== 2) setPuzzle(false);
     });
     roundEvents.on('OVERDRIVE_STARTED', () => setBossHud(current => current ? { ...current, overdrive: true } : current));
     roundEvents.on('OVERDRIVE_ENDED', () => setBossHud(current => current ? { ...current, overdrive: false } : current));
     roundEvents.on('BOSS_CYCLE_STATE', event => {
-      const ids = event.active.map(cycle => cycle.id);
-      engine.setBossCycleState(ids, bossModalGateRef.current.paused);
-      if (ids.includes('pin-cycle')) {
-        setHasturViewportFlip(false);
-        if (bossEngine?.snapshot().boss === 'TECH' && bossEngine.snapshot().phase === 2) bossEngine.evictCycle('pin-cycle');
-      }
-      if (ids.includes('puzzle-prison')) { setPuzzlePrisonActive(false); setHasturViewportFlip(false); }
+      // A pinned cursor cannot solve the puzzle, so the two never overlap.
+      if (puzzleOpen() && event.active.some(cycle => cycle.id === 'pin-cycle')) { bossEngine?.evictCycle('pin-cycle'); return; }
+      syncBossRules();
     });
-    roundEvents.on('AZATHOTH_CYCLES_CHANGED', event => engine.setBossCycleState(event.cycles, bossModalGateRef.current.paused));
-    if (bossEngine) engine.setBossCycleState(bossEngine.snapshot().activeCycles.map(cycle => cycle.id), false);
-    const startsPuzzlePrison = bossEngine?.snapshot().boss === 'TECH' && bossEngine.snapshot().phase === 2;
-    setPuzzlePrisonActive(startsPuzzlePrison);
-    if (startsPuzzlePrison) bossEngine?.evictCycle('pin-cycle');
-    setHasturViewportFlip(bossEngine?.snapshot().boss === 'HASTUR' && bossEngine.snapshot().phase === 2);
+    roundEvents.on('AZATHOTH_CYCLES_CHANGED', () => syncBossRules());
+    setPuzzle(bossEngine?.snapshot().boss === 'TECH' && bossEngine.snapshot().phase === 2);
+    syncBossRules(false);
     setBossHud(bossEngine ? { phase: bossEngine.snapshot().phase, overdrive: bossEngine.snapshot().overdrive } : null);
     engine.subscribe(setRound);
     if (roundNumber === 1 || chosen === 'TEST') nyaRcolepticScheduleRef.current = initialNyaRcolepticSchedule;
@@ -927,6 +959,7 @@ export function App() {
     const restoredSouls = rollbackShopSouls(shopSoulsSnapshotRef.current);
     soulWalletRef.current.set(restoredSouls);
     setRound(current => ({ ...current, souls: restoredSouls }));
+    setReselectionBoonsRemaining(0); // Buying Boons back is a choice: a player who cannot afford one must still be able to play.
     shopRef.current?.closeNyaRcolepticShop(); setShopOverlayOpen(false); setModifierPreview(null); pausedRef.current = false; setPaused(false);
   };
   useEffect(() => {
@@ -1045,7 +1078,7 @@ export function App() {
     const shop = shopRef.current;
     if (!manager || !shop || machineRef.current.state !== 'SHOP') return;
     seedPinballShopBlights(cult, manager.snapshot().shopRound, 'campaign');
-    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
+    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Hexes and meet the second-floor placement requirement before continuing.'); return; }
     if (shop.hazardsRemainingToTake > 0) {
       setMessage(`You must take ${shop.hazardsRemainingToTake} more Hazard pick${shop.hazardsRemainingToTake === 1 ? '' : 's'} before continuing.`);
       return;
@@ -1071,7 +1104,8 @@ export function App() {
   };
 
   const beginGauntlet = () => {
-    if (gamePhase !== 'CULT_SELECT' || runCultId !== null) return;
+    // A finished campaign leads here too; only a run still being played blocks it.
+    if (gamePhase !== 'GOOD_END' && (gamePhase !== 'CULT_SELECT' || runCultId !== null)) return;
     const blockReason = homecomingLaunchBlockReason(catalog.length, fieldSizeRef.current.width);
     if (blockReason) {
       setHomecomingSetupError(blockReason);
@@ -1098,6 +1132,7 @@ export function App() {
     ].slice(0, selectedRound);
     shopRef.current.configureDraft(selectedRound, true, { cult: startCult, mechanics });
     shopRef.current.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[selectedRound - 1] ?? 0);
+    if (mechanics.includes('Pinball')) { pinballBoardRef.current ??= new PinballBoard(); seedPinballShopBlights(startCult, selectedRound, 'homecoming'); } // The Hexes to place show from the start.
     homecomingOpeningShopRef.current = true;
     homecomingOpeningPercentRef.current = openingShop.elapsedPercent;
     homecomingOpeningCheckpointRef.current = openingShop;
@@ -1133,7 +1168,7 @@ export function App() {
       : manager?.snapshot().step === 'TRANSITION' ? (manager.snapshot().round + 1) : manager?.snapshot().round ?? 1;
     const nextPinballShopCult = GAUNTLET_CULTS[nextPinballShopRound - 1] ?? cult;
     seedPinballShopBlights(nextPinballShopCult, nextPinballShopRound, 'homecoming');
-    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Blight parts and meet the second-floor placement requirement before continuing.'); return; }
+    if (pinballRef.current && !pinballRef.current.board.canContinue) { setMessage('Place all Hexes and meet the second-floor placement requirement before continuing.'); return; }
     if (!manager || (gamePhase !== 'GAUNTLET_TRANSITION' && gamePhase !== 'SHOP')) return;
     if ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0) { setMessage(`Take ${shopRef.current?.hazardsRemainingToTake} required Hazard picks.`); return; }
     if (homecomingOpeningShopRef.current) {
@@ -1386,18 +1421,24 @@ export function App() {
   const goToTitle = () => startAgain('TITLE');
 
   const selectedCult = CULTS.find((entry) => entry.id === cult) ?? CULTS[0];
-  const blindspotStacks = inventory.hazards.filter(id => id === 'BLINDSPOT').length;
-  const subTagScrambleStacks = inventory.hazards.filter(id => id === 'SUB_TAG_SCRAMBLE').length;
-  const subTagTetherStacks = inventory.boons.filter(id => id === 'SUB_TAG_TETHER').length;
-  const sealBreakerStacks = inventory.hazards.filter(id => id === 'SEAL_BREAKER').length;
+  // What the scanner shows follows the loadout the boss has left you, not the one you own.
+  const suspended = round.boss?.suspended;
+  const liveInventory = suspended ? {
+    boons: suspended.boons ? [] : inventory.boons.filter(id => !suspended.ids.includes(id)),
+    hazards: suspended.blights ? [] : inventory.hazards.filter(id => !suspended.ids.includes(id)),
+  } : inventory;
+  const blindspotStacks = liveInventory.hazards.filter(id => id === 'BLINDSPOT').length;
+  const subTagScrambleStacks = liveInventory.hazards.filter(id => id === 'SUB_TAG_SCRAMBLE').length;
+  const subTagTetherStacks = liveInventory.boons.filter(id => id === 'SUB_TAG_TETHER').length;
+  const sealBreakerStacks = liveInventory.hazards.filter(id => id === 'SEAL_BREAKER').length;
   const blindspotOverridesScannerBoons = blindspotOverridesScannerProtection(blindspotStacks);
   const comboTrueSight = round.activeSynergies.some(item => item.id === 'OMNISCIENT_SIGHTLINE');
-  const trueSightMatrixOwned = inventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons;
+  const trueSightMatrixOwned = liveInventory.boons.includes('TRUE_SIGHT_MATRIX') && !blindspotOverridesScannerBoons;
   const scannerImmune = trueSightMatrixOwned || (comboTrueSight && !blindspotOverridesScannerBoons);
-  const crispTelemetry = inventory.boons.includes('CRISP_TELEMETRY') && !blindspotOverridesScannerBoons;
-  const scannerCategoryMode = scannerInventoryForcesCategoryMode(inventory.boons, inventory.hazards);
+  const crispTelemetry = liveInventory.boons.includes('CRISP_TELEMETRY') && !blindspotOverridesScannerBoons;
+  const scannerCategoryMode = scannerInventoryForcesCategoryMode(liveInventory.boons, liveInventory.hazards);
   const maskedBadges: ('MAIN' | 'SUB' | 'COLOR')[] = scannerImmune ? [] : [
-    ...(inventory.hazards.includes('CHROMATIC_BLINDNESS') && !crispTelemetry ? ['COLOR' as const] : []),
+    ...(liveInventory.hazards.includes('CHROMATIC_BLINDNESS') && !crispTelemetry ? ['COLOR' as const] : []),
     ...(effectiveSubTagScrambleStacks(subTagScrambleStacks, subTagTetherStacks) > 0 ? ['SUB' as const] : []),
   ];
   const entities = [...round.ambient, ...round.additionalTargets, ...(round.target ? [round.target] : [])];
@@ -1433,7 +1474,8 @@ export function App() {
     ? 'AZATHOTH' : roundCounterText(currentRound, roundMode, round.status === 'READY');
   const godMachineBossPhaseTwo = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND')
     && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase >= 1;
-  const monochromeField = godMachineBossPhaseTwo;
+  const bossScanner = round.boss?.scanner;
+  const monochromeField = godMachineBossPhaseTwo || !!round.boss?.monochrome;
   const godMachineHomecomingP2 = gamePhase === 'GAUNTLET_ROUND' && cult === 'TECH' && bossRef.current?.snapshot().phase === 2;
   const directionalIndicationStacks = inventory.hazards.filter(id => id === 'DIRECTIONAL_INDICATION').length;
   const directionalRules = directionalIndicationRules(directionalIndicationStacks);
@@ -1499,10 +1541,14 @@ export function App() {
   const mountingSocketPart = PINBALL_PARTS.find(part => part.type === 'ATTACHMENT_POINT')!;
   const mountingSocketCost = pinballPartCost('ATTACHMENT_POINT', pinballPartPurchasesRef.current.get('ATTACHMENT_POINT') ?? 0);
   useEffect(() => { let current = true; void fieldBackgroundFromAssets(arenaTheme, entities.map((entity) => entity.emoji), monochromeField).then((value) => { if (current) setPixelBackground(value); }); return () => { current = false; }; }, [arenaTheme, entities.map((entity) => entity.emoji.hexcode).join(','), monochromeField]);
+  // A Homecoming run resumes at the shop before the round it had reached; Azathoth resumes at the sixth.
+  const homecomingStep = gauntletRef.current?.snapshot();
+  const homecomingRunLive = homecomingOpeningShopRef.current || !!homecomingStep && ['ROUND', 'TRANSITION', 'AZATHOTH'].includes(homecomingStep.step) && !['BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END', 'CULT_SELECT', 'TITLE', 'GOOD_END'].includes(gamePhase);
+  const homecomingCheckpoint = Math.min(GAME_CONFIG.gauntlet.roundCount, (homecomingStep?.round ?? 1) + (homecomingStep?.step === 'TRANSITION' ? 1 : 0));
   useEffect(() => {
     if (activeSaveId && round.status !== 'READY') {
       const targetRound = campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber;
-      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase), vesselWardSpent: vesselWardStateRef.current.spent } });
+      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: homecomingRunLive || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase), vesselWardSpent: vesselWardStateRef.current.spent } });
     }
   }, [activeSaveId, campaign?.step, campaign?.round, campaign?.shopRound, gamePhase, round.status, round.cult, round.roundNumber, round.souls]);
 
@@ -1631,9 +1677,9 @@ export function App() {
       round: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
       souls: soulWalletRef.current.balance,
       shopSoulsSnapshot: shopSoulsSnapshotRef.current,
-      homecomingRound: homecomingOpeningShopRef.current ? round.roundNumber : null,
+      homecomingRound: homecomingOpeningShopRef.current ? round.roundNumber : homecomingRunLive ? homecomingCheckpoint : null,
       homecomingTimePercent: homecomingOpeningShopRef.current ? homecomingOpeningPercentRef.current : null,
-      runActive: cult === 'TEST' || homecomingOpeningShopRef.current || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
+      runActive: cult === 'TEST' || homecomingRunLive || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
       vesselWardSpent: vesselWardStateRef.current.spent,
       boons: [...inventory.boons],
       blights: [...inventory.hazards],
@@ -1668,15 +1714,15 @@ export function App() {
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <SecondaryDragGrip handleRef={fieldDock.secondaryHandleRef} label="ritual field" />
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
-          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${hasturViewportFlip ? ' hastur-viewport-flipped' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`} style={{ '--phase-canvas-blur': godMachineHomecomingP2 ? `${GAME_CONFIG.godMachine.blurStrength * 4}px` : undefined }}>
+          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${round.boss?.flipped ? ' hastur-viewport-flipped' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`} style={{ '--phase-canvas-blur': godMachineHomecomingP2 ? `${GAME_CONFIG.godMachine.blurStrength * 4}px` : undefined }}>
             {bossHud && <div class={`boss-phase-indicator${bossHud.overdrive ? ' overdrive' : ''}`} role="status">PHASE {bossHud.phase}{bossHud.overdrive ? ' · OVERDRIVE' : ''}</div>}
-            <RitualCanvas modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} viewportFlipped={hasturViewportFlip} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={() => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
+            <RitualCanvas modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} viewportFlipped={!!round.boss?.flipped} boss={round.boss} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} laserHalf={round.laserHalf} coralReachPx={round.coralReachPx} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={(x, y) => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(x, y); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => { if (!pausedRef.current) engineRef.current?.clickAt(x, y); }} onFieldResize={(width, height) => {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />
-            {puzzlePrisonActive && <PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns} onSolved={() => setPuzzlePrisonActive(false)} />}
-            {hasturViewportFlip && <button class="hastur-flip-toggle" type="button" onClick={() => setHasturViewportFlip(value => !value)}>FLIP VIEWPORT</button>}
-            {((gamePhase === 'BOSS_ACTIVE' && bossRef.current?.snapshot().boss === 'TECH' && bossRef.current.snapshot().phase >= 2) || godMachineHomecomingP2) && <div class="gm-points">POINTS · {round.souls}</div>}
+            {puzzlePrisonActive && <PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns} onSolved={() => { puzzlePrisonRef.current = false; setPuzzlePrisonActive(false); }} />}
+            {round.boss?.flipped && <button class="hastur-flip-toggle" type="button" onClick={() => engineRef.current?.flipBossViewport()}>FLIP VIEWPORT</button>}
+            {bossRef.current && round.status === 'ACTIVE' && <BossCyclePanel cycles={bossRef.current.snapshot().activeCycles} notice={round.boss?.notice ?? null} />}
             {ready && <div class="field-prompt"><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></div>}
             {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{gamePhase === 'ROUND_ENDING' ? <button onClick={openShop}>OPEN SHOP</button> : gamePhase === 'GAUNTLET_TRANSITION' ? <button onClick={() => { shopRef.current?.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[gauntletRound] ?? 0); transitionTo('SHOP'); }}>OPEN HOMECOMING SHOP</button> : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : <button onClick={goToTitle}>TITLE</button>}</div>}
             <div class="corner corner-tl" /><div class="corner corner-tr" /><div class="corner corner-bl" /><div class="corner corner-br" />
@@ -1714,7 +1760,7 @@ export function App() {
               })}
             </div>
             {round.blueHeartShields ? <div class="blue-heart-shields" aria-label={`${round.blueHeartShields} blue heart shields`}>{Array.from({ length: round.blueHeartShields }, (_, index) => <span key={`blue-heart-${index}`} style={{ opacity: .33 }}>💙</span>)}</div> : null}
-            <div class="souls"><span>SOULS BANKED</span><strong><img src={soulSrc} alt="" /> <b>{String(round.souls).padStart(2, '0')}</b></strong></div>
+            <div class={`souls${round.boss?.soulDrainClicks ? ' souls-draining' : ''}`} role={round.boss?.soulDrainClicks ? 'button' : undefined} onClick={() => engineRef.current?.clickBankedSouls()}><span>{round.boss?.soulDrainClicks ? `DRAINING · CLICK ×${round.boss.soulDrainClicks}` : 'SOULS BANKED'}</span><strong><img src={soulSrc} alt="" /> <b>{String(round.souls).padStart(2, '0')}</b></strong></div>
             {round.activeSynergies.some(item => item.id === 'FORTUNE_OF_VAULT') && <div class="fortune-readout" aria-label="Fortune of Vault controls"><span>1 · HEAL {round.fortuneCooldowns?.healMs ? `${Math.ceil(round.fortuneCooldowns.healMs / 1000)}s` : 'READY'}</span><span>2 · FREEZE {round.fortuneCooldowns?.freezeMs ? `${Math.ceil(round.fortuneCooldowns.freezeMs / 1000)}s` : `${round.fortuneCooldowns?.freezeCost ?? 1000} SOULS`}</span></div>}
             <div class="inventory" aria-label="Active Boons and Blights">
               <span class="inventory-kind">BOONS</span>
@@ -1733,7 +1779,7 @@ export function App() {
             {gamePhase === 'ROUND_ENDING' && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {round.status === 'ACTIVE' && canOpenShopMidRound && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {gamePhase === 'GOOD_END' && <button type="button" onClick={() => startAgain()}>CHOOSE AGAIN <span>→</span></button>}
-            {gamePhase === 'GOOD_END' && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
+            {gamePhase === 'GOOD_END' && !hollowEnding && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
             {round.status === 'BAD_END' && <button type="button" onClick={toCultSelect}>TO CULT SELECT <span>→</span></button>}
             {testShopActive && <div class="test-ritual-shop" aria-label="TEST ritual shop">
               <h3>TEST RITUAL SETUP</h3>
@@ -1757,7 +1803,7 @@ export function App() {
               })}</div>}
               {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map(item => <button key={item.id} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
               {shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid heart-recovery-options" aria-label="Heart recovery options">{shopRef.current.heartRecoveryOffers.map(offer => <button key={`heart-recovery-${offer.slot}`} type="button" onClick={() => buyNyaHeartRecovery(offer.slot)} disabled={!shopRef.current?.canBuyHeartRecovery(offer.slot) || round.hearts >= (engineRef.current?.maximumHearts ?? GAME_CONFIG.hearts.max)}><strong>+1 HEART</strong><small>{offer.cost} SOULS</small></button>)}</div>}
-              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{homecomingOpeningShopRef.current && <button type="button" class="continue-campaign homecoming-cancel" onClick={cancelHomecomingOpeningShop}>CANCEL HOMECOMING ENTRY</button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
+              <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{homecomingOpeningShopRef.current && <button type="button" class="continue-campaign homecoming-cancel" onClick={cancelHomecomingOpeningShop}>CANCEL HOMECOMING ENTRY</button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
           </section>
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
@@ -1791,8 +1837,8 @@ export function App() {
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><SecondaryDragGrip handleRef={footerDock.secondaryHandleRef} label="status bar" /><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
-      {bossPrompt && <div class="menu-backdrop boss-prompt-backdrop"><section class="menu-panel boss-prompt" role="dialog" aria-modal="true" aria-labelledby="boss-prompt-title"><h2 id="boss-prompt-title">{bossPrompt.id === 'pay-to-win' ? 'PAY TO WIN' : 'DOWN PAYMENT'}</h2><p>{bossPrompt.id === 'pay-to-win' ? `Spend ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} Souls to end the encounter now. Refusing resets the round clock.` : 'Pay 100 Souls to restore a Heart. Refusing costs a Heart and adds 10 seconds to the clock.'}</p><small>Prompt expires in {Math.max(0, Math.ceil((bossPrompt.expiresAt - Date.now()) / 1000))}s</small><div><button type="button" onClick={() => closeBossPrompt(true)}>{bossPrompt.id === 'pay-to-win' ? `PAY ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} SOULS` : 'PAY 100 SOULS'}</button><button type="button" onClick={() => closeBossPrompt(false)}>REFUSE</button></div></section></div>}
-      <BottomScanner modifierPreview={modifierPreview} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={inventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={[...maskedBadges, ...round.synergyMaskedBadges]} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && inventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={inventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} />
+      {bossPrompt && <div class="menu-backdrop boss-prompt-backdrop"><section class="menu-panel boss-prompt" role="dialog" aria-modal="true" aria-labelledby="boss-prompt-title"><h2 id="boss-prompt-title">{bossPrompt.id === 'pay-to-win' ? 'PAY TO WIN' : 'DOWN PAYMENT'}</h2><p>{bossPrompt.id === 'pay-to-win' ? `Spend ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} Souls to end the encounter now. Refusing runs the last 50 seconds again, once.` : 'Pay 100 Souls for a Heart and a Boon for 10 seconds. Refusing costs a Heart and adds 10 seconds to the clock.'}</p><small>No answer counts as refusing · {Math.max(0, Math.ceil((bossPrompt.expiresAt - Date.now()) / 1000))}s</small><div><button type="button" disabled={round.souls < (bossPrompt.id === 'pay-to-win' ? engineRef.current?.payToWinPrice ?? 0 : 100)} onClick={() => closeBossPrompt(true)}>{bossPrompt.id === 'pay-to-win' ? `PAY ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} SOULS` : 'PAY 100 SOULS'}</button><button type="button" onClick={() => closeBossPrompt(false)}>REFUSE</button></div></section></div>}
+      <BottomScanner modifierPreview={modifierPreview} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target && bossScanner?.swap ? { ...round.target, emoji: bossScanner.swap } : round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={(round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry) && !bossScanner?.blank && !bossScanner?.flicker && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} fade={bossScanner?.fade ?? 1} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={[...maskedBadges, ...round.synergyMaskedBadges, ...(bossScanner?.masked ?? [])]} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && liveInventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={liveInventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} />
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">VAULT LOCK · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {
         const modifier = MODIFIER_REGISTRY.getBoon(id);

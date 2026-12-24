@@ -92,7 +92,7 @@ In a standard campaign, the selected patron's mechanic is active from the first 
 
 ## Patron boss encounters
 
-BossEngine publishes phase cycle state and scheduled intervention identifiers on the shared round event bus. `App` routes those events into named `RoundEngine` handlers for target, ambient, scanner, Heart, and timer changes. Azathoth rotation cadence is separate from each active cycle's native expiry; cycle state includes remaining duration, priority, pin status, and evictions. Standard and Homecoming encounters use the safer profile and omit Pay to Win from scheduled pools. Pay to Win and Down Payment use a visible single-slot prompt queue with FIFO promotion, deduplication, TTL, and simulation timer pauses. The existing StD/OddOut/EyeSpy resolver remains the single source of layer precedence: StD owns layout/spawn, OddOut owns target selection, and EyeSpy owns category readout and click-damage conversion when two or more layers overlap.
+`BossEngine` owns phases, which cycles are live, and when tricks (interventions) fire; `BossRules` (`src/mechanics/BossRules.ts`) turns each cycle and trick into something that happens on the field, scanner, clocks, loadout or side boards. `App` only relays events between them. The engine's `boss` snapshot (`BossView`) carries everything the field, scanner and HUD draw. A lone patron runs one cycle at a time and hands over by the arrows below. Random tricks arrive every 5-8 seconds; action tricks answer what the player just did, each on its own cooldown, so a trick can never set itself off again. Together tricks can take at most 45% of a wave's clock (25% at Azathoth). Pay to Win appears once per fight, in the last second: refusing runs the last 50 seconds again, once. Prompts pause the ritual, and no answer counts as refusing. The StD/OddOut/EyeSpy resolver stays the single source of layer precedence.
 
 Every patron boss encounter uses a 100-second round and 7-second base target expiry. BossEngine owns phase and overdrive state and emits the transitions consumed by the HUD. Patron Phase 2 starts at 50 seconds remaining; Azathoth has three 60-second phases and enters overdrive for Phase 3. Phase progression is timer-based, not based on intruder count.
 
@@ -100,12 +100,12 @@ Instant minigame clears during a boss fight advance to the next BossEngine phase
 
 | Boss | Runtime and Phase 2 behavior | Visible/current UI effect |
 | --- | --- | --- |
-| **Lilith** | Phase 1 intruder spawns receive one temporary Blight selected from the eligible pool per spawned target/copy. Phase 2 can produce two permanent Blights per new spawn. Eligibility excludes Blights at their current stack cap. | Blight inventory marks temporary entries with parentheses; permanent entries use brackets. |
+| **Lilith** | Phase 1 intruder spawns receive one temporary Blight selected from the eligible pool per spawned target/copy. Phase 2 adds one permanent Blight per wave, or two in Homecoming. Eligibility excludes Blights at their current stack cap. | Blight inventory marks temporary entries with parentheses; permanent entries use brackets. |
 | **Cthulhu** | During Cthulhu boss and Homecoming Cthulhu rounds, tentacle overlays are active from Phase 1. A minimum of five active entity overlays is maintained; each overlay lasts 1 second and the entity is immune to another for 2 seconds. Tentacled target clicks or ambient clicks send squid/octopus markers to the Heart instead of normal resolution. If a marker lands while the Heart already has one, one Heart is removed and the marker state clears. | Squid/octopus sprites appear on affected field icons and Heart. In Phase 2, coral chains connect tentacled icons; clicking within the chain tolerance invokes the Heart overlay rule. Directly clicking the Heart clears its marker without costing a Heart. |
-| **The God-Machine (TECH)** | Phase 2 provides directional target information only; a matching monochrome ambient lookalike gets the 100 ms target-window deduction. Phase transition opens the configured interactive Puzzle Prison overlay. | The ritual field uses black OpenMoji line-art rendering for TECH boss phases. In Phase 2 the scanner is directional only. Homecoming TECH Phase 2 composes configured `blurStrength` with Line Noise and shop blur and shows the `POINTS` Soul counter. Puzzle dimensions come from `GAME_CONFIG.godMachine`. |
-| **Hastur** | The OddOut cluster remains the cult mechanic. Boss scanner emoji is selected from the cluster's shared main category and prioritizes an emoji absent from the active cluster. Phase 1 scanner window is 5 seconds; Phase 2 is 1 second. In Homecoming Phase 1 the window is 3 seconds; Homecoming Phase 2 is blank. Phase 2 supports a persistent viewport flip toggle. | Boss scanner shows the clue emoji rather than taxonomy tags. Homecoming Phase 2 scanner is blank. The field shell exposes the viewport flip control; control overlays are suppressed while exclusive control cycles are active. |
-| **Dagon (Brotherhood boss)** | Starts with 200 Pinball points. Phase 1 adds 100 points per target excision and drains at 50 points/sec. Phase 2 drains at 100 points/sec in a normal boss encounter and 200 points/sec in Homecoming. Pool simulation uses the configured 2x standard and 4x Homecoming non-Pinball multiplier. | Brotherhood Pinball is shown; score and active/cooldown state update while the encounter runs. Existing minigame play and hole/drain pause gates remain active. |
-| **Nyarlathotep** | Phase 1 enforces 10 Blight picks. Phase 2 randomizes inventory on entry; repeat shuffles run every 10 seconds in Homecoming only. | Scanner is blank in Phase 2. The inventory/reselection controls appear during the encounter as needed. |
+| **The God-Machine (TECH)** | Phase 2 provides directional target information only; a matching monochrome ambient lookalike gets the 100 ms target-window deduction. Phase transition opens the configured interactive Puzzle Prison overlay. | The ritual field uses black OpenMoji line-art rendering for TECH boss phases. In Phase 2 the scanner is directional only. Homecoming TECH Phase 2 composes configured `blurStrength` with Line Noise and shop blur. Puzzle dimensions come from `GAME_CONFIG.godMachine`. |
+| **Hastur** | The OddOut cluster remains the cult mechanic. Boss scanner emoji is selected from the cluster's shared main category and prioritizes an emoji absent from the active cluster. Phase 1 scanner window is 5 seconds; Phase 2 is 1 second. In Homecoming Phase 1 the window is 3 seconds; Homecoming Phase 2 is blank. Phase 2 turns the chamber upside down every 9-14 seconds; a button turns it back. | Boss scanner shows the clue emoji rather than taxonomy tags. Homecoming Phase 2 scanner is blank. The field shell exposes the viewport flip control; control overlays are suppressed while exclusive control cycles are active. |
+| **Dagon (Brotherhood boss)** | Starts with 200 Pinball points. Phase 1 adds 100 points per target excision and drains at 50 points/sec. Phase 2 drains at 100 points/sec in a normal boss encounter and 200 points/sec in Homecoming. Pool, when owned, has its own 8-point clock that loses 1 point a second (2 in Phase 2, 4 in Homecoming Phase 2), waits while a shot is drawn or rolling, and costs a Heart at 0. | Brotherhood Pinball is shown; score and active/cooldown state update while the encounter runs. Existing minigame play and hole/drain pause gates remain active. |
+| **Nyarlathotep** | Phase 1 strips the loadout, asks for one Blight pick per Blight removed, and lets the player buy Boons back. Phase 2 randomizes inventory on entry; repeat shuffles run every 10 seconds in Homecoming only. | Scanner is blank in Phase 2. The inventory/reselection controls appear during the encounter as needed. |
 
 Puzzle Prison is an interactive non-blocking `rows × columns` overlay; its timer behavior is separate from blocking prompt modals. `blurStrength` is converted to the phase blur CSS variable and composes with modifier and shop blur. The separate `total-active-after-round` array `[0, 1, 3, 6, 10]` remains intentionally unconsumed by CampaignManager; 1-based shop draft quotas continue to come from their own curve.
 
@@ -115,9 +115,9 @@ Homecoming can be opened from the ready patron selector or after the standard ca
 
 Each Homecoming round normally lasts 100 seconds with a 5-second target shrink window. Starting at 50% or later initializes the round and BossEngine at that timestamp, including Phase 2/overdrive when the selected time reaches those thresholds. Homecoming round 6 completion advances to the separate Azathoth waiting state. Rounds 1–5 advance through transition/shop controls; required Blight picks follow the 1-based shop number (opening Shop 1 requires one, then each shop increments by one through its configured cap). The six cults are ordered as Lilith, Cthulhu, TECH, Hastur, Brotherhood, Nyarlathotep.
 
-Cult mechanics stack by prefix, but boss encounter behavior is tied to the round's chosen cult. For example, the Cthulhu overlay callback is supplied only on a Cthulhu boss/Homecoming round; the Cthulhu target-hit mechanic remains in later Homecoming prefixes, but its boss tentacle encounter callback is not supplied there. Similarly, Hastur boss scanner mode is enabled only when Hastur is the chosen encounter, while its OddOut cult mechanic continues through later prefixes.
+Cult mechanics stack by prefix, but boss encounter behavior is tied to the round's chosen cult. For example, the Cthulhu overlay callback is supplied only on a Cthulhu boss/Homecoming round; the Cthulhu target-hit mechanic remains in later Homecoming prefixes, but its boss tentacle encounter callback is not supplied there. Similarly, Hastur boss scanner mode is enabled only when Hastur is the chosen encounter, while its OddOut cult mechanic continues through later prefixes. A Homecoming run is saved as it goes: loading it reopens the shop before the round it had reached, with the cult still locked.
 
-Azathoth is an 180-second encounter with an 8-second base target expiry: the 7-second boss base plus a configured 1-second Azathoth bonus. All six cult mechanics are active, and modifier deltas and expiry caps are applied after that bonus. BossEngine phases transition at 120 seconds remaining (Phase 2) and 60 seconds remaining (Phase 3). Its overdrive flag is limited to Phase 3 and the final 50 seconds. When the timer completes with at least one Heart, the Gauntlet manager enters `TRUE_GOOD_END`. A zero-Heart failure or unsuccessful Azathoth completion enters `TRUE_BAD_END`. A Heart loss during an earlier Homecoming round ends the Gauntlet with its Bad End path. Ending screens offer return to patron selection; `startAgain` resets campaign, shop, boss, Gauntlet, and Pinball model references.
+Azathoth is an 180-second encounter with an 8-second base target expiry: the 7-second boss base plus a configured 1-second Azathoth bonus. All six cult mechanics are active, and modifier deltas and expiry caps are applied after that bonus. BossEngine phases transition at 120 seconds remaining (Phase 2) and 60 seconds remaining (Phase 3). Its overdrive flag is limited to Phase 3 and the final 50 seconds. When the timer completes with at least one Heart, the Gauntlet manager enters `TRUE_GOOD_END`. A zero-Heart failure or unsuccessful Azathoth completion enters `TRUE_BAD_END`. A Heart loss during an earlier Homecoming round ends the Gauntlet with its Bad End path. Ending screens offer return to patron selection; `startAgain` resets campaign, shop, boss, Gauntlet, and Pinball model references. Phase 1 runs every Phase 1 cycle of two patrons at once and changes the pair every 5 seconds; Phase 2 does the same with three patrons' Phase 2 cycles every 10 seconds; Phase 3 turns all six patrons on and adds two cycles from anywhere every 5 seconds. Cycles always end on their own clocks. Volleys fire 1 trick a second, then 2 a second, then 2 every half second.
 
 ## Peripheral minigames and HUD
 
@@ -205,14 +205,246 @@ The catalog also contains Omniscient Sightline, Anchored Sanctuary, Fortune of V
 # Synergy Runtime
 
 Synergies activate only when all catalog members are owned. `ModifierRuntime.executeComboHooks` dispatches named combo callers at gameplay event boundaries and `RoundEngine` applies their gameplay effects. DraftManager owns temporary Blight synergy members for Chaotic Decay and expires them with their round token. App routes Fortune of Vault's guarded **1** and **2** casts, Nya-rcoleptic shop procs, and HUD state. RitualCanvas and BottomScanner render combo-driven target and scanner visuals. Blind Compass feeds directional masking into the scanner: left/down directions hide MAIN, up/right hide COLOR, and a flip preserves that mask for `1s × G`. Full component lists and effect values are in `BOONS_AND_BLIGHTS_BEHAVIOR.md`; implementation paths are audited in `BOONS_AND_BLIGHTS_CODE_AUDIT.md`.
-# Boss escalation runtime baseline
+# Boss rulebook
 
-Boss definitions are catalogued in `src/mechanics/BossBlueprint.ts`. The catalog separates phase labels, cycle definitions, intervention trigger classes, native durations, priorities, and mutual-exclusion groups from the encounter state machine. `CycleManager` advances native cycle durations independently, enforces configurable Azathoth phase caps, and reports evictions. `ModalPauseGate` provides a deduplicated FIFO slot for blocking prompts and reports active pause reasons. Standard and Homecoming are the enabled difficulty profiles; Nightmare/Insanity gated cycles remain opt-in.
+Generated from `src/mechanics/BossBlueprint.ts`; edit the rules there. `CycleManager` advances cycle clocks and caps Azathoth at 6 / 8 / 8 live cycles. `ModalPauseGate` queues the two prompts.
 
-Azathoth phase timings remain owned by `BossEngine` (120s and 60s remaining boundaries). Rotation cadence is separate from each injected cycle lifetime. Standard Azathoth excludes Pay to Win; RuleFlip and Circle Hex-again's high-friction interactions are marked for Nightmare/Insanity gating.
+### LoL
+
+**Phase 1: Proliferation & Tithe.** Every target and copy carries a temporary Blight until it is gone.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Cohort Quota Check | 5-10s | `cross-cult-ledger` | Clear a whole wave in half its time and the next one grows by 1. |
+| Cross-Cult Ledger | 10-20s | `cohort-quota` | Target clicks lend you a Blight. Misclicks lend you a Boon. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Fecund Spike | `Random` | 2 extra copies for 5s |
+| Hazy Loan | `clears-10` | A Boon and a Blight for 10s |
+| Mirror Debt | `Random` | A target and an ambient trade places and faintness for 6s |
+| Orphan Tax | `expire` | A lookalike appears for 6s |
+| Severed Thread | `miss` | -0.8s, and the next trick comes at once |
+
+**Phase 2: Severed Bargain.** Every spawn leaves a permanent Blight behind.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Ambient Spill | 5-10s | `tithe-conversion` | Every click spills 5 ambients. |
+| Tithe Conversion | 10-15s | `ambient-spill` | Your Boons call in temporary Blights. Target clicks strip them, misclicks add a permanent one. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Swarm Dividend | `clears-2-fast` | A temporary Blight becomes 15 Souls. The scanner lags for 4s |
+| Bargain Audit | `Random` | No temporary Boons for 5s, then the next is doubled |
+| Copy Cull | `misclick` | The oldest extra copy turns into a decoy for 6s |
+| Ledger Tax | `Random` | -0.4s for every 3 Boons, up to -1.5s |
+| Halia’s Overdraft | `corruption` | A temporary Blight until 5 full clears |
+
+### CoC
+
+**Phase 1: Rising Foam & Coral.** Tentacled emojis grab a Heart. Click the Heart to free it before a second one does.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Bubble Accretion | 5s | `spiral-undertow` | Targets gain a bubble layer every second. |
+| Spiral Undertow | 10-15s | `bubble-accretion` | Everything circles the chamber, fastest at the rim. Targets out of view stop their clock. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Current Shear | `Random` | Each emoji has a 50/50 chance to reverse |
+| Raining Salty Octopus | `Random` | A blast throws everything out, then pulls it back |
+| Pressure Check | `pops-4` | A false seal: one more bubble, -0.3s |
+| Brackish Eddy | `click` | An emoji swirls around its neighbour for 3s |
+| Shell Barnacle | `bubble-expire` | Smaller click areas for 5s |
+
+**Phase 2: Abyssal Trench.** Coral chains link the tentacled emojis. Touching one grabs a Heart.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Tidal Sweep | 10s | `peppering-squids` | Coral lanes sweep across the chamber. |
+| Held Pressure | 10s | `peppering-squids` | Ringed targets must be held for 1-2s. |
+| Peppering Squids | 10s | `tidal-sweep` or `held-pressure` | Squids rain down as coral lines. Misclicks call more. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Trench Crunch | `stall` | Too slow: the time left is cut by 35% |
+| Kelp Curtain | `Random` | The outer lanes go dark for 5s |
+| Brine Snag | `coral` | The line bursts and tentacles what is near it |
+| Harpoon | `auto-5` | New bubbles, and your Harpoon and yarn are cut |
+| Abyssal Backwash | `pop` | The bubble comes back, and burns for 0.3s |
+
+### ToT
+
+**Phase 1: Grid & Calibration.** The field is line art only.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Monochro-manic | 8s | `the-sun` | Ambients look like the target. |
+| Scan Strobe | 8s | `the-sun` | The scanner blinks HELLO WORLD in Morse code. |
+| The Sun | 12s | `scan-strobe` or `monochro-manic` | A laser turns around the centre, faster and faster. Keep the cursor out of it. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Bus Lock | `misclick` | The scanner lags 0.4s for 5s |
+| Laser Trace | `click` | A line sweeps the centre. Targets on it gain 0.4s |
+| Baud Drop | `Random` | One scanner badge is scrambled for 4s |
+| Parity Check | `clean-5` | The scanner and the field disagree for 3s |
+| Clock Drift | `Random` | Target clocks run 15% off for 5s |
+
+**Phase 2: Overclocked Kernel.** The scanner only gives a direction. Lookalikes cost 0.1s.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Clock Skew | 18s | `pin-cycle` | Target clocks speed up and slow down. |
+| Pin Cycle | 12s | `clock-skew` | One sector is locked at a time, and the cursor is pinned every 4s. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Puzzle Prison | `phase-transition` | Put the picture back together |
+| Kernel Fault | `pinned-click` | Clicked while pinned: -0.6s |
+| DMA Drift | `Random` | Targets slide toward the sector borders |
+| Watchdog Trip | `sector-expire` | A target ran out in a locked sector: pinned for 1.5s |
+| Swipe Interrupt | `sector-click` | That sector is locked: -0.4s |
+
+### CoH
+
+**Phase 1: Masquerade & Outliers.** The scanner shows an emoji from the group. Find the one that does not belong.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Inverted Spotlight | 10s | `category-ladder` or `decoy-inversion` | 3 outliers. Hover one and it flips: click that one first. |
+| Category Ladder | 10s | `inverted-spotlight` or `decoy-inversion` | The target shares 1 category, decoys share 2, ambients all 3. |
+| Decoy Inversion | 10s | `category-ladder` or `inverted-spotlight` | The decoy is the target now. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| SeekOut | `clears-3` | 3 faint arrows point at the wrong emojis |
+| PickOut | `hover` | Click the 3 arrows before the target |
+| All Illusion | `invert-fail` | The target fades and 3 illusions appear for 2s |
+| Stage Slip | `decoy-click` | -0.4s, and the clue moves to another category |
+| Curtain Call | `Random` | Two emojis swap places, and one more arrives |
+
+**Phase 2: The Yellow Curtain.** The clue shows for 1s. The chamber can turn upside down.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Tethered Arrows | 20s | `collapse-bloom` or `ambush-targets` | Drag the arrow onto its target to free it. |
+| Collapse & Bloom | 10s | `tethered-arrows` | Emojis shrink away and grow back. Click targets in the middle. |
+| Ambush Targets | 10s | `tethered-arrows` | Green-ringed ambients are targets. Leave the ones with arrows alone. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Drag Snap | `drag-miss` | Missed the target: -0.3s |
+| Bloom Snare | `bloom-miss` | Smaller click areas for 4s |
+| False Choir | `ambush-expire` | A flickering decoy for 4s |
+| Mask Tear | `Random` | The clue is torn off the scanner for 4s |
+| Encore Lock | `corruption` | The next target drifts |
+
+### TB
+
+**Phase 1: Foundry & Sockets.** Your Pinball score drains. At 0 it takes a Heart. Every excision adds 100.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Circle Hex-agon | 18s | `rule-flip` or `circle-hex-agon` | Every number flips: what paid now costs, and what cost now pays. |
+| RuleFlip | 8s | `circle-hex-agon` | Rules flip: let targets expire, click ambients to heal, and lose your side games. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Sign Surge | `flipped-hit` | A flipped part pays or takes 15 Souls |
+| Drain Tax | `drain` | -0.5s |
+| Forge Spark | `floors-2` | One part flips its sign. -0.25s on the next target |
+| Charter Shift | `Random` | The drain moves faster on one board for 6s. -0.3s |
+| Rivet Slip | `Random` | Pinball pays half for 4s |
+
+**Phase 2: High-Voltage Assembly.** The drain doubles, or doubles twice in Homecoming.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Circle Hex-again | 8s | `rule-shift` | All Boons and Charms are switched off. |
+| RuleShift | 18s | `circle-hex-again` or `rule-shift` | Side games change their rules: chess pieces swap moves, pockets move, parts change value. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Socket Jam | `jam` | One more ambient for 5s |
+| Pocket Shuffle | `drain` | A Pool pocket moves. -0.3s |
+| Arc Weld | `Random` | The ball jitters for 4s. -0.3s |
+| Quota Audit | `score-beat` | The drain runs 25% faster for 4s. -0.25s |
+| Meltdown Trim | `expire` | The next wave has 0.4s less |
+
+### NN
+
+**Phase 1: Bazaar of Lies.** Your Blights are stripped. Pick one new one for each.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Weekend | 15s | `tuesday` | Gold auras give a Soul and a Boon. Sickly ones give a Blight. |
+| Tuesday | 15s | `thursday` | Half your clicks pay nothing, and Blights grow or change every 4s. |
+| Thursday | 15s | `weekend` | 1.5x damage and 1.75x Souls. A Boon and a Blight switch off for 3s at a time. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Just a Little Off the Top | `Random` | Your Souls are draining. Click SOULS BANKED 3 times |
+| Pawned Clue | `Random` | One scanner axis is hidden for 5s. -0.25s |
+| Ledger Audit | `clean-3` | Your next Souls arrive 5s late. -0.25s |
+| Static Bargain | `Random` | The scanner fades in and out for 4s. -0.3s |
+| Debt Ripple | `corruption` | -0.35s |
+
+**Phase 2: Crawling Chaos.** Your inventory is shuffled and the scanner is blank.
+
+| Cycle | Lasts | Then | Rule |
+| --- | --- | --- | --- |
+| Monday | 15s | `wednesday` | Clicks pay nothing, clues take 2 misclicks, and a Blight grows every 2s. |
+| Wednesday | 15s | `friday` | Your Boons and Blights are off. Random ones take their place. |
+| Friday | 15s | `monday` | Double damage, triple Souls. A Boon switches off every 5s. |
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Pay to Win | `last-second` | One way out, or go again |
+| Down Payment | `Random` | 100 Souls, or a Heart |
+| Wild Reroll | `disable` | -0.5s |
+| Facet Veil | `Random` | The clues are shuffled for 5s. -0.35s |
+| Covenant Break | `heart` | The next wave has 0.7s less |
+
+### Azathoth
+
+**Phase 1: Alternating Court.** Two bosses at a time, changing every 5s.
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Pair Swap | `rotate` | A new pair of bosses |
+| Cross-Pool Volley | `volley` | A trick from any boss |
+| Cohort Bleed | `partial-clear` | -0.35s |
+| Mirror Slip | `misclick` | The clue flickers for 4s |
+| Court Debt | `corruption` | One more ambient for 5s |
+
+**Phase 2: Tri-Patron Convergence.** Three bosses at a time, changing every 10s.
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Trio Shift | `rotate` | A new trio of bosses |
+| Twin Barrage | `volley` | Two tricks from any boss |
+| Stack Overload | `cycle-end` | -0.3s |
+| Ransom Echo | `closing` | The clue goes blank for a moment |
+| Fracture Lock | `heart` | Pins and drifts last 3s longer |
+
+**Phase 3: Blind Idiot Apogee.** All six bosses at once.
+
+| Intervention | Trigger | Effect |
+| --- | --- | --- |
+| Apogee Mesh | `rotate` | More cycles join in |
+| Hyper-Volley | `volley` | Two tricks from any boss |
+| Viewport Whiplash | `flip` | The chamber turns over |
+| Entropy Tax | `stacked` | New targets have 0.4s less |
+| Final Tithe | `last-second` | One last toll |
 
 When StD, OddOut, and EyeSpy overlap, the canonical composition resolver assigns spatial spawning to StD, outlier selection to OddOut, and scanner/click-damage behavior to EyeSpy. `modeCompositionHas` is the shared UI/runtime query for composed layers.
 
 EyedSpiral is a directly offerable, globally scoped Rare Blight (cap x3, no Soul cost) that activates EyeSpy without requiring Nyarlathotep as the selected cult. Its ordinary misclick cadence is MAIN → SUB → COLOR, with per-target clue reset; each Heart loss clears corruption and clue progress. Its EyeSpy layer composes through the same resolver with StD and OddOut, retaining spatial/outlier ownership and multi-target scanner cards. DraftManager applies mechanic/minigame/boss/hazard prerequisite filters to standard, forced, and priced offers, with explicit scanner and autoclicker exemptions. Court Crier is available in native timed-clue cults, or when an existing scanner-disruption Blight (including Static Flicker) is held.
 
 Please Hold renders a circular progress ring attached to the target's live position and visual size. Its per-target progress persists when the pointer is released or leaves the target. Each bubble layer starts a new hold interval, so a continuous press can pop consecutive layers; clearing the final layer ends the hold.
+
+## Cult lock
+
+A run's `cultId` is set when it starts and saved with it. Rounds, shops, boss phases, mid-round shops and loading a save all keep it. Only an explicit reset (`startAgain`, `To Cult Select`, Restart Run) clears it. TEST never writes one.

@@ -1506,7 +1506,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "tier": "Common",
     "group": "Other",
     "roster": "GLOBAL",
-    "stackLimit": 5,
+    "stackLimit": 1,
     "kind": "BLIGHT",
     "description": "Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball is an ordinary scoring ball.",
     "temporary": false

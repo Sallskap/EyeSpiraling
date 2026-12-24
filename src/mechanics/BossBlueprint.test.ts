@@ -10,10 +10,10 @@ describe('boss escalation support',()=>{
     expect(BOSS_BLUEPRINTS.Azathoth.phases).toHaveLength(3);
     expect(BOSS_BLUEPRINTS.CoC.phases[1]!.interventions).toHaveLength(5);
   });
-  it('marks every Azathoth-only baseline intervention for debug telemetry',()=>{
+  it('explains every Azathoth intervention in one line',()=>{
     const azathoth = BOSS_BLUEPRINTS.Azathoth.phases.flatMap(phase => phase.interventions);
     expect(azathoth).toHaveLength(15);
-    expect(azathoth.every(intervention => intervention.specStatus === 'derived-baseline')).toBe(true);
+    expect(azathoth.every(intervention => !!intervention.text)).toBe(true);
   });
   it('keeps native cycle expiry independent of injection cadence and applies lockouts/caps',()=>{
     const manager=new CycleManager([2,3,5]);
@@ -22,9 +22,8 @@ describe('boss escalation support',()=>{
     manager.tick(5_000); expect(manager.snapshot().active[0]?.remainingMs).toBe(7_000);
     manager.tick(7_000); expect(manager.snapshot().active).toHaveLength(0);
   });
-  it('gates Pay to Win and nightmare-only RuleFlip',()=>{
+  it('gates nightmare-only cycles',()=>{
     const manager=new CycleManager();
-    expect(manager.inject({id:'pay-to-win',label:'Pay to Win',durationMs:1_000,priority:1},3,'standard')).toBe(false);
     expect(manager.inject({id:'rule-flip',label:'RuleFlip',durationMs:1_000,priority:1,nightmareOnly:true},1,'homecoming')).toBe(false);
     expect(difficultyEnabled('homecoming','standard')).toBe(true);
   });

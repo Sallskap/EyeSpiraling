@@ -7,8 +7,10 @@ import { TimerManager } from './TimerManager';
 import { CultMechanicRuntime } from '../mechanics/CultMechanics';
 import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
-import { chainLightningCandidates, chainLightningProfile, MODIFIER_REGISTRY, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
+import { BLIGHT_CATALOG, BOON_CATALOG, chainLightningCandidates, chainLightningProfile, MODIFIER_REGISTRY, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
+import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 import { ModifierRuntime, NyaRnballRuntime, resolveActiveModeComposition, type ActiveModeComposition, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
+import { BossRules, type BossBoardAction, type BossInventoryAction, type BossRulesState, type BossView, type EntityFx } from '../mechanics/BossRules';
 import { blindCompassMaskedCategory } from '../modifiers/SynergyCatalog';
 
 export type RoundStatus = 'READY' | 'ACTIVE' | 'COMPLETE' | 'BAD_END';
@@ -87,7 +89,7 @@ export interface FieldEntity {
   readonly visualScale: number;
   readonly bubble?: boolean;
   readonly bubbleOpacity?: number;
-  readonly holdProgress?: { readonly elapsedMs: number; readonly requiredMs: number; readonly active: boolean };
+  readonly holdProgress?: { readonly elapsedMs: number; readonly requiredMs: number; readonly active: boolean; readonly always?: boolean };
   readonly modifierMarker?: 'UNBLINKING_EYE' | 'IMPOSTER_IMPASTA' | 'MIRROR_MIRAGE' | 'SPOTOUT_ARROW' | 'POINTOUT_ARROW' | 'DOUBLE_AGENT_TARGET' | 'ODDOUT_DECOY';
   readonly arrowTargetId?: string;
   readonly arrowTargetX?: number;
@@ -109,6 +111,8 @@ export interface FieldEntity {
   /** Scanner-only mechanics assigned to this target card. */
   readonly scannerMechanics?: readonly ScannerMechanicId[];
   readonly oddOutDecoy?: boolean;
+  /** Boss state the field draws on top of this emoji. */
+  readonly fx?: { readonly layers: number; readonly inverted: boolean; readonly ambush?: 'target' | 'trap'; readonly aura?: 'gold' | 'sick'; readonly burning: boolean };
 }
 
 export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
@@ -148,6 +152,11 @@ export interface RoundSnapshot {
   readonly cursorLocked: boolean;
   readonly laserX: number | null;
   readonly laserTelegraphing: boolean;
+  readonly laserHalf: 'UPPER' | 'LOWER';
+  /** Static Flicker's beat: whether this instant is blank, and when the next blank starts. */
+  readonly scannerFlicker: { readonly blank: boolean; readonly periodMs: number; readonly nextInMs: number } | null;
+  /** How close to coral a click has to be to count as touching it. */
+  readonly coralReachPx: number;
   readonly unlockDirection: UnlockDirection | null;
   readonly unlockProgress: number;
   readonly unlockHandleRadiusPx: number;
@@ -168,6 +177,7 @@ export interface RoundSnapshot {
   readonly comboScannerFlip?: boolean;
   readonly comboMonochrome?: boolean;
   readonly blueHeartShields?: number;
+  readonly boss?: BossView;
 }
 
 export interface RoundEngineOptions {
@@ -181,10 +191,13 @@ export interface RoundEngineOptions {
   readonly vesselWardState?: { spent: boolean };
   readonly roundNumber?: number;
   readonly onTargetExcised?: (entityId: string) => void;
-  readonly onIntruderSpawned?: (intruderId: string) => void;
+  readonly onIntruderSpawned?: (intruderId: string, primary: boolean) => void;
   readonly onIntruderResolved?: (intruderId: string) => void;
   readonly onTemporaryBoonGranted?: (intruderId: string, count: number) => void;
   readonly onPermanentBlightGenerated?: (count: number) => void;
+  /** Boss rules that hand out, disable or strip modifiers. Returns how many were changed. */
+  readonly onBossInventory?: (action: BossInventoryAction) => number;
+  readonly onBossBoard?: (action: BossBoardAction) => void;
   readonly onPlayerClick?: () => void;
   readonly onOneShotBoonResolved?: (id: string, refund: boolean, consumedCopies?: number) => void;
   readonly onScannerRefresh?: () => void;
@@ -209,7 +222,8 @@ export interface RoundEngineOptions {
   readonly deferInitialSpawns?: boolean;
 }
 
-interface MutableFieldEntity {
+export interface MutableFieldEntity {
+  fx?: EntityFx;
   id: string;
   emoji: EmojiEntity;
   role: HitboxRole;
@@ -303,6 +317,8 @@ export class RoundEngine {
   private machineLaserWarningUntilMs = 0;
   private nextMachineLaserAtMs = 0;
   private machineLaserContactAtMs = 0;
+  /** The laser swaps halves every sweep, so there is always somewhere to put the cursor. */
+  private machineLaserUpperHalf = false;
   private mousePosition: { x: number; y: number } | null = null;
   private lastMachineLaserX: number | null = null;
   private nextUnlockAtMs = 0;
@@ -313,7 +329,13 @@ export class RoundEngine {
   private chamberClockPaused = false;
   private bossModalPaused = false;
   private dagonPoolPaused = false;
-  private bossCycleIds = new Set<string>();
+  private readonly bossRules: BossRules;
+  private ownedModifiers: readonly ModifierLoadoutEntry[] = [];
+  private baseCultIds: readonly CultId[] = [];
+  private automaticClick = false;
+  private bossAmbientAllowance = 0;
+  private corruptionDepth = 0;
+  private payingExtraDamage = false;
   private graceBufferMs: number;
   private mechanics: CultMechanicRuntime[] = [new CultMechanicRuntime('LILITH')];
   private activeCultIds: readonly CultId[] = ['LILITH'];
@@ -443,7 +465,7 @@ export class RoundEngine {
     this.onTargetExcised = options.onTargetExcised;
     this.onIntruderSpawned = options.onIntruderSpawned;
     this.onIntruderResolved = options.onIntruderResolved;
-    this.onTemporaryBoonGranted = options.onTemporaryBoonGranted;
+    this.onTemporaryBoonGranted = options.onTemporaryBoonGranted && ((id, count) => { const granted = this.bossRules.adjustBoonGrant(count); if (granted > 0) options.onTemporaryBoonGranted?.(id, granted); });
     this.onPermanentBlightGenerated = options.onPermanentBlightGenerated;
     this.onPlayerClick = options.onPlayerClick;
     this.onOneShotBoonResolved = options.onOneShotBoonResolved;
@@ -458,7 +480,9 @@ export class RoundEngine {
     this.requestedCultStack = options.cultStack ?? [];
     this.cultStackWasProvided = options.cultStack !== undefined;
     this.deferredInitialSpawn = options.deferInitialSpawns ?? false;
+    this.ownedModifiers = options.modifiers ?? [];
     this.modifierRuntime = new ModifierRuntime(options.modifiers);
+    this.bossRules = this.createBossRules(options);
     this.syncArcingBarrageGrants();
     this.vesselWardState = options.vesselWardState ?? { spent: false };
     this.baseRoundDurationMs = options.roundDurationMs ?? this.config.standardRound.durationMs;
@@ -487,13 +511,15 @@ export class RoundEngine {
   }
 
   setModifiers(entries: readonly ModifierLoadoutEntry[]): void {
-    const next = new ModifierRuntime(entries);
+    this.ownedModifiers = entries;
+    const next = new ModifierRuntime(this.bossRules.applyToLoadout(entries));
     const previousIntruders = this.modifierRuntime.active('INTRUDING_INTRUDERS');
     const previousOddOut = this.modifierRuntime.active('ADDITION');
     const previousDoubleAgent = this.modifierRuntime.active('DOUBLE_AGENT');
     const previousPrideFlagStacks = this.modifierRuntime.count('HARPOON');
     const hadPrideFlag = this.modifierRuntime.active('HARPOON');
     const hadUnlockSlider = this.modifierRuntime.active('PLEASE_UNLOCK_RITUAL');
+    const hadCursorPin = this.modifierRuntime.active('CURSOR_PIN');
     const roundDelta = next.roundTimerDeltaMs(this.baseRoundDurationMs) - this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs);
     const shrinkDelta = next.targetShrinkDurationMs(this.baseShrinkDurationMs) - this.modifierRuntime.targetShrinkDurationMs(this.baseShrinkDurationMs);
     this.modifierRuntime = next;
@@ -515,7 +541,7 @@ export class RoundEngine {
       this.prideFlagProjectile = null;
       this.nextPrideFlagAtMs = null;
     }
-    if (this.status === 'ACTIVE' && next.active('CURSOR_PIN') && !this.modifierRuntime.active('CURSOR_PIN')) {
+    if (this.status === 'ACTIVE' && next.active('CURSOR_PIN') && !hadCursorPin) {
       this.nextCursorPinAtMs = this.simulationTimeMs + 5_000;
     } else if (!next.active('CURSOR_PIN')) {
       this.nextCursorPinAtMs = null;
@@ -525,13 +551,13 @@ export class RoundEngine {
     this.roundDurationMs = Math.max(1, this.roundDurationMs + roundDelta);
     const roundTimer = this.timers.getChannel('round');
     if (roundTimer && roundDelta) {
-      roundTimer.remainingMs = Math.max(0, roundTimer.remainingMs + roundDelta);
+      roundTimer.remainingMs = Math.max(1, roundTimer.remainingMs + roundDelta);
       roundTimer.totalDurationMs = Math.max(1, roundTimer.totalDurationMs + roundDelta);
     }
     this.shrinkDurationMs = Math.max(500, this.shrinkDurationMs + shrinkDelta);
     const targetTimer = this.timers.getChannel('target-shrink');
     if (targetTimer && shrinkDelta) {
-      targetTimer.remainingMs = Math.max(0, targetTimer.remainingMs + shrinkDelta);
+      targetTimer.remainingMs = Math.max(1, targetTimer.remainingMs + shrinkDelta);
       targetTimer.totalDurationMs = Math.max(500, targetTimer.totalDurationMs + shrinkDelta);
     }
     this.notify();
@@ -543,7 +569,7 @@ export class RoundEngine {
     const canceled = runtime.synergyActive('SIGIL_SEVER') || runtime.synergyActive('PROLIFERATING_SWARM');
     if (!runtime.synergyActive('ARCING_BARRAGE') || canceled) return;
     for (const id of ['THICKENED_MEMBRANE', 'DOUBLE_BUBBLE', 'POPIT_GIRL']) {
-      const modifier = MODIFIER_REGISTRY.getBoon(id);
+      const modifier = MODIFIER_REGISTRY.getHazard(id);
       if (modifier) runtime.grantTemporary(modifier, 1);
     }
   }
@@ -553,15 +579,15 @@ export class RoundEngine {
     const targetRemaining = this.timers.getChannel('target-shrink')?.remainingMs ?? 0;
     const makeSnapshot = (entity: MutableFieldEntity | null): FieldEntity | null => entity ? ({
       id: entity.id, emoji: entity.emoji, role: entity.role,
-      x: entity.x, y: entity.y, size: entity.size, visualScale: entity.visualScale,
+      x: entity.x, y: entity.y, size: entity.size, visualScale: entity.visualScale * (entity.fx?.bloom ?? 1),
       bubble: entity.bubble, bubbleOpacity: entity.bubbleOpacity, modifierMarker: entity.modifierMarker, side: entity.side, tentacled: entity.tentacled,
-      holdProgress: this.modifierRuntime.active('PLEASE_HOLD') ? { elapsedMs: this.holdElapsedMs.get(entity.id) ?? 0, requiredMs: this.modifierRuntime.count('PLEASE_HOLD') * 500, active: this.heldTargetId === entity.id } : undefined,
+      holdProgress: this.holdRequiredMs(entity) > 0 ? { elapsedMs: this.holdElapsedMs.get(entity.id) ?? 0, requiredMs: this.holdRequiredMs(entity), active: this.heldTargetId === entity.id, always: !!entity.fx?.holdMs } : undefined,
       arrowTargetId: entity.arrowTargetId, arrowTargetX: entity.arrowTargetX, arrowTargetY: entity.arrowTargetY, arrowRemainingMs: entity.arrowRemainingMs,
       tentacledUntilMs: entity.tentacledUntilMs,
       tentacleImmuneUntilMs: entity.tentacleImmuneUntilMs,
       telegraphing: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
       tentacleTelegraphing: !!entity.tentacleTelegraphing && (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
-      opacity: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs ? Math.min(entity.opacity ?? 1, .3) : entity.opacity,
+      opacity: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs ? Math.min(entity.opacity ?? 1, .3) : entity.fx?.flicker ? .35 + .65 * Math.abs(Math.sin(this.simulationTimeMs / 120)) : entity.opacity,
       ambientCopyOfEntityId: entity.ambientCopyOfEntityId,
       frozen: entity.frozen,
       helpingRing: (this.helpingRingUntilMs.get(entity.id) ?? 0) > this.simulationTimeMs,
@@ -570,6 +596,7 @@ export class RoundEngine {
       warningPulse: (this.warningPulseIds.get(entity.id)?.until ?? 0) > this.simulationTimeMs ? this.warningPulseIds.get(entity.id)?.color : undefined,
       scannerMechanics: entity.scannerMechanics ?? [],
       oddOutDecoy: entity.modifierMarker === 'ODDOUT_DECOY',
+      fx: entity.fx ? { layers: entity.fx.layers ?? 0, inverted: !!entity.fx.inverted, ambush: entity.fx.ambush, aura: entity.fx.aura, burning: (entity.fx.burnUntil ?? 0) > this.simulationTimeMs } : undefined,
     }) : null;
     return {
       modeComposition: this.modeComposition(),
@@ -591,9 +618,10 @@ export class RoundEngine {
       comboScannerFlip: this.comboVisualFlip,
       comboMonochrome: this.comboMonochromeRemainingMs > 0,
       blueHeartShields: this.blueHeartShields,
+      boss: this.bossRules.view(),
       lastOutcome: this.lastOutcome,
       scannerClue: this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.scannerClue() ?? 'COLOR',
-      scannerVisible: this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
+      scannerVisible: !this.scannerFlicker()?.blank && this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
           this.roundDurationMs - remaining,
           Math.max(0, this.modifierRuntime.value('scannerFlashMs')),
           Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000),
@@ -612,6 +640,9 @@ export class RoundEngine {
       cursorLocked: this.simulationTimeMs < this.cursorPinLockUntilMs,
       laserX: this.machineLaserX(),
       laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
+      laserHalf: this.machineLaserUpperHalf ? 'UPPER' : 'LOWER',
+      scannerFlicker: this.scannerFlicker(),
+      coralReachPx: this.coralReachPx,
       unlockDirection: this.unlockDirection,
       unlockProgress: this.unlockProgress,
       unlockHandleRadiusPx: unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL')),
@@ -665,7 +696,8 @@ export class RoundEngine {
       if (stacks > 0 && cult) activated.push(cult);
     }
     const selectedCults = this.cultStackWasProvided ? this.requestedCultStack : [cult];
-    this.activeCultIds = [...new Set([...selectedCults.filter(activeCult => activeCult !== 'TEST'), ...activated])];
+    this.baseCultIds = selectedCults.filter(activeCult => activeCult !== 'TEST');
+    this.activeCultIds = [...new Set([...this.baseCultIds, ...activated])];
     this.hasturScannerPhase = this.hasturBossEncounter ? this.bossPhase?.() : undefined;
     this.mechanics = [...new Set(this.activeCultIds)].map((effectCult) => new CultMechanicRuntime(effectCult));
     for (const mechanic of this.mechanics) mechanic.onRoundStart();
@@ -744,12 +776,22 @@ export class RoundEngine {
   }
 
   setActiveCultStack(cults: readonly CultId[]): void {
-    this.activeCultIds = [...new Set([...cults.filter(cult => cult !== 'TEST'), ...this.activatedCultStack()])];
+    this.baseCultIds = cults.filter(cult => cult !== 'TEST');
+    this.activeCultIds = [...new Set([...this.baseCultIds, ...this.activatedCultStack()])];
     this.mechanics = [...new Set(this.activeCultIds)].map(activeCult => new CultMechanicRuntime(activeCult));
     for (const mechanic of this.mechanics) mechanic.onRoundStart();
     this.notify();
   }
   get activeCultStack(): readonly CultId[] { return [...this.activeCultIds]; }
+
+  /** A Blight gained or lost mid-round switches its mechanic with the next wave, never under a live one. */
+  private refreshCultStack(): void {
+    const next = [...new Set([...this.baseCultIds, ...this.activatedCultStack()])];
+    if (next.length === this.activeCultIds.length && next.every(cult => this.activeCultIds.includes(cult))) return;
+    this.mechanics = next.map(cult => this.mechanics.find(effect => effect.cult === cult) ?? this.startMechanic(cult));
+    this.activeCultIds = next;
+  }
+  private startMechanic(cult: CultId): CultMechanicRuntime { const effect = new CultMechanicRuntime(cult); effect.onRoundStart(); return effect; }
 
   private activatedCultStack(): CultId[] {
     const cultByActivatedMechanic: Readonly<Record<string, CultId>> = {
@@ -827,17 +869,13 @@ export class RoundEngine {
       frozenForTwin.add('round'); frozenForTwin.add('target-shrink');
       for (const timerId of this.volatileTargetTimerIds.values()) frozenForTwin.add(timerId);
     }
+    for (const id of this.bossRules.frozenTimerIds()) frozenForTwin.add(id);
     this.timers.tick(deltaMs, frozenForTwin);
     this.proliferatingTwinGraceRemainingMs = Math.max(0, this.proliferatingTwinGraceRemainingMs - deltaMs);
     this.modifierRuntime.tick(deltaMs);
     this.simulationTimeMs += deltaMs;
-    if (this.bossCycleIds.has('bubble-accretion') && Math.floor(this.simulationTimeMs / 1_000) !== Math.floor((this.simulationTimeMs - deltaMs) / 1_000)) {
-      for (const target of this.activeTargetEntities()) target.bubble = true;
-    }
-    if (this.bossCycleIds.has('spiral-undertow')) for (const target of this.activeTargetEntities()) {
-      const dx = target.x - this.fieldWidth / 2, dy = target.y - this.fieldHeight / 2;
-      const radius = Math.max(1, Math.hypot(dx, dy)); target.driftX += -dy / radius * 8; target.driftY += dx / radius * 8;
-    }
+    this.bossRules.tick(deltaMs);
+    if (this.status !== 'ACTIVE') { this.notify(); return; }
     this.advancePleaseHold(deltaMs);
     if (this.status !== 'ACTIVE') { this.notify(); return; }
     this.tickWarningPulses();
@@ -875,7 +913,7 @@ export class RoundEngine {
         if (entity.tentacleTelegraphing && (entity.telegraphUntilMs ?? 0) <= this.simulationTimeMs) {
           entity.tentacleTelegraphing = false;
           entity.tentacled = true;
-          entity.tentacledUntilMs = this.simulationTimeMs + this.config.cthulhu.overlayLifetimeMs;
+          entity.tentacledUntilMs = this.simulationTimeMs + this.tentacleLifetimeMs;
           this.registerHitbox(entity);
         }
         if (entity.tentacled && (entity.tentacledUntilMs ?? 0) <= this.simulationTimeMs) {
@@ -912,6 +950,8 @@ export class RoundEngine {
       this.moveDriftingEntity(entity, deltaMs);
       if (entity.ambientElapsedMs >= entity.ambientLifetimeMs) {
         expiredAmbientIds.push(entity.id);
+        this.bossRules.ambientExpired(entity);
+        if (this.status !== 'ACTIVE') { this.notify(); return; }
         if (entity.modifierMarker === 'DOUBLE_AGENT_TARGET') {
           this.addModifierCorruption(this.modifierRuntime.count('DOUBLE_AGENT'));
           this.lastOutcome = `Double Agent missed · +${this.modifierRuntime.count('DOUBLE_AGENT')}/3 corruption`;
@@ -963,9 +1003,10 @@ export class RoundEngine {
   }
 
   clickAt(x: number, y: number, automatic = false): void {
-    if (this.status !== 'ACTIVE' || this.unlockDirection || !automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) return;
-    if (!automatic) this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'click' });
-    if (!automatic && this.bossCycleIds.has('ambient-spill')) for (let i = 0; i < 5 && this.hasAmbientSpace(); i++) this.spawnAmbient(true);
+    if (this.status !== 'ACTIVE' || this.unlockDirection) return;
+    if (!automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) { this.bossRules.beforeClick(x, y, false); return; }
+    this.automaticClick = automatic && !this.holdCompletionInProgress;
+    if (this.bossRules.beforeClick(x, y, automatic && !this.holdCompletionInProgress) || this.status !== 'ACTIVE') { this.notify(); return; }
     this.membraneSynergyRerolls = 0;
     if (this.vesselWardStabilizeMs > 0) { this.notify(); return; }
     if (!automatic) {
@@ -995,7 +1036,7 @@ export class RoundEngine {
       this.tryHairTriggerConversion();
     }
     else if (hit.kind === 'MISS') {
-      if (!automatic) this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'miss' });
+      this.bossRules.clickMissed(automatic);
       this.invokeSynergyHooks('miss');
       this.tryHairTriggerConversion();
     }
@@ -1022,9 +1063,10 @@ export class RoundEngine {
     }
     if (hit.kind === 'TARGET') {
       const target = this.activeTargetEntities().find(entity => entity.id === hit.entityId);
-      const holdStacks = this.modifierRuntime.count('PLEASE_HOLD');
-      if (!automatic && !this.holdCompletionInProgress && holdStacks > 0 && target
-        && (this.holdElapsedMs.get(target.id) ?? 0) < holdStacks * 500) { this.notify(); return; }
+      const holdMs = target ? this.holdRequiredMs(target) : 0;
+      if (!automatic && !this.holdCompletionInProgress && holdMs > 0 && target
+        && (this.holdElapsedMs.get(target.id) ?? 0) < holdMs) { this.notify(); return; }
+      if (target && this.bossRules.clickTarget(target, x, y, automatic && !this.holdCompletionInProgress)) { this.notify(); return; }
       if (target && this.tryMirrorJitter(target)) { this.lastOutcome = 'Mirror Jitter displaced the emoji'; this.notify(); return; }
       this.targetPasses.delete(hit.entityId);
       this.helpingRingUntilMs.delete(hit.entityId);
@@ -1046,7 +1088,7 @@ export class RoundEngine {
       const soapNeedle = this.modifierRuntime.count('SOAP_NEEDLE');
       const wasBubbled = !!target?.bubble;
       const wasShallowed = this.shallowSoulBonus.has(hit.entityId);
-      if (wasBubbled) { this.invokeSynergyHooks('bubble-layer', hit.entityId); this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'bubble-pop', entityId: hit.entityId }); }
+      if (wasBubbled) { this.invokeSynergyHooks('bubble-layer', hit.entityId); if (target) this.bossRules.popped(target); }
       const results = this.mechanics.map((mechanic) => mechanic.targetHit(hit.entityId, extraBubbleHits, soapNeedle));
       const result = {
         cleared: results.every((item) => item.cleared),
@@ -1058,7 +1100,7 @@ export class RoundEngine {
       const suppressSoul = result.cleared && this.isSoulSuppressedOnNextExcise();
       if (suppressSoul) this.routeSkippedTitheSouls(result.souls || 1);
       if (result.souls > 0 && !suppressSoul) {
-        this.soulWallet.add(result.souls);
+        this.soulWallet.add(this.bossRules.payout(result.souls));
         const awardGroupId = this.activeCultIds.includes('LILITH') && this.modifierRuntime.baseCount('VOLATILE_DECK') === 0 ? this.fecundityGroupId : hit.entityId;
         this.events.emit('SOUL_AWARDED', { amount: result.souls, awardGroupId });
         if (this.activeCultIds.includes('LILITH')) this.mechanics.find((mechanic) => mechanic.cult === 'LILITH')?.recordSoulAward(awardGroupId, result.souls);
@@ -1107,6 +1149,7 @@ export class RoundEngine {
       const categories = this.oddOutSharedCategories;
       this.events.emit('AMBIENT_CLICKED', { entityId: hit.entityId });
       if (!ambient) return;
+      if (this.bossRules.clickAmbient(ambient, automatic)) { this.notify(); return; }
       if (ambient.modifierMarker === 'ODDOUT_DECOY' && this.modifierRuntime.synergyActive('RIFT_SWARM')) {
         this.invokeSynergyHooks('decoy-outlier-click', ambient.id);
         this.removeAmbient(ambient);
@@ -1169,7 +1212,7 @@ export class RoundEngine {
         this.removeAmbient(ambient);
         const target = this.currentTarget;
         const isGodMachinePhaseTwo = this.isGodMachineBoss() && this.bossPhase?.() === 2;
-        if (isGodMachinePhaseTwo && target && sameMonochromeLookalike(ambient.emoji, target.emoji)) {
+        if (target && (this.bossRules.isCheapMistake(ambient) || this.modifierRuntime.baseCount('MONOCHROME_LENS') >= 3 && looksSimilar(ambient.emoji, target.emoji) || isGodMachinePhaseTwo && sameMonochromeLookalike(ambient.emoji, target.emoji))) {
           this.invokeSynergyHooks('lookalike-penalty', target.id);
           const timer = this.timers.getChannel('target-shrink');
           if (timer && timer.remainingMs > 1) {
@@ -1192,7 +1235,8 @@ export class RoundEngine {
 
   pointerMove(x: number, y: number, pointerType: string = 'mouse'): void {
     if (this.status !== 'ACTIVE') return;
-    if (this.heldTargetId && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
+    this.bossRules.pointerMove(x, y);
+    if (this.heldTargetId) {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       if (hit.kind !== 'TARGET' || hit.entityId !== this.heldTargetId) this.heldTargetId = null;
     }
@@ -1247,6 +1291,7 @@ export class RoundEngine {
   }
 
   pointerDown(x: number, y: number): void {
+    if (this.status === 'ACTIVE' && !this.unlockDirection && this.simulationTimeMs >= this.cursorPinLockUntilMs && this.bossRules.pointerDown(x, y)) { this.notify(); return; }
     if (this.status === 'ACTIVE' && this.unlockDirection) {
       const radius = unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL'));
       const { start } = unlockSliderPositions(this.unlockDirection, this.fieldWidth, this.fieldHeight);
@@ -1255,10 +1300,10 @@ export class RoundEngine {
       this.unlockDragInvalid = false;
       this.notify();
     }
-    if (this.status === 'ACTIVE' && this.modifierRuntime.count('PLEASE_HOLD') > 0) {
+    if (this.status === 'ACTIVE') {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       const target = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId) : undefined;
-      if (target) {
+      if (target && this.holdRequiredMs(target) > 0) {
         this.heldTargetId = target.id;
         const echoCount = this.modifierRuntime.count('ECHO_POP');
         const candidates = this.activeTargetEntities().filter(entity => entity.id !== target.id);
@@ -1268,10 +1313,9 @@ export class RoundEngine {
   }
 
   private advancePleaseHold(deltaMs: number): void {
-    const stacks = this.modifierRuntime.count('PLEASE_HOLD');
     const target = this.heldTargetId ? this.activeTargetEntities().find(item => item.id === this.heldTargetId) : undefined;
-    if (!stacks || !target) return;
-    const required = stacks * 500;
+    const required = target ? this.holdRequiredMs(target) : 0;
+    if (!required || !target) return;
     const elapsed = Math.min(required, (this.holdElapsedMs.get(target.id) ?? 0) + deltaMs);
     this.holdElapsedMs.set(target.id, elapsed);
     for (const id of this.heldEchoTargetIds) if (this.activeTargetEntities().some(item => item.id === id && !item.bubble)) this.holdElapsedMs.set(id, elapsed);
@@ -1291,12 +1335,16 @@ export class RoundEngine {
     }
   }
 
+  /** Please Hold and Held Pressure add up. */
+  private holdRequiredMs(entity: MutableFieldEntity): number { return this.modifierRuntime.count('PLEASE_HOLD') * 500 + (entity.fx?.holdMs ?? 0); }
+
   getHoldProgress(targetId: string): { elapsedMs: number; requiredMs: number } {
     return { elapsedMs: this.holdElapsedMs.get(targetId) ?? 0, requiredMs: this.modifierRuntime.count('PLEASE_HOLD') * 500 };
   }
 
   pointerUp(x: number, y: number): boolean {
     this.heldTargetId = null;
+    if (this.status === 'ACTIVE' && this.bossRules.pointerUp(x, y)) { this.notify(); return true; }
     const direction = this.unlockDirection;
     if (direction && this.unlockDragActive) this.updateUnlockDrag(x, y);
     const active = this.unlockDragActive;
@@ -1343,117 +1391,122 @@ export class RoundEngine {
   setDagonPoolPaused(paused: boolean): void { this.dagonPoolPaused = paused; }
 
   /** Live boss-cycle state is consumed by the simulation, not only exposed as HUD telemetry. */
-  setBossCycleState(ids: readonly string[], paused: boolean): void {
-    this.bossCycleIds = new Set(ids);
+  setBossCycleState(ids: readonly string[], paused: boolean, context: Omit<BossRulesState, 'cycles'> = this.bossContext): void {
+    const key = JSON.stringify([ids, paused, context]);
+    if (key === this.bossStateKey) return;
+    this.bossStateKey = key;
+    this.bossContext = context;
     this.bossModalPaused = paused;
-    this.timers.setGlobalFreeze(paused);
+    this.timers.setGlobalFreeze(paused || this.kelvinFreezeRemainingMs > 0);
+    this.bossRules.setState({ ...context, cycles: ids });
     this.notify();
   }
+  private bossStateKey = '';
+  private bossContext: Omit<BossRulesState, 'cycles'> = { patrons: {} };
 
+  /** Pay to Win ends the fight or runs its last phase once more; Down Payment trades Souls, Hearts and time. */
   resolveBossPrompt(id: 'pay-to-win' | 'down-payment', accepted: boolean): void {
     const round = this.timers.getChannel('round');
     if (id === 'pay-to-win') {
-      if (accepted && this.soulWallet.spend(this.homecoming ? 99_666 : 9_666)) { if (round) round.remainingMs = 1; }
-      else if (!accepted && round) round.remainingMs = round.totalDurationMs;
-    } else if (accepted) {
-      if (this.soulWallet.spend(100)) this.restoreHeart();
+      if (accepted && this.soulWallet.spend(this.payToWinPrice)) { if (round) round.remainingMs = 1; }
+      else if (round) { round.remainingMs = Math.min(round.totalDurationMs, 50_000); this.lastOutcome = 'The clock runs again'; }
+    } else if (accepted && this.soulWallet.spend(100)) {
+      this.restoreHeart();
+      this.bossRules.gift();
     } else {
       this.loseHeartDirect();
-      if (round) { round.remainingMs += 10_000; round.totalDurationMs += 10_000; }
+      if (round) { round.remainingMs += 10_000; round.totalDurationMs = Math.max(round.totalDurationMs, round.remainingMs); }
     }
     this.notify();
   }
+  get roundRemainingMs(): number { return this.timers.getChannel('round')?.remainingMs ?? 0; }
+  get bossBoards(): BossView['boards'] { return this.bossRules.boards(); }
+  get payToWinPrice(): number { return this.homecoming || this.bossContext.homecoming ? 99_666 : 9_666; }
 
-  /** Applies the boss hook's gameplay mutation through entity, scanner, and timer state. */
-  applyBossIntervention(id: string): void {
-    if (this.status !== 'ACTIVE') return;
-    const trim = (ms: number) => {
-      for (const target of this.activeTargetEntities()) {
-        const channel = this.timers.getChannel(this.volatileTargetTimerIds.get(target.id) ?? 'target-shrink');
-        if (channel) channel.remainingMs = Math.max(1, channel.remainingMs - ms);
-      }
-    };
-    const addAmbient = (count: number, lifetimeMs = 6_000) => {
-      for (let i = 0; i < count && this.hasAmbientSpace(); i++) this.spawnAmbient(true);
-      for (const entity of this.ambientEntities.slice(-count)) entity.ambientLifetimeMs = Math.max(entity.ambientElapsedMs + 500, lifetimeMs);
-    };
-    const nudge = (factor: number) => { for (const entity of this.allFieldEntities()) { entity.driftX = (entity.driftX || 24) * factor; entity.driftY = (entity.driftY || 18) * factor; } };
-    const target = this.currentTarget;
-    switch (id) {
-      case 'fecund-spike': addAmbient(2, 5_000); trim(200); break;
-      case 'hazy-loan': this.scannerHint = 'HAZY LOAN · temporary Boon and Blight'; this.scannerHintRemainingMs = 10_000; break;
-      case 'mirror-debt': for (const entity of this.ambientEntities.slice(0, 1)) entity.opacity = .25; if (target) target.opacity = Math.min(1, (target.opacity ?? 1) + .25); break;
-      case 'orphan-tax': addAmbient(1, 6_000); break;
-      case 'severed-thread': trim(800); break;
-      case 'swarm-dividend': this.soulWallet.add(15); trim(250); break;
-      case 'bargain-audit': this.scannerHint = 'BOON REFRESH LOCKED'; this.scannerHintRemainingMs = 5_000; break;
-      case 'copy-cull': { const copy = this.activeTargetEntities().at(-1); if (copy) { this.hitboxes.unregister(copy.id); const timerId = this.volatileTargetTimerIds.get(copy.id); if (timerId) { this.timers.unregisterChannel(timerId); this.volatileTargetTimerIds.delete(copy.id); } copy.role = 'AMBIENT'; copy.ambientElapsedMs = 0; copy.ambientLifetimeMs = 6_000; this.ambientEntities.push(copy); this.intrudingTargets = this.intrudingTargets.filter(item => item !== copy); } break; }
-      case 'ledger-tax': trim(400); break;
-      case 'halia-s-overdraft': this.addModifierCorruption(1 / 3); break;
-      case 'current-shear': nudge(-1); break;
-      case 'raining-salty-octopus': nudge(1.8); break;
-      case 'pressure-check': if (target) { target.bubble = true; trim(300); } break;
-      case 'brackish-eddy': nudge(1.35); break;
-      case 'shell-barnacle': if (target) { target.size = Math.max(10, target.size - 3); this.registerHitbox(target); } break;
-      case 'trench-crunch': trim(1_000); break;
-      case 'kelp-curtain': this.scannerHint = 'KELP CURTAIN · outer lanes obscured'; this.scannerHintRemainingMs = 5_000; break;
-      case 'brine-snag': if (target) { target.tentacled = true; target.tentacledUntilMs = this.simulationTimeMs + 4_000; } break;
-      case 'straight-harpoon': for (const entity of this.activeTargetEntities()) entity.bubble = true; break;
-      case 'abyssal-backwash': if (target) target.bubble = true; trim(300); break;
-      case 'bus-lock': this.scannerHint = 'BUS LOCK · scanner delayed'; this.scannerHintRemainingMs = 5_000; break;
-      case 'laser-trace': if (target) { const channel = this.timers.getChannel(this.volatileTargetTimerIds.get(target.id) ?? 'target-shrink'); if (channel) channel.remainingMs += 400; } break;
-      case 'baud-drop': this.scannerHint = 'BAUD DROP · badge scrambled'; this.scannerHintRemainingMs = 4_000; break;
-      case 'parity-check': this.scannerHint = 'PARITY CHECK · staggered badges'; this.scannerHintRemainingMs = 3_000; break;
-      case 'clock-drift': trim(150); break;
-      case 'kernel-fault': trim(600); break;
-      case 'dma-drift': nudge(1.5); break;
-      case 'watchdog-trip': this.cursorPinLockUntilMs = this.simulationTimeMs + 1_500; break;
-      case 'swipe-interrupt': trim(400); break;
-      case 'seekout': case 'pickout': this.scannerHint = 'HASTUR · outlier arrows active'; this.scannerHintRemainingMs = 4_000; break;
-      case 'all-illusion': if (target) target.opacity = .5; addAmbient(2, 2_000); break;
-      case 'stage-slip': trim(400); break;
-      case 'curtain-call': addAmbient(1, 5_000); break;
-      case 'drag-snap': trim(300); nudge(1.4); break;
-      case 'bloom-snare': if (target) { target.size = Math.max(10, target.size - 3); this.registerHitbox(target); } break;
-      case 'false-choir': addAmbient(1, 4_000); break;
-      case 'mask-tear': this.scannerHint = ''; this.scannerHintRemainingMs = 4_000; break;
-      case 'encore-lock': nudge(1.5); break;
-      case 'sign-surge': trim(150); break;
-      case 'drain-tax': trim(500); break;
-      case 'forge-spark': addAmbient(1, 2_000); break;
-      case 'charter-shift': nudge(-1); trim(300); break;
-      case 'rivet-slip': trim(250); break;
-      case 'socket-jam': addAmbient(1, 5_000); break;
-      case 'pocket-shuffle': trim(300); break;
-      case 'arc-weld': nudge(1.4); trim(300); break;
-      case 'quota-audit': trim(250); break;
-      case 'meltdown-trim': trim(400); break;
-      case 'just-a-little-off-the-top': this.soulWallet.spend(Math.min(this.souls, Math.max(1, Math.ceil(this.souls * .05)))); break;
-      case 'pawned-clue': this.scannerHint = 'PAWNED CLUE · axis scrambled'; this.scannerHintRemainingMs = 5_000; trim(250); break;
-      case 'ledger-audit': this.scannerHint = 'SOUL PAYOUT IN ESCROW'; this.scannerHintRemainingMs = 5_000; break;
-      case 'static-bargain': this.scannerHint = 'STATIC BARGAIN'; this.scannerHintRemainingMs = 4_000; trim(300); break;
-      case 'debt-ripple': trim(350); break;
-      case 'wild-reroll': trim(500); break;
-      case 'facet-veil': this.scannerHint = 'FACET VEIL · mixed clue'; this.scannerHintRemainingMs = 5_000; trim(350); break;
-      case 'covenant-break': this.loseHeartDirect(); trim(700); break;
-      case 'pair-swap': this.scannerHint = 'AZATHOTH · cycle pair shifted'; this.scannerHintRemainingMs = 1_000; break;
-      case 'cross-pool-volley': addAmbient(2); break;
-      case 'cohort-bleed': trim(300); break;
-      case 'mirror-slip': trim(250); addAmbient(1, 1_000); break;
-      case 'court-debt': trim(200); break;
-      case 'trio-shift': this.scannerHint = 'AZATHOTH · patron trio shifted'; this.scannerHintRemainingMs = 1_000; break;
-      case 'twin-barrage': trim(200); addAmbient(2); break;
-      case 'stack-overload': trim(300); break;
-      case 'ransom-echo': trim(500); break;
-      case 'fracture-lock': this.cursorPinLockUntilMs = this.simulationTimeMs + 500; break;
-      case 'apogee-mesh': addAmbient(1, 2_000); break;
-      case 'hyper-volley': trim(250); break;
-      case 'viewport-whiplash': nudge(-1.6); this.scannerHint = 'VIEWPORT WHIPLASH'; this.scannerHintRemainingMs = 1_000; break;
-      case 'entropy-tax': trim(250); break;
-      case 'final-tithe': trim(500); this.soulWallet.spend(Math.min(10, this.souls)); break;
-      default: return;
-    }
+  /** Plays one boss trick on the field, scanner, clocks or side boards. */
+  applyBossIntervention(id: string, title = '', text = ''): void {
+    if (this.status !== 'ACTIVE' || !this.bossRules.fire(id, title, text)) return;
     this.notify();
+  }
+  /** A side board reports something a boss rule listens for. */
+  bossTrigger(trigger: string): void { if (this.status === 'ACTIVE') this.events.emit('BOSS_ACTION_TRIGGER', { trigger }); }
+  clickBankedSouls(): boolean { const used = this.status === 'ACTIVE' && this.bossRules.clickSouls(); if (used) this.notify(); return used; }
+  flipBossViewport(): void { this.bossRules.flipViewport(); this.notify(); }
+  /** RuleFlip turns the last Heart lost into a win that unlocks nothing. */
+  get endedByFlippedRules(): boolean { return this.flippedEnding; }
+  private flippedEnding = false;
+
+  private createBossRules(options: RoundEngineOptions): BossRules {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host's getters need the live engine
+    const engine = this;
+    const rng = this.rng.fork('boss-rules');
+    const rules = new BossRules({
+      get now() { return engine.simulationTimeMs; }, get width() { return engine.fieldWidth; }, get height() { return engine.fieldHeight; },
+      get mouse() { return engine.mousePosition; }, get souls() { return engine.souls; }, catalog: this.catalog, rng,
+      get coralReach() { return engine.coralReachPx; },
+      get boonCount() { return engine.ownedModifiers.reduce((sum, entry) => sum + (entry.modifier.kind === 'BOON' ? entry.stacks ?? 1 : 0), 0); },
+      targets: () => this.activeTargetEntities(), ambients: () => this.ambientEntities,
+      timerOf: target => this.timers.getChannel(this.volatileTargetTimerIds.get(target.id) ?? 'target-shrink'),
+      shrinkTimers: () => [...new Set(['target-shrink', ...this.volatileTargetTimerIds.values()])].flatMap(id => this.timers.getChannel(id) ?? []),
+      register: entity => this.registerHitbox(entity),
+      addAmbients: (count, lifetimeMs, emoji) => {
+        const added: MutableFieldEntity[] = [];
+        this.bossAmbientAllowance = 15;
+        for (let index = 0; index < count; index += 1) {
+          const before = this.ambientEntities.length;
+          if (emoji) this.addAmbientEntity(emoji, undefined, true); else this.spawnAmbient(true);
+          for (const entity of this.ambientEntities.slice(before)) { entity.ambientLifetimeMs = lifetimeMs; if (entity.fx) entity.fx.ambush = undefined; added.push(entity); }
+        }
+        this.bossAmbientAllowance = 0;
+        return added.filter(entity => !entity.mirrorId || entity.mirrorIds?.length !== undefined || !emoji);
+      },
+      addCopies: count => { const before = this.intrudingTargets.length; this.spawnIntruderCopies(count, true); return this.intrudingTargets.slice(before); },
+      dropTarget: target => this.dropTarget(target), demote: (target, lifetimeMs) => this.demoteTarget(target, lifetimeMs), removeAmbient: entity => this.removeAmbient(entity),
+      skipWave: () => this.skipWave(), hurt: () => this.loseHeartDirect(), heal: () => this.restoreHeart(), corrupt: thirds => this.addModifierCorruption(thirds), grabHeart: () => this.applyHeartTentacle(),
+      addSouls: amount => { this.soulWallet.add(amount); this.events.emit('SOUL_AWARDED', { amount, awardGroupId: 'BOSS' }); }, spendSouls: amount => { this.soulWallet.spend(Math.min(this.souls, amount)); },
+      pin: ms => { this.cursorPinLockUntilMs = Math.max(this.cursorPinLockUntilMs, this.simulationTimeMs + ms); }, pinned: () => this.simulationTimeMs < this.cursorPinLockUntilMs,
+      snapTethers: () => { this.prideFlagProjectile = null; this.yarnballRuntime.reset(this.fieldWidth, this.fieldHeight); for (const target of this.activeTargetEntities()) target.chainLightningGroup = undefined; },
+      rerollClue: () => { if (this.scannerEmoji && this.oddOutSharedCategories) { const { main } = this.oddOutSharedCategories; const pool = this.catalog.filter(emoji => emoji.primaryCategories.includes(main) && emoji.hexcode !== this.scannerEmoji?.hexcode); if (pool.length) this.scannerEmoji = rng.pick(pool); this.scannerEmojiRemainingMs = this.hasturScannerWindowMs(); } },
+      outcome: text => { this.lastOutcome = text; }, trigger: name => this.events.emit('BOSS_ACTION_TRIGGER', { trigger: name }),
+      inventory: action => options.onBossInventory?.(action) ?? 0, board: action => options.onBossBoard?.(action),
+      modifier: kind => { const pool: readonly IModifierDefinition[] = kind === 'BOON' ? BOON_CATALOG : BLIGHT_CATALOG; const usable = pool.filter(item => !item.prerequisites && !item.mechanic && !item.activatesMechanic && !item.opensShopMidRound && item.scope !== 'SCANNER'); return usable.length ? rng.pick(usable) : undefined; },
+      ownedModifiers: () => this.ownedModifiers.map(entry => entry.modifier), rebuildModifiers: () => { if (this.status === 'ACTIVE') this.setModifiers(this.ownedModifiers); else if (this.status === 'READY') this.modifierRuntime = new ModifierRuntime(this.bossRules.applyToLoadout(this.ownedModifiers)); },
+    });
+    rules.lookup = id => MODIFIER_REGISTRY.getHazard(id) ?? MODIFIER_REGISTRY.getBoon(id);
+    return rules;
+  }
+  /** Takes a target off the field with no reward and no penalty. */
+  private dropTarget(target: MutableFieldEntity): void {
+    if (this.activeTargetEntities().length <= 1) { if (target.fx) target.fx.dropAt = undefined; return; }
+    this.hitboxes.unregister(target.id);
+    this.holdElapsedMs.delete(target.id);
+    if (this.heldTargetId === target.id) this.heldTargetId = null;
+    this.onIntruderResolved?.(target.id);
+    if (this.fecundityCopy === target) this.fecundityCopy = null;
+    this.intrudingTargets = this.intrudingTargets.filter(entity => entity !== target);
+    const timerId = this.volatileTargetTimerIds.get(target.id);
+    if (timerId && timerId !== 'target-shrink') this.timers.unregisterChannel(timerId);
+    this.volatileTargetTimerIds.delete(target.id);
+    if (this.currentTarget === target) {
+      this.currentTarget = this.fecundityCopy ?? this.intrudingTargets.shift() ?? null;
+      if (this.currentTarget === this.fecundityCopy) this.fecundityCopy = null;
+    }
+  }
+  private demoteTarget(target: MutableFieldEntity, lifetimeMs: number): void {
+    if (this.activeTargetEntities().length <= 1) return;
+    this.dropTarget(target);
+    const decoy: MutableFieldEntity = { ...target, id: `ambient-${this.nextId++}`, role: 'AMBIENT', fx: undefined, bubble: false, tentacled: false, tentacleTelegraphing: false, chainLightningGroup: undefined, modifierMarker: undefined, ambientElapsedMs: 0, ambientLifetimeMs: lifetimeMs };
+    this.ambientEntities.push(decoy);
+    this.registerHitbox(decoy);
+  }
+  private skipWave(): void {
+    if (this.status !== 'ACTIVE') return;
+    for (const target of this.activeTargetEntities()) { this.onIntruderResolved?.(target.id); this.hitboxes.unregister(target.id); }
+    for (const id of this.volatileTargetTimerIds.values()) this.timers.unregisterChannel(id);
+    this.volatileTargetTimerIds.clear();
+    this.currentTarget = null; this.fecundityCopy = null; this.intrudingTargets = [];
+    this.timers.unregisterChannel('target-shrink');
+    this.spawnTarget();
   }
 
   notifyShopRefresh(): void { this.invokeSynergyHooks('shop-refresh'); }
@@ -1555,8 +1608,9 @@ export class RoundEngine {
     }
     this.notify();
   }
-  triggerCoralTentacle(): void {
+  triggerCoralTentacle(x?: number, y?: number): void {
     if (this.status === 'ACTIVE' && (this.modifierRuntime.active('CORAL_CORRALLING') || this.cult === 'CTHULHU' && this.bossPhase?.() === 2 || this.tentacleCoralRopesActive())) {
+      if (x !== undefined && y !== undefined && this.bossRules.active) this.bossRules.chainHit(x, y);
       this.invokeSynergyHooks('coral-cross');
       this.invokeSynergyHooks('coral-hit');
       this.applyHeartTentacle();
@@ -1568,7 +1622,7 @@ export class RoundEngine {
   isOnCoralLine(x: number, y: number): boolean {
     const line = this.coralLine;
     return !!line && this.simulationTimeMs >= line.warningUntilMs && this.simulationTimeMs < line.activeUntilMs
-      && distanceToSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= 12;
+      && distanceToSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= this.coralReachPx;
   }
 
   spendSouls(amount: number): boolean {
@@ -1582,6 +1636,7 @@ export class RoundEngine {
     this.shallowedThisSpawn = 0;
     this.hairTriggerConvertedThisWave = 0;
     for (const oldTarget of this.activeTargetEntities()) oldTarget.chainLightningGroup = undefined;
+    this.refreshCultStack();
     let emoji = this.drawEmoji();
     this.scannerHint = '';
     this.scannerEmoji = null;
@@ -1601,6 +1656,14 @@ export class RoundEngine {
         const decoyCategoryCount = this.modifierRuntime.active('NARROWED_DECOY_TUNING') ? 1 : 2;
         const cluster = buildOddOutCluster(this.catalog, this.layoutRng, clusterSize, decoyCategoryCount);
         emoji = cluster.outlier;
+        // Hastur's cycles change which member of the cluster is wanted.
+        let decoys = [cluster.decoy];
+        const taken = [...cluster.members, cluster.outlier, cluster.decoy].map(entry => entry.hexcode);
+        if (this.bossRules.has('decoy-inversion')) { emoji = cluster.decoy; decoys = [cluster.outlier]; }
+        else if (this.bossRules.has('category-ladder')) try {
+          emoji = pickOddOutDecoy(this.catalog, cluster.sharedCategories, this.layoutRng, 1, taken).emoji;
+          decoys = [cluster.decoy, pickOddOutDecoy(this.catalog, cluster.sharedCategories, this.layoutRng, 2, [...taken, emoji.hexcode]).emoji];
+        } catch { /* A small catalog may have no such rung; the ordinary outlier stands. */ }
         this.oddOutSharedCategories = cluster.sharedCategories;
         if (this.hasturBossEncounter) {
           const clusterHexcodes = new Set([...cluster.members, cluster.outlier].map((entry) => entry.hexcode));
@@ -1616,7 +1679,7 @@ export class RoundEngine {
           this.addAmbient(member);
           if (index < intuition) for (const entity of this.ambientEntities.slice(before)) entity.highlightUntilMs = this.simulationTimeMs + 500 * intuition;
         }
-        this.addOddOutDecoy(cluster.decoy);
+        for (const decoy of decoys) this.addOddOutDecoy(decoy);
       } catch {
         // Small test catalogs may not contain a valid cluster; production data validation guarantees one.
       }
@@ -1632,11 +1695,11 @@ export class RoundEngine {
         target.tentacled = false;
         target.tentacleTelegraphing = true;
         target.telegraphUntilMs = this.simulationTimeMs + 500;
-        target.tentacledUntilMs = target.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs;
+        target.tentacledUntilMs = target.telegraphUntilMs + this.tentacleLifetimeMs;
       }
       this.cthulhuTargetSpawns += 1;
     }
-    this.onIntruderSpawned?.(target.id);
+    this.onIntruderSpawned?.(target.id, true);
     const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
     if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
     if (this.pendingRumpelBoonGrants) {
@@ -1653,7 +1716,7 @@ export class RoundEngine {
       usedEmojis.push(copyEmoji);
       this.fecundityCopy = this.createFieldEntity(copyEmoji, 'TARGET', targetSize, targetSide);
       if (target.tentacleTelegraphing) { this.fecundityCopy.tentacleTelegraphing = true; this.fecundityCopy.telegraphUntilMs = target.telegraphUntilMs; this.fecundityCopy.tentacledUntilMs = target.tentacledUntilMs; }
-      this.onIntruderSpawned?.(this.fecundityCopy.id);
+      this.onIntruderSpawned?.(this.fecundityCopy.id, false);
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(this.fecundityCopy.id, foolBoonStacks);
       this.registerHitbox(this.fecundityCopy);
       this.fecundityGroupId = `fecundity-${target.id}`;
@@ -1714,7 +1777,7 @@ export class RoundEngine {
       const extraTarget = this.createFieldEntity(extraEmoji, 'TARGET', targetSize, targetSide);
       this.intrudingTargets.push(extraTarget);
       this.registerHitbox(extraTarget);
-      this.onIntruderSpawned?.(extraTarget.id);
+      this.onIntruderSpawned?.(extraTarget.id, false);
       this.events.emit('TARGET_SPAWNED', { entityId: extraTarget.id, slotId: this.fecundityGroupId, hexcode: extraEmoji.hexcode });
     }
     this.clearArrowMarkers('SPOTOUT_ARROW');
@@ -1755,6 +1818,7 @@ export class RoundEngine {
     this.ensureTentaclePopulation();
     this.ensureTentacledOverlays();
     this.tryChainLightning();
+    this.bossRules.waveSpawned();
   }
 
   private tryChainLightning(): void {
@@ -1795,7 +1859,9 @@ export class RoundEngine {
       ? this.layoutRng.pick(activeTargets).emoji : emoji;
     if (replenish) this.addAmbientEntity(lookalike, undefined, true);
     else this.addAmbient(lookalike);
-    this.invokeSynergyHooks('ambient-spawn', this.ambientEntities.at(-1)?.id);
+    const spawned = this.ambientEntities.at(-1);
+    if (spawned) this.bossRules.ambientSpawned(spawned);
+    this.invokeSynergyHooks('ambient-spawn', spawned?.id);
   }
 
   private tickIndependentSpawnTimers(deltaMs: number): void {
@@ -1816,19 +1882,19 @@ export class RoundEngine {
     this.spawnIntruderCopies(this.modifierRuntime.count('INTRUDING_INTRUDERS'));
   }
 
-  private spawnIntruderCopies(count: number): void {
+  private spawnIntruderCopies(count: number, byBoss = false): void {
     if (this.status !== 'ACTIVE' || !this.currentTarget) return;
     const used = this.activeTargetEntities().map(entity => entity.emoji);
     const intrusionG = this.modifierRuntime.synergyG('AMBIENCE_INTRUSION');
     for (let index = 0; index < count; index += 1) {
       const ambient = this.ambientEntities.filter(entity => !entity.modifierMarker)[0];
-      const emoji = intrusionG && ambient && this.rng.next() < .5 ? ambient.emoji : this.drawDistinctEmoji(used);
+      const emoji = intrusionG && ambient && this.rng.next() < .5 ? ambient.emoji : byBoss && this.distinctCultCopyMode() ? this.drawModeCopyEmoji(used) : byBoss ? this.currentTarget.emoji : this.drawDistinctEmoji(used);
       used.push(emoji);
       const target = this.createFieldEntity(emoji, 'TARGET', this.currentTarget.size, this.currentTarget.side);
       this.intrudingTargets.push(target);
       this.registerHitbox(target);
       if (this.modifierRuntime.baseCount('VOLATILE_DECK') > 0) this.registerVolatileTargetTimer(target);
-      this.onIntruderSpawned?.(target.id);
+      this.onIntruderSpawned?.(target.id, false);
       const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
       this.addScheduledTargetExpiryBonus();
@@ -1860,7 +1926,7 @@ export class RoundEngine {
       this.intrudingTargets.push(target);
       this.registerHitbox(target);
       if (this.modifierRuntime.baseCount('VOLATILE_DECK') > 0) this.registerVolatileTargetTimer(target);
-      this.onIntruderSpawned?.(target.id);
+      this.onIntruderSpawned?.(target.id, false);
       const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
       if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
       this.addScheduledTargetExpiryBonus();
@@ -1898,7 +1964,7 @@ export class RoundEngine {
     if (!this.currentTarget) this.currentTarget = target;
     else this.intrudingTargets.push(target);
     this.registerHitbox(target);
-    this.onIntruderSpawned?.(target.id);
+    this.onIntruderSpawned?.(target.id, true);
     const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
     if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
     if (this.pendingRumpelBoonGrants) {
@@ -1909,6 +1975,7 @@ export class RoundEngine {
     for (const mechanic of this.mechanics) mechanic.onTargetSpawn(elapsed);
     this.events.emit('TARGET_SPAWNED', { entityId: target.id, slotId: target.id, hexcode: emoji.hexcode });
     this.registerVolatileTargetTimer(target);
+    this.bossRules.targetAdded(target);
     this.assignScannerMechanics();
   }
 
@@ -1939,7 +2006,7 @@ export class RoundEngine {
     if (this.currentTarget?.id === entityId) this.currentTarget = null;
     if (this.fecundityCopy?.id === entityId) this.fecundityCopy = null;
     this.intrudingTargets = this.intrudingTargets.filter(entity => entity.id !== entityId);
-    this.loseHeart('EXPIRED');
+    if (!this.bossRules.waveExpired([target])) this.loseHeart('EXPIRED');
     if (this.status !== 'ACTIVE') return;
     if (!this.currentTarget) {
       this.currentTarget = this.fecundityCopy ?? this.intrudingTargets.shift() ?? null;
@@ -2162,7 +2229,9 @@ export class RoundEngine {
   }
 
   private addModifierCorruption(thirds: number): void {
-    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'corruption' });
+    if (this.bossRules.has('rule-flip') && thirds > 0) { this.healModifierCorruption(); this.soulWallet.add(1); this.lastOutcome = 'Rules flipped · the Blight helped'; return; }
+    // One trigger per chain: a trick that corrupts must not set itself off again.
+    if (thirds > 0 && this.corruptionDepth === 0) { this.corruptionDepth += 1; try { this.bossRules.corrupted(); } finally { this.corruptionDepth -= 1; } }
     if (this.modifierRuntime.synergyActive('CHAOTIC_DECAY')) thirds *= 2;
     if (thirds > 0 && !(this.modifierRuntime.synergyActive('TITHE_LEDGER') && this.soulLedgerReserve > 0)) this.soulLedgerProgress = 0;
     this.modifierCorruptionThirds += Math.max(0, thirds);
@@ -2189,7 +2258,7 @@ export class RoundEngine {
   private hasSingleAmbientSlot(): boolean {
     const count = this.ambientEntities.filter(entity => entity.modifierMarker !== 'SPOTOUT_ARROW' && entity.modifierMarker !== 'POINTOUT_ARROW').length;
     const cap = this.ambientCap();
-    return count < cap;
+    return count < cap + this.bossAmbientAllowance;
   }
 
   private ambientCap(baseCap = this.config.spawn.ambientCount): number {
@@ -2302,7 +2371,7 @@ export class RoundEngine {
       if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs && ambientEligible) {
         entity.tentacleTelegraphing = true;
         entity.telegraphUntilMs = this.simulationTimeMs + 500;
-        entity.tentacledUntilMs = entity.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs;
+        entity.tentacledUntilMs = entity.telegraphUntilMs + this.tentacleLifetimeMs;
         missing -= 1;
       }
     }
@@ -2311,7 +2380,7 @@ export class RoundEngine {
       if (missing <= 0) break;
       if (!entity.tentacled && !entity.tentacleTelegraphing && (entity.tentacleImmuneUntilMs ?? 0) <= this.simulationTimeMs) {
         entity.tentacleTelegraphing = true; entity.telegraphUntilMs = this.simulationTimeMs + 500;
-        entity.tentacledUntilMs = entity.telegraphUntilMs + this.config.cthulhu.overlayLifetimeMs; missing -= 1;
+        entity.tentacledUntilMs = entity.telegraphUntilMs + this.tentacleLifetimeMs; missing -= 1;
       }
     }
   }
@@ -2389,7 +2458,7 @@ export class RoundEngine {
   }
 
   private machineLaserIntervalMs(): number {
-    return Math.max(500, 2_000 - Math.max(0, this.modifierRuntime.count('THE_MACHINE_IS_A_DEADLY_LASER') - 1) * 200);
+    return Math.max(1_500, 3_000 - Math.max(0, this.modifierRuntime.count('THE_MACHINE_IS_A_DEADLY_LASER') - 1) * 400);
   }
 
   private machineLaserX(): number | null {
@@ -2402,6 +2471,7 @@ export class RoundEngine {
     const stacks = this.modifierRuntime.count('THE_MACHINE_IS_A_DEADLY_LASER');
     if (!stacks) { this.machineLaserExpiresAtMs = 0; this.lastMachineLaserX = null; return; }
     if (this.simulationTimeMs < this.nextMachineLaserAtMs) return;
+    this.machineLaserUpperHalf = !this.machineLaserUpperHalf;
     const persistenceMs = 800 + (stacks - 1) * 300;
     this.machineLaserWarningUntilMs = this.simulationTimeMs + 500;
     this.machineLaserExpiresAtMs = this.machineLaserWarningUntilMs + persistenceMs;
@@ -2419,7 +2489,7 @@ export class RoundEngine {
     if (!mouse || mouse.y < 0 || mouse.y > this.fieldHeight || this.simulationTimeMs < this.machineLaserContactAtMs) return;
     const minX = previousX === null ? laserX : Math.min(previousX, laserX);
     const maxX = previousX === null ? laserX : Math.max(previousX, laserX);
-    if (mouse.x < minX - 10 || mouse.x > maxX + 10) return;
+    if (mouse.x < minX - 10 || mouse.x > maxX + 10 || mouse.y <= this.fieldHeight / 2 !== this.machineLaserUpperHalf) return;
     this.addModifierCorruption(1);
     this.machineLaserContactAtMs = this.simulationTimeMs + 350;
     this.lastOutcome = 'Laser hit the mouse · +1/3 corruption';
@@ -2594,7 +2664,7 @@ export class RoundEngine {
         target.size = this.currentTarget?.size ?? target.size;
         target.visualScale = this.growthScale(0);
         this.intrudingTargets.push(target);
-        this.onIntruderSpawned?.(target.id);
+        this.onIntruderSpawned?.(target.id, false);
         const foolBoonStacks = this.modifierRuntime.count('FOOL_S_BOON');
         if (foolBoonStacks) this.onTemporaryBoonGranted?.(target.id, foolBoonStacks);
         this.registerHitbox(target);
@@ -2644,7 +2714,7 @@ export class RoundEngine {
   }
 
   private tentacleCoralRopesActive(): boolean {
-    return (this.tentSoCruelStacks() >= 2 && this.fecundityActive()) || (this.cult === 'CTHULHU' && (this.bossPhase?.() ?? 0) >= 2);
+    return (this.tentSoCruelStacks() >= 2 && this.fecundityActive()) || this.cult === 'CTHULHU' && (this.bossPhase?.() ?? 0) >= 2 || this.bossRules.phaseOf('CoC') === 2;
   }
 
   private showHelpingRing(targetId: string): void {
@@ -2948,8 +3018,8 @@ export class RoundEngine {
   }
 
   private registerHitbox(entity: MutableFieldEntity): void {
-    const size = Math.max(1, entity.size * entity.visualScale * (1 + (entity.bubble ? this.modifierRuntime.value('hitboxExpansionPercent') : 0))
-      + this.modifierRuntime.value('clickRadius'));
+    const size = this.bossRules.hitboxSize(entity, Math.max(1, entity.size * entity.visualScale * (1 + (entity.bubble || entity.role === 'TARGET' ? this.modifierRuntime.value('hitboxExpansionPercent') : 0))
+      + this.modifierRuntime.value('clickRadius')));
     const hitbox: ISpawnHitbox = {
       entityId: entity.id, x: entity.x, y: entity.y,
       width: size, height: size, zIndex: entity.role === 'TARGET' ? this.config.spawn.targetZIndex : this.config.spawn.ambientZIndex,
@@ -2969,7 +3039,6 @@ export class RoundEngine {
   }
 
   private exciseTarget(entityId: string, soulsAlreadyAwarded = 1, suppressSoul = false, forceSoul = false): void {
-    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'clear', entityId });
     const isPrimary = this.currentTarget?.id === entityId;
     const isCopy = this.fecundityCopy?.id === entityId;
     const isIntruding = this.intrudingTargets.some(entity => entity.id === entityId);
@@ -2992,7 +3061,7 @@ export class RoundEngine {
     const girlyPopActive = this.activeCultIds.includes('CTHULHU');
     this.successfulExcisions += 1;
     if ((!girlyPopActive || forceSoul) && !suppressSoul) {
-      this.soulWallet.add(soulsAlreadyAwarded);
+      this.soulWallet.add(this.bossRules.payout(soulsAlreadyAwarded));
       this.events.emit('SOUL_AWARDED', { amount: soulsAlreadyAwarded, awardGroupId: this.fecundityGroupId });
       if (this.activeCultIds.includes('LILITH')) {
         const awardGroupId = this.modifierRuntime.baseCount('VOLATILE_DECK') > 0 ? entityId : this.fecundityGroupId;
@@ -3020,6 +3089,7 @@ export class RoundEngine {
     if (isPrimary) this.currentTarget = null;
     if (isCopy) this.fecundityCopy = null;
     if (isIntruding) this.intrudingTargets = this.intrudingTargets.filter(entity => entity.id !== entityId);
+    this.bossRules.targetCleared(clearedEntity, this.automaticClick);
     const volatileTimerId = this.volatileTargetTimerIds.get(entityId);
     if (volatileTimerId) {
       this.timers.unregisterChannel(volatileTimerId);
@@ -3052,9 +3122,9 @@ export class RoundEngine {
     for (const target of this.activeTargetEntities()) this.holdElapsedMs.delete(target.id);
     this.heldTargetId = null;
     this.heldEchoTargetIds = [];
-    this.events.emit('BOSS_ACTION_TRIGGER', { trigger: 'expire', entityId });
     if (!this.currentTarget || this.status !== 'ACTIVE') return;
     if (this.fecundityGroupId !== entityId) return;
+    const flippedEscape = this.bossRules.waveExpired(this.activeTargetEntities());
     this.humanClickCount += 1;
     this.missedClickCount += 1;
     const foolBlightStacks = this.modifierRuntime.count('FOOL_S_BLIGHT');
@@ -3076,8 +3146,7 @@ export class RoundEngine {
     this.currentTarget = null;
     this.fecundityCopy = null;
     this.intrudingTargets = [];
-    this.lastOutcome = 'Target escaped';
-    this.loseHeart('EXPIRED');
+    if (!flippedEscape) { this.lastOutcome = 'Target escaped'; this.loseHeart('EXPIRED'); }
     if (this.status === 'ACTIVE') {
       this.spawnTarget();
       if (this.mirageNextRoundIntruders > 0) {
@@ -3117,8 +3186,9 @@ export class RoundEngine {
 
   private tentacleCooldownMs(): number {
     const base = Math.max(0, this.config.cthulhu.overlayCooldownMs + this.modifierRuntime.value('invulnerabilitySeconds') * 1000);
-    return Math.round(base / (this.tentSoCruelStacks() >= 2 ? 1.2 : 1));
+    return Math.round(base / (this.tentSoCruelStacks() >= 2 ? 1.2 : 1) * Math.pow(.8, this.modifierRuntime.count('ABYSSAL_SWARM')));
   }
+  private get tentacleLifetimeMs(): number { return Math.round(this.config.cthulhu.overlayLifetimeMs * (1 + .25 * this.modifierRuntime.count('ABYSSAL_SWARM'))); }
 
   private shallowTargets(targets: MutableFieldEntity[]): void {
     const stacks = this.modifierRuntime.count('FROM_THE_SHALLOWS');
@@ -3141,7 +3211,7 @@ export class RoundEngine {
       while (existing.length < 3) {
         const echo = this.createFieldEntity(main.emoji, 'TARGET', main.size);
         this.intrudingTargets.push(echo);
-        this.onIntruderSpawned?.(echo.id);
+        this.onIntruderSpawned?.(echo.id, false);
         existing.push(echo);
       }
       for (const entity of existing.slice(0, 3)) {
@@ -3169,7 +3239,7 @@ export class RoundEngine {
     while (existing.length < 3) {
       const echo = this.createFieldEntity(main.emoji, 'TARGET', main.size);
       this.intrudingTargets.push(echo);
-      this.onIntruderSpawned?.(echo.id);
+      this.onIntruderSpawned?.(echo.id, false);
       existing.push(echo);
     }
     existing.slice(0, 3).forEach((entity, index) => {
@@ -3238,6 +3308,15 @@ export class RoundEngine {
     return this.layoutRng.int(this.config.spawn.ambientSpawnMinMs, this.config.spawn.ambientSpawnMaxMs + 1);
   }
 
+  private get coralReachPx(): number { return Math.max(3, 12 - 3 * this.modifierRuntime.count('TIDAL_WARD')); }
+  /** Three Blindspots override the Boons that would otherwise hold the picture steady. */
+  private scannerFlicker(): RoundSnapshot['scannerFlicker'] {
+    const stacks = this.modifierRuntime.count('STATIC_FLICKER');
+    if (!stacks || this.modifierRuntime.baseCount('BLINDSPOT') < 3 && (this.modifierRuntime.active('TRUE_SIGHT_MATRIX') || this.modifierRuntime.active('CRISP_TELEMETRY') || this.modifierRuntime.synergyActive('OMNISCIENT_SIGHTLINE'))) return null;
+    const { periodMs, perStackMs, minimumPeriodMs, blankMs } = this.config.staticFlicker;
+    const period = Math.max(minimumPeriodMs, periodMs - stacks * perStackMs), at = this.simulationTimeMs % period;
+    return { blank: at >= period - blankMs, periodMs: period, nextInMs: at >= period - blankMs ? period * 2 - blankMs - at : period - blankMs - at };
+  }
   private scannerCategoryFlashMode(): boolean {
     return this.activeCultIds.includes('HASTUR') || this.activeCultIds.includes('NYARLATHOTEP')
       || ['ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE', 'BLIND_HORIZON',
@@ -3267,7 +3346,8 @@ export class RoundEngine {
     const eyeEsp = this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP');
     if (eyeEsp && reason === 'MISCLICK') {
       this.soulLedgerProgress = 0;
-      const corruption = eyeEsp.failure();
+      const corruption = eyeEsp.failure(this.bossRules.revealsClue());
+      this.bossRules.corrupted();
       this.events.emit('CORRUPTION_ADDED', { amount: 1 / 3, total: corruption.corruption });
       if (corruption.losesHeart) this.loseHeartDirect();
       this.lastOutcome = corruption.losesHeart ? 'Corruption consumed a Heart' : `Corruption ${(corruption.corruption * 3).toFixed(0)}/3 · clue revealed`;
@@ -3312,6 +3392,7 @@ export class RoundEngine {
     if (isBelowHalf) this.homeWardBelowHalf = true;
     if (triggersHomeWard) this.homeWardTriggersUsed += 1;
     this.events.emit('HEART_LOST', { remaining: this.hearts, amount: 1 });
+    const extraLoss = this.hearts > 0 && !this.payingExtraDamage ? this.bossRules.heartLost() : 0;
     if (triggersHomeWard) {
       for (let healed = 0; healed < homeWardStacks; healed += 1) {
         if (!this.restoreHeart()) break;
@@ -3323,7 +3404,8 @@ export class RoundEngine {
       this.soulWallet.add(souls);
       this.events.emit('SOUL_AWARDED', { amount: souls, awardGroupId: 'TRANSFUSION_PACT' });
     }
-    if (this.hearts === 0) this.finishBadEnd();
+    if (this.hearts === 0) { if (this.bossRules.has('rule-flip')) { this.flippedEnding = true; this.finishRound(); } else this.finishBadEnd(); }
+    else if (extraLoss) { this.payingExtraDamage = true; for (let extra = 0; extra < extraLoss && this.status === 'ACTIVE'; extra += 1) this.loseHeartDirect(); this.payingExtraDamage = false; }
   }
 
   private finishRound(): void {
@@ -3733,6 +3815,11 @@ function sameMonochromeLookalike(left: EmojiEntity, right: EmojiEntity): boolean
       return codepoint !== 0xfe0f && codepoint !== 0x200d && !(codepoint >= 0x1f3fb && codepoint <= 0x1f3ff);
     }).join('-');
   return identity(left) === identity(right);
+}
+
+/** Same main category and subcategory: close enough to mistake at a glance. */
+function looksSimilar(left: EmojiEntity, right: EmojiEntity): boolean {
+  return left.primaryCategories.some(value => right.primaryCategories.includes(value)) && left.subCategories.some(value => right.subCategories.includes(value));
 }
 
 function matchesOddOutCategories(emoji: EmojiEntity, categories: OddOutCategories): boolean {
