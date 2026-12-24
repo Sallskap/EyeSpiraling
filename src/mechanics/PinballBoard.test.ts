@@ -50,7 +50,7 @@ describe('Pinball board shop and editor', () => {
     expect(BLIGHT_CATALOG.some(item => ['PINBALL_DRAIN_BLIGHT', 'PINBALL_PISTON_BLIGHT'].includes(item.id))).toBe(false);
     expect(PINBALL_PARTS.find(part => part.type === 'DRAIN')).toMatchObject({ kind: 'BLIGHT' });
     expect(PINBALL_PARTS.find(part => part.type === 'TWO_WAY_PISTON')).toMatchObject({ kind: 'BLIGHT' });
-    expect(PINBALL_PARTS).toHaveLength(15);
+    expect(PINBALL_PARTS).toHaveLength(47);
   });
 
   it('provides centered signed values and concise movement or hazard tags for every part', () => {

@@ -16,13 +16,13 @@ describe("Randall's Pinball Dungeons title screen", () => {
     expect(component).toContain('class="randall-pixelation-overlay"');
     expect(styles).toContain('.randall-dungeons-screen{position:fixed;inset:0');
     expect(styles).toMatch(/\.dungeon-launcher\{[^}]*top:-22vh[^}]*height:112vh/);
-    expect(styles).toMatch(/\.randall-pixelation-overlay\{[^}]*inset:0[^}]*pointer-events:none[^}]*background-size:5px 5px/);
+    expect(styles).toMatch(/\.randall-pixelation-overlay\{[^}]*inset:0[^}]*pointer-events:none[^}]*background-size:3px 3px/);
   });
 
-  it('orders the five menu buttons and wires only back and shared Exit behavior', () => {
+  it('orders the five menu buttons and wires Play, back and shared Exit behavior', () => {
     const labels = ['Play', 'Settings', 'Skill Tree', 'EyeSpiraling!', 'Exit'];
     expect(component).toContain(`const MENU_ITEMS = [${labels.map(label => `'${label}'`).join(', ')}] as const`);
-    expect(component).toContain("onClick={label === 'EyeSpiraling!' ? onBack : label === 'Exit' ? exit : undefined}");
+    expect(component).toContain("onClick={label === 'EyeSpiraling!' ? onBack : label === 'Exit' ? exit : label === 'Play' ? () => setScreen('play') : label === 'Settings' ? () => setScreen('settings') : () => setScreen('skills')}");
     expect(component).toContain("activateTitleAction('exit', () => window.close())");
     expect(component).toContain('This tab cannot be closed by the game. You can close it from your browser.');
     const close = vi.fn();

@@ -1,0 +1,325 @@
+/** Board rendering. Every shape, sprite and letter goes through pixel.ts, which gives the game its look. */
+import { look, pixelDisc, pixelLine, pixelRing, say, sprite } from './pixel';
+import { PINBALL_GEOMETRY as G } from '../../minigames/PinballWidget';
+import { pinballPartFlipperSegment } from '../../mechanics/PinballBoard';
+import { BALLS, FX, PIECE_ICONS, TYPE_COLORS } from '../game/data';
+import { partRest, at as spotOf, building, crusherOpen, canTurn, dropPegs, facing, fits, handleAt, heading, isPermanent, partSpec, span, type Part } from '../game/parts';
+import { pinballFlipperSegment, type Game, type Minion, type TetherKind, type ZoneKind } from '../game/engine';
+import { COLS, ROWS, CELL_W, CELL_H, cellCenter, pieceIcon } from '../game/abilities';
+import { FEEL, ball, live } from '../game/core';
+import { DIRS, KIND, nodeOf } from '../game/dungeon';
+import { DOOR, doorState, exitAt } from '../game/rooms';
+import { dropInfo } from '../game/drops';
+import { LANE_Y } from '../game/pachinko';
+import { LEFT, RIGHT } from '../game/data';
+import { POCKETS } from '../game/gamerooms';
+import { priceTag } from '../game/npcs';
+import { alias } from '../game/clues';
+import { speech } from './overlays';
+import { pas, up } from '../game/items';
+import { mod, tag } from '../game/mods';
+import { STATUSES } from '../game/status';
+import { ballGauge, phasing } from '../game/balls';
+import { DRAINING, FILLING, READY, ring, share } from './timers';
+import { riftLeft } from '../game/rooms';
+
+const TIER = ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'];
+export const W = 255, H = 179, S = 170;
+const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#e8d24a33', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', slash: '#ffd27a66' };
+const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#8a8f99' };
+
+export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
+  const icon = (code: string, x: number, y: number, size: number, alpha = 1, turn = 0) => {
+    const image = images.get(code);
+    if (!image?.complete) return;
+    // Snowflake art is dark line work: give it a pale backing so it reads on the dark board.
+    if (code === FX.frost) pixelDisc(ctx, x * S, y * S, size * .42 * S, `rgba(190,232,255,${.8 * alpha})`);
+    const was = ctx.globalAlpha; ctx.globalAlpha = alpha; sprite(ctx, code, image, x * S, y * S, size * S, turn); ctx.globalAlpha = was;
+  };
+  const line = (x1: number, y1: number, x2: number, y2: number, color: string, width: number) => {
+    pixelLine(ctx, x1 * S, y1 * S, x2 * S, y2 * S, color, width);
+  };
+  const table = (s: readonly number[], color: string, width: number) => line(s[0] * 1.5, s[1], s[2] * 1.5, s[3], color, width);
+  const disc = (x: number, y: number, r: number, fill: string) => pixelDisc(ctx, x * S, y * S, Math.max(0, r) * S, fill);
+  const circle = (x: number, y: number, r: number, color: string, width = 1, from = 0, to = Math.PI * 2) => pixelRing(ctx, x * S, y * S, Math.max(0, r) * S, color, width, from, to);
+  const text = (value: string, x: number, y: number, color = '#f5e8ca', size = 8) => say(ctx, value, x * S, y * S, size, color);
+  const square = (at: { x: number; y: number }, color: string) => { ctx.fillStyle = color; ctx.fillRect((at.x - CELL_W / 2) * S + 1, (at.y - CELL_H / 2) * S + 1, CELL_W * S - 2, CELL_H * S - 2); };
+
+  ctx.fillStyle = '#0d121b'; ctx.fillRect(0, 0, W, H);
+  if (look.mode === 'pixel') floor(ctx, g);
+  ctx.save();
+  if (g.shake > 0) ctx.translate(Math.sin(g.time * 90) * g.shake * 14, Math.cos(g.time * 77) * g.shake * 14);
+  for (const wall of [[G.leftWall, G.topWall, G.rightWall, G.topWall], [G.leftWall, G.topWall, G.leftWall, G.lowerWallY], [G.rightWall, G.topWall, G.rightWall, G.lowerWallY], [...G.leftGuide[0], ...G.leftGuide[1]], [...G.rightGuide[0], ...G.rightGuide[1]]]) table(wall, '#c49a62', 2);
+  // Exit holes in the middle of three walls: open, locked, or a wall that sounds hollow.
+  for (const dir of DIRS) {
+    const state = doorState(g, dir), p = DOOR[dir];
+    if (state === 'none') continue;
+    const flat = dir === 'up', half = .06, a = flat ? { x: p.x - half, y: p.y } : { x: p.x, y: p.y - half }, z = flat ? { x: p.x + half, y: p.y } : { x: p.x, y: p.y + half };
+    if (state === 'open') {
+      line(a.x, a.y, z.x, z.y, '#05060a', 7); line(a.x, a.y, z.x, z.y, '#7ee0c8', 1 + Math.sin(g.charge * 3 + g.time * 3) * .5);
+      const to = nodeOf(g.dungeon, exitAt(g, dir)!), yellow = to.kind === 'greedy';
+      disc(p.x, p.y, .04, yellow ? '#ffd84a' : '#d8dfe8'); circle(p.x, p.y, .04, yellow ? '#ffffff' : '#7ee0c8', 1.5); icon(to.known ? KIND[to.kind].icon : '2753', p.x, p.y, .06);
+      if (yellow) icon('27A1', p.x + (dir === 'left' ? .1 : dir === 'right' ? -.1 : 0), p.y + (flat ? .1 : 0), .07, 1, dir === 'left' ? Math.PI : flat ? -Math.PI / 2 : 0);
+    } else if (state === 'locked') { line(a.x, a.y, z.x, z.y, '#6b5236', 6); disc(p.x, p.y, .026, '#d8dfe8'); icon('1F512', p.x, p.y, .04); }
+    else { line(a.x, a.y, z.x, z.y, state === 'cracked' ? '#8a6a44' : '#a98352', 5); if (state === 'cracked') for (const k of [-.03, 0, .03]) line(p.x + (flat ? k : -.012), p.y + (flat ? -.012 : k), p.x + (flat ? k + .012 : .012), p.y + (flat ? .012 : k + .014), '#0d121b', 1); else circle(p.x, p.y, .03, '#ffe08a88', 1); }
+  }
+  // The plunger lane, outside the right wall.
+  if (!g.pachinko) for (const x of [G.launcherLeft, G.launcherRight]) line(x * 1.5, G.topWall, x * 1.5, .9, '#5c4a33', 1);
+  const build = building(g), hand = g.build.key && !['socket', 'mount'].includes(g.build.key) ? partSpec(g.build.key) : undefined;
+  for (const s of g.table.board.attachmentPoints) {
+    const o = spotOf(s), open = build && hand && (hand.span === 1 || g.build.first !== s) && fits(g, hand, s);
+    if (open) circle(o.x, o.y, .034 + Math.sin(g.charge * 5) * .004, '#7ee07e', 1.5);
+    if (g.build.first === s || g.build.sock === s) circle(o.x, o.y, .036, '#ffffff', 1.5);
+    // Circles are the dungeon's own sockets; squares and diamonds are yours.
+    if (isPermanent(s)) disc(o.x, o.y, build || g.character === 'randall' ? .014 : .009, build || g.character === 'randall' ? '#6b7f9a' : '#3a4654');
+    else { const mount = g.mounts.has(s.id); ctx.save(); ctx.translate(o.x * S, o.y * S); if (mount) ctx.rotate(Math.PI / 4); ctx.fillStyle = mount ? '#f472b6' : '#5fc9b0'; ctx.fillRect(-2.6, -2.6, 5.2, 5.2); ctx.restore(); }
+  }
+
+  for (const z of g.zones) {
+    if (z.kind === 'ring') { circle(z.x, z.y, z.r, '#ff6b5e88'); disc(z.x, z.y, z.r, ZONE_FILL.ring); continue; }
+    // Suction reach: a dashed violet pull, never mistaken for a damaging telegraph.
+    if (z.kind === 'suck') { ctx.setLineDash([2, 5]); circle(z.x, z.y, z.r, '#b9a8ff99'); circle(z.x, z.y, z.r * (.35 + z.life), '#b9a8ff66'); ctx.setLineDash([]); continue; }
+    if (z.kind === 'slash') { circle(z.x, z.y, z.r * (1.2 - z.life), '#ffd27a', 3); for (let i = 0; i < 4; i++) icon(z.icon, z.x + Math.cos(i * 1.57 + .8) * z.r * .75, z.y + Math.sin(i * 1.57 + .8) * z.r * .75, .05); continue; }
+    if (z.kind === 'swing') {
+      // Twin flipper crescents.
+      for (const side of [-1, 1]) { circle(z.x, z.y, z.r * .8, '#f5e8ca', 3, z.angle! + side * .15, z.angle! + side * 1.3 > z.angle! + side * .15 ? z.angle! + side * 1.3 : z.angle! + side * .15 + .01); icon(z.icon, z.x + Math.cos(z.angle! + side * .8) * z.r * .75, z.y + Math.sin(z.angle! + side * .8) * z.r * .75, .06, 1, z.angle! + side); }
+      continue;
+    }
+    if (z.kind === 'wave') {
+      const r = z.r * Math.min(1, z.age / .25);
+      ctx.fillStyle = ZONE_FILL.wave; ctx.beginPath(); ctx.moveTo(z.x * S, z.y * S); ctx.arc(z.x * S, z.y * S, r * S, z.angle! - .75, z.angle! + .75); ctx.fill();
+      circle(z.x, z.y, r, '#7ee0ff', 2, z.angle! - .75, z.angle! + .75); icon(z.icon, z.x + Math.cos(z.angle!) * r * .8, z.y + Math.sin(z.angle!) * r * .8, .06);
+      continue;
+    }
+    if (z.kind === 'lane') {
+      const red = z.icon === FX.zap;
+      line(z.x, z.y, z.x2!, z.y2!, red ? '#ff4d4d' : '#8a6bd1aa', red ? 3 : z.r * S);
+      if (red) line(z.x, z.y, z.x2!, z.y2!, '#ffe0e0', 1); else for (const k of [.25, .55, .85]) icon(z.icon, z.x + (z.x2! - z.x) * k, z.y + (z.y2! - z.y) * k, .07);
+      continue;
+    }
+    if (z.kind === 'rack') {
+      const spin = z.age * 2.5, corner = (i: number) => ({ x: z.x + Math.cos(spin + i * 2.094) * z.r, y: z.y + Math.sin(spin + i * 2.094) * z.r });
+      for (let i = 0; i < 3; i++) { const a = corner(i), b = corner(i + 1); line(a.x, a.y, b.x, b.y, '#c8793a', 3); icon(z.rare ? FX.down : z.icon, a.x, a.y, .045); }
+      disc(z.x, z.y, z.r * .5, ZONE_FILL.rack); icon(FX.toxic, z.x, z.y, .07, .85);
+      continue;
+    }
+    const pulse = z.pulse ? .85 + Math.sin(z.age * z.pulse) * .15 : 1;
+    disc(z.x, z.y, z.r * pulse, ZONE_FILL[z.kind]);
+    if (z.pulse) circle(z.x, z.y, z.r * pulse, ZONE_FILL[z.kind].slice(0, 7));
+    icon(z.icon, z.x, z.y, Math.min(.085, z.r * 1.1), .8);
+  }
+
+  for (const p of g.parts) if (p.spec.family === 'hex') drawPart(p);
+  for (const p of g.parts) if (p.spec.family === 'charm') drawPart(p);
+  if (g.goal?.kind === 'pool') for (const p of POCKETS) { disc(p.x, p.y, .04, '#05060a'); circle(p.x, p.y, .04, '#c49a62', 2); }
+  const PAINT = ['#f5e8ca', '#f4d35e', '#2f6fd6', '#d64545', '#7b4fc4', '#e8862e', '#2f9e62'];
+  for (const o of g.billiards) { disc(o.x, o.y, .024, PAINT[o.n % 7]); disc(o.x, o.y, .013, '#ffffff'); text(String(o.n), o.x, o.y + .002, '#111111', 5.5); }
+  for (const t of g.targets) { const k = .036 + Math.sin(g.time * 4 + t.x * 9) * .003; disc(t.x, t.y, k, '#f5e8ca'); disc(t.x, t.y, k * .68, '#d64545'); disc(t.x, t.y, k * .34, '#f5e8ca'); }
+  if (g.portal && g.phase !== 'fight') { for (let i = 0; i < 3; i++) circle(g.portal.x, g.portal.y, .055 - i * .014, ['#b07bff', '#7ee0ff', '#ffffff'][i], 1.5, g.charge * 2 + g.time * 2 + i * 2, g.charge * 2 + g.time * 2 + i * 2 + 4.4); if (g.here.rift) { ring(ctx, g.portal.x * S, g.portal.y * S, .07 * S, g.here.rift / g.here.riftMax!, '#b07bff', 2); text(riftLeft(g.here), g.portal.x, g.portal.y + .098, '#d8c4ff', 6); } }
+  if (g.orb) { disc(g.orb.x, g.orb.y, .03, '#ffd84a'); icon(FX.gleam, g.orb.x, g.orb.y, .045); }
+  if (g.buff.barrier) line(.6, .87, .87, .87, '#ffe08a', 4);
+  if (g.phase !== 'fight') for (const item of g.wares) { disc(item.x, item.y, .036, '#d8dfe8'); circle(item.x, item.y, .036, ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'][item.tier], 1.5); icon(item.icon, item.x, item.y, .056); text(priceTag(g, item), item.x, item.y + .052, '#7ee0c8', 5.5); }
+  if (g.phase !== 'fight') for (const n of g.npcs) { disc(n.x, n.y, .046, n.quiet ? '#6b7685' : '#eed29b'); circle(n.x, n.y, .046, '#ffffff', 1); icon(n.icon, n.x, n.y, .07); text(n.who.startsWith('The ') || n.who === 'Greedy Path' ? n.who : n.who.split(' ')[0], n.x, n.y + .062, '#eed29b', 5.5); }
+  for (const h of g.hexes) { disc(h.x, h.y, .03, '#7f1d1d'); icon(h.icon, h.x, h.y, .052); }
+  for (const w of g.walls) {
+    const faint = w.flicker && Math.sin(g.time * 3 + w.angle * 2) > .5;
+    ctx.globalAlpha = faint ? .15 : 1; line(w.x1, w.y1, w.x2, w.y2, w.hits >= 99 ? '#e8e0c8' : '#d9a066', 4); ctx.globalAlpha = 1;
+    icon(w.icon, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, .045, faint ? .2 : 1);
+  }
+  for (const t of g.tethers) {
+    if (t.kind === 'web') ctx.setLineDash([3, 3]);
+    line(t.a.x, t.a.y, t.b.x, t.b.y, TETHER[t.kind], t.kind === 'ink' ? 3 : 2); ctx.setLineDash([]);
+    if (t.life > .4) { const end = t.kind === 'ink' ? FX.squid : t.kind === 'repair' ? FX.vine : t.kind === 'web' ? FX.arrow : FX.link; if (t.kind !== 'web') icon(end, t.a.x, t.a.y, .045); icon(end, t.b.x, t.b.y, .045); }
+    if (t.kind === 'shock' && t.life > .3) icon(FX.zap, (t.a.x + t.b.x) / 2, (t.a.y + t.b.y) / 2, .045);
+  }
+  for (const t of g.turrets) { disc(t.x, t.y, .034, t.cardinal ? '#d8d2c4' : '#3b4658'); icon(t.icon, t.x, t.y, .065); ring(ctx, t.x * S, t.y * S, .042 * S, share(t, 'life', t.life), DRAINING); }
+  for (const m of g.minions) { if (m.kind === 'creature') creature(m); else { disc(m.x, m.y, .042, '#d8d2c4'); icon(m.icon, m.x, m.y, .085); } ring(ctx, m.x * S, m.y * S, (m.kind === 'creature' ? .1 : .052) * S, share(m, 'life', m.life), DRAINING); }
+
+  const bossFoes = g.foes.filter(f => f.boss && !f.decoy);
+  for (const foe of g.foes) {
+    const size = foe.size ?? (foe.boss && !foe.mite && !foe.decoy ? .17 : foe.mite ? .06 : .095);
+    const dash = foe.dashes[0];
+    if (dash) { ctx.setLineDash([3, 3]); line(foe.x, foe.y, dash.x, dash.y, '#ff6b5e', 1); ctx.setLineDash([]); icon(FX.arrow, (foe.x + dash.x) / 2, (foe.y + dash.y) / 2, .045, 1, Math.atan2(dash.y - foe.y, dash.x - foe.x)); circle(dash.x, dash.y, .035, '#ff6b5e'); }
+    const flickering = foe.mem.flicker && Math.sin(g.time * 12) > 0;
+    const alpha = foe.hidden > 0 ? .1 : foe.decoy ? (flickering ? .2 : .45) : 1;
+    ctx.globalAlpha = alpha; disc(foe.x, foe.y, size / 2 + .005, foe.frozen > 0 ? '#9fd4f0' : foe.boss ? '#8a5a66' : '#56677a'); if (!foe.decoy) circle(foe.x, foe.y, size / 2 + .006, TYPE_COLORS[foe.def.type], 1.5); ctx.globalAlpha = 1;
+    icon(foe.icon ?? foe.def.icon, foe.x, foe.y, size, alpha);
+    if (foe.hidden > 0) icon(FX.shimmer, foe.x, foe.y, size * .7, .35);
+    if (foe.stunned > 0) icon(FX.dial, foe.x, foe.y - size / 2 - .045, .045);
+    if (foe.charmed > 0) icon(FX.heart, foe.x + size / 2, foe.y - size / 2, .045);
+    if (foe.locked > 0) icon(FX.dial, foe.x, foe.y - size / 2 - .045, .045);
+    if (foe.chill > 0) circle(foe.x, foe.y, size / 2 + .016, '#a9d8f5aa', 1);
+    foe.dots.slice(0, 5).forEach((d, i) => disc(foe.x - size / 2 + i * .014, foe.y + size / 2 + .012, .005, TYPE_COLORS[d.type]));
+    STATUSES.filter(s => foe.status[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = foe.x + (i - (all.length - 1) / 2) * .042, y = foe.y + size / 2 + .034; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); });
+    if (foe.hidden <= 0 && !foe.decoy && (foe.boss || !tag(g, 3, 'blinded'))) {
+      ctx.fillStyle = '#3a1216'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S, 2);
+      ctx.fillStyle = '#e05a47'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S * Math.max(0, foe.hp / foe.maxHp), 2);
+    }
+  }
+  if (bossFoes.length && g.ballStatus.forgotten <= 0) text(`${bossFoes[0].def.name} ${Math.max(0, bossFoes.reduce((n, f) => n + f.hp, 0))}/${bossFoes.reduce((n, f) => n + f.maxHp, 0)}`, .75, .036, '#eed29b', 8);
+
+  // Where Rooks and Bishops run, and the loop a Knight keeps hopping.
+  ctx.setLineDash([1, 4]);
+  for (const p of g.pieces) {
+    if (p.patrol) line(p.patrol.a.x, p.patrol.a.y, p.patrol.b.x, p.patrol.b.y, '#eed29b77', 1);
+    if (p.loop) p.loop.forEach((q, i) => { const from = i ? p.loop![i - 1] : p.loop!.at(-1)!; line(from.x, from.y, q.x, q.y, '#7ee0ff77', 1); });
+  }
+  ctx.setLineDash([]);
+  for (const p of g.pieces) { if (p.invulnerable > 0) { disc(p.x, p.y, .048, '#eed29b33'); ring(ctx, p.x * S, p.y * S, .046 * S, share(p, 'guard', p.invulnerable), DRAINING); } disc(p.x, p.y, .036, '#d8d2c4'); icon(pieceIcon(p), p.x, p.y, .08); }
+  for (const s of [...g.shots, ...g.bullets]) {
+    const hostile = g.bullets.includes(s);
+    if (s.label !== undefined) { disc(s.x, s.y, s.r, s.color!); if (s.label) { disc(s.x, s.y, s.r * .62, '#fff'); text(s.label, s.x, s.y + .002, '#111', 5); } continue; }
+    if (hostile) disc(s.x, s.y, .017, s.color ?? (s.soft ? '#7ee0ff' : '#ff6b5e'));
+    else if (s.color) disc(s.x, s.y, s.r + .004, s.color);
+    icon(s.icon, s.x, s.y, Math.max(.042, s.r * 2), 1, s.spin ? g.time * 14 : 0);
+  }
+  for (const e of g.echoes) { disc(e.x, e.y, .02, '#b9a8ff'); icon(BALLS[g.ball].icon, e.x, e.y, .035, .7); }
+  for (const p of g.pickups) if (!p.loot) { disc(p.x, p.y, .011, '#7ee0c8'); disc(p.x, p.y, .006, '#eafff8'); }
+  // Real loot sits on a lit plate in its tier's colour.
+  for (const p of g.pickups) if (p.loot) { const d = dropInfo(p.loot, g), y = p.y + Math.sin(g.time * 4 + p.x * 9) * .006, c = TIER[d.tier]; disc(p.x, y, .042 + Math.sin(g.time * 5) * .004, c + '44'); disc(p.x, y, .03, '#d8dfe8'); circle(p.x, y, .03, c, 2); icon(d.icon, p.x, y, .046); text(speech.plain ? d.name : alias(`${g.level}${d.name}`, d.text), p.x, y + .052, c, 4.5); }
+  if (g.disc) { const d = g.disc; disc(d.x, d.y, d.r + .008, '#1a1030'); circle(d.x, d.y, d.r + .008, '#b07bff', 2); icon(d.icon, d.x, d.y, d.r * 2, 1, g.time * 6); }
+
+  if (g.pachinko) {
+    const n = g.paths.length, p = g.pachinko;
+    for (let i = 1; i < n; i++) { const x = LEFT + (RIGHT - LEFT) * i / n; line(x, LANE_Y - .03, x, LANE_Y + .04, '#c49a62', 3); }
+    if (p.state === 'aim') { ctx.setLineDash([2, 4]); line(p.x, .13, p.x, .6, '#ffffff55', 1); ctx.setLineDash([]); }
+  } else {
+    table(pinballFlipperSegment('left', g.table.leftFlipperProgress), '#eed29b', 5);
+    table(pinballFlipperSegment('right', g.table.rightFlipperProgress), '#eed29b', 5);
+  }
+  for (const o of g.ghosts) icon(FX.ghost, o.x, o.y, .05, o.life * .5);
+  const b = g.table.ball, at = ball(g), r = b.radius + .006;
+  const glow = TYPE_COLORS[BALLS[g.ball].type], feel = FEEL[g.ballTier];
+  if (g.ballTier > 0) for (const t of g.trail) disc(t.x, t.y, Math.min(.03, .008 + .008 * feel) * Math.min(1, t.life * 6), glow + (g.ballTier >= 2 ? '88' : '44'));
+  if (g.ballTier >= 5) circle(at.x, at.y, r + .014 + Math.sin(g.time * 8) * .004, glow, 1.5);
+  if (g.frenzy > 0) circle(at.x, at.y, r + .02 + Math.sin(g.time * 20) * .006, '#ffd84a', 3);
+  if (g.shield > 0) disc(at.x, at.y, r + .018, '#7ee0ff66');
+  disc(at.x, at.y, r + .004, g.invulnerable > 0 && Math.floor(g.time * 12) % 2 ? '#ff9d8a' : '#fff6d9');
+  // Cracks also dim the ball.
+  icon(BALLS[g.ball].icon, at.x, at.y, r * 2.3, phasing(g) ? .3 : 1 - g.cracks * .22, b.angle);
+  for (let i = 0; i < g.cracks; i++) line(at.x - .015 + i * .013, at.y - .018, at.x + i * .011 - .006, at.y + .016, '#1d1206', 1);
+
+  // The ring around the ball is its next trick.
+  const trick = live(g) ? ballGauge(g) : undefined;
+  if (trick && trick.fill > 0) ring(ctx, at.x * S, at.y * S, (r + .013) * S, trick.fill, trick.drain ? DRAINING : trick.fill >= 1 ? READY : FILLING, 1.2);
+  STATUSES.filter(s => g.ballStatus[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = at.x + (i - (all.length - 1) / 2) * .05, y = at.y - r - .042; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); ring(ctx, x * S, y * S, .023 * S, share(g, `status${s.key}`, g.ballStatus[s.key]), '#ff9d8a', 1); });
+  if (g.character === 'paul' && !g.pachinko && live(g) && g.charges > 0) {
+    const angle = (g.ballStatus.distracted > 0 ? Math.sin(g.time * 3) * .3 : 0) + (g.cue?.angle ?? Math.atan2(g.pointer.y - at.y, g.pointer.x - at.x)), back = .04 + (g.cue?.power ?? 0) * .1;
+    line(at.x - Math.cos(angle) * back, at.y - Math.sin(angle) * back, at.x - Math.cos(angle) * (back + .24), at.y - Math.sin(angle) * (back + .24), '#b9854a', 3);
+    if (g.cue) { ctx.setLineDash([2, 3]); line(at.x, at.y, at.x + Math.cos(angle) * .45, at.y + Math.sin(angle) * .45, '#ffffff', 1); ctx.setLineDash([]); }
+  }
+  for (const e of g.effects) { if (e.icon) icon(e.icon, e.x, e.y, e.size, Math.min(1, e.life * 3)); if (e.text) text(e.text, e.x, e.y - e.size / 2, e.color ?? (e.icon ? '#ffffff' : e.text.startsWith('-') ? '#ff8d7a' : '#ffe08a'), e.icon ? 8 : e.color ? 7 : 6); }
+
+  // Drag the round handle to turn a part, a degree at a time.
+  const turning = build ? g.build.pick : undefined;
+  if (turning && canTurn(turning) && !g.build.drag?.part) {
+    const o = spotOf(turning), h = handleAt(turning), held = g.build.drag?.turn === turning;
+    const wide = turning.spec.span === 2;
+    ctx.setLineDash([2, 3]); if (!wide) circle(o.x, o.y, .115, '#ffffff66', 1); else if (held) for (const s of g.table.board.attachmentPoints) if (!turning.socks.includes(s) && s !== g.build.drag?.own && fits(g, turning.spec, s, turning)) { const q = spotOf(s); circle(q.x, q.y, .034, '#7ee07e', 1); } ctx.setLineDash([]);
+    if (!wide) line(o.x, o.y, h.x, h.y, '#ffffff88', 1);
+    // One handle to turn a small part, one on each end of a long one.
+    (wide ? turning.socks.map((_, i) => handleAt(turning, i)) : [h]).forEach((q, i) => { const grip = held && (!wide || g.build.drag!.end === i); disc(q.x, q.y, grip ? .022 : .018, grip ? '#ffe08a' : '#ffffff'); disc(q.x, q.y, .008, '#0d121b'); });
+    if (!wide) text(`${heading(turning)}°`, h.x + (h.x - o.x) * .42, h.y + (h.y - o.y) * .42, '#ffe08a', 7);
+  }
+  // Protractor: the path a launch at this power would take.
+  if (g.ready && pas(g, 'protractor')) {
+    let x = 1.29, y = .105, vx = -(.2 + .9 * Math.min(1, g.power + .05 * pas(g, 'chalk'))), vy = .02, marked = false;
+    for (let i = 0; i < 45 + 45 * pas(g, 'protractor'); i++) {
+      vy += 1.05 / 60; x += vx / 60; y += vy / 60;
+      if (x < .18) { x = .18; vx = -vx; }
+      if (y > .75) break;
+      if (i % 3 === 0) disc(x, y, .004, '#ffffff99');
+      if (!marked && up(g, 'protractor') && g.parts.some(p => p.spec.family === 'charm' && Math.hypot(spotOf(p).x - x, spotOf(p).y - y) < .05)) { marked = true; circle(x, y, .045, '#ffe08a', 1.5); }
+    }
+  }
+  if (g.phase === 'fight' && mod(g, 'mirror') && !g.ready) { const up = Math.floor(g.time / 10) % 2; disc(.2, .13, .032, '#d8dfe8'); icon('2B06', .2, .13, .06, .8, up ? 0 : Math.PI); text(String(Math.ceil(10 - g.time % 10)), .245, .13, '#eed29b', 7); }
+
+  if (g.chess) {
+    const { piece, moves, path } = g.chess;
+    for (let c = 0; c <= COLS; c++) { const x = cellCenter(c, 0).x - CELL_W / 2; line(x, cellCenter(0, 0).y - CELL_H / 2, x, cellCenter(0, ROWS - 1).y + CELL_H / 2, '#927346', 1); }
+    for (let row = 0; row <= ROWS; row++) { const y = cellCenter(0, row).y - CELL_H / 2; line(cellCenter(0, 0).x - CELL_W / 2, y, cellCenter(COLS - 1, 0).x + CELL_W / 2, y, '#927346', 1); }
+    for (const p of path) square(p, '#7ee0ff99');
+    for (const m of moves) square(m, '#eed29b55');
+    icon(pieceIcon(piece), piece.x, piece.y, .09);
+    if (piece.kind === 'knight') [piece, ...path].forEach((p, i) => { disc(p.x + CELL_W * .26, p.y - CELL_H * .24, .025, '#0b0f16'); text(String(i + 1), p.x + CELL_W * .26, p.y - CELL_H * .24, '#7ee0ff', 7); });
+    ctx.fillStyle = '#0b0f16e0'; ctx.fillRect(10, .765 * S - 6, W - 20, 12);
+    text(piece.kind === 'knight' ? 'Knight: hop, finish on 1. Click a number to redo' : `Click a square to move your ${piece.kind}`, .75, .765, '#eed29b', 7);
+  } else if (g.ready && ['fight', 'calm', 'doors'].includes(g.phase)) {
+    ctx.fillStyle = '#1b222d'; ctx.fillRect(4, H - 62, 5, 52);
+    ctx.fillStyle = '#eed29b'; ctx.fillRect(4, H - 10 - 52 * g.power, 5, 52 * g.power);
+  }
+  ctx.restore();
+
+  /** A creature built from chess pieces: rook torso, knight head, jointed limbs that walk and swipe. */
+  function creature(m: Minion): void {
+    const face = m.dir || 1, walk = Math.sin(m.age * 11), swipe = m.swing > 0 ? Math.sin((1 - m.swing / .3) * Math.PI) : 0;
+    const P = (dx: number, dy: number) => ({ x: m.x + dx * face, y: m.y + dy });
+    const limb = (from: { x: number; y: number }, joint: { x: number; y: number }, end: { x: number; y: number }, tip: string) => {
+      line(from.x, from.y, joint.x, joint.y, '#d8d2c4', 2); line(joint.x, joint.y, end.x, end.y, '#d8d2c4', 2);
+      disc(joint.x, joint.y, .012, '#d8d2c4'); icon(PIECE_ICONS.pawn, joint.x, joint.y, .032); icon(tip, end.x, end.y, .042);
+    };
+    for (const [side, phase] of [[-1, walk], [1, -walk]]) limb(P(side * .02, .03), P(side * .045 + phase * .015, .055 - Math.max(0, phase) * .015), P(side * .035 + phase * .03, .095 - Math.max(0, phase) * .02), PIECE_ICONS.pawn);
+    limb(P(-.025, -.01), P(-.065, .005 + walk * .01), P(-.08, .045), PIECE_ICONS.bishop);
+    limb(P(.025, -.01), P(.065 + swipe * .02, -.015 - swipe * .03), P(.085 + swipe * .04, .02 - swipe * .02 + swipe * swipe * .06), PIECE_ICONS.queen);
+    disc(m.x, m.y + .005, .038, '#d8d2c4'); icon(PIECE_ICONS.rook, m.x, m.y + .005, .08);
+    icon(PIECE_ICONS.knight, P(.012, -.065 + walk * .006).x, m.y - .065 + walk * .006, .07);
+    if (swipe > .3) circle(m.x + face * .075, m.y, .05, '#ffffff', 2, face > 0 ? -1.2 : Math.PI - 1.2, face > 0 ? 1.2 : Math.PI + 1.2);
+  }
+
+  /** Charms are light and rounded; Hexes sit on dark red plates. */
+  function drawPart(p: Part): void {
+    const { key, color, family, icon: code } = p.spec, o = spotOf(p), l = span(p), f = facing(p), lit = p.flash > 0;
+    ctx.globalAlpha = p.muted ? .3 : 1;
+    const stroke = lit ? '#ffffff' : color, badge = (x: number, y: number, size = .05) => { disc(x, y, size * .56, family === 'hex' ? '#dba9a9' : '#bcd2e2'); circle(x, y, size * .56, stroke, 1); icon(code, x, y, size * .92); };
+    const arrow = (d: { x: number; y: number }, len: number) => { const t = { x: o.x + d.x * len, y: o.y + d.y * len }; line(o.x, o.y, t.x, t.y, stroke, 2); for (const k of [-2.5, 2.5]) { const a = Math.atan2(d.y, d.x) + k; line(t.x, t.y, t.x + Math.cos(a) * .022, t.y + Math.sin(a) * .022, stroke, 2); } };
+    if (p.coat && p.coat.until > g.time) ring(ctx, o.x * S, o.y * S, .046 * S, p.coat.until > 1e8 ? 1 : share(p, 'coat', p.coat.until - g.time), TYPE_COLORS[p.coat.type], 2);
+    if (p === g.build.pick) circle(o.x, o.y, .05, '#ffffff', 1);
+    if (p.shared?.flipperSide) { table(pinballPartFlipperSegment(p.shared, p.shared.flipperSide === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress)!, stroke, 4); badge(o.x, o.y, .04); }
+    else if (key === 'stopper') { disc(o.x, o.y, .03, lit ? '#ffffff' : '#94a3b8'); disc(o.x, o.y, .02, '#56677a'); disc(o.x - .008, o.y - .008, .006, '#d8dfe8'); }
+    else if (key === 'bumper' || key === 'cursed') { disc(o.x, o.y, .029, stroke); disc(o.x, o.y, .02, '#0d121b'); icon(code, o.x, o.y, .038); }
+    else if (key === 'pad') { line(l![0].x, l![0].y, l![1].x, l![1].y, color + '66', 6); arrow({ x: (l![1].x - l![0].x) / dist2(l!), y: (l![1].y - l![0].y) / dist2(l!) }, .07); badge(o.x, o.y, .036); }
+    else if (key === 'targets') dropPegs(p).forEach((q, i) => { disc(q.x, q.y, .018, p.down[i] ? '#3a3320' : stroke); if (!p.down[i]) disc(q.x, q.y, .009, '#0d121b'); });
+    else if (key === 'well') { for (let i = 0; i < 3; i++) circle(o.x, o.y, .2 - ((g.time * .08 + i * .066) % .2), color + '88', 1); badge(o.x, o.y); }
+    else if (key === 'null') { disc(o.x, o.y, .17, lit ? '#64748b55' : '#64748b22'); badge(o.x, o.y); }
+    else if (key === 'field') { disc(o.x, o.y, .19, '#a78bfa1f'); circle(o.x, o.y, .19, color + '77', 1); badge(o.x, o.y); arrow(f, .09); }
+    else if (key === 'fan') { const n = { x: -f.y * .05, y: f.x * .05 }; for (let i = 0; i < 5; i++) { const k = ((g.time * .5 + i * .2) % 1) * .45, w = i % 2 ? 1 : -1; line(o.x + f.x * k + n.x * w, o.y + f.y * k + n.y * w, o.x + f.x * (k + .06) + n.x * w, o.y + f.y * (k + .06) + n.y * w, color + '88', 1); } badge(o.x, o.y); }
+    else if (key === 'spirit' || key === 'saver' || key === 'glue') { arrow(f, .06); badge(o.x, o.y); if (key === 'saver' && p.hits < 2) line(o.x - .012, o.y - .02, o.x + .01, o.y + .02, '#0d121b', 1.5); }
+    else if (key === 'piston') { arrow(f, .062); arrow({ x: -f.x, y: -f.y }, .062); badge(o.x, o.y); }
+    else if (key === 'arch') { line(l![0].x, l![0].y, l![1].x, l![1].y, stroke + (lit ? '' : '88'), 1.5); for (const q of l!) disc(q.x, q.y, .011, stroke); badge(o.x, o.y, .042); }
+    else if (key === 'mirror' || key === 'catch') { arrow(f, .06); badge(o.x, o.y); if (g.caught === p) circle(o.x, o.y, .045, '#ffffff', 2); }
+    else if (key === 'spring') { const a = p.rot + (p.flip ? -1 : 1) * Math.PI / 2; badge(o.x, o.y); circle(o.x, o.y, .04, stroke, 1.5, Math.min(0, a), Math.max(0, a)); }
+    else if (key === 'miswarp') { const [m, n] = p.socks.map(spotOf); ctx.setLineDash([1, 5]); line(m.x, m.y, n.x, n.y, color + '99', 1); ctx.setLineDash([]); for (const q of [m, n]) { disc(q.x, q.y, .034, '#05060a'); circle(q.x, q.y, .034, stroke, 2); icon(code, q.x, q.y, .036, .9, g.time * 2); } }
+    else if (key === 'circuit') { const ends = p.socks.map(spotOf); for (let i = 1; i < ends.length; i++) { line(ends[i - 1].x, ends[i - 1].y, ends[i].x, ends[i].y, lit ? '#ffffff' : color + 'aa', lit ? 2.5 : 1); } for (const q of ends) circle(q.x, q.y, .04, color, 1); badge((ends[0].x + ends[1].x) / 2, (ends[0].y + ends[1].y) / 2, .036); }
+    else if (key === 'crusher') { const open = crusherOpen(g, p), [m, n] = l!, h = (1 - open) / 2; line(m.x, m.y, n.x, n.y, '#9f123944', 1); if (h > .02) { line(m.x, m.y, m.x + (n.x - m.x) * h, m.y + (n.y - m.y) * h, stroke, 5); line(n.x, n.y, n.x + (m.x - n.x) * h, n.y + (m.y - n.y) * h, stroke, 5); } badge(m.x, m.y, .042); badge(n.x, n.y, .042); }
+    else if (l) {
+      const [m, n] = l, len = dist2(l), u = { x: (n.x - m.x) / len, y: (n.y - m.y) / len };
+      if (key === 'rail') for (const w of [-.018, .018]) line(m.x - u.y * w, m.y + u.x * w, n.x - u.y * w, n.y + u.x * w, stroke, 1.5);
+      else if (key === 'net') { const dip = lit ? .035 : .018; for (let i = 0; i < 8; i++) { const q = (k: number) => ({ x: m.x + (n.x - m.x) * k, y: m.y + (n.y - m.y) * k + 4 * k * (1 - k) * dip }), a = q(i / 8), c = q((i + 1) / 8); line(a.x, a.y, c.x, c.y, stroke, 2); } }
+      else if (key === 'fence') { for (let i = 0, a = m; i < 8; i++) { const k = (i + 1) / 8, j = i < 7 ? Math.sin(g.time * 40 + i * 9) * .014 : 0, b2 = { x: m.x + (n.x - m.x) * k - u.y * j, y: m.y + (n.y - m.y) * k + u.x * j }; line(a.x, a.y, b2.x, b2.y, stroke, 1.5); a = b2; } }
+      else if (key === 'tape' || key === 'toll' || key === 'fragile') { line(m.x, m.y, n.x, n.y, key === 'tape' ? '#1a1a1a' : color, key === 'tape' ? 5 : 4); if (key !== 'fragile') { ctx.setLineDash([4, 5]); line(m.x, m.y, n.x, n.y, key === 'tape' ? stroke : '#ffe08a', 3); ctx.setLineDash([]); } if (p.hits < (key === 'tape' ? 3 : 2) && key !== 'toll') line(o.x - .012, o.y - .02, o.x + .01, o.y + .02, '#0d121b', 1.5); }
+      else if (key === 'vortex') for (let i = 0; i < 6; i++) { const k = (g.time * .6 + i / 6) % 1; circle(m.x + (n.x - m.x) * k, m.y + (n.y - m.y) * k, .03, color + (lit ? 'ff' : '88'), 1); }
+      else if (key === 'laser' || key === 'debt') { line(m.x, m.y, n.x, n.y, color + '55', 4); line(m.x, m.y, n.x, n.y, lit ? '#ffffff' : '#ffd7dd', 1); }
+      else line(m.x, m.y, n.x, n.y, stroke, key === 'ramp' ? 5 : key === 'gate' ? 2 : 4);
+      if (key === 'band') line(m.x, m.y, n.x, n.y, '#5b2c0c', 1);
+      if (key === 'oneway') { const up = { x: f.y, y: -f.x }; if (up.y > 0) { up.x = -up.x; up.y = -up.y; } if (p.armed) line(m.x, m.y, n.x, n.y, '#ffffff', 2); arrow(up, .045); }
+      if (p.spec.span === 2) for (const q of l) disc(q.x, q.y, .014, stroke);
+      badge(o.x, o.y, key === 'sweeper' ? .04 : .036);
+    } else badge(o.x, o.y);
+    ctx.globalAlpha = 1;
+    // A resting Charm shows how far it has come back.
+    const rest = partRest(g, p);
+    if (rest < 1) { disc(o.x, o.y, .03, '#0d121b99'); ring(ctx, o.x * S, o.y * S, .038 * S, Math.max(.02, rest), FILLING); }
+  }
+}
+/** Flagstones: a few chips and joints per room, always the same ones, too faint to mistake for anything. */
+function floor(ctx: CanvasRenderingContext2D, g: Game): void {
+  const tile = 17, seed = g.level * 131 + (g.here?.id ?? 0) * 17;
+  for (let row = 0; row * tile < H; row++) for (let col = -1; col * tile * 2 < W; col++) {
+    const x = (col * 2 + row % 2) * tile, y = row * tile, n = Math.abs(Math.sin(seed + row * 12.9898 + col * 78.233) * 43758.5453) % 1;
+    ctx.fillStyle = '#1a212c';
+    if (n > .3) ctx.fillRect(x + 2, y, tile * 2 * (.35 + n * .5), .62);
+    if (n < .75) ctx.fillRect(x, y + 2, .62, tile * (.3 + n * .7));
+    if (n > .82) { ctx.fillRect(x + tile * n, y + 7, 1.3, .62); ctx.fillRect(x + tile * n + 1.3, y + 7.6, .62, 1.3); }
+  }
+}
+const dist2 = ([a, b]: [{ x: number; y: number }, { x: number; y: number }]) => Math.hypot(a.x - b.x, a.y - b.y) || 1;

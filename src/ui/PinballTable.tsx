@@ -2,13 +2,15 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { PinballWidget } from '../minigames/PinballWidget';
 import type { PinballPart } from '../mechanics/PinballBoard';
 import { PINBALL_SOCKET_RED_LINE_Y, pinballPartCenterLabel, pinballPartFlipperSegment, pinballPartRotationDeg, pinballSquidFlipperAppearance } from '../mechanics/PinballBoard';
+import { isExtraPart } from '../mechanics/PinballExtraParts';
+import { drawExtraBalls, drawExtraPart, labelSpot } from './pinballExtraDraw';
 import { PINBALL_GEOMETRY, pinballFlipperSegment } from '../minigames/PinballWidget';
 export function pinballCanvasPoint(clientX: number, clientY: number, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): { x: number; y: number } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
   const x = (clientX - rect.left) / rect.width, y = (clientY - rect.top) / rect.height;
   return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
 }
-export function PinballTable({ model, floor = model.floor, editMode = false, interactionAllowed = true, placingPartId, placingSocketId, onPlacePart, onPickupPart, onMoveAttachmentPoint, onRestoreSocket }: { model: PinballWidget; floor?: 1 | 2; editMode?: boolean; interactionAllowed?: boolean; placingPartId?: number | null; placingSocketId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onPickupPart?: (id: number) => void; onMoveAttachmentPoint?: (id: number, x: number, y: number) => void; onRestoreSocket?: (id: number, x: number, y: number) => void }) {
+export function PinballTable({ model, floor = model.floor, editMode = false, interactionAllowed = true, placingPartId, placingSocketId, onPlacePart, onPickupPart, onMoveAttachmentPoint, onRestoreSocket, onReleaseCatch }: { model: PinballWidget; floor?: 1 | 2; editMode?: boolean; interactionAllowed?: boolean; placingPartId?: number | null; placingSocketId?: number | null; onPlacePart?: (id: number, x: number, y: number) => void; onPickupPart?: (id: number) => void; onMoveAttachmentPoint?: (id: number, x: number, y: number) => void; onRestoreSocket?: (id: number, x: number, y: number) => void; onReleaseCatch?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const draggingPart = useRef<number | null>(null);
   const draggingPoint = useRef<number | null>(null);
@@ -35,9 +37,11 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
         // Paint the launcher background before board objects so it can never cover them.
         ctx.fillStyle='#07131a';ctx.fillRect(sx(g.launcherLeft),sy(g.topWall),sx(g.launcherRight-g.launcherLeft),sy(.84));ctx.strokeStyle='#64748b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx(g.launcherLeft),sy(g.topWall));ctx.lineTo(sx(g.launcherLeft),sy(.9));ctx.moveTo(sx(g.launcherRight),sy(g.topWall));ctx.lineTo(sx(g.launcherRight),sy(.9));ctx.stroke();
         ctx.strokeStyle='#94a3b8';ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<9;i++){const y=.83-i*.025;ctx.lineTo(sx(i%2?.97:.93),sy(y));}ctx.stroke();
-        model.board.floors[floor].filter(part=>part.placed).forEach(part=>drawPinballPart(ctx,part,w,h,editMode,part.flipperSide === 'left' ? model.leftFlipperProgress : part.flipperSide === 'right' ? model.rightFlipperProgress : 0));
+        model.board.floors[floor].filter(part=>part.placed).forEach(part=>drawPinballPart(ctx,part,w,h,editMode,part.flipperSide === 'left' ? model.leftFlipperProgress : part.flipperSide === 'right' ? model.rightFlipperProgress : 0,model,floor));
         // Each socket has its own badge color and glyph; added sockets use a diamond badge.
-        model.board.getAttachmentPoints(floor).forEach(({x,y,label,icon,color})=>{ctx.save();ctx.translate(sx(x),sy(y));ctx.fillStyle='#07151b';ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();if(icon==='◆'){ctx.moveTo(0,-h*.018);ctx.lineTo(h*.018,0);ctx.lineTo(0,h*.018);ctx.lineTo(-h*.018,0);ctx.closePath();}else ctx.arc(0,0,h*.017,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=color;ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(icon,0,0);ctx.fillStyle='#e2e8f0';ctx.fillText(label,0,-h*.03);ctx.restore();});
+        // A filled socket keeps only its label, so the part on it stays readable.
+        const filled=new Set(model.board.floors[floor].filter(part=>part.placed).map(part=>part.attachmentPointId));
+        model.board.getAttachmentPoints(floor).forEach(({id,x,y,label,icon,color})=>{ctx.save();if(filled.has(id)){ctx.fillStyle=color;ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,sx(x),sy(y)-h*.042);ctx.restore();return;}ctx.translate(sx(x),sy(y));ctx.fillStyle='#07151b';ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();if(icon==='◆'){ctx.moveTo(0,-h*.018);ctx.lineTo(h*.018,0);ctx.lineTo(0,h*.018);ctx.lineTo(-h*.018,0);ctx.closePath();}else ctx.arc(0,0,h*.017,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=color;ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(icon,0,0);ctx.fillStyle='#e2e8f0';ctx.fillText(label,0,-h*.03);ctx.restore();});
         if (editMode && dragPreview.current) {
           const preview = dragPreview.current;
           if (preview.socket) {
@@ -45,10 +49,11 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
             if (socket) { ctx.save(); ctx.globalAlpha=.8; ctx.translate(sx(preview.x),sy(preview.y)); ctx.strokeStyle=socket.color; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(0,0,h*.018,0,Math.PI*2); ctx.stroke(); ctx.fillStyle=socket.color; ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(socket.icon,0,0); ctx.restore(); }
           } else {
             const part = floor === 1 ? model.board.inventory.find(item => item.id === preview.id) : model.board.floors[2].find(item => !item.placed && (item.id === preview.id || item.sourcePartId === preview.id));
-            if (part && part.type !== 'ATTACHMENT_POINT') drawPinballPart(ctx,{...part,x:preview.x,y:preview.y,placed:false,attachmentPointId:undefined},w,h,true,0);
+            if (part && part.type !== 'ATTACHMENT_POINT') drawPinballPart(ctx,{...part,x:preview.x,y:preview.y,placed:false,attachmentPointId:undefined},w,h,true,0,model,floor);
           }
         }
         drawSquidFlipper(ctx,w,h,'left',model.leftFlipperProgress);drawSquidFlipper(ctx,w,h,'right',model.rightFlipperProgress);
+        drawExtraBalls(ctx,model,w,h);
         const bx=sx(model.ball.x),by=sy(model.ball.y),r=h*model.ball.radius;
         ctx.save();ctx.globalAlpha=.2;for(let i=3;i>0;i--){ctx.beginPath();ctx.arc(bx-model.ball.vx*i*7,by-model.ball.vy*i*7,r*(1-i*.13),0,Math.PI*2);ctx.fillStyle='#67e8f9';ctx.fill();}ctx.restore();
         ctx.save();ctx.translate(bx,by);ctx.rotate(model.ball.angle);ctx.shadowColor='#fff7a8';ctx.shadowBlur=13;ctx.beginPath();ctx.arc(0,0,r*1.04,0,Math.PI*2);ctx.fillStyle='#fde68a';ctx.fill();ctx.shadowBlur=0;ctx.font=`${Math.round(r*1.8)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🤔',0,1);ctx.restore();
@@ -66,7 +71,7 @@ export function PinballTable({ model, floor = model.floor, editMode = false, int
     window.addEventListener('pointermove',follow);window.addEventListener('pointerup',placeOnRelease);
     return()=>{window.removeEventListener('pointermove',follow);window.removeEventListener('pointerup',placeOnRelease);};
   },[editMode,interactionAllowed,placingPartId,placingSocketId,onPlacePart,onRestoreSocket]);
-  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(!editMode||!interactionAllowed)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;if(placingSocketId!==undefined&&placingSocketId!==null){dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};return;}if(placingPartId!==undefined&&placingPartId!==null){dragPreview.current={id:placingPartId,x:point.x,y:point.y};return;}const socket=model.board.getAttachmentPoints(floor).map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.022){draggingPoint.current=socket.item.id;return;}const nearest=model.board.floors[floor].filter(part=>part.placed).map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;dragPreview.current={id:nearest.part.id,x:point.x,y:point.y};onPickupPart?.(nearest.part.id);return;}if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
+  const pointerDown=(event:PointerEvent)=>{event.stopPropagation();if(model.ballCaught){const spot=position(event);if(spot&&Math.hypot((spot.x-model.ball.x)/1.5,spot.y-model.ball.y)<.04){onReleaseCatch?.();return;}}if(!editMode||!interactionAllowed)return;(event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);const point=position(event);if(!point)return;if(placingSocketId!==undefined&&placingSocketId!==null){dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};return;}if(placingPartId!==undefined&&placingPartId!==null){dragPreview.current={id:placingPartId,x:point.x,y:point.y};return;}const socket=model.board.getAttachmentPoints(floor).map(item=>({item,distance:Math.hypot(item.x-point.x,item.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(socket&&socket.distance<.022){draggingPoint.current=socket.item.id;return;}const nearest=model.board.floors[floor].filter(part=>part.placed).map(part=>({part,distance:Math.hypot(part.x-point.x,part.y-point.y)})).sort((a,b)=>a.distance-b.distance)[0];if(nearest&&nearest.distance<.06){draggingPart.current=nearest.part.id;dragPreview.current={id:nearest.part.id,x:point.x,y:point.y};onPickupPart?.(nearest.part.id);return;}if(socket&&socket.distance<.035)draggingPoint.current=socket.item.id;};
   const pointerMove=(event:PointerEvent)=>{if(!editMode||!interactionAllowed)return;const point=position(event);if(!point)return;if(draggingPoint.current!==null)onMoveAttachmentPoint?.(draggingPoint.current,point.x,point.y);else if(draggingPart.current!==null)dragPreview.current={id:draggingPart.current,x:point.x,y:point.y};else if(placingSocketId!==undefined&&placingSocketId!==null)dragPreview.current={id:placingSocketId,x:point.x,y:point.y,socket:true};else if(placingPartId!==undefined&&placingPartId!==null)dragPreview.current={id:placingPartId,x:point.x,y:point.y};};
   const resetPointerSelection=()=>{draggingPart.current=null;draggingPoint.current=null;dragPreview.current=null;};
   const pointerUp=(event:PointerEvent)=>{event.stopPropagation();const picked=draggingPart.current, point=position(event);try{if(!editMode||!interactionAllowed||!point)return;if(draggingPoint.current!==null)return;if(picked!==null)onPlacePart?.(picked,point.x,point.y);else if(placingSocketId!==undefined&&placingSocketId!==null)onRestoreSocket?.(placingSocketId,point.x,point.y);else if(placingPartId!==undefined&&placingPartId!==null)onPlacePart?.(placingPartId,point.x,point.y);}finally{resetPointerSelection();}};
@@ -110,7 +115,7 @@ function drawSquidFlipper(ctx:CanvasRenderingContext2D,w:number,h:number,side:'l
   drawSquidSilhouette(ctx,w,h,side,pinballFlipperSegment(side,progress),side==='left'?'#a855f7':'#06b6d4',progress);
 }
 
-function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: number, h: number, editMode: boolean, flipperProgress: number) {
+function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: number, h: number, editMode: boolean, flipperProgress: number, model: PinballWidget, floor: 1 | 2) {
   const x = w * part.x, y = h * part.y, color = part.color;
   ctx.save();
   ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -118,6 +123,8 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
     const segment = pinballPartFlipperSegment(part, flipperProgress)!;
     const squid = pinballSquidFlipperAppearance(part)!;
     drawSquidSilhouette(ctx,w,h,squid.side,segment,part.color,flipperProgress);
+  } else if (isExtraPart(part.type)) {
+    drawExtraPart(ctx, part, model, floor, h);
   } else {
     ctx.save(); ctx.translate(x, y); ctx.rotate(pinballPartRotationDeg(part) * Math.PI / 180); ctx.scale(part.flipX ? -1 : 1, part.flipY ? -1 : 1);
     const r = h * .028;
@@ -135,7 +142,11 @@ function drawPinballPart(ctx: CanvasRenderingContext2D, part: PinballPart, w: nu
     }
     ctx.restore();
   }
-  drawPinballPartCenterLabel(ctx, part, x, y, h);
+  // A Decay bumper shows what the next hit pays.
+  if (part.type === 'DECAY_BUMPER') part = { ...part, points: model.extras.decayValue(part) };
+  const plate = labelSpot(part, h);
+  if (isExtraPart(part.type)) drawPinballPartCenterLabel(ctx, part, plate.x, plate.y, h);
+  else drawPinballPartCenterLabel(ctx, part, x, y, h);
   if (editMode) { ctx.beginPath(); ctx.arc(x, y, h * .038, 0, Math.PI * 2); ctx.strokeStyle = '#fde68a99'; ctx.lineWidth = 1; ctx.stroke(); }
   ctx.restore();
 }
@@ -144,18 +155,18 @@ function drawPinballPartCenterLabel(ctx: CanvasRenderingContext2D, part: Pinball
   const { value, tag } = pinballPartCenterLabel(part);
   ctx.save();
   ctx.translate(x, y);
-  ctx.font = 'bold 8px monospace';
+  ctx.font = 'bold 11px monospace';
   const valueWidth = value ? ctx.measureText(value).width : 0;
-  ctx.font = 'bold 6px monospace';
+  ctx.font = 'bold 9px monospace';
   const tagWidth = ctx.measureText(tag).width;
   const width = Math.max(valueWidth, tagWidth) + 7;
   const lines = value ? 2 : 1;
-  const height = lines === 2 ? h * .026 : h * .018;
+  const height = lines === 2 ? h * .027 : h * .016;
   ctx.fillStyle = '#05080ee8';
   ctx.fillRect(-width / 2, -height / 2, width, height);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-  if (value) { ctx.font = 'bold 8px monospace'; ctx.fillText(value, 0, -height * .22); }
-  ctx.font = 'bold 6px monospace'; ctx.fillStyle = part.kind === 'BLIGHT' ? '#fecdd3' : '#cffafe';
-  ctx.fillText(tag, 0, value ? height * .25 : 0);
+  if (value) { ctx.font = 'bold 11px monospace'; ctx.fillText(value, 0, -height * .2); }
+  ctx.font = 'bold 9px monospace'; ctx.fillStyle = part.kind === 'BLIGHT' ? '#fecdd3' : '#cffafe';
+  ctx.fillText(tag, 0, value ? height * .27 : 0);
   ctx.restore();
 }

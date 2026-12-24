@@ -1,8 +1,11 @@
 import type { ISoulWallet } from '../core/SoulWallet';
 import { GAME_CONFIG } from '../config/GameConfig';
+import { canShareSocket } from './PinballExtraParts';
 import { PINBALL_PARTS, type PinballPartSpec, type PinballPartType } from '../data/pinballParts';
 export { PINBALL_PARTS, signedPartPoints } from '../data/pinballParts';
 export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/pinballParts';
+/** How many sockets a part takes up. */
+export function pinballPartSockets(part: { type: string; sockets?: 2 }): string { return part.type === 'ATTACHMENT_POINT' ? 'Is a socket' : part.sockets === 2 ? '2 sockets' : '1 socket'; }
 export function pinballPartKindLabel(kind: 'BOON' | 'BLIGHT'): 'CHARM' | 'HEX' { return kind === 'BOON' ? 'CHARM' : 'HEX'; }
 export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
@@ -138,6 +141,9 @@ export class PinballBoard {
   get attachmentPoints(): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[1]; }
   get removedAttachmentPoints(): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[1]; }
   secondFloor = false;
+  /** While a Magnetic catch holds the ball, catches cannot be moved, turned or taken off. Never saved. */
+  catchesLocked = false;
+  private locked(part: PinballPart | undefined): boolean { return this.catchesLocked && part?.type === 'MAGNETIC_CATCH' && part.placed; }
   editing = false;
   requiredBlights = 0;
   readonly seededBlightRoundKeys = new Set<string>();
@@ -219,6 +225,7 @@ export class PinballBoard {
   moveAttachmentPoint(id: number, x: number, y: number, floor: 1 | 2 = 1): boolean {
     const point = this.attachmentPointsByFloor[floor].find(item => item.id === id);
     if (!point || !isPinballSocketPositionAllowed(x, y)) return false;
+    if (this.floors[floor].some(part => part.attachmentPointId === id && this.locked(part))) return false;
     const position = clampPinballSocketPoint(x, y); point.x = position.x; point.y = position.y;
     for (const part of this.floors[floor]) if (part.attachmentPointId === id) { part.x = point.x; part.y = point.y; }
     return true;
@@ -228,6 +235,7 @@ export class PinballBoard {
     const index = points.findIndex(point => point.id === id);
     if (index < 0) return false;
     const attached = this.floors[floor].filter(part => part.placed && part.attachmentPointId === id);
+    if (attached.some(part => this.locked(part))) return false;
     for (const part of attached) {
       // Treat socket removal as a pickup: the board no longer counts the part,
       // but the player retains it in that floor's placement inventory.
@@ -266,8 +274,8 @@ export class PinballBoard {
     for (const part of [...this.defaultParts, ...this.acquiredParts]) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false, attachmentPointId: undefined, generatedAttachmentPointId: undefined });
     for (const point of [...this.attachmentPointsByFloor[1], ...this.removedAttachmentPointsByFloor[1]]) this.removedAttachmentPointsByFloor[2].push({ ...point });
   }
-  private snapToAttachmentPoint(x: number, y: number, floor: 1 | 2, excludingPartId?: number): { x: number; y: number; attachmentPointId?: number } {
-    const occupied = new Set(this.floors[floor].filter(part => part.id !== excludingPartId && part.placed && part.attachmentPointId !== undefined).map(part => part.attachmentPointId));
+  private snapToAttachmentPoint(x: number, y: number, floor: 1 | 2, type: PinballPartType, excludingPartId?: number): { x: number; y: number; attachmentPointId?: number } {
+    const occupied = new Set(this.floors[floor].filter(part => part.id !== excludingPartId && part.placed && part.attachmentPointId !== undefined && !canShareSocket(type, part)).map(part => part.attachmentPointId));
     const candidates = this.attachmentPointsByFloor[floor].filter(point => !occupied.has(point.id)).map(point => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).filter(({ distance }) => distance <= SNAP_DISTANCE).sort((a,b)=>a.distance-b.distance);
     if (candidates.length) return { x: candidates[0]!.point.x, y: candidates[0]!.point.y, attachmentPointId: candidates[0]!.point.id };
     return snapPinballPoint(x, y);
@@ -286,7 +294,7 @@ export class PinballBoard {
       this.inventory.splice(index, 1);
       return true;
     }
-    const snapped = this.snapToAttachmentPoint(x, y, floor);
+    const snapped = this.snapToAttachmentPoint(x, y, floor, part.type);
     if (snapped.attachmentPointId === undefined) return false;
     this.floors[floor].push({ ...part, floor, x: snapped.x, y: snapped.y, placed: true, attachmentPointId: snapped.attachmentPointId });
     this.inventory.splice(index, 1); return true;
@@ -316,14 +324,15 @@ export class PinballBoard {
       part.x = position.x; part.y = position.y; part.placed = true;
       return true;
     }
-    const snapped = this.snapToAttachmentPoint(x, y, floor, id);
+    if (this.locked(part)) return false;
+    const snapped = this.snapToAttachmentPoint(x, y, floor, part.type, id);
     if (snapped.attachmentPointId === undefined) return false;
     part.x = snapped.x; part.y = snapped.y; part.placed = true; part.attachmentPointId = snapped.attachmentPointId;
     return true;
   }
   pickupPlacedPart(id: number, floor: 1 | 2 = 1): PinballPart | null {
     const parts = this.floors[floor], index = parts.findIndex(part => part.id === id);
-    if (index < 0) return null;
+    if (index < 0 || this.locked(parts[index])) return null;
     if (floor === 2) {
       const part = parts[index]!;
       part.placed = false;
@@ -346,7 +355,7 @@ export class PinballBoard {
   get placedSecondFloorCount(): number { return this.floors[2].filter(part => part.placed).length; }
   transform(id: number, action: 'rotate' | 'flipX' | 'flipY', floor: 1 | 2 = 1): boolean {
     const part = this.floors[floor].find(item => item.id === id);
-    if (!part) return false;
+    if (!part || this.locked(part)) return false;
     if (action === 'rotate') { part.rotationDeg = normalizeRotationDeg(pinballPartRotationDeg(part) + 90); part.rotation = part.rotationDeg; }
     else if (action === 'flipX') part.flipX = !part.flipX;
     else part.flipY = !part.flipY;
@@ -354,7 +363,7 @@ export class PinballBoard {
   }
   setRotationDeg(id: number, degrees: number, floor: 1 | 2 = 1): boolean {
     const part = this.floors[floor].find(item => item.id === id);
-    if (!part) return false;
+    if (!part || this.locked(part)) return false;
     const rotationDeg = normalizeRotationDeg(degrees);
     part.rotationDeg = rotationDeg;
     part.rotation = rotationDeg;

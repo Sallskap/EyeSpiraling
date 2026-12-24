@@ -1,0 +1,35 @@
+/** The Skill Tree and Settings screens, painted from plain items like everything else. */
+import { CHARACTERS, type CharacterId } from '../game/data';
+import { SKILLS, buySkill, newProfile, saveProfile, skillCost, skillId, soulGoal, type Profile } from '../game/skills';
+import { mapStyle, speech, type Add } from './overlays';
+import { look, type Look } from './pixel';
+
+const LOOKS: [Look, string, string][] = [['pixel', 'Pixel art', 'Sprites, bitmap letters and one small palette'], ['mosaic', 'Mosaic', 'The old look: everything in 2 pixel blocks'], ['smooth', 'Smooth', 'No filter at all']];
+
+export function skillItems(add: Add, p: Profile, note: { text: string }, redraw: () => void, back: () => void): void {
+  add(0, 2, 400, 13, 'SKILL TREE', { size: 11 });
+  add(0, 15, 400, 10, `${p.spirits} Spirits to spend. Bosses pay them, and so does earning enough Souls in one run.`, { size: 6.5, color: '#7ee0c8' });
+  const card = (x: number, y: number, w: number, i: number) => {
+    const s = SKILLS[i], have = p.skills[skillId(s)] ?? 0, cost = skillCost(s, have), full = have >= s.max, can = !full && p.spirits >= cost;
+    add(x, y, w, 23, [`${s.name}  ${'●'.repeat(have)}${'○'.repeat(s.max - have)}`, s.text, full ? 'Mastered' : `${cost} Spirits`], { size: 5.8, icon: s.icon, chip: true, kind: 'button', on: full, dim: !can && !have, color: '#ffe08a', label: `${s.who ? `${CHARACTERS[s.who].name}: ` : ''}${s.name}`, onPress: () => { note.text = buySkill(p, s) ? `${s.name} learned` : full ? 'Already mastered' : `${s.name} costs ${cost} Spirits`; saveProfile(p); redraw(); } });
+  };
+  add(6, 28, 190, 9, 'Everyone', { size: 7 });
+  SKILLS.forEach((s, i) => { if (!s.who) card(6, 38 + i * 26, 190, i); });
+  (Object.keys(CHARACTERS) as CharacterId[]).forEach((who, k) => {
+    add(204, 28 + k * 68, 190, 9, `${CHARACTERS[who].name}: next payout at ${soulGoal(p, who)} Souls in a run`, { size: 6 });
+    SKILLS.map((s, i) => ({ s, i })).filter(o => o.s.who === who).forEach(({ i }, n) => card(204 + (n % 2) * 96, 38 + k * 68 + Math.floor(n / 2) * 26, n === 2 ? 190 : 94, i));
+  });
+  add(6, 236, 280, 14, note.text, { size: 7, color: '#ffe08a' });
+  add(300, 234, 94, 18, 'Back to menu', { kind: 'button', onPress: back });
+}
+export function settingItems(add: Add, p: Profile, state: { sure: boolean; text: string }, redraw: () => void, back: () => void): void {
+  add(0, 8, 400, 14, 'SETTINGS', { size: 11 });
+  const l = LOOKS.findIndex(o => o[0] === look.mode);
+  add(60, 24, 280, 24, [`Look: ${LOOKS[l][1]}`, LOOKS[l][2]], { kind: 'button', size: 7, color: '#ffe08a', label: 'Look', onPress: () => { p.look = look.mode = LOOKS[(l + 1) % LOOKS.length][0]; saveProfile(p); redraw(); } });
+  add(60, 51, 280, 24, [`Riddles: ${p.plain ? 'off' : 'on'}`, p.plain ? 'Rewards, shops and events say what they are' : 'Offers speak in riddles until you point at them'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Riddles', on: !p.plain, onPress: () => { p.plain = speech.plain = !p.plain; saveProfile(p); redraw(); } });
+  add(60, 78, 280, 24, [`Map turns with you: ${p.upright ? 'off' : 'on'}`, p.upright ? 'The map keeps still and an arrow shows which way you face' : 'The way you walk is always up'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Map turns with you', on: !p.upright, onPress: () => { p.upright = !p.upright; mapStyle.upright = p.upright; saveProfile(p); redraw(); } });
+  add(60, 105, 280, 24, [state.sure ? 'Press again to erase everything' : 'Erase Spirits and skills', state.sure ? 'This cannot be undone' : 'Starts your progress over'], { kind: 'button', size: 7, color: '#ff9d8a', label: 'Erase progress', onPress: () => { if (state.sure) { const fresh = newProfile(); Object.assign(p, fresh, { upright: p.upright, look: p.look, plain: p.plain }); saveProfile(p); state.text = 'Progress erased'; } state.sure = !state.sure; redraw(); } });
+  add(60, 131, 280, 12, state.text, { size: 7, color: '#7ee0c8' });
+  ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: active items', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 146 + i * 11, 280, 10, t, { size: 7 }));
+  add(150, 226, 100, 18, 'Back to menu', { kind: 'button', onPress: back });
+}
