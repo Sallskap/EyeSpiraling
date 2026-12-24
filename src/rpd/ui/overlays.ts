@@ -8,7 +8,7 @@ import { STATUSES } from '../game/status';
 import { TRIAL_TEXT, riftLeft } from '../game/rooms';
 import { flavor } from '../game/flavor';
 import { dropInfo } from '../game/drops';
-import { canSwap, gearName, godMachine, pick, swapDialog, type Dialog } from '../game/npcs';
+import { tagList, canSwap, gearName, godMachine, pick, swapDialog, type Dialog } from '../game/npcs';
 import { choosePart } from '../game/parts';
 import { agree, refuse } from '../game/words';
 import { clue, priceIn } from '../game/clues';
@@ -93,8 +93,8 @@ export function dialogItems(add: Add, g: Game, act: (run: () => void) => () => v
   });
   let foot = top + rows * row;
   if (d.talk) {
-    add(x + 6, foot, w / 2 - 8, 15, 'Go on...', { size: 6.5, kind: 'button', hint: 'Agree: more in the same mood', onPress: act(() => { d.talk = agree(g.rng, d.talk!); d.line = d.talk.line; }) });
-    add(x + w / 2 + 2, foot, w / 2 - 8, 15, 'I would rather not', { size: 6.5, kind: 'button', hint: 'Refuse: it changes the subject', onPress: act(() => { d.talk = refuse(g.rng, d.talk!); d.line = d.talk.line; }) });
+    add(x + 6, foot, w / 2 - 8, 15, d.talk.yes, { size: 6.5, kind: 'button', label: `Agree: ${d.talk.yes}`, color: '#9fd6a8', hint: 'Agree: more in the same mood', onPress: act(() => { d.talk = agree(g.rng, d.talk!); d.line = d.talk.line; }) });
+    add(x + w / 2 + 2, foot, w / 2 - 8, 15, d.talk.no, { size: 6.5, kind: 'button', label: `Refuse: ${d.talk.no}`, color: '#ff9d8a', hint: 'Refuse: it changes the subject', onPress: act(() => { d.talk = refuse(g.rng, d.talk!); d.line = d.talk.line; }) });
     foot += 17;
   }
   add(x + 6, foot, w - 12, 16, d.leave ?? 'Leave', { size: 7, kind: 'button', onPress: act(() => { g.dialog = undefined; }) });
@@ -119,7 +119,15 @@ export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void
     add(125, 40, 60, 16, part ? 'Place' : 'Use', { kind: 'button', hint: info.text, onPress: act(() => { if (part) { choosePart(g, chosen.key === 'socket' ? 'socket' : chosen.key.slice(5)); close(); } else useConsumable(g, chosen.key); state.pick = undefined; if (!part) close(); }) });
     add(215, 40, 60, 16, 'Discard', { kind: 'button', hint: 'Throw one away', onPress: act(() => { take(g, chosen.key); state.pick = undefined; }) });
   }
-  add(60, 141, 280, 9, hint ?? (chosen ? `${tabInfo(chosen.key).name}. ${tabInfo(chosen.key).text}` : g.tab.length ? 'Click something to use it' : 'Empty. Clear rooms, open treasure or visit a shop'), { size: 6 });
+  // A bundle says what it is, what it does and what it mutters.
+  const shown = g.gear.find((it): it is Extract<typeof it, { kind: 'bundle' }> => it.kind === 'bundle' && !!hint?.startsWith(`${it.bundle.name}. `));
+  if (shown) {
+    const { bundle } = shown, enchants = wrap(tagList(bundle), 72).slice(0, 2), verse = wrap(`"${bundle.flavor}"`, 72).slice(0, 2), h = 15 + (enchants.length + verse.length) * 7.5;
+    add(60, 150 - h, 280, h, '', { kind: 'panel' });
+    add(64, 152 - h, 272, 9, `${bundle.name}, ${TIERS[bundle.tier]}`, { size: 7, kind: 'text', color: '#ffe08a' });
+    add(64, 162 - h, 272, enchants.length * 7.5, enchants, { size: 6, kind: 'text', color: '#9fd6a8' });
+    add(64, 162 - h + enchants.length * 7.5, 272, verse.length * 7.5, verse, { size: 6, kind: 'text', color: '#b9a8ff' });
+  } else add(60, 141, 280, 9, hint ?? (chosen ? `${tabInfo(chosen.key).name}. ${tabInfo(chosen.key).text}` : g.tab.length ? 'Click something to use it' : 'Empty. Clear rooms, open treasure or visit a shop'), { size: 6 });
   add(60, 151, 280, 8, g.gear.length ? `Equipment Tab ${g.gear.length}/10` : 'Equipment Tab empty. Weapons, balls and bundles you find wait here', { size: 5.5, kind: 'text' });
   g.gear.forEach((it, i) => { const d = dropInfo(it, g); add(92 + i * 21.5, 160, 20, 13, '', { icon: d.icon, tint: '#c9b9a0', kind: 'button', label: `${gearName(it)}, slot ${i + 1}`, hint: `${gearName(it)}. ${TIERS[d.tier]}. ${d.text}`, onPress: () => undefined }); });
   if (g.gear.length && g.here.kind === 'forge') add(310, 160, 40, 13, 'Strike', { size: 6, kind: 'button', hint: 'Have the GodMachine fix something on', onPress: act(() => { g.dialog = godMachine(g); close(); }) });

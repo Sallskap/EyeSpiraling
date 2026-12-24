@@ -83,11 +83,11 @@ export const W2_BOSSES: readonly FoeDef[] = [
 export interface BallDef { name: string; icon: string; type: RpdType; hint: string }
 const ballDef = (name: string, icon: string, type: RpdType, hint: string): BallDef => ({ name, icon, type, hint });
 export const BALLS: readonly BallDef[] = [
-  ballDef('Basic', '1F914', 'Kinetic', 'Default physics. Ancient: a different ball every launch.'),
+  ballDef('Basic', '1F914', 'Kinetic', 'Plain and dependable. Every tier it is shoved around less, keeps its pace and finds enemies off the flippers. Ancient: a different ball every launch.'),
   ballDef('Attraction', '1F60D', 'Mind', 'Drifts toward Charms.'),
   ballDef('Repulsion', '1F92E', 'Blight', 'Drifts away from Hexes and bullets.'),
-  ballDef('Magnet', '1F9F2', 'Arc', 'Pulls loot. Ancient: nudges Hexes away.'),
-  ballDef('Zippy', '26A1', 'Arc', 'Faster, snappier rebounds.'),
+  ballDef('Magnet', '1F9F2', 'Arc', 'Pulls in loose Souls and loot, pushes loose Hexes and shots away, harder every tier. Ancient: Charms lean in, set Hexes lean out.'),
+  ballDef('Zippy', '26A1', 'Arc', 'Fast, snappy and hard to slow. Every tier it lives a little further ahead of everyone else.'),
   ballDef('Floaty', '1F388', 'Mind', 'Low gravity, long hang time.'),
   ballDef('Elastic', '1F3C0', 'Kinetic', 'Bouncier off everything.'),
   ballDef('Wildcard', '1F0CF', 'Mind', 'Chaos on every bounce.'),

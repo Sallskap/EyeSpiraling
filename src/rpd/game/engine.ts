@@ -8,7 +8,7 @@ import { ARMOR } from './armor';
 import { FEEL, FLOOR, LEFT, RIGHT, TOP, as, ball, blast, clamp, dist, dragBall, freeSockets, fx, foeTypes, freshFoe, hurt, knock, live, maxHearts, nearestFoe, placedParts, radius, scaled, segmentDistance, setBall, shatterLimit, type Config, type Foe, type Game, type Shot } from './core';
 import { emit, updateDisc, updateTurretsAndMinions } from './weapons';
 import { MAX_CHARGES, updatePieces } from './abilities';
-import { ballBounce, ballHurt, ballStart, ballUpdate, hitScale, phasing, lootPull, shove, steady } from './balls';
+import { ballBounce, ballHurt, ballStart, ballTime, ballUpdate, grip, hitScale, phasing, lootPull, shove, steady } from './balls';
 import { releaseCatch, syncParts, updateParts } from './parts';
 import { catchDrain, itemSouls, pas, tickItems, up } from './items';
 import { enterCalm, finishRoom, launchTick, touchDoors, updateGoal, warpRandom } from './rooms';
@@ -205,7 +205,7 @@ function moveFoe(g: Game, foe: Foe, dt: number): void {
     dash.wire ??= { x: foe.x, y: foe.y };
     const dx = dash.x - foe.x, dy = dash.y - foe.y, d = Math.hypot(dx, dy), step = (dash.speed ?? 1.3) * (foe.status.frostbitten > 0 ? .55 : 1) * dt;
     fx(g, foe.x, foe.y, FX.trail, .06, .25);
-    if (live(g) && !phasing(g) && dist(foe, ball(g)) < radius(foe) + g.table.ball.radius) { if (foe.charmed > 0) { /* on your side for now */ } else if (dash.graze) dragBall(g, 6 * dt); else damageBall(g, foeTypes(foe)); }
+    if (live(g) && !phasing(g) && dist(foe, ball(g)) < radius(foe) + g.table.ball.radius) { if (foe.charmed > 0) { /* on your side for now */ } else if (dash.graze) dragBall(g, grip(g) * 6 * dt); else damageBall(g, foeTypes(foe)); }
     if (dash.trail && g.rng.next() < dt * 14) field(g, { x: foe.x, y: foe.y }, dash.trail, .07, 2.5, FX.frost);
     if (d > step) { foe.x += dx / d * step; foe.y += dy / d * step; return; }
     foe.x = dash.x; foe.y = dash.y; foe.dashes.shift(); dash.done?.();
@@ -320,8 +320,8 @@ function updateHazards(g: Game, dt: number): void {
     const b = ball(g);
     if (segmentDistance(b, t.a, t.b) > .025) continue;
     if (t.kind === 'shock') { if (g.time >= t.at) damageBall(g, t.owner ? foeTypes(t.owner) : ['Arc']); }
-    else if (t.kind === 'ink') { if (!g.buff.lantern) dragBall(g, 3 * dt); }
-    else if (t.kind === 'frost') dragBall(g, 1.8 * dt);
+    else if (t.kind === 'ink') { if (!g.buff.lantern) dragBall(g, grip(g) * 3 * dt); }
+    else if (t.kind === 'frost') dragBall(g, grip(g) * 1.8 * dt);
     else if (t.kind === 'mirror' && g.time >= t.at) {
       t.at = g.time + .4;
       const dx = t.b.x - t.a.x, dy = t.b.y - t.a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, along = b.vx * nx + b.vy * ny;
@@ -329,7 +329,7 @@ function updateHazards(g: Game, dt: number): void {
       fx(g, b.x, b.y, FX.flash, .08);
     } else if ((t.kind === 'repair' || t.kind === 'leech') && g.time >= t.at) {
       t.at = g.time + 1.5;
-      if (t.kind === 'repair') dragBall(g, .2);
+      if (t.kind === 'repair') dragBall(g, grip(g) * .2);
       t.onPass?.();
     }
   }
@@ -397,7 +397,7 @@ function updateBullets(g: Game, dt: number): void {
   for (const s of g.bullets) {
     s.life -= dt; s.onTick?.(s, dt); s.x += s.vx * dt; s.y += s.vy * dt;
     if (live(g) && !phasing(g) && dist(s, ball(g)) < s.r + g.table.ball.radius) {
-      if (s.slow) dragBall(g, .3);
+      if (s.slow) dragBall(g, grip(g) * .3);
       if (!s.soft) { s.life = 0; damageBall(g, s.from ? foeTypes(s.from) : [s.type]); }
     }
     // Hostile fire stops at the cabinet walls too.
@@ -441,8 +441,8 @@ function updateZone(g: Game, z: Game['zones'][number], dt: number): void {
     const inside = live(g) && !phasing(g) && dist(z, ball(g)) < z.r;
     // Pulsing fields breathe: their sting is only on the high half of the beat.
     const beating = !z.pulse || Math.sin(z.age * z.pulse) > -.2;
-    if (z.kind === 'slow' || z.kind === 'chill') { if (inside && beating) dragBall(g, 1.8 * dt); if (!z.damage) return; }
-    if (z.kind === 'void') { if (inside) dragBall(g, 2.4 * dt); return; }
+    if (z.kind === 'slow' || z.kind === 'chill') { if (inside && beating) dragBall(g, grip(g) * 1.8 * dt); if (!z.damage) return; }
+    if (z.kind === 'void') { if (inside) dragBall(g, grip(g) * 2.4 * dt); return; }
     if (z.kind === 'burn') { if (inside) damageBall(g, ['Blight']); return; }
     if (z.kind === 'static') { if (inside && beating && z.age > .35) damageBall(g, ['Arc']); return; }
     if (z.kind === 'gravity' && inside) { const b = ball(g); setBall(g, { vx: b.vx + (z.x - b.x) * 6 * dt, vy: b.vy + (z.y - b.y) * 6 * dt }); }
@@ -531,7 +531,7 @@ function advance(g: Game, dt: number): void {
   syncParts(g);
   // Velvet Cushion gets one try each time the ball falls.
   if (live(g) && ball(g).y > .93 && !g.saving) { g.saving = true; catchDrain(g); } else if (ball(g).y < .75) g.saving = false;
-  g.table.tick(dt * 1000);
+  g.table.tick(dt * 1000 * (live(g) ? ballTime(g) : 1));
   if (g.table.consumeHeartLosses() > 0) { loseHeart(g, 'Drained'); return; }
   if (mode === 'LAUNCHER' && g.table.ballMode === 'PLAYFIELD') setBall(g, { vx: -(.2 + .9 * g.launchPower) * (up(g, 'chalk') && g.launchPower > .97 ? 1.35 : 1) });
 

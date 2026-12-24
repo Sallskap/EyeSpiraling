@@ -28,7 +28,11 @@ export const hitScale = (g: Game) => id(g) === 'Dense' ? 1 + .22 * feel(g) : 1;
 /** Knockback the ball deals. */
 export const shove = (g: Game) => (g.buff.weighty ? 1.8 : 1) * (id(g) === 'Dense' ? 1 + .9 * feel(g) : id(g) === 'Zippy' ? 1 + .35 * feel(g) : 1);
 /** How much of an enemy's kick the ball takes. */
-export const steady = (g: Game) => (id(g) === 'Dense' ? Math.max(.1, 1 - .3 * feel(g)) : 1) * (tag(g, 3, 'anchor') ? .35 : 1) * itemSteady(g);
+export const steady = (g: Game) => (id(g) === 'Dense' ? Math.max(.1, 1 - .3 * feel(g)) : id(g) === 'Basic' ? 1 - .2 * feel(g) : 1) * (tag(g, 3, 'anchor') ? .35 : 1) * itemSteady(g);
+/** Zippy runs its own clock: the ball lives up to a third faster than the room around it. */
+export const ballTime = (g: Game) => id(g) === 'Zippy' ? 1 + .11 * feel(g) : 1;
+/** How much a slowing thing slows the ball. Zippy carries its momentum through. */
+export const grip = (g: Game) => id(g) === 'Zippy' ? 1 / (1 + .5 * feel(g)) : 1;
 /** Loose Souls drift in from this far. Only Magnet reaches out for them. */
 export const lootPull = (g: Game) => id(g) === 'Magnet' ? { reach: .12 + .3 * feel(g), force: 1 + 2 * feel(g) } : { reach: .06, force: 2 };
 
@@ -79,9 +83,15 @@ function update(g: Game, dt: number): void {
     for (const h of hazards(g)) if (dist(h, b) < reach) push(h, 1.5 * f);
     for (const h of g.bullets) if (dist(h, b) < reach) { push(h, .5 * f); const d = dist(h, b) || 1; h.vx += (h.x - b.x) / d * 1.6 * f * dt; h.vy += (h.y - b.y) / d * 1.6 * f * dt; }
   }
-  if (name === 'Magnet' && ancient(g)) {
-    for (const h of g.hexes) { const d = dist(h, b) || 1; if (d < .2) { h.x = clamp(h.x + (h.x - b.x) / d * .3 * dt, LEFT, RIGHT); h.y = clamp(h.y + (h.y - b.y) / d * .3 * dt, TOP, .7); } }
-    for (const p of g.parts) if (p.spec.family === 'hex') { const d = dist(at(p), b) || 1; if (d < .2) { p.ox += (at(p).x - b.x) / d / 1.5 * .5 * dt; p.oy += (at(p).y - b.y) / d * .5 * dt; } }
+  if (name === 'Magnet') {
+    // The other pole: loose Hexes and shots are nudged off, a hint at Common and a real shove at Ancient.
+    const reach = .1 + .04 * f, shove = .1 * f;
+    for (const h of g.hexes) { const d = dist(h, b) || 1; if (d < reach) { h.x = clamp(h.x + (h.x - b.x) / d * shove * dt, LEFT, RIGHT); h.y = clamp(h.y + (h.y - b.y) / d * shove * dt, TOP, .7); } }
+    for (const h of g.bullets) { const d = dist(h, b) || 1; if (d < reach) { h.vx += (h.x - b.x) / d * 6 * shove * dt; h.vy += (h.y - b.y) / d * 6 * shove * dt; } }
+    if (ancient(g)) for (const p of placedParts(g).concat(g.parts.filter(q => q.spec.family === 'hex'))) {
+      const o = at(p), d = dist(o, b), way = p.spec.family === 'hex' ? .5 : -.35;
+      if (d < .2 && d > .05) { p.ox += (o.x - b.x) / d / 1.5 * way * dt; p.oy += (o.y - b.y) / d * way * dt; }
+    }
   }
   if (name === 'Ghost') { s.ghost = (s.ghost ?? 0) + dt; if (s.ghost >= scaled(10, tier)) { s.ghost = 0; s.phasing = .7 + .4 * f; fx(g, b.x, b.y, FX.ghost, .1 + .03 * f, 1); } }
   if (name === 'Ooze') {
@@ -233,7 +243,22 @@ function bounce(g: Game, from: Point, kind: BounceKind): void {
   const s = g.ballState, name = id(g), tier = g.ballTier, f = feel(g), b = ball(g);
   s.bounces = (s.bounces ?? 0) + 1;
   const counted = (n: number) => s.bounces % scaledCount(n, tier) === 0;
-  if (name === 'Zippy') boost(g, 1 + .07 * f, 1.15 + .2 * f);
+  if (name === 'Zippy') {
+    // Snaps off everything: never leaves a bounce slower than its floor. Hexes and plates still get their say.
+    const v = speed(g), floor = .55 + .17 * f;
+    boost(g, kind !== 'plate' && v > .01 && v < floor ? floor / v : 1 + .07 * f, 1.15 + .2 * f);
+  }
+  if (name === 'Basic') {
+    // Reliable: a tired bounce is brought back to pace, and flipper shots lean a few degrees toward an enemy.
+    const v = speed(g), floor = .3 + .12 * f;
+    if (kind !== 'plate' && v > .01 && v < floor) boost(g, floor / v, floor);
+    const foe = kind === 'flipper' ? nearestFoe(g, b) : undefined, now = ball(g);
+    if (foe && now.vy < 0) {
+      const v2 = speed(g), have = Math.atan2(now.vy, now.vx), want = Math.atan2(foe.y - now.y, foe.x - now.x), off = Math.atan2(Math.sin(want - have), Math.cos(want - have));
+      const turn = have + clamp(off, -.07 * f, .07 * f);
+      setBall(g, { vx: Math.cos(turn) * v2, vy: Math.sin(turn) * v2 });
+    }
+  }
   if (name === 'Elastic') {
     boost(g, 1 + .09 * f, 1.15 + .22 * f);
     if (ancient(g) && (kind === 'flipper' || kind === 'wall')) {

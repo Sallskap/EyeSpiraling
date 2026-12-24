@@ -126,9 +126,9 @@ export function labItems(add: Add, v: LabView): void {
   if (lab.tab === 'Scrambler') {
     Object.keys(THEMES).forEach((name, i) => add(3 + (i % 4) * 99, 20 + Math.floor(i / 4) * 15, 97, 14, name, { size: 6, on: lab.talk?.about === name, kind: 'button', onPress: act(() => { lab.talk = startTalk(v.rng, name); }) }));
     lab.talk ??= startTalk(v.rng, 'Nyarlathotep');
-    add(20, 78, 360, 90, [`${lab.talk.about}:`, '', ...wrap(lab.talk.line, 50)], { size: 9, kind: 'box' });
-    add(60, 176, 130, 20, 'Go on...', { kind: 'button', hint: 'Agree: another line in the same mood', onPress: act(() => { lab.talk = agree(v.rng, lab.talk!); }) });
-    add(210, 176, 130, 20, 'I would rather not', { kind: 'button', hint: 'Refuse: the weights rescramble', onPress: act(() => { lab.talk = refuse(v.rng, lab.talk!); }) });
+    add(20, 82, 360, 88, [`${lab.talk.about}:`, '', ...wrap(lab.talk.line, 50)], { size: 9, kind: 'box' });
+    add(60, 176, 130, 20, lab.talk.yes, { size: 6, label: `Agree: ${lab.talk.yes}`, color: '#9fd6a8', kind: 'button', hint: 'Agree: another line in the same mood', onPress: act(() => { lab.talk = agree(v.rng, lab.talk!); }) });
+    add(210, 176, 130, 20, lab.talk.no, { size: 6, label: `Refuse: ${lab.talk.no}`, color: '#ff9d8a', kind: 'button', hint: 'Refuse: the weights rescramble', onPress: act(() => { lab.talk = refuse(v.rng, lab.talk!); }) });
     foot ||= 'The same scrambler names bundles and potions, and writes their flavour text.';
   }
   add(3, 240, 394, 14, wrap(foot, 104).slice(0, 2), { size: 6 });

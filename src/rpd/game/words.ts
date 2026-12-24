@@ -1,44 +1,32 @@
 /** Word scrambler: dream-logic lines built from weighted themes. Every pool and sentence shape here is written for RPD. */
 import type { ISeededRng } from '../../core/Rng';
+import { NO, VERSES, YES } from './verses';
 
 export interface Pool { n: readonly string[]; v: readonly string[]; a: readonly string[] }
 /** "nouns / verbs / adjectives", space separated. */
 export const pool = (spec: string): Pool => { const [n, v, a] = spec.split('/').map(s => s.trim().split(/\s+/)); return { n, v, a }; };
 
 /** Loose words from the rest of the game, so any line can wander. */
-const STRAY = pool('plunger toad bell socket gutter peg jester kiln wisp beetle rail moth bishop triangle marble flipper lantern pendulum urn cabinet / bounces drains hums rolls tilts wobbles swallows rings forgets clatters / tilted brass sleeping round borrowed upstairs damp numbered crooked patient');
-const HOW = ['softly', 'twice', 'sideways', 'politely', 'forever', 'indoors', 'backwards', 'almost', 'underneath', 'again'];
+const STRAY = pool('plunger toad bell socket gutter peg jester kiln wisp beetle rail moth bishop triangle marble flipper lantern pendulum urn cabinet spoon ladder postman hat orchard turnip staircase violin / bounces drains hums rolls tilts wobbles swallows rings forgets clatters knocks blushes unfolds coughs migrates / tilted brass sleeping round borrowed upstairs damp numbered crooked patient overdue wooden second-hand feathered lukewarm');
+const HOW = ['softly', 'twice', 'sideways', 'politely', 'forever', 'indoors', 'backwards', 'almost', 'underneath', 'again', 'on purpose', 'in reverse', 'by candlelight', 'for free', 'without blinking', 'in the walls', 'one tooth at a time', 'before breakfast'];
 
 /** The Patrons and the Event Room templates. Patrons lean toward their own cult, its boss, and the ends of EyeSpiraling. */
 export const THEMES: Record<string, Pool> = {
-  Lilith: pool('mirror blood cradle night copy rib garden / copies feeds whispers sheds keeps bleeds / velvet motherless red doubled nocturnal'),
-  Cthulhu: pool('tide dream eye city chapel fathom wall / dreams sinks gazes stirs uncurls peers / drowned angled sleeping vast green'),
-  GodMachine: pool('gear anvil sermon piston solder bolt engine / forges grinds computes stamps welds counts / holy oiled exact electric tireless'),
-  Hastur: pool('robe sign mask lake theatre bottle yellow / unmasks performs pours signs dims rehearses / tattered golden unnamed pale scripted'),
-  Dagon: pool('hull brine tide net keel barnacle depth / floods tempers hauls salts drags anchors / salted heavy scaled tidal rusted'),
-  Nyarlathotep: pool('coin deal face crowd receipt pocket smile / sells haggles grins trades borrows winks / crawling smiling priced thousandfold polite'),
-  'The Cracked Shrine': pool('blood stone toll fracture offering vessel / demands cracks tithes hums opens / hollow owed humming split'),
-  'The Loaded Table': pool('dice debt wager luck booth coin / doubles rolls cheats flips owes / crooked rigged double loud'),
-  'The Quiet Workbench': pool('glue solder patch polish lamp thread / mends steadies patches cools sews / calm warm steady small'),
-  'The Melting Pot': pool('mold ember alloy crucible slag swap / melts twists swaps glows pours / molten unstable strange bright'),
-  'The Skill Shot': pool('target arrow ring angle breath thread / lands misses whistles waits lines / narrow clean steady single'),
-  'The Haunted Table': pool('candle draught chair hand cupboard knock / tilts moans lingers taps leans / cold empty watched crooked'),
-  'The Static Room': pool('static mirror whisper door teeth payphone / rings blinks watches answers buzzes / wrong wet flickering unplugged'),
+  Lilith: pool('mirror blood cradle night copy rib garden daughter lullaby moth twin / copies feeds whispers sheds keeps bleeds multiplies nurses hatches / velvet motherless red doubled nocturnal tender unborn hungry'),
+  Cthulhu: pool('tide dream eye city chapel fathom wall tentacle star pillar tomb / dreams sinks gazes stirs uncurls peers yawns surfaces waits / drowned angled sleeping vast green abyssal patient cyclopean'),
+  GodMachine: pool('gear anvil sermon piston solder bolt engine lever altar circuit cog / forges grinds computes stamps welds counts ticks recites overheats / holy oiled exact electric tireless humming calibrated sacred'),
+  Hastur: pool('robe sign mask lake theatre bottle yellow curtain crown puppet encore / unmasks performs pours signs dims rehearses bows prompts vanishes / tattered golden unnamed pale scripted applauded threadbare rehearsed'),
+  Dagon: pool('hull brine tide net keel barnacle depth lighthouse eel trawler shell / floods tempers hauls salts drags anchors surges beckons corrodes / salted heavy scaled tidal rusted briny sunken webbed'),
+  Nyarlathotep: pool('coin deal face crowd receipt pocket smile contract sphinx puppet rumour / sells haggles grins trades borrows winks bargains bows multiplies / crawling smiling priced thousandfold polite charming forged ancient'),
+  'The Cracked Shrine': pool('blood stone toll fracture offering vessel candle saint splinter bowl / demands cracks tithes hums opens bleeds listens forgives / hollow owed humming split chipped thirsty devout'),
+  'The Loaded Table': pool('dice debt wager luck booth coin ace deck dealer marker / doubles rolls cheats flips owes bluffs folds collects / crooked rigged double loud marked reckless velvet'),
+  'The Quiet Workbench': pool('glue solder patch polish lamp thread nail ruler kettle vice / mends steadies patches cools sews sands measures whistles / calm warm steady small tidy sanded gentle'),
+  'The Melting Pot': pool('mold ember alloy crucible slag swap ladle ingot fume spoon / melts twists swaps glows pours simmers hisses blends / molten unstable strange bright runny golden undecided'),
+  'The Skill Shot': pool('target arrow ring angle breath thread bullseye feather string moment / lands misses whistles waits lines whispers aims settles / narrow clean steady single perfect held impossible'),
+  'The Haunted Table': pool('candle draught chair hand cupboard knock planchette veil portrait guest / tilts moans lingers taps leans rattles weeps rearranges / cold empty watched crooked draughty uninvited faded'),
+  'The Static Room': pool('static mirror whisper door teeth payphone receiver channel hallway wallpaper / rings blinks watches answers buzzes dials hisses repeats / wrong wet flickering unplugged dead backwards familiar'),
 };
 
-const SHAPES = [
-  'The {a} {n} {v} the {n}.', '{A} {n}, {a} {n}. It {v} {h}.', 'Every {n} {v} {h}, says the {n}.', 'My {n} {v} when your {n} {v}.',
-  'There is a {n} in the {a} {n}. It {v}.', 'Who {v} the {n}? The {n} {v}.', 'It {v}, it {v}, it is only a {n}.', 'No {n} is {a} {h}.', 'The {n} was {a} before the {n} {v}.', 'Never trust a {n} that {v} {h}.',
-  'I left my {n} in the {n}. It {v} now.', '{A} {n} {v} so the {n} can sleep.', 'Have you met the {n}? It {v} {h}.', 'First the {n} {v}. Then the {n} {v}. Then you.',
-  'If the {n} {v}, count your {a} {n}.', 'You smell like {a} {n}.', 'Only {a} things may {h} become a {n}.', 'The {n} is not {a}. The {n} is {a}.',
-  'Somewhere a {n} {v}, and it is about you.', 'Bring me one {n}, two {a} {n}, no questions.', 'Under every {n}, {a} {n}. Under that, me.', 'A {n} {v} {h}. We do not discuss it.',
-  'What {v} at night? {A} {n}.', 'The {a} {n} and the {a} {n} are the same {n}.', 'I was {a} once. Then the {n} {v}.', 'Your {n} called. It {v} {h}.',
-  '{A}, {a}, {a}: these are the names of the {n}.', 'Hush. The {n} {v}.', 'Everyone here is {a}, even the {n}.', 'This {n} {v} {h}, like its {n} before it.',
-  'Please keep the {n} {a}. It {v} otherwise.', 'One {n} {v}. The other {n} only {v}.', 'There was a {n}. There was {a} {n}. There was dinner.', 'My favourite {n} is the one that {v} {h}.',
-  'It used to be a {n}. Now it {v} for a {n}.', 'Take the {n}. Leave the {a} {n}.', 'Smells of {n}, {v} like a {n}.', 'Do not let the {n} see it. The {n} {v}.', 'Comes with one {a} {n} and no {n}.', 'Is it a {n}? It {v} {h}. Fine.',
-  'My cousin had a {a} {n}. It {v}. We miss him.', 'Warning: {n} may become {a}.', 'A {a} {n} for a {a} {n}. Fair is fair.', 'It {v} when nobody is a {n}.', 'Ask the {n} about the {n}. Ask {h}.', 'Half {n}, half {n}, entirely {a}.',
-  'Someone taught this {n} to be {a}.', 'The {n} {v}. The {n} takes notes.', 'Keep it away from {n}, {n} and anything {a}.', 'You will need a {a} {n}. You already have one.',
-];
 export interface Weighted { pool: Pool; weight: number }
 const pick = <T>(rng: ISeededRng, list: readonly T[]): T => list[Math.floor(rng.next() * list.length)];
 
@@ -49,17 +37,27 @@ export function word(rng: ISeededRng, themes: readonly Weighted[], kind: keyof P
   for (const t of themes) if ((roll -= t.weight) < 0) return pick(rng, t.pool[kind]);
   return pick(rng, STRAY[kind]);
 }
-/** A scrambled sentence. The same word never lands twice in a line. */
-export function scramble(rng: ISeededRng, themes: readonly Weighted[]): string {
-  const used = new Set<string>();
-  const line = pick(rng, SHAPES).replace(/\{(\w)\}/g, (_, slot: string) => {
+type Used = Record<keyof Pool, string[]>;
+const tidy = (line: string) => line.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ').replace(/\b([Aa])n (?=[^aeiou\W])/g, '$1 ');
+const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
+function compose(rng: ISeededRng, themes: readonly Weighted[]): { line: string; used: Used } {
+  const seen = new Set<string>(), used: Used = { n: [], v: [], a: [] };
+  const line = pick(rng, VERSES).replace(/\{(\w)\}/g, (_, slot: string) => {
     if (slot === 'h') return pick(rng, HOW);
+    const kind = slot.toLowerCase() as keyof Pool;
     let found = '';
-    for (let i = 0; i < 12 && (!found || used.has(found)); i++) found = word(rng, themes, slot.toLowerCase() as keyof Pool);
-    used.add(found);
-    return slot === 'A' ? found[0].toUpperCase() + found.slice(1) : found;
+    for (let i = 0; i < 12 && (!found || seen.has(found)); i++) found = word(rng, themes, kind);
+    seen.add(found); used[kind].push(found);
+    return slot === 'A' ? capital(found) : found;
   });
-  return line.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ').replace(/\b([Aa])n (?=[^aeiou\W])/g, '$1 ');
+  return { line: tidy(line), used };
+}
+/** A scrambled sentence. The same word never lands twice in a line. */
+export function scramble(rng: ISeededRng, themes: readonly Weighted[]): string { return compose(rng, themes).line; }
+/** An answer built only from words in the line it answers. */
+function answer(rng: ISeededRng, shapes: readonly string[], used: Used): string {
+  const fits = shapes.filter(shape => [...shape.matchAll(/\{(\w)\}/g)].every(([, slot]) => used[slot.toLowerCase() as keyof Pool].length));
+  return tidy(pick(rng, fits).replace(/\{(\w)\}/g, (_, slot: string) => { const found = pick(rng, used[slot.toLowerCase() as keyof Pool]); return slot === 'A' ? capital(found) : found; }));
 }
 /** One word per modifier, drawn from that modifier's own words. */
 export function generatedName(rng: ISeededRng, pools: readonly Pool[]): string {
@@ -74,16 +72,13 @@ export function generatedName(rng: ISeededRng, pools: readonly Pool[]): string {
   }).join(' ');
 }
 
-/** The side-by-side dialogue box. Agreeing keeps the tone; refusing scrambles it. */
-export interface Talk { about: string; weights: Weighted[]; line: string }
-export function startTalk(rng: ISeededRng, about: string): Talk {
-  const weights = [{ pool: THEMES[about], weight: 3 }];
-  return { about, weights, line: scramble(rng, weights) };
-}
-export function agree(rng: ISeededRng, talk: Talk): Talk { return { ...talk, line: scramble(rng, talk.weights) }; }
+/** The side-by-side dialogue box. Agreeing keeps the tone; refusing scrambles it. Both answers pick up words from what was just said. */
+export interface Talk { about: string; weights: Weighted[]; line: string; yes: string; no: string }
+const say = (rng: ISeededRng, about: string, weights: Weighted[]): Talk => { const { line, used } = compose(rng, weights); return { about, weights, line, yes: answer(rng, YES, used), no: answer(rng, NO, used) }; };
+export function startTalk(rng: ISeededRng, about: string): Talk { return say(rng, about, [{ pool: THEMES[about], weight: 3 }]); }
+export function agree(rng: ISeededRng, talk: Talk): Talk { return say(rng, talk.about, talk.weights); }
 export function refuse(rng: ISeededRng, talk: Talk): Talk {
   const names = Object.keys(THEMES);
   // Their own theme never leaves entirely; two others barge in with random weight.
-  const weights = [{ pool: THEMES[talk.about], weight: .5 + rng.next() }, ...[0, 1].map(() => ({ pool: THEMES[pick(rng, names)], weight: rng.next() * 2 }))];
-  return { ...talk, weights, line: scramble(rng, weights) };
+  return say(rng, talk.about, [{ pool: THEMES[talk.about], weight: .5 + rng.next() }, ...[0, 1].map(() => ({ pool: THEMES[pick(rng, names)], weight: rng.next() * 2 }))]);
 }
