@@ -11,7 +11,7 @@ describe("Randall's Pinball Dungeons title screen", () => {
     expect(component).toContain('class="randall-dungeons-middleground"');
     expect(component).toContain('class="dungeon-launcher"');
     expect(component).toContain('class="dungeon-launcher-ball"');
-    expect(component).toContain('🤔');
+    expect(component).toContain('src="/assets/openmoji/1F914.svg"');
     expect(component).toContain('U+1F914');
     expect(component).toContain('class="randall-pixelation-overlay"');
     expect(styles).toContain('.randall-dungeons-screen{position:fixed;inset:0');

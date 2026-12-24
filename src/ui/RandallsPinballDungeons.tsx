@@ -21,7 +21,7 @@ export function RandallsPinballDungeons({ onBack }: { onBack: () => void }) {
     <div class="randall-dungeons-middleground" aria-hidden="true">
       <div class="dungeon-launcher" aria-label="Pinball launcher extending above the viewport">
         <div class="dungeon-launcher-rail" />
-        <span class="dungeon-launcher-ball" aria-label="Stroking-chin pinball, U+1F914">🤔</span>
+        <img class="dungeon-launcher-ball" src="/assets/openmoji/1F914.svg" alt="Stroking-chin pinball, U+1F914" />
       </div>
     </div>
     <div class="randall-dungeons-foreground">
