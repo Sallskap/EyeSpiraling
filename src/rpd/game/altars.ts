@@ -91,7 +91,7 @@ export function altarDialog(g: Game, name: Altar): Dialog {
       opt('Trade by weight', '2 consumables for 1, two tiers above the better one', {}, h => { const two = kept(h).flatMap(t => Array<string>(t.n).fill(t.key)).slice(-2), tier = Math.min(5, Math.max(...two.map(k => tabInfo(k).tier)) + 2); two.forEach(k => take(h, k)); const c = ofTier(h, CONSUMABLES, tier); stash(h, c.key); return `The scale tips to ${c.name}`; }, kept(g).reduce((n, t) => n + t.n, 0) >= 2 ? undefined : 'You need 2 consumables'),
     );
     case 'The Smiling Till': {
-      const prize = (() => { const kind = any(g, ['passive', 'active'] as const); return { kind, key: ofTier(g, kind === 'passive' ? PASSIVES : ACTIVES, 4).key }; })(), info = lootInfo(prize);
+      const prize = (() => { const kind = any(g, ['passive', 'active'] as const); return { kind, key: ofTier<{ key: string; tier: number }>(g, kind === 'passive' ? PASSIVES : ACTIVES, 4).key }; })(), info = lootInfo(prize);
       return altar(
         opt('Sign it blank', `${info.name}: ${info.text}. Costs 1 max Heart, all your Souls or 2 cracks, and you find out after`, { risky: true, treasure: true }, h => {
           const no = give(h, prize); if (no) return no;

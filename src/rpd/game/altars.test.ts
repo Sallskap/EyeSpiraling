@@ -63,7 +63,7 @@ describe('Altars', () => {
   });
   it('Long Table: the bad half ends with the level and the good half stays', () => {
     let g = at('The Long Table'); choose(g, 'Sit down'); const good = Object.keys(g.sworn)[0], bad = Object.keys(g.mods).find(k => runMod(k).kind === 'hyperJinx')!; expect(runMod(good).kind).toBe('hyperBlessing');
-    g.phase = 'doors'; enterRoom(g, 4); finishRoom(g); while (g.phase === 'reward') { g.rewards = []; g.picks = 1; g.phase = 'paths'; } g.phase = 'paths'; choosePath(g, 0); expect([mod(g, good), mod(g, bad)]).toEqual([1, 0]);
+    g.phase = 'doors'; enterRoom(g, 4); finishRoom(g); g.phase = 'paths'; choosePath(g, 0); expect([mod(g, good), mod(g, bad)]).toEqual([1, 0]);
     g = start(); g.spirits = 3; at('The Long Table', g); choose(g, 'Raise'); enterRoom(g, 4); expect(g.foes.find(f => f.boss)!.hp / g.foes.find(f => f.boss)!.maxHp).toBeCloseTo(.85, 1);
     g = start(); g.passives = {}; for (let i = 0; i < 5; i++) givePassive(g, 'rung'); givePassive(g, 'goldcore'); at('The Long Table', g); choose(g, 'Everything'); expect(Object.keys(g.passives)).not.toContain('rung'); expect(Object.keys(g.passives).map(k => passive(k).tier).sort()).toEqual([passive('rung').tier, 4].sort()); expect(Object.keys(g.sworn)).toHaveLength(1);
   });
