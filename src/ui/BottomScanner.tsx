@@ -40,6 +40,8 @@ export interface BottomScannerProps {
   readonly temporaryBlightIds?: readonly string[];
   readonly maskedBadges?: readonly ('MAIN' | 'SUB' | 'COLOR')[];
   readonly subTagScrambleStacks?: number;
+  /** Chromatic Blindness: each copy hides one color of the target. */
+  readonly chromaticStacks?: number;
   readonly subTagTetherStacks?: number;
   readonly forceCategoryMode?: boolean;
   readonly scannerDisabled?: boolean;
@@ -108,6 +110,12 @@ export function attributeLockAppliesToScanner(attributeLock: boolean, sealBreake
   return attributeLock && breakers < 1;
 }
 
+/** Hides `count` of these clues, always the same ones for the same target. One more copy hides one more. Null stands for a hidden one. */
+export function hideClues<T extends string>(values: readonly T[], count: number, seed: string): (T | null)[] {
+  const weigh = (value: string) => { let hash = 2_166_136_261; for (const char of `${seed}:${value}`) hash = Math.imul(hash ^ char.codePointAt(0)!, 16_777_619); return (hash ^ hash >>> 15) >>> 0; };
+  const gone = new Set([...values].sort((a, b) => weigh(a) - weigh(b)).slice(0, Math.max(0, Math.floor(count) || 0)));
+  return values.map(value => gone.has(value) ? null : value);
+}
 /** Which clues your Boons keep readable when something hides them: Attribute Lock the main category, Sub-Tag Tether the subcategory, Crisp Telemetry the color. */
 export function protectedClues(boons: { readonly attributeLock: boolean; readonly tethers: number; readonly crisp: boolean }, blights: { readonly sealBreakers: number; readonly scrambles: number; readonly blindspots: number }): Readonly<Record<'MAIN' | 'SUB' | 'COLOR', boolean>> {
   if (blindspotOverridesScannerProtection(blights.blindspots)) return { MAIN: false, SUB: false, COLOR: false };
@@ -251,7 +259,7 @@ function belowField(index: number, viewportHeight: number, panelWidth: number) {
   return rect?.width ? scannerSlotBelowField(index, { left: rect.left, right: rect.right, bottom: rect.bottom + window.scrollY }, viewportHeight, panelWidth) : null;
 }
 
-function ScannerUnit({ crispCopies = 1, docked = true, previewPinned = false, onUnpin, modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, keepMain = false, guard, guardedText, afterimage = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ crispCopies = 1, chromaticStacks = 0, docked = true, previewPinned = false, onUnpin, modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, keepMain = false, guard, guardedText, afterimage = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), docked, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => belowField(unitIndex - 1, height, panelWidth) ?? defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
@@ -294,9 +302,13 @@ function ScannerUnit({ crispCopies = 1, docked = true, previewPinned = false, on
   }, [targetSources.join('|'), clueSource, monochrome]);
   const targetStyle = arenaBackground ? { backgroundColor: arenaBackground.color, color: arenaBackground.light ? '#111' : '#eee' } : undefined;
   const main = (dark || effectiveMaskedBadges.includes('MAIN')) && !guards.MAIN ? '—' : localOddOutClues ? `SHARED · ${localOddOutClues.main}` : localHint ? `SHARED · ${localHint}` : target?.emoji.primaryCategories.join(' · ') ?? '—';
-  const sub = (dark || effectiveMaskedBadges.includes('SUB')) && !guards.SUB ? '—' : localOddOutClues || localHint ? `FIND OUTLIER · ${localOddOutClues?.sub ?? ''}` : showAllCategories || scannerClue === 'SUB' || scannerClue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
-  const colorsHidden = dark || effectiveMaskedBadges.includes('COLOR');
-  const colorGroups = colorsHidden && !guards.COLOR ? [] : localOddOutClues ? [[localOddOutClues.color]] : localHint ? [] : crispEffective || showAllCategories || scannerClue === 'COLOR' ? [(target?.emoji.colorCategories ?? []).slice(0, colorsHidden ? Math.max(1, crispCopies) : undefined)] : [];
+  const clueSeed = `${target?.id}:${target?.emoji.hexcode}`, scrambled = effectiveSubTagScrambleStacks(subTagScrambleStacks, subTagTetherStacks);
+  const subs = hideClues(localOddOutClues ? [localOddOutClues.sub] : target?.emoji.subCategories ?? [], scrambled, clueSeed), subText = subs.some(Boolean) ? subs.map(one => one ?? '—').join(' · ') : '—';
+  const sub = (dark || effectiveMaskedBadges.includes('SUB')) && !guards.SUB ? '—' : localOddOutClues || localHint ? `FIND OUTLIER · ${localOddOutClues ? subText : ''}` : showAllCategories || scannerClue === 'SUB' || scannerClue === 'COLOR' ? subText : '—';
+  const colorsHidden = dark || effectiveMaskedBadges.includes('COLOR'), keptColors = guards.COLOR ? Math.max(1, crispCopies) : 0;
+  const allColors: readonly string[] = localOddOutClues ? [localOddOutClues.color] : target?.emoji.colorCategories ?? [], colors = hideClues(allColors, Math.min(chromaticStacks, Math.max(0, allColors.length - keptColors)), clueSeed);
+  const showsColors = !!localOddOutClues || !localHint && (crispEffective || showAllCategories || scannerClue === 'COLOR');
+  const colorGroups: (string | null)[][] = !showsColors || colorsHidden && !guards.COLOR || !colors.some(Boolean) ? [] : [colorsHidden ? colors.filter(Boolean).slice(0, keptColors) : colors];
   const scrambledTags = scrambledTagOrder(`${target?.id ?? 'no-target'}:${scrambleEpoch}`);
   // The bar measures against the longest time seen for this target.
   const windowRef = useRef({ id: '', longest: 1 });
@@ -316,13 +328,13 @@ function ScannerUnit({ crispCopies = 1, docked = true, previewPinned = false, on
       <button ref={dock.secondaryHandleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label="Alternate drag handle for scanner panel" onPointerDown={event => event.stopPropagation()}>⠿</button><div class="scanner-heading"><button ref={dock.handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag scanner panel" title="Drag scanner panel" onPointerDown={event => event.stopPropagation()}>⠿</button>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {inspecting && modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.partPreview ? <span class="scanner-pinball-part-preview" style={{ color: modifierPreview.partPreview.color, transform: `rotate(${modifierPreview.partPreview.rotationDeg}deg) scale(${modifierPreview.partPreview.flipX ? -1 : 1},${modifierPreview.partPreview.flipY ? -1 : 1})` }}>{modifierPreview.partPreview.icon}</span> : modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled && !rescued ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank && !rescued ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly && !rescued ? null : emojiOnly && !rescued ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
         {scannerVisible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}
-      </div> : blindspotMode && !rescued ? <div class="scanner-blindspot-clues" aria-label="Converted category clues">{blindspotClues.map(({ slot, emoji, masked }) => <span class={`chip scanner-blindspot-clue${masked ? ' masked' : ''}`} key={slot}>{slot} <b>{masked || !scannerVisible ? '—' : <img src={assetRegistry.resolve(emojiAssetId(emoji.hexcode))?.src} alt={emoji.annotation} />}</b></span>)}</div> : taxonomyMode || rescued ? scrambledFrequencies ? <div class="scanner-chips scrambled-frequency-chips">{scrambledTags.map(slot => <span class="chip" key={slot}>{slot} <b>{slot === 'MAIN' ? main : slot === 'SUB' ? sub : colorGroups.length ? colorGroups[0]!.join(' · ') : '—'}</b></span>)}</div> : <>
+      </div> : blindspotMode && !rescued ? <div class="scanner-blindspot-clues" aria-label="Converted category clues">{blindspotClues.map(({ slot, emoji, masked }) => <span class={`chip scanner-blindspot-clue${masked ? ' masked' : ''}`} key={slot}>{slot} <b>{masked || !scannerVisible ? '—' : <img src={assetRegistry.resolve(emojiAssetId(emoji.hexcode))?.src} alt={emoji.annotation} />}</b></span>)}</div> : taxonomyMode || rescued ? scrambledFrequencies ? <div class="scanner-chips scrambled-frequency-chips">{scrambledTags.map(slot => <span class="chip" key={slot}>{slot} <b>{slot === 'MAIN' ? main : slot === 'SUB' ? sub : colorGroups.length ? colorGroups[0]!.map(one => one ?? '—').join(' · ') : '—'}</b></span>)}</div> : <>
         <div class="scanner-chips">
           <span class="chip">MAIN <b>{main}</b></span>
           <span class="chip">SUB <b>{sub}</b></span>
         </div>
         <div class="scanner-colors" aria-label="Target colors">
-          {colorGroups.length ? colorGroups[0].map(color => <span class={`color-chip color-${color.toLowerCase().replace(/[^a-z]+/g, '-')}`} key={color}>{color}</span>) : <span class="color-empty">COLOR —</span>}
+          {colorGroups.length ? colorGroups[0].map((color, index) => color === null ? <span class="color-chip color-hidden" key={`hidden-${index}`} aria-label="Hidden color">?</span> : <span class={`color-chip color-${color.toLowerCase().replace(/[^a-z]+/g, '-')}`} key={color}>{color}</span>) : <span class="color-empty">COLOR —</span>}
         </div>
       </> : <div class="scanner-target-icon" style={targetStyle} aria-label={target ? `Target emoji: ${target.emoji.annotation}` : 'No target'}>
         {(visible || afterimage) && target && targetIcons[0] ? <img src={targetIcons[0]} alt={target.emoji.annotation} onError={() => setTargetIcons([undefined])} /> : <span>—</span>}

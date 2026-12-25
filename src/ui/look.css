@@ -281,3 +281,4 @@
 @media(max-width:560px){.codex-tabs{display:grid;grid-template-columns:1fr 1fr}}
 .practice .practice-field{overflow:hidden}
 .practice-chips .off{text-decoration:line-through;opacity:.55}
+.color-chip.color-hidden{background:none;border:1px dashed #6b6477;color:#a8a2b3}

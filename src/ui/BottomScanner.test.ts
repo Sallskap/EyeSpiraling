@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { protectedClues, scannerSlotBelowField, activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
+import { hideClues, protectedClues, scannerSlotBelowField, activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -101,7 +101,7 @@ describe('BottomScanner modifier hover preview', () => {
     expect(applySubTagTether(noRemainingScramble, 2, 2)).toEqual([]);
     expect(applySubTagTether(['MAIN', 'SUB'], 0, 1)).toEqual(['MAIN']);
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
-    expect(app).toContain('subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks}');
+    expect(app).toContain('subTagScrambleStacks={scannerImmune ? 0 : subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks}');
   });
   it('caps Seal Breaker at x1, hides MAIN on all panels, and wins against Attribute Lock', () => {
     expect(attributeLockAppliesToScanner(true, 1, 1)).toBe(false);
@@ -173,5 +173,11 @@ describe('BottomScanner modifier hover preview', () => {
     expect(protectedClues({ attributeLock: false, tethers: 0, crisp: false }, none)).toEqual({ MAIN: false, SUB: false, COLOR: false });
     expect(protectedClues(all, none)).toEqual({ MAIN: true, SUB: true, COLOR: true });
     expect(protectedClues(all, { ...none, sealBreakers: 1 }).MAIN).toBe(false); expect(protectedClues(all, { ...none, scrambles: 2 }).SUB).toBe(false); expect(protectedClues(all, { ...none, blindspots: 3 })).toEqual({ MAIN: false, SUB: false, COLOR: false });
+  });
+  it('hides one more clue for each copy, and the same ones all the time a target is up', () => {
+    const colors = ['White', 'Grey', 'Blue', 'Multi-color'], hidden = (count: number, seed = 'a') => hideClues(colors, count, seed).filter(one => one === null).length;
+    expect([0, 1, 2, 3, 4, 9, Number.NaN].map(count => hidden(count))).toEqual([0, 1, 2, 3, 4, 4, 0]); expect(hideClues(colors, 2, 'a')).toEqual(hideClues(colors, 2, 'a'));
+    for (const [index, color] of hideClues(colors, 1, 'a').entries()) if (color === null) expect(hideClues(colors, 2, 'a')[index]).toBeNull();
+    expect(new Set(Array.from({ length: 40 }, (_, seed) => hideClues(colors, 1, `${seed}`).indexOf(null))).size).toBe(4);
   });
 });
