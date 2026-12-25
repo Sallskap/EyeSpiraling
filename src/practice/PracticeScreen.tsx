@@ -4,6 +4,7 @@ import { effectiveSubTagScrambleStacks, blindspotOverridesScannerProtection, sca
 import { ChessWidget } from '../ui/ChessWidget';
 import { PoolWidget } from '../ui/PoolWidget';
 import { PinballTable } from '../ui/PinballTable';
+import { FieldFx, clickEffect, type FieldFxHandle } from '../ui/FieldFx';
 import { RitualCanvas } from '../ui/RitualCanvas';
 import { fieldBackground } from '../ui/fieldBackground';
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
@@ -28,7 +29,7 @@ const Chips = ({ title, ids, temporary = [], me, off = [] }: { title: string; id
 export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; catalog: readonly EmojiEntity[]; onDone: (id: string) => void; onClose: () => void }) {
   const mechanic = mechanicOf(id), synergy = SYNERGY_CATALOG.find(one => one.id === id), parts = taught(id), known = parts.map(part => (MODIFIER_REGISTRY.getBoon(part) ?? MODIFIER_REGISTRY.getHazard(part))!);
   const item = mechanic ? { name: mechanic.name, description: mechanic.text, stackLimit: 1 } : synergy ? { name: synergy.name, description: SYNERGY_TEXT[id]!, stackLimit: Math.max(...known.map(part => part.stackLimit)) } : known[0]!, kind = mechanic ? mechanic.kind : synergy ? 'SYNERGY' : `${MODIFIER_REGISTRY.getBoon(id) ? 'BOON' : 'BLIGHT'} · ${known[0]!.tier.toUpperCase()}`;
-  const world = useRef<PracticeWorld | null>(null), [, redraw] = useState(0), [floor, setFloor] = useState<1 | 2>(1), told = useRef(false);
+  const world = useRef<PracticeWorld | null>(null), [, redraw] = useState(0), [floor, setFloor] = useState<1 | 2>(1), told = useRef(false), fx = useRef<FieldFxHandle | null>(null);
   const none = useRef<HTMLElement>(null);
   world.current ??= new PracticeWorld(id, catalog);
   const show = () => redraw(n => n + 1), restart = (copies = world.current!.copies) => { world.current = new PracticeWorld(id, catalog, copies, world.current!.size); setFloor(1); show(); };
@@ -65,7 +66,8 @@ export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; c
     <div class="practice-body">
       <main>
         {round && <div class={`field-frame practice-field${round.boss?.flipped ? ' hastur-viewport-flipped' : ''}`}><RitualCanvas sins={round.sins} theme={theme} modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(one => one.id)} boss={round.boss} viewportFlipped={!!round.boss?.flipped} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} cursorMatters={round.cursorMatters} fingerMark={round.fingerMark} laserBurn={round.laserBurn} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} laserHalf={round.laserHalf} coralReachPx={round.coralReachPx} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={many('OMNISCIENT_LENS')} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={has('QUADRANT_LOCK')} monochrome={mono} background={background} showCoralLines={round.coralLine !== null}
-          onCoralClick={(x, y) => now.engine?.triggerCoralTentacle(x, y)} onPointerDown={(x, y) => now.engine?.pointerDown(x, y)} onPointerUp={(x, y) => !!now.engine?.pointerUp(x, y)} onPointerMove={(x, y, kind) => now.move(x, y, kind)} onPointerLeave={kind => now.engine?.pointerLeave(kind)} onFieldClick={(x, y) => { now.click(x, y); show(); }} onFieldResize={(width, height) => now.resize(width, height)} />
+          onCoralClick={(x, y) => now.engine?.triggerCoralTentacle(x, y)} onPointerDown={(x, y) => now.engine?.pointerDown(x, y)} onPointerUp={(x, y) => !!now.engine?.pointerUp(x, y)} onPointerMove={(x, y, kind) => now.move(x, y, kind)} onPointerLeave={kind => now.engine?.pointerLeave(kind)} onFieldClick={(x, y, end, heldMs) => { const before = now.snapshot(), grace = now.clickEnd(x, y, end, heldMs), after = now.snapshot(); if (before && after) fx.current?.play(x, y, clickEffect(before, after, grace)); show(); }} onFieldResize={(width, height) => now.resize(width, height)} />
+          <FieldFx handle={fx} hearts={round.hearts} live={round.status === 'ACTIVE'} flipped={!!round.boss?.flipped} />
           {now.jumbled && <PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns} onSolved={() => { now.solved(); show(); }} />}
           {round.boss?.notice && <BossCyclePanel cycles={[]} notice={round.boss.notice} />}
           {now.ending && <div class="field-prompt"><strong>{now.ending}</strong></div>}</div>}

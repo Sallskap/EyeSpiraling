@@ -20,7 +20,8 @@ export interface RitualCanvasProps {
   readonly bossPatternIndex?: number;
   readonly bossCycleIds?: readonly string[];
   readonly viewportFlipped?: boolean;
-  readonly onFieldClick: (x: number, y: number) => void;
+  /** Both ends of a click: pushing down, and letting go after `heldMs`. */
+  readonly onFieldClick: (x: number, y: number, end: 'down' | 'up', heldMs: number) => void;
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
   readonly boss?: BossView;
@@ -53,7 +54,7 @@ export interface RitualCanvasProps {
   readonly canvasBlur?: number;
   readonly omniscientStacks?: number;
   readonly comboWhiteoutMs?: number;
-  readonly onPointerDown?: (x: number, y: number) => void;
+  readonly onPointerDown?: (x: number, y: number) => boolean | void;
   readonly onPointerUp?: (x: number, y: number) => boolean;
 }
 
@@ -210,7 +211,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
   const cornerTendrilTelegraphRef = useRef(cornerTendrilTelegraph);
   const yarnballRef = useRef(yarnball);
   const prideFlagRef = useRef(prideFlag);
-  const cursorLockedRef = useRef(cursorLocked), fingerRef = useRef(fingerMark), touchFrom = useRef<{ x: number; y: number; slid: boolean } | null>(null);
+  const cursorLockedRef = useRef(cursorLocked), fingerRef = useRef(fingerMark), pressRef = useRef<{ x: number; y: number; at: number; slid: boolean; grabbed: boolean } | null>(null);
   const laserXRef = useRef(laserX);
   const laserTelegraphRef = useRef(laserTelegraphing);
   const laserHalfRef = useRef(laserHalf), laserBurnRef = useRef(laserBurn), calm = useRef(!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -220,7 +221,6 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
   const unlockDirectionRef = useRef(unlockDirection);
   const unlockProgressRef = useRef(unlockProgress);
   const unlockHandleRadiusRef = useRef(unlockHandleRadiusPx);
-  const consumedSliderClickRef = useRef(false);
   entitiesRef.current = entities;
   clickRef.current = onFieldClick;
   resizeRef.current = onFieldResize;
@@ -625,6 +625,14 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
 
   useEffect(() => { cursorLockedRef.current = cursorLocked; fingerRef.current = fingerMark; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
 
+  const clickEnd = ([x, y]: [number, number], end: 'down' | 'up', heldMs: number) => {
+    const line = coralLineRef.current;
+    const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= coralReachRef.current;
+    const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current, coralReachRef.current, bossViewRef.current?.coralWave ?? null);
+    // Coral grabs once per click, not once per end of it.
+    if (!hitCoral) clickRef.current(x, y, end, heldMs); else if (end === 'down') onCoralClick?.(x, y);
+  };
+
   return (
     <canvas
       ref={canvasRef}
@@ -637,34 +645,29 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       aria-label="Ritual target field"
       onPointerDown={(event) => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
-        if (!event.isPrimary) return;
+        if (!canvas || !event.isPrimary) return;
         canvas.setPointerCapture(event.pointerId);
-        touchFrom.current = null;
-        if (event.pointerType === 'touch') { touchFrom.current = { x: event.clientX, y: event.clientY, slid: false }; onPointerMove?.(...fieldPoint(canvas, event, viewportFlipped), 'touch'); }
-        onPointerDown?.(...fieldPoint(canvas, event, viewportFlipped));
+        const point = fieldPoint(canvas, event, viewportFlipped), touch = event.pointerType === 'touch';
+        if (touch) onPointerMove?.(...point, 'touch');
+        const press = { x: event.clientX, y: event.clientY, at: event.timeStamp, slid: false, grabbed: onPointerDown?.(...point) === true || event.button !== 0 };
+        pressRef.current = press;
+        // A finger may still turn out to be sliding, so its push only counts once it lifts.
+        if (!touch && !press.grabbed) clickEnd(point, 'down', 0);
       }}
       onPointerUp={(event) => {
-        const canvas = canvasRef.current;
+        const canvas = canvasRef.current, press = pressRef.current;
         if (!canvas || !event.isPrimary) return;
-        consumedSliderClickRef.current = onPointerUp?.(...fieldPoint(canvas, event, viewportFlipped)) ?? false;
+        pressRef.current = null;
+        const point = fieldPoint(canvas, event, viewportFlipped), used = onPointerUp?.(...point) ?? false;
+        if (!press || used || press.grabbed || press.slid) return;
+        if (event.pointerType === 'touch') clickEnd(point, 'down', 0);
+        clickEnd(point, 'up', event.timeStamp - press.at);
       }}
-      onClick={(event) => {
-        // Sliding a finger moves the ring. Only a tap is a click.
-        if (touchFrom.current?.slid) { touchFrom.current = null; return; }
-        if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const [x, y] = fieldPoint(canvas, event, viewportFlipped);
-        const line = coralLineRef.current;
-        const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= coralReachRef.current;
-        const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current, coralReachRef.current, bossViewRef.current?.coralWave ?? null);
-        if (hitCoral) onCoralClick?.(x, y); else clickRef.current(x, y);
-      }}
+      onPointerCancel={() => { pressRef.current = null; }}
       onPointerMove={(event) => {
         const canvas = canvasRef.current;
         if (!canvas || !event.isPrimary) return;
-        const from = touchFrom.current; if (from && event.pointerType === 'touch' && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 14) from.slid = true;
+        const press = pressRef.current; if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 14) press.slid = true;
         onPointerMove?.(...fieldPoint(canvas, event, viewportFlipped), event.pointerType);
       }}
       onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}

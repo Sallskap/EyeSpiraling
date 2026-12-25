@@ -346,6 +346,9 @@ export class RoundEngine {
   private machineLaserUpperHalf = false;
   private mousePosition: { x: number; y: number } | null = null;
   private laserBurnAtMs = -Infinity;
+  /** The button went down to hold a target, so letting go is not a click. */
+  private pressIsHold = false;
+  private graceAbsorbed = false;
   /** The last pointer was a finger. */
   private touching = false;
   private lastMachineLaserX: number | null = null;
@@ -1060,6 +1063,24 @@ export class RoundEngine {
     this.notify();
   }
 
+  /** Pushing down on the field. True when it did nothing because the last click still has its grace. */
+  pressAt(x: number, y: number): boolean {
+    if (this.pressIsHold) return false;
+    this.graceAbsorbed = false; this.clickAt(x, y); return this.graceAbsorbed;
+  }
+  /** Letting go is a click of its own, unless it comes within the grace of the push. True when grace covered it. */
+  releaseAt(x: number, y: number, heldMs: number): boolean {
+    if (this.pressIsHold) { this.pressIsHold = false; return false; }
+    if (this.status !== 'ACTIVE') return false;
+    if (heldMs < this.clickGraceMs) return true;
+    this.graceAbsorbed = false; this.clickAt(x, y); return this.graceAbsorbed;
+  }
+  /** How long after a click the next one is ignored. */
+  get clickGraceMs(): number {
+    const broodBonus = 20 * this.modifierRuntime.count('BROOD_VITALITY');
+    return this.sinRules.graceMs(Math.max(0, this.graceBufferMs - broodBonus + broodBonus * this.activeTargetEntities().length));
+  }
+
   clickAt(x: number, y: number, automatic = false): void {
     if (this.status !== 'ACTIVE' || this.unlockDirection) return;
     if (!automatic && this.simulationTimeMs < this.cursorPinLockUntilMs) { this.bossRules.beforeClick(x, y, false); return; }
@@ -1081,6 +1102,7 @@ export class RoundEngine {
     if (!automatic) this.sinRules.clicked(x);
     let hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
     const initialHit = hit;
+    if (hit.kind === 'ABSORBED') this.graceAbsorbed = true;
     if (initialHit.kind === 'TARGET' && this.modifierRuntime.synergyActive('SHELL_LOCK')) {
       const target = this.activeTargetEntities().find(entity => entity.id === initialHit.entityId);
       const groupStack = this.modifierRuntime.synergyG('SHELL_LOCK');
@@ -1374,8 +1396,10 @@ export class RoundEngine {
     if (pointerType !== 'touch') { this.mousePosition = null; this.lastMachineLaserX = null; }
   }
 
-  pointerDown(x: number, y: number): void {
-    if (this.status === 'ACTIVE' && !this.unlockDirection && this.simulationTimeMs >= this.cursorPinLockUntilMs && this.bossRules.pointerDown(x, y)) { this.notify(); return; }
+  /** True when it took hold of something to drag: then neither end of it is a click. */
+  pointerDown(x: number, y: number): boolean {
+    this.pressIsHold = false;
+    if (this.status === 'ACTIVE' && !this.unlockDirection && this.simulationTimeMs >= this.cursorPinLockUntilMs && this.bossRules.pointerDown(x, y)) { this.notify(); return true; }
     if (this.status === 'ACTIVE' && this.unlockDirection) {
       const radius = unlockSliderHitboxRadius(this.modifierRuntime.count('PLEASE_UNLOCK_RITUAL'));
       const { start } = unlockSliderPositions(this.unlockDirection, this.fieldWidth, this.fieldHeight);
@@ -1388,12 +1412,13 @@ export class RoundEngine {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       const target = hit.kind === 'TARGET' ? this.activeTargetEntities().find(entity => entity.id === hit.entityId) : undefined;
       if (target && this.holdRequiredMs(target) > 0) {
-        this.heldTargetId = target.id;
+        this.heldTargetId = target.id; this.pressIsHold = true;
         const echoCount = this.modifierRuntime.count('ECHO_POP');
         const candidates = this.activeTargetEntities().filter(entity => entity.id !== target.id);
         this.heldEchoTargetIds = [...this.layoutRng.shuffle(candidates.filter(entity => entity.bubble)), ...this.layoutRng.shuffle(candidates.filter(entity => !entity.bubble))].slice(0, echoCount).map(entity => entity.id);
       }
     }
+    return !!this.unlockDirection;
   }
 
   private advancePleaseHold(deltaMs: number): void {
@@ -3229,11 +3254,9 @@ export class RoundEngine {
 
   private addClickAbsorber(entity: MutableFieldEntity, now: number): void {
     const size = entity.size * entity.visualScale;
-    const broodBonus = 20 * this.modifierRuntime.count('BROOD_VITALITY');
-    const graceMs = this.graceBufferMs - broodBonus + broodBonus * this.activeTargetEntities().length;
     this.hitboxes.addAbsorber({
       id: `absorber-${this.absorberSequence++}`, x: entity.x, y: entity.y,
-      width: size, height: size, untilMs: now + this.sinRules.graceMs(Math.max(0, graceMs)),
+      width: size, height: size, untilMs: now + this.clickGraceMs,
     });
   }
 

@@ -2,11 +2,12 @@ import type { MutableRef } from 'preact/hooks';
 import { useEffect, useRef } from 'preact/hooks';
 
 export interface FieldFxHandle { play(x: number, y: number, effect: ClickEffect): void }
-export interface ClickEffect { readonly kind: 'good' | 'bad' | 'plain'; readonly text: string }
+export interface ClickEffect { readonly kind: 'good' | 'bad' | 'plain' | /** Did not count: the click before it still had its grace. */ 'grace'; readonly text: string }
 interface Score { readonly souls: number; readonly hearts: number; readonly corruption: number }
 
 /** What a click did, read only from what changed. A click that changed nothing says nothing, so shields and decoys stay secret. */
-export function clickEffect(before: Score, after: Score): ClickEffect {
+export function clickEffect(before: Score, after: Score, grace = false): ClickEffect {
+  if (grace) return { kind: 'grace', text: '' };
   if (after.hearts < before.hearts) return { kind: 'bad', text: `−${before.hearts - after.hearts} ♥` };
   if (after.corruption > before.corruption + .01) return { kind: 'bad', text: 'CORRUPTED' };
   if (after.souls > before.souls) return { kind: 'good', text: `+${after.souls - before.souls}` };
@@ -14,8 +15,8 @@ export function clickEffect(before: Score, after: Score): ClickEffect {
   return { kind: 'plain', text: '' };
 }
 
-const COLORS = { good: '#a7f3d0', bad: '#fb7185', plain: '#ffffff' } as const;
-const LIFE = { good: 620, bad: 720, plain: 240 } as const;
+const COLORS = { good: '#a7f3d0', bad: '#fb7185', plain: '#ffffff', grace: '#ffb020' } as const;
+const LIFE = { good: 620, bad: 720, plain: 240, grace: 380 } as const;
 
 /** Rings, sparks and floating numbers over the field. Runs its own clock only while something is showing. */
 export function FieldFx({ handle, hearts, live, flipped }: { handle: MutableRef<FieldFxHandle | null>; hearts: number; live: boolean; flipped: boolean }) {
@@ -33,12 +34,12 @@ export function FieldFx({ handle, hearts, live, flipped }: { handle: MutableRef<
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, w, h);
       bursts = bursts.filter(burst => now - burst.start < LIFE[burst.effect.kind]);
       for (const { x, y, start, turn, effect } of bursts) {
-        const k = Math.max(0, (now - start) / LIFE[effect.kind]), out = 1 - (1 - k) ** 3, plain = effect.kind === 'plain';
-        ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
-        ctx.globalAlpha = (1 - k) * (plain ? .5 : 1);
+        const k = Math.max(0, (now - start) / LIFE[effect.kind]), out = 1 - (1 - k) ** 3, grace = effect.kind === 'grace', plain = effect.kind === 'plain' || grace;
+        ctx.save(); ctx.translate(x, y); ctx.lineCap = grace ? 'butt' : 'round'; if (grace) ctx.setLineDash([7, 5]);
+        ctx.globalAlpha = (1 - k) * (grace ? .95 : plain ? .5 : 1);
         for (const [color, width] of [['#000000aa', 5], [COLORS[effect.kind], 2.5]] as const) {
           ctx.strokeStyle = color; ctx.lineWidth = width;
-          ctx.beginPath(); ctx.arc(0, 0, plain ? 6 + out * 10 : 12 + out * 34, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, grace ? 9 + out * 13 : plain ? 6 + out * 10 : 12 + out * 34, 0, Math.PI * 2); ctx.stroke();
           if (plain) continue;
           ctx.beginPath();
           if (effect.kind === 'bad') { const s = 13; ctx.moveTo(-s, -s); ctx.lineTo(s, s); ctx.moveTo(s, -s); ctx.lineTo(-s, s); }

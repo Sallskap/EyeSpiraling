@@ -109,11 +109,18 @@ export class PracticeWorld {
     if (this.pinball) { this.pinball.tick(ms); const lost = this.pinball.consumeHeartLosses(); if (lost && this.scene.boss?.drain) { this.engine?.loseExternalHearts(lost); this.pinball.score = DAGON_POINTS; } this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } if (this.scene.boss?.table && this.pinball.score < 400) this.lastScore = this.pinball.score = DAGON_POINTS; }
   }
 
-  click(x: number, y: number): void {
+  /** One end of a click. True when grace covered it. */
+  clickEnd(x: number, y: number, end: 'down' | 'up', heldMs: number): boolean {
+    if (end === 'down') return this.click(x, y, () => this.engine?.pressAt(x, y) ?? false);
+    if (heldMs < (this.engine?.clickGraceMs ?? 0)) { const covered = this.engine?.releaseAt(x, y, heldMs) ?? false; if (covered) this.mark('grace'); return covered; }
+    return this.click(x, y, () => this.engine?.releaseAt(x, y, heldMs) ?? false);
+  }
+  click(x: number, y: number, act = (): boolean => { this.engine?.clickAt(x, y); return false; }): boolean {
     const before = `${this.at}:${this.count}`, step = this.step, shot = this.engine?.snapshot();
-    this.engine?.clickAt(x, y);
+    const covered = act(); if (covered) this.mark('grace');
     const near = shot && [...shot.targets, ...shot.ambient].some(item => Math.hypot(item.x - x, item.y - y) < item.size * item.visualScale / 2 + 2);
     if (step?.task === 'empty' && !near && before === `${this.at}:${this.count}`) this.mark('empty');
+    return covered;
   }
   move(x: number, y: number, kind?: string): void {
     this.engine?.pointerMove(x, y, kind);

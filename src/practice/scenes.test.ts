@@ -38,6 +38,7 @@ describe('playing them', () => {
         if (task === 'clear' && shot) for (const one of shot.targets) if (!one.tentacled) { const hold = one.holdProgress; if (hold) { world.engine!.pointerDown(one.x, one.y); for (let held = 0; held < 60; held += 1) world.tick(16); world.engine!.pointerUp(one.x, one.y); } else world.click(one.x, one.y); }
         if (task === 'wrong' && shot) { const other = shot.ambient.find(item => !item.modifierMarker && shot.targets.every(one => Math.hypot(one.x - item.x, one.y - item.y) > 90)); if (other) world.click(other.x, other.y); }
         if (task === 'puzzle') world.solved();
+        if (task === 'grace' && target) { world.clickEnd(target.x, target.y, 'down', 0); world.clickEnd(target.x, target.y, 'up', 40); }
         for (const arrow of task === 'clear' ? shot?.boss?.arrows ?? [] : []) { const held = shot!.targets.find(one => Math.hypot(one.x - arrow.tx, one.y - arrow.ty) < 5); if (held) { world.engine!.pointerDown(arrow.x, arrow.y); world.engine!.pointerMove(held.x, held.y); world.engine!.pointerUp(held.x, held.y); } }
         if (task === 'empty') world.click(1, 1);
         if (task === 'hover' && target) world.move(n % 24 ? target.x : 0, n % 24 ? target.y : 0);

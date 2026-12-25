@@ -2,7 +2,7 @@
 import type { CultId } from '../core/RoundEngine';
 
 /** clear a target · let one escape · click a wrong emoji · click empty space · move the pointer over targets · just watch · end the round · use the shop · play a board */
-export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune' | 'puzzle';
+export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune' | 'puzzle' | 'grace';
 export interface Step { readonly task: Task; /** Times, or seconds for `watch`. */ readonly n: number; readonly say: string }
 export interface Scene { readonly cults: readonly CultId[]; readonly steps: readonly Step[]; /** Others that have to be on for this one to show. */ readonly with?: readonly string[]; /** Copies it starts with. */ readonly copies?: number; readonly place: 'field' | 'shop' | 'pinball'; /** Souls to start with. */ readonly purse?: number }
 
@@ -18,7 +18,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   UN_RE_CUNDITY: field(O, [step('watch', 2, 'It went off as the round began: the copy is used up and its price is back in your Souls.')]),
   RUMPEL_S_BARGAIN: field(L, [step('escape', 1, 'Let a target run out. The next one brings temporary Boons.'), step('clear', 1, 'Clear that one.')]),
   TWIN_RESONANCE: field(L, [step('clear', 4, 'Click one copy. With three stacks, its twin clears with it.')], { copies: 3 }),
-  BROOD_VITALITY: field(L, [step('clear', 4, 'Double-click each target. The extra click is forgiven for longer while more targets are out.')], { copies: 5 }),
+  BROOD_VITALITY: field(L, [step('clear', 4, 'Click both copies of 2 targets. More targets out means more grace.'), step('grace', 3, 'Double-click fast and look for dashed gold rings: those clicks were covered.')], { copies: 5 }),
   SIGIL_SEVERANCE: field(O, [step('watch', 2, 'Halia’s Hazy Blights tried to add 3 temporary Blights. See how many got through.')], { copies: 3, with: ['HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS'] }),
   INTRUDING_INTRUDERS: field(O, [step('clear', 4, 'More than one target is out. Clear them all; another joins on its own clock.')]),
   FOOL_S_BLIGHT: field(O, [step('escape', 1, 'Let a target run out, then look at the Blights list: one more, for good.')]),
@@ -102,14 +102,14 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   NARROWED_FATE: shop([step('blight', 1, 'Fewer Blights to choose from, and you still have to take them.')], { copies: 2 }),
   /* Shared */
   BLIGHT_BARGAIN: shop([step('blight', 1, 'Take a Blight. It earns a free reroll.'), step('reroll', 1, 'Use it: the reroll costs 0.')]),
-  STEADY_HAND: field(O, [step('clear', 4, 'Double-click each target. The second click does no harm for longer.')], { copies: 5 }),
+  STEADY_HAND: field(O, [step('clear', 3, 'Pushing down is a click, and letting go is another. Clear 3 targets without hurrying to let go.'), step('grace', 4, 'Double-click fast. Dashed gold rings are clicks that grace covered: get 4.')], { copies: 5 }),
   SOUL_TITHE: field(O, [step('clear', 6, 'Clear 6 targets. Every few clears pay one Soul more.')], { copies: 3 }),
   SOUL_LEDGER: field(O, [step('clear', 5, 'Clear 5 in a row without getting hurt.'), step('finish', 1, 'End the round. The Souls it saved are paid now.')]),
   TRANSFUSION_PACT: field(O, [step('wrong', 1, 'Lose a Heart by clicking a wrong emoji, and watch your Souls.')], { copies: 3 }),
   COSMIC_DIVIDEND: field(O, [step('finish', 1, 'You start with 60 Souls. End the round and count them again.')], { copies: 3 }),
   VESSEL_WARD: field(O, [step('wrong', 3, 'Lose all your Hearts. At the last one it saves you, once a run.')]),
   CRISP_TELEMETRY: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps a color up. Clear 3 targets.')]),
-  EARLY_WARNING_RING: field(O, [step('watch', 5, 'Yellow rings are targets. Blue rings are not.'), step('clear', 2, 'Clear 2 targets.')], { copies: 3 }),
+  EARLY_WARNING_RING: field(O, [step('watch', 5, 'Yellow rings are targets. Dashed gold rings are not.'), step('clear', 2, 'Clear 2 targets.')], { copies: 3 }),
   ATTRIBUTE_LOCK: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps the main category up. Clear 3 targets.')]),
   SUB_TAG_TETHER: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps the subcategory up. Clear 3 targets.')]),
   OMNISCIENT_LENS: field(O, [step('clear', 2, 'Every emoji wears its labels. Use them to tell lookalikes apart.')], { copies: 3 }),
@@ -117,7 +117,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   TRUE_SIGHT_MATRIX: field(O, [step('clear', 2, 'The Blight Complete Eclipse put tags on the scanner and should black them out. This Boon stops it.')], { with: ['COMPLETE_ECLIPSE'] }),
   CLUE_WINDOW_FRACTION: field(O, [step('watch', 6, 'The clue leaves halfway through the target’s time.'), step('clear', 2, 'Clear 2 targets.')]),
   BRISK_DECAY: field(O, [step('clear', 3, 'Targets leave sooner. Clear 3 in time.')], { copies: 5 }),
-  HEAVY_HAND: field(O, [step('clear', 3, 'A second click counts almost at once. Click each target once, and only once.')], { copies: 3 }),
+  HEAVY_HAND: field(O, [step('clear', 3, 'Letting go counts as a second click almost at once. Push down on a target, slide away, and let go. Clear 3 like that.')], { copies: 3 }),
   SOUL_TITHE_DEBT: field(O, [step('clear', 6, 'Clear 6 targets and watch the Souls. One of them pays nothing.')]),
   LEAKING_LIFE: field(O, [step('watch', 6, 'Ghosts gather around a Heart. When the ring is full, click that Heart. Not before.')], { copies: 3 }),
   SOUL_BANKRUPTCY: shop([step('reroll', 1, 'Reroll the shop. It costs double.')]),
