@@ -6,6 +6,7 @@ import { SYNERGY_CATALOG } from './SynergyCatalog';
 import { BLIGHT_CATALOG, BOON_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCY_ONLY_IDS, MODIFIER_REGISTRY, SCANNER_DISRUPTION_BLIGHT_IDS, blightNegationChance, isModifierEligible } from './ModifierCatalog';
 import type { BossInventoryAction } from '../mechanics/BossRules';
 import { MODIFIER_TIERS, type IHazardModifier, type IBoonModifier, type IShopDraftStub, type IModifierRegistry, type ModifierTier } from './ModifierHooks';
+import type { ShopPerks } from '../events/perks';
 import { blightBargainDiscount, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots, type PricedBoonOffer, type ShopOfferSlots } from './ShopEngine';
 export { bundlePrice, nyarlathotepBracketFloor } from './ShopEngine';
 
@@ -95,7 +96,7 @@ export class DraftManager implements IShopDraftStub {
   boonPriceAt(index: number): number {
     if (this.testCult) return 0;
     const item = this.boonOfferAt(index);
-    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.regularBoonPrices.get(index) ?? boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0) : 0;
+    return item && this.freeBoonPicksRemaining > 0 ? 0 : item ? this.eventPrice(this.regularBoonPrices.get(index) ?? boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0)) : 0;
   }
   protectedBoons(): readonly string[] { return [...this.protectedBoonIds]; }
   protectRandomBoon(): string | undefined {
@@ -182,6 +183,7 @@ export class DraftManager implements IShopDraftStub {
       this.allowedTiers = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'];
       this.allowedHazardTiers = this.allowedTiers;
     }
+    this.eventPerks = {}; this.eventCheap = 0; this.midnightReady = this.midnight;
     this.boonRerollPrice = 1;
     this.freeBoonPicksRemaining = this.freeBoonPickCount();
     this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
@@ -240,16 +242,16 @@ export class DraftManager implements IShopDraftStub {
     const selected = this.offeredHazards[index] ?? null;
     if (!selected) throw new Error('No Blight offers are available');
     if (!this.testCult && !isModifierEligible(selected, this.modifierEligibilityContext())) throw new Error('That Blight offer is no longer eligible');
-    this.recordHazard(selected); this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return selected;
+    this.recordHazard(selected); this.forcedHazardPicksRemaining--; this.payForBlight(); this.refreshBlightOffers(); return selected;
   }
   draftBoonSlot(index: number): IBoonModifier {
-    if (this.nyaRcolepticShopOpen) throw new Error('Regular Boon slots are unavailable in the Nya-rcoleptic Shop');
+    if (this.nyaRcolepticShopOpen) throw new Error('Regular Boon slots are unavailable in the Nyarcoleptic Shop');
     if (!Number.isInteger(index) || index < 0 || index >= this.slots.boons) throw new Error('That Boon slot is empty');
     const selected = this.boonOfferAt(index);
     if (!selected || !this.testCult && !isModifierEligible(selected, this.modifierEligibilityContext())) throw new Error('That Boon offer is no longer eligible');
     const cost = this.boonPriceAt(index);
     if (this.soulWallet.balance < cost) throw new Error('Not enough Banked Souls');
-    this.soulWallet.spend(cost); this.recordBoon(selected, cost); if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1; this.emptyBoonSlots.add(index); this.frozenBoonSlots.delete(index); this.frozenBoonPrices.delete(index); this.syncOfferSlots(); return selected;
+    this.soulWallet.spend(cost); this.spendEventPrice(cost); this.recordBoon(selected, cost); if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1; this.emptyBoonSlots.add(index); this.frozenBoonSlots.delete(index); this.frozenBoonPrices.delete(index); this.syncOfferSlots(); return selected;
   }
   buyBoon(id: string, price?: number, slotIndex?: number): boolean {
     if (this.nyaRcolepticShopOpen) return false;
@@ -261,7 +263,7 @@ export class DraftManager implements IShopDraftStub {
       ? this.boonOfferAt(slotIndex)?.id === item.id ? slotIndex : -1
       : this.offeredBoons.findIndex((offer, index) => offer.id === item.id && !this.emptyBoonSlots.has(index));
     if (slotIndex !== undefined && purchasedSlot < 0) return false;
-    this.soulWallet.spend(cost); this.recordBoon(item, cost);
+    this.soulWallet.spend(cost); this.spendEventPrice(cost); this.recordBoon(item, cost);
     if (cost === 0) this.invokeSynergyHooks('free-shop-pick');
     if (cost === 0 && this.freeBoonPicksRemaining > 0) this.freeBoonPicksRemaining -= 1;
     if (purchasedSlot >= 0) { this.emptyBoonSlots.add(purchasedSlot); this.frozenBoonSlots.delete(purchasedSlot); this.frozenBoonPrices.delete(purchasedSlot); }
@@ -292,7 +294,7 @@ export class DraftManager implements IShopDraftStub {
       this.freeBoonRerolls -= 1;
       this.bargainRackDiscountRolls = this.bargainRackRerollPending;
       this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
-      this.refreshBoonOffers();
+      this.refreshBoonOffers(); this.midnightReroll();
       this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
       return true;
     }
@@ -301,7 +303,7 @@ export class DraftManager implements IShopDraftStub {
     this.bargainRackDiscountRolls = this.bargainRackRerollPending;
     this.boonRerollPrice += 1;
     this.emptyBoonSlots.clear(); this.emptyPricedBoonSlots.clear();
-    this.refreshBoonOffers();
+    this.refreshBoonOffers(); this.midnightReroll();
     this.invokeSynergyHooks('reroll'); this.bargainRackDiscountRolls = false; this.bargainRackRerollPending = false;
     return true;
   }
@@ -341,7 +343,7 @@ export class DraftManager implements IShopDraftStub {
     if (this.nyaRcolepticShopOpen || !item || !isModifierEligible(item, this.modifierEligibilityContext()) || this.forcedHazardPicksRemaining <= 0) return false;
     if (!this.hazardInventory.some(active => active.id === 'VOLATILE_DECK') && this.hazardInventory.filter(hazard => hazard.id === id).length >= this.hazardStackLimit(id)) return false;
     this.recordHazard(item);
-    this.forcedHazardPicksRemaining--; this.refreshBlightOffers(); return true;
+    this.forcedHazardPicksRemaining--; this.payForBlight(); this.refreshBlightOffers(); return true;
   }
   setForcedHazardPicks(count: number): void { if (!Number.isInteger(count) || count < 0) throw new RangeError('Forced Blight pick count must be a non-negative integer'); this.forcedHazardPicksRemaining = this.testCult ? 0 : count; }
   addHazardToInventory(id: string): void { const item = this.registry.getHazard(id); if (item) this.recordHazard(item); }
@@ -662,6 +664,87 @@ export class DraftManager implements IShopDraftStub {
     const inventory = this.inventory();
     return new ModifierRuntime([...inventory.boons, ...inventory.hazards].map(modifier => ({ modifier }))).activeSynergies();
   }
+  /* ---- Events: what they give, take and promise. ---- */
+  private eventPerks: ShopPerks = {};
+  private eventCheap = 0;
+  private midnightReady = false;
+  /** Midnight Reroll and Broker's Debt last the run. */
+  midnight = false; soulsPerBlight = 0;
+  private eventPrice(price: number): number {
+    let cost = price - this.eventCheap - (this.eventPerks.minus ?? 0);
+    if (this.eventPerks.half) cost = Math.ceil(cost / 2);
+    return Math.min(price, Math.max(1, cost));
+  }
+  private spendEventPrice(cost: number): void { if (cost > 0) this.eventPerks = { ...this.eventPerks, half: undefined, minus: undefined }; }
+  private payForBlight(): void { if (this.soulsPerBlight) this.soulWallet.add(this.soulsPerBlight); }
+  /** What is promised but not used yet, so it can wait for the next shop. */
+  get unusedDiscounts(): ShopPerks { const { half, minus } = this.eventPerks; return { ...(half ? { half } : {}), ...(minus ? { minus } : {}) }; }
+  /** Apply what events promised this shop. Call it once the offers and Blight picks are set. */
+  applyEventPerks(perks: ShopPerks, cheaper = 0): void {
+    if (this.testCult) return;
+    this.eventPerks = { ...perks }; this.eventCheap = cheaper;
+    if (perks.boons) this.syncOfferSlots();
+    if (perks.blights) this.forcedHazardPicksRemaining = Math.max(0, this.forcedHazardPicksRemaining + perks.blights);
+    this.freeBoonRerolls += perks.rerolls ?? 0;
+    if (perks.fixed) for (const [index, id] of perks.fixed.entries()) { const item = this.registry.getBoon(id); if (item && index < this.slots.boons && !this.frozenBoonSlots.has(index)) this.setOffer(index, item); }
+    for (let n = perks.tierUp ?? 0; n > 0; n -= 1) this.raiseOffer();
+  }
+  private setOffer(index: number, item: IBoonModifier): void { this.offeredBoons[index] = item; this.regularBoonPrices.set(index, this.discountedBoonPrice(boonStackPrice(modifierBasePrice(item), this.boonCounts.get(item.id) ?? 0))); }
+  /** One offer becomes another, a tier higher. */
+  private raiseOffer(): void {
+    for (const index of this.rng.shuffle(this.offeredBoons.map((_, slot) => slot))) {
+      const item = this.boonOfferAt(index);
+      if (!item || this.frozenBoonSlots.has(index)) continue;
+      const pool = this.drawable('boon', this.shifted(item.tier, 1)).filter(other => !this.offeredBoons.includes(other as IBoonModifier));
+      if (item.tier !== 'Ancient' && pool.length) { this.setOffer(index, this.rng.pick(pool) as IBoonModifier); return; }
+    }
+  }
+  private midnightReroll(): void { if (this.midnightReady) { this.midnightReady = false; this.raiseOffer(); } }
+  private shifted(tier: ModifierTier, by: number): ModifierTier { return MODIFIER_TIERS[Math.max(0, Math.min(MODIFIER_TIERS.length - 1, MODIFIER_TIERS.indexOf(tier) + by))]!; }
+  /** Modifiers of a tier that would do something in this run. */
+  private drawable(kind: 'boon' | 'blight', tier: ModifierTier, not?: string): readonly (IBoonModifier | IHazardModifier)[] {
+    const context = this.modifierEligibilityContext(), list: readonly (IBoonModifier | IHazardModifier)[] = kind === 'boon' ? BOON_CATALOG : BLIGHT_CATALOG;
+    const blights = this.hazardInventory.map(item => item.id);
+    return list.filter(item => item.tier === tier && item.id !== not && !item.opensShopMidRound && item.id !== 'VOLATILE_DECK' && !item.id.includes('FAVORITE_GAME') && !item.id.startsWith('PINBALL_') && isModifierEligible(item, context)
+      && (kind === 'boon' ? isFavoriteGameBoonUnlocked(item.id, blights) && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit : !(item.id in FAVORITE_GAME_BLIGHT_BY_BLIGHT) && blights.filter(id => id === item.id).length < this.hazardStackLimit(item.id)));
+  }
+  /** What is owned for good, without anything lent. */
+  permanent(): { boons: readonly string[]; blights: readonly string[] } { return { boons: this.boonInventory.map(item => item.id), blights: this.hazardInventory.map(item => item.id) }; }
+  /** A random Boon of one of these tiers, for keeps. */
+  gainBoon(tiers: readonly ModifierTier[]): IBoonModifier | undefined {
+    const pool = tiers.flatMap(tier => this.drawable('boon', tier)) as IBoonModifier[];
+    if (!pool.length) return undefined;
+    const item = this.rng.pick(pool); this.recordBoon(item, 0); this.syncOfferSlots(); return item;
+  }
+  /** A Boon lent for the round, random or named. It goes back with the round, or with its tag. */
+  lendBoon(tag: string, from: { tier?: ModifierTier; id?: string }): IBoonModifier | undefined {
+    const pool = from.id ? [this.registry.getBoon(from.id)].filter(item => !!item) : from.tier ? this.drawable('boon', from.tier) as IBoonModifier[] : MODIFIER_TIERS.slice(0, 4).flatMap(tier => this.drawable('boon', tier)) as IBoonModifier[];
+    if (!pool.length) return undefined;
+    const modifier = this.rng.pick(pool as IBoonModifier[]); this.temporaryBoonInventory.push({ modifier, intruderId: tag }); return modifier;
+  }
+  /** An owned Boon that can still take a copy. */
+  growableBoon(): string | undefined { const open = this.boonInventory.filter(item => (this.boonCounts.get(item.id) ?? 0) < item.stackLimit && !item.opensShopMidRound); return open.length ? this.rng.pick(open).id : undefined; }
+  addBoonCopy(id: string): boolean { const item = this.registry.getBoon(id), before = this.boonInventory.length; if (item) this.recordBoon(item, 0); this.syncOfferSlots(); return this.boonInventory.length > before; }
+  removeOne(kind: 'boon' | 'blight', id: string): boolean {
+    if (kind === 'boon') { if (!this.boonInventory.some(item => item.id === id)) return false; this.resolveOneShotBoon(id, false); return true; }
+    const index = this.hazardInventory.findIndex(item => item.id === id);
+    if (index < 0) return false;
+    this.hazardInventory.splice(index, 1); this.syncOfferSlots(); this.refreshOffersForEligibilityChange(); return true;
+  }
+  /** Put back something an event was holding. No side effects, no price. */
+  returnOne(kind: 'boon' | 'blight', id: string): void {
+    if (kind === 'blight') { const item = this.registry.getHazard(id); if (item) this.hazardInventory.push(item); return; }
+    const item = this.registry.getBoon(id);
+    if (item) { this.boonInventory.push(item); this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1); this.boonPayments.set(id, [...(this.boonPayments.get(id) ?? []), modifierBasePrice(item)]); }
+  }
+  others(kind: 'boon' | 'blight', id: string, count: number, shift = 0): readonly (IBoonModifier | IHazardModifier)[] {
+    const item = kind === 'boon' ? this.registry.getBoon(id) : this.registry.getHazard(id);
+    return item ? this.drawSlots(this.drawable(kind, this.shifted(item.tier, shift), id), count) : [];
+  }
+  replaceOne(kind: 'boon' | 'blight', id: string, instead: string): boolean {
+    if (!this.removeOne(kind, id)) return false;
+    this.returnOne(kind, instead); this.syncOfferSlots(); this.refreshOffersForEligibilityChange(); return true;
+  }
   private refreshAllOffers(): void {
     this.recomputeOfferSlots();
     this.pruneRegularShopSlots();
@@ -771,7 +854,7 @@ export class DraftManager implements IShopDraftStub {
   private computeOfferSlots(): ShopOfferSlots {
     const boonStacks = (id: string) => this.boonInventory.filter(item => item.id === id).length;
     const blightStacks = (id: string) => this.hazardInventory.filter(item => item.id === id).length;
-    return this.testCult ? { boons: 0, blights: 0 } : shopOfferSlots(boonStacks('BAZAAR_EXPANSION'), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
+    return this.testCult ? { boons: 0, blights: 0 } : shopOfferSlots(boonStacks('BAZAAR_EXPANSION') + (this.eventPerks.boons ?? 0), boonStacks('OMEN_VARIETY'), blightStacks('SCARCITY_CLAUSE'), blightStacks('NARROWED_FATE'));
   }
   private pruneRegularShopSlots(): void {
     for (const index of this.frozenBoonSlots.keys()) if (index >= this.slots.boons) this.frozenBoonSlots.delete(index);

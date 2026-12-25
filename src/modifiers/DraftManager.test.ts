@@ -350,7 +350,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.hazardsRemainingToTake).toBe(0);
     expect(manager.isNyaRcolepticShopOpen).toBe(true);
     expect(manager.openNyaRcolepticShop()).toBe(false);
-    expect(() => manager.draftBoonSlot(0)).toThrow('Regular Boon slots are unavailable in the Nya-rcoleptic Shop');
+    expect(() => manager.draftBoonSlot(0)).toThrow('Regular Boon slots are unavailable in the Nyarcoleptic Shop');
     expect(() => manager.draftHazardSlot(0)).toThrow('No forced Blight picks remain in this shop');
     manager.closeNyaRcolepticShop();
     expect(manager.offerSlots).toEqual(regularSlots);
@@ -653,8 +653,8 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.find(item => item.id === 'CORAL_CORRALLING')).toMatchObject({ tier: 'Rare', stackLimit: 3 });
     expect(BOON_CATALOG.find(item => item.id === 'RECAPTCHA')).toMatchObject({ tier: 'Uncommon', cost: 8, stackLimit: 3 });
     expect(BOON_CATALOG.find(item => item.id === 'NYA_RCOLEPTIC_SHOP')).toMatchObject({ tier: 'Rare', cost: 12, stackLimit: 3 });
-    expect(BLIGHT_CATALOG.some(item => item.id === 'NYA_RCOLEPTIC_SHOP' || /Nya-rcoleptic Shop/i.test(item.name))).toBe(false);
-    expect(BLIGHT_CATALOG.some(item => /ReCaptcha|Harpoon|Nya-rcoleptic Shop/i.test(item.name))).toBe(false);
+    expect(BLIGHT_CATALOG.some(item => item.id === 'NYA_RCOLEPTIC_SHOP' || /Nyarcoleptic Shop/i.test(item.name))).toBe(false);
+    expect(BLIGHT_CATALOG.some(item => /ReCaptcha|Harpoon|Nyarcoleptic Shop/i.test(item.name))).toBe(false);
   });
   it('applies modifier values as additive per-stack deltas', () => {
     const lineNoise = BLIGHT_CATALOG.find(m => m.id === 'LINE_NOISE')!;

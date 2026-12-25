@@ -632,3 +632,16 @@ describe('Pinball board shop and editor', () => {
     expect(app).toContain("pinballShopOpen && currentPinballRailMode === 'shop-board'");
   });
 });
+
+describe('a long Brotherhood run', () => {
+  it('never deals more Hexes than the board has room for', () => {
+    for (let run = 0; run < 20; run += 1) {
+      const board = new PinballBoard();
+      for (let round = 1; round <= 6; round += 1) {
+        board.seedBlightsForRound(`campaign:${round}`, requiredPinballBlights('BROTHERHOOD', round));
+        for (const part of [...board.inventory]) for (const point of board.attachmentPoints) if (board.place(part.id, 1, point.x, point.y)) break;
+        expect(board.canContinue, `round ${round}`).toBe(true);
+      }
+    }
+  });
+});

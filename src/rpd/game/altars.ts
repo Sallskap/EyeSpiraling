@@ -4,7 +4,7 @@ import { maxHearts, type Game } from './core';
 import { shatterLimit } from './engine';
 import { ALTARS, type Altar } from './altarTexts';
 import { RUN_MODS, TAGS, addBundle, bundleBlock, makeBundle, mod, runMod, tagDef, type Bundle, type Slot, type Stacks } from './mods';
-import { ACTIVES, CONSUMABLES, PASSIVES, activeTier, consumable, give, givePassive, lootInfo, need, pas, passive, passiveTier, randomLoot, stash, tabInfo, take } from './items';
+import { ACTIVES, CONSUMABLES, PASSIVES, activeTier, consumable, give, givePassive, lootInfo, need, pas, passive, passiveTier, stash, tabInfo, take } from './items';
 import { GEAR_SLOTS, afford, curse, gearName, keep, lay, pay, scar, sells, tagList, wornNames, type Choice, type Dialog, type Gear } from './npcs';
 import { begin, endEvent } from './rooms';
 import { speak, THEMES } from './words';

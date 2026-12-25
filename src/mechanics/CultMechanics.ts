@@ -67,6 +67,8 @@ export class CultMechanicRuntime implements CultMechanic {
     if (this.cult === 'NYARLATHOTEP') this.clueStep = 0;
   }
   get corruption(): number { return this.corruptionThirds / 3; }
+  /** Shows one more clue, at no cost. */
+  revealClue(): void { if (this.cult === 'NYARLATHOTEP') this.clueStep = Math.min(2, this.clueStep + 1); }
   resetCorruption(): void { this.corruptionThirds = 0; if (this.cult === 'NYARLATHOTEP') this.clueStep = 0; }
   healCorruptionThird(): boolean {
     if (this.cult !== 'NYARLATHOTEP' || this.corruptionThirds <= 0) return false;

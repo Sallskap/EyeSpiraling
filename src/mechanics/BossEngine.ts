@@ -81,9 +81,13 @@ export class BossEngine implements IRoundEffect {
     this.events.emit('PHASE_CHANGED', { phase: String(phase) });
     if (this.overdrive) this.events.emit('OVERDRIVE_STARTED', { source: boss });
     if (boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs : 0 });
-    if (boss === 'AZATHOTH') this.rotateAzathothCycles(true);
+    if (this.waitMs > 0) { this.interventionRemainingMs = Math.max(this.interventionRemainingMs, this.waitMs); this.waiting = true; this.publishCycles(); }
+    else if (boss === 'AZATHOTH') this.rotateAzathothCycles(true);
     else this.applyBossCycles();
   }
+  private waitMs = 0; private waiting = false; private halved = false; private toSkip = 0;
+  /** Events: hold every rule back at first, halve the tricks, or swallow the first one. Set before the fight starts. */
+  setEvents(rules: { waitMs?: number; halfTricks?: boolean; skipTricks?: number }): void { this.waitMs = rules.waitMs ?? 0; this.halved = !!rules.halfTricks; this.toSkip = rules.skipTricks ?? 0; }
   /** Lilith's own rule: every target and copy brings a temporary Blight, then every wave a permanent one (two in Homecoming). */
   onIntruderSpawned(primary = true): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
     const lilith = this.patrons().LoL ?? 0;
@@ -117,6 +121,7 @@ export class BossEngine implements IRoundEffect {
     if (deltaMs <= 0) return;
     this.clockMs += deltaMs;
     this.remainingMs = Math.max(0, roundRemainingMs ?? this.remainingMs - deltaMs);
+    if (this.waiting && this.clockMs >= this.waitMs) { this.waiting = false; if (this.encounter.boss === 'AZATHOTH') this.rotateAzathothCycles(true); else this.applyBossCycles(); }
     const ended = this.cycleManager.tick(deltaMs);
     if (ended.length) {
       if (this.encounter.boss !== 'AZATHOTH') for (const cycle of ended) this.chainFrom(cycle.id);
@@ -125,11 +130,11 @@ export class BossEngine implements IRoundEffect {
     this.interventionRemainingMs -= deltaMs;
     while (this.interventionRemainingMs <= 0) {
       if (this.encounter.boss === 'AZATHOTH') {
-        this.interventionRemainingMs += this.encounter.phase === 3 ? 500 : 1_000;
+        this.interventionRemainingMs += (this.encounter.phase === 3 ? 500 : 1_000) * (this.halved ? 2 : 1);
         for (let n = 0; n < (this.encounter.phase > 1 ? 2 : 1); n += 1) this.playFrom(VOLLEY_POOL);
       } else {
         // The rulebook gives lone patrons no rate; a trick every 5-8 s leaves room to answer each one.
-        this.interventionRemainingMs += this.rng.int(5_000, 8_001);
+        this.interventionRemainingMs += this.rng.int(5_000, 8_001) * (this.halved ? 2 : 1);
         this.playFrom(this.phaseSpec()?.interventions.filter(item => item.trigger === 'Random') ?? []);
       }
     }
@@ -201,6 +206,7 @@ export class BossEngine implements IRoundEffect {
       this.events.emit(shouldOverdrive ? 'OVERDRIVE_STARTED' : 'OVERDRIVE_ENDED', { source: this.encounter.boss });
     }
     if (this.encounter.boss === 'NYARLATHOTEP' && phase === 2) this.events.emit('RANDOMIZE_INVENTORY', { cadenceMs: this.homecoming ? GAME_CONFIG.nyarlathotep.phaseTwoHomecomingShuffleMs : 0 });
+    if (this.waiting) return;
     if (this.encounter.boss === 'AZATHOTH') this.rotateAzathothCycles(true); else this.applyBossCycles();
   }
   private shouldBeOverdrive(): boolean {
@@ -227,6 +233,7 @@ export class BossEngine implements IRoundEffect {
   private play(item: InterventionSpec): void {
     // The cooldown starts first, so a trick that causes its own trigger cannot loop.
     this.cooldowns.set(item.id, this.clockMs + (item.cooldownMs ?? 0));
+    if (this.toSkip > 0) { this.toSkip -= 1; return; }
     if (item.id === 'severed-thread') this.interventionRemainingMs = 0;
     this.events.emit('BOSS_INTERVENTION', { boss: this.encounter.boss, phase: this.encounter.phase, id: item.id === 'final-tithe' ? 'pay-to-win' : item.id, label: item.label, text: item.text });
   }

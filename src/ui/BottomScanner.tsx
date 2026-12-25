@@ -54,6 +54,11 @@ export interface BottomScannerProps {
   readonly hideAllScanners?: boolean;
   /** 0-1: how much of the clue a boss has left readable. */
   readonly fade?: number;
+  /** Events: the main category beside the picture, a clue that nothing can hide, and a clue lingering faintly. */
+  readonly keepMain?: boolean;
+  readonly guard?: 'MAIN' | 'SUB' | 'COLOR';
+  readonly guardedText?: string;
+  readonly afterimage?: boolean;
   /** Static Flicker is on the beat, even while the picture shows. */
   readonly flickering?: boolean;
 }
@@ -233,7 +238,7 @@ function belowField(index: number, viewportHeight: number, panelWidth: number) {
   return rect?.width ? scannerSlotBelowField(index, { left: rect.left, right: rect.right, bottom: rect.bottom + window.scrollY }, viewportHeight, panelWidth) : null;
 }
 
-function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, keepMain = false, guard, guardedText, afterimage = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => belowField(unitIndex - 1, height, panelWidth) ?? defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
@@ -245,7 +250,7 @@ function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], owne
   const blindspotMode = blindspotClues.length > 0;
   const hasOddOut = modeCompositionHas(modeComposition, 'OddOut') || scannerMechanics.includes('OddOut');
   const hasEyeSpy = modeCompositionHas(modeComposition, 'EyeSpy') || scannerMechanics.includes('EyeSpy');
-  const scannerVisible = visible && (!hasOddOut || oddOutVisible);
+  const scannerVisible = (visible || afterimage) && (!hasOddOut || oddOutVisible);
   const scannerClue = hasEyeSpy ? clue : 'COLOR';
   const localOddOutClues = hasOddOut ? oddOutClues : null;
   const localHint = hasOddOut ? hint : '';
@@ -284,8 +289,11 @@ function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], owne
   const urgent = status === 'ACTIVE' && remainingMs <= 1_500;
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
+  const ownClue = (which: 'MAIN' | 'SUB' | 'COLOR') => target && (which === 'MAIN' ? target.emoji.primaryCategories : which === 'SUB' ? target.emoji.subCategories : target.emoji.colorCategories).join(' · ');
+  const kept = status !== 'ACTIVE' || modifierPreview ? [] : [...(keepMain && !taxonomyMode ? [{ label: 'MAIN', text: ownClue('MAIN') }] : []), ...(guard ? [{ label: `KEPT ${guard}`, text: guardedText && hasOddOut ? guardedText : ownClue(guard) ?? guardedText }] : [])].filter(item => item.text);
+
   return (
-    <aside ref={dock.panelRef} data-static-flicker={flickering ? (visible ? 'on' : 'blank') : undefined} data-synergies={synergyIds?.join(' ')} data-boss-cycles={bossCycleIds.join(' ')} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}${fade < 1 ? ' scanner-faded' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}), ...(comboVisualFlip ? { filter: 'invert(1)' } : {}), ...(hideAllScanners ? { display: 'none' } : {}) }} aria-label={`Intruder scanner ${unitIndex}`} aria-hidden={hideAllScanners}>
+    <aside ref={dock.panelRef} data-static-flicker={flickering ? (visible ? 'on' : 'blank') : undefined} data-synergies={synergyIds?.join(' ')} data-boss-cycles={bossCycleIds.join(' ')} class={`scanner dockable-panel${singlePanel ? ' scanner-top-layer' : ''}${scannerIsModifierInspection(unitIndex, modifierPreview) ? ' scanner-modifier-inspection' : ''}${fade < 1 ? ' scanner-faded' : ''}${afterimage && !visible ? ' scanner-afterimage' : ''}`} style={{ ...style, ...(singlePanel ? { zIndex: SCANNER_Z_INDEX } : {}), ...(comboVisualFlip ? { filter: 'invert(1)' } : {}), ...(hideAllScanners ? { display: 'none' } : {}) }} aria-label={`Intruder scanner ${unitIndex}`} aria-hidden={hideAllScanners}>
       <button ref={dock.secondaryHandleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label="Alternate drag handle for scanner panel" onPointerDown={event => event.stopPropagation()}>⠿</button><div class="scanner-heading"><button ref={dock.handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag scanner panel" title="Drag scanner panel" onPointerDown={event => event.stopPropagation()}>⠿</button>{modifierPreview?.iconSrc ? <img class="scanner-eye-modifier" src={modifierPreview.iconSrc} alt="" /> : <span class="scanner-eye">◉</span>} INTRUDER SCANNER{activeTargets.length > 0 ? ` · ${unitIndex}` : ''}</div>
       {modifierPreview ? <div class="scanner-target-icon scanner-modifier-preview" aria-label={`${modifierPreview.name} icon preview`}>{modifierPreview.partPreview ? <span class="scanner-pinball-part-preview" style={{ color: modifierPreview.partPreview.color, transform: `rotate(${modifierPreview.partPreview.rotationDeg}deg) scale(${modifierPreview.partPreview.flipX ? -1 : 1},${modifierPreview.partPreview.flipY ? -1 : 1})` }}>{modifierPreview.partPreview.icon}</span> : modifierPreview.iconSrc ? <img src={modifierPreview.iconSrc} alt={modifierPreview.name} /> : <span>{modifierPreview.name.match(/^\p{Extended_Pictographic}(?:\uFE0F)?/u)?.[0] ?? '◉'}</span>}</div> : scannerDisabled ? <div class="scanner-target-icon" aria-label="Scanner disabled"><span>SCANNER OFFLINE</span></div> : blank ? <div class="scanner-target-icon" aria-label="Scanner blank"><span>—</span></div> : directionalOnly ? null : emojiOnly ? <div class="scanner-target-icon" style={targetStyle} aria-label={scannerEmoji ? `Scanner emoji: ${scannerEmoji.annotation}` : 'Scanner emoji hidden'}>
         {scannerVisible && scannerEmoji ? <img class="scanner-clue-emoji" src={clueIcon} alt={scannerEmoji.annotation} /> : <span>—</span>}
@@ -298,10 +306,11 @@ function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], owne
           {colorGroups.length ? colorGroups[0].map(color => <span class={`color-chip color-${color.toLowerCase().replace(/[^a-z]+/g, '-')}`} key={color}>{color}</span>) : <span class="color-empty">COLOR —</span>}
         </div>
       </> : <div class="scanner-target-icon" style={targetStyle} aria-label={target ? `Target emoji: ${target.emoji.annotation}` : 'No target'}>
-        {visible && target && targetIcons[0] ? <img src={targetIcons[0]} alt={target.emoji.annotation} onError={() => setTargetIcons([undefined])} /> : <span>—</span>}
+        {(visible || afterimage) && target && targetIcons[0] ? <img src={targetIcons[0]} alt={target.emoji.annotation} onError={() => setTargetIcons([undefined])} /> : <span>—</span>}
       </div>}
       {!scannerDisabled && !blank && direction && <div class="scanner-direction" aria-label={`Target is on the ${direction.toLowerCase()} side`}>{direction === 'LEFT' ? '← LEFT SIDE' : 'RIGHT SIDE →'}</div>}
       {!scannerDisabled && !blank && !directionalOnly && !emojiOnly && scannerVisible && scannerEmoji && <div class="scanner-clue-icon" style={targetStyle} aria-label={`Cluster clue: ${scannerEmoji.annotation}`}><img src={clueIcon} alt={scannerEmoji.annotation} /></div>}
+      {kept.map(item => <p class="scanner-kept" key={item.label}>{item.label} <b>{item.text}</b></p>)}
       {!scannerDisabled && <div class="scanner-timer"><span>{timerLabel}</span><strong class={urgent ? 'urgent' : undefined}>{status === 'ACTIVE' ? formatTargetWindow(remainingMs) : '—'}</strong>{status === 'ACTIVE' && Number.isFinite(remainingMs) && <i class={urgent ? 'urgent' : undefined} style={{ width: `${windowLeft * 100}%` }} />}</div>}
       {modifierPreview && <div class="scanner-modifier-description" role="status" aria-live="polite"><strong>{modifierPreview.name}</strong><p>{modifierPreview.description}</p>{modifierPreview.componentSynergies?.map((entry, index) => <p class="scanner-synergy-entry" key={`component-synergy-${index}`}>{entry}</p>)}</div>}
       {unitIndex === 1 && <details class="scanner-synergy-reveals"><summary>SYNERGY COMPONENTS</summary><div>{formatAllSynergies(ownedModifierIds).map((entry, index) => <p key={`synergy-${index}`}>{entry}</p>)}</div></details>}

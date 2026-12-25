@@ -1,3 +1,4 @@
+import { CAT_NAMES, catText } from './CatNames';
 import type { IBoonModifier, IHazardModifier, IModifierDefinition, IModifierRegistry, ModifierTier } from './ModifierHooks';
 import { SPEC_BLIGHT_DEFINITIONS, SPEC_BOON_DEFINITIONS } from './ModifierCatalogSpecData';
 import { PLAIN_DESCRIPTIONS } from './PlainDescriptions';
@@ -174,12 +175,13 @@ export function timeBonusText(item: IModifierDefinition): string {
 function addModifierEmoji<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
   return items.map(item => {
     const activatesMechanic = item.activatesMechanic ?? ACTIVATED_MECHANIC_BY_ID[item.id];
-    const description = (PLAIN_DESCRIPTIONS[item.id] ?? (cleanPlayerDescription(item.description ?? '') || item.name)) + timeBonusText(item);
-    const withActivation = { ...item, description, summary: description, ...(activatesMechanic ? { activatesMechanic } : {}) };
+    const description = catText(PLAIN_DESCRIPTIONS[item.id] ?? (cleanPlayerDescription(item.description ?? '') || item.name)) + timeBonusText(item);
+    const cat = CAT_NAMES[item.id];
+    const withActivation = { ...item, name: cat ? item.name.replace(cat.was, cat.now) : catText(item.name), description, summary: description, ...(activatesMechanic ? { activatesMechanic } : {}) };
     if (/^\p{Extended_Pictographic}/u.test(item.name)) return withActivation;
     const emoji = MODIFIER_EMOJI[item.id];
     if (!emoji) throw new Error(`Modifier ${item.id} is missing its explicit emoji icon`);
-    return { ...withActivation, name: `${emoji} ${item.name}` };
+    return { ...withActivation, name: `${emoji} ${withActivation.name}` };
   });
 }
 export const BOON_CATALOG: readonly IBoonModifier[] = addModifierEmoji(addRuntimeDeltas(SPEC_BOON_DEFINITIONS.map(item => ({ ...item, kind: 'BOON' as const }))));

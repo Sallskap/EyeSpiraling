@@ -1,3 +1,4 @@
+import { catText } from './CatNames';
 import { MODIFIER_REGISTRY } from './ModifierCatalog';
 import { SYNERGY_CATALOG, type ModifierSynergy } from './SynergyCatalog';
 
@@ -30,7 +31,7 @@ export function revealSynergy(synergy: ModifierSynergy, ownedIds: readonly strin
 export function formatSynergyReveal(synergy: ModifierSynergy, ownedIds: readonly string[]): string {
   const reveal = revealSynergy(synergy, ownedIds);
   const text = `${reveal.name} (${reveal.components.join(' + ')})`;
-  return reveal.unlocked ? `${text}\nRebound: ${reveal.rebound}\nPrimary: ${reveal.primary}` : text;
+  return catText(reveal.unlocked ? `${text}\nRebound: ${reveal.rebound}\nPrimary: ${reveal.primary}` : text);
 }
 
 export function synergyRevealsForComponent(componentId: string, ownedIds: readonly string[]): readonly RevealedSynergy[] {

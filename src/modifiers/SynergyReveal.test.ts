@@ -16,7 +16,7 @@ describe('synergy scanner and component reveal', () => {
 
   it('reveals the synergy name and both effects only when all components are owned', () => {
     const full = formatSynergyReveal(eyeLock, ['UNBLINKING_EYE', 'MONOCHROME_LENS']);
-    expect(full).toContain('Eye Lock (Unblinking Eye + Monochrome Lens)');
+    expect(full).toContain('Eye Lock (Unblinking Cat’s Eye + Monochrome Lens)');
     expect(full).toContain('Rebound:');
     expect(full).toContain('Primary:');
     expect(formatAllSynergies(['UNBLINKING_EYE', 'MONOCHROME_LENS'])).toHaveLength(40);

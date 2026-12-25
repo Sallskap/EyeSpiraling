@@ -44,6 +44,7 @@ export function pinballNeedsCenterRescue(x: number, y: number): boolean {
 
 /** Deterministic pinball score and physics model used by the Brotherhood HUD. */
 export interface PinballBossRules { readonly signFlip: boolean; readonly charmsOff: boolean; readonly ruleShift: boolean; readonly half: boolean; readonly jitter: boolean; }
+export interface PinballEventRules { readonly points?: number; readonly freeDrains?: number; readonly instantRelaunches?: number; readonly fastRelaunch?: boolean; readonly friendlyHex?: boolean; /** Every 5 Charm hits without a drain pay a Soul. */ readonly charmRun?: boolean }
 export type PinballBossEvent = 'flipped-gain' | 'flipped-loss' | 'drain' | 'floors-2' | 'jam' | 'score-beat';
 
 export class PinballWidget implements IMinigameDrain {
@@ -82,6 +83,22 @@ export class PinballWidget implements IMinigameDrain {
   private readonly shiftedValues = new Map<number, number>();
   private readonly flippedParts = new Set<number>();
   private bossEvents: PinballBossEvent[] = [];
+  /** What this run's events do to the table. */
+  events: PinballEventRules = {};
+  private friendlyHex: number | null = null;
+  private drains = 0; private charmRun = 0; private charmSouls = 0; private charmSoulsPaid = 0; private earnedValue = 0;
+  /** Points scored this round, before any drain. */
+  get earned(): number { return this.earnedValue; }
+  get friendlyHexId(): number | null { return this.friendlyHex; }
+  consumeCharmSouls(): number { const souls = this.charmSouls; this.charmSouls = 0; return souls; }
+  /** Hand the table its rules for the round, once the board is ready. */
+  setEvents(rules: PinballEventRules): void {
+    this.events = rules;
+    this.drains = this.charmRun = this.charmSouls = this.charmSoulsPaid = this.earnedValue = 0;
+    const hexes = this.board.floors[1].filter(part => part.placed && part.kind === 'BLIGHT' && part.points !== null);
+    this.friendlyHex = rules.friendlyHex && hexes.length ? hexes[Math.floor(this.stuckRng.next() * hexes.length)]!.id : null;
+    if (rules.points) this.addScore(rules.points);
+  }
   private floorMoves = 0;
   private jamAtMs = 0;
   setBossRules(rules: PinballBossRules): void {
@@ -162,7 +179,8 @@ export class PinballWidget implements IMinigameDrain {
   /** Pays one part hit: doubled for Charms on Floor 2, then the Combo arch and Circuit links have their say. */
   private scorePart(part: PinballPart, base = part.points): void {
     if (base === null) return;
-    const value = this.shiftedValues.get(part.id) ?? base;
+    const value = part.id === this.friendlyHex ? 150 : this.shiftedValues.get(part.id) ?? base;
+    if (this.events.charmRun && part.kind === 'BOON' && ++this.charmRun % 5 === 0 && this.charmSoulsPaid < 6) { this.charmSoulsPaid += 1; this.charmSouls += 1; }
     let points = this.extras.adjust(part, part.floor === 2 && part.kind === 'BOON' ? value * 2 : value);
     if (this.bossRules.signFlip !== this.flippedParts.has(part.id)) { points = -points; if (points) this.bossEvents.push(points > 0 ? 'flipped-gain' : 'flipped-loss'); }
     this.addScore(this.bossRules.half ? Math.trunc(points / 2) : points);
@@ -509,6 +527,7 @@ export class PinballWidget implements IMinigameDrain {
   releaseFlipper(side: PinballSide): void { if (side === 'left') this.leftFlipper = false; else this.rightFlipper = false; }
   applyDrainMultiplier(multiplier: number): void { this.currentMultiplier = Math.max(0, multiplier); }
   addScore(points: number): void {
+    this.earnedValue += Math.max(0, points);
     this.score = Math.max(0, this.score + points);
     this.soulRemainder += Math.max(0, points);
     if (this.score >= PINBALL_SCORE_CLEAR_THRESHOLD) {
@@ -529,10 +548,11 @@ export class PinballWidget implements IMinigameDrain {
   }
   drainBall(): boolean {
     if (!this.enabled || !this.isActive || this.cooldownMs > 0) return false;
-    this.heartLosses += GAME_CONFIG.pinball.drainHeartPenalty;
+    this.drains += 1; this.charmRun = 0;
+    if (this.drains > (this.events.freeDrains ?? 0)) this.heartLosses += GAME_CONFIG.pinball.drainHeartPenalty;
     this.bossEvents.push('drain');
     this.extras.ghosts.length = 0;
-    this.cooldownMs = GAME_CONFIG.pinball.drainCooldownMs;
+    this.cooldownMs = this.drains <= (this.events.instantRelaunches ?? 0) ? 150 : GAME_CONFIG.pinball.drainCooldownMs / (this.events.fastRelaunch ? 2 : 1);
     this.isActive = false;
     return true;
   }

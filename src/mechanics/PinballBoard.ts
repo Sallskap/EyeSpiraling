@@ -166,6 +166,7 @@ export class PinballBoard {
     const seeded = rollPinballBlightParts(random, count).map(type => this.addPart(type));
     this.seededBlightRoundKeys.add(roundKey);
     this.requiredBlights = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+    this.makeRoomForHexes(random);
     return seeded;
   }
   serialize(): PinballBoardSave {
@@ -264,6 +265,36 @@ export class PinballBoard {
     this.acquiredParts.push(part);
     if (this.secondFloor) this.floors[2].push({ ...part, id: this.nextId++, sourcePartId: part.id, floor: 2, x: .5, y: .5, placed: false });
     return part;
+  }
+  /** Puts a loose part on an open socket, making a socket if none is free. */
+  placeAnywhere(part: PinballPart, random: () => number = Math.random): boolean {
+    const free = () => this.attachmentPoints.filter(point => !this.floors[1].some(other => other.placed && other.attachmentPointId === point.id));
+    if (!free().length) this.addSocket(random);
+    for (const point of free()) if (this.place(part.id, 1, point.x, point.y)) return true;
+    return false;
+  }
+  /** Every Hex has to go somewhere. When the board runs out of open sockets, it grows the ones it is short of. */
+  makeRoomForHexes(random: () => number = Math.random): void {
+    const open = () => this.attachmentPoints.filter(point => !this.floors[1].some(part => part.placed && part.attachmentPointId === point.id)).length;
+    while (open() < this.blightsRemaining && this.addSocket(random));
+  }
+  /** One more socket, somewhere with room around it. */
+  addSocket(random: () => number = Math.random): PinballAttachmentPoint | null {
+    for (let gap = .14; gap > .04; gap -= .02) for (let tries = 0; tries < 40; tries += 1) {
+      const x = .14 + random() * .68, y = .14 + random() * .46;
+      if (this.attachmentPoints.every(point => Math.hypot((point.x - x) * 1.5, point.y - y) > gap)) { const point = this.addAttachmentPoint(x, y); if (point) return point; }
+    }
+    return null;
+  }
+  /** Takes a Hex away for good, from the board or the tray. */
+  removeHex(id: number): boolean {
+    const part = [...this.floors[1], ...this.inventory].find(item => item.id === id && item.kind === 'BLIGHT');
+    if (!part) return false;
+    for (const list of [this.inventory, this.acquiredParts, this.floors[1]]) { const at = list.findIndex(item => item.id === id); if (at >= 0) list.splice(at, 1); }
+    for (let at = this.floors[2].length - 1; at >= 0; at -= 1) if (this.floors[2][at]!.sourcePartId === id) this.floors[2].splice(at, 1);
+    const held = this.requiredBlightsPlaced + this.blightsRemaining;
+    if (this.requiredBlights > held) this.requiredBlights = held;
+    return true;
   }
   unlockSecondFloor(): void {
     if (this.secondFloor) return;
