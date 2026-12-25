@@ -24,7 +24,7 @@ export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; c
   const world = useRef<PracticeWorld | null>(null), [, redraw] = useState(0), [floor, setFloor] = useState<1 | 2>(1), told = useRef(false);
   const none = useRef<HTMLElement>(null);
   world.current ??= new PracticeWorld(id, catalog);
-  const show = () => redraw(n => n + 1), restart = (copies = world.current!.copies) => { world.current = new PracticeWorld(id, catalog, copies); setFloor(1); show(); };
+  const show = () => redraw(n => n + 1), restart = (copies = world.current!.copies) => { world.current = new PracticeWorld(id, catalog, copies, world.current!.size); setFloor(1); show(); };
   useEffect(() => {
     let frame = 0, last = 0, owed = 0;
     const loop = (now: number) => {

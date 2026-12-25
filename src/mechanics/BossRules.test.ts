@@ -69,19 +69,16 @@ describe('Cthulhu', () => {
     hit();
     expect(engine.snapshot().target?.id).not.toBe(id);
   });
-  it('Spiral Undertow turns the field, keeps everything near the chamber, and stops the clock out of view', () => {
+  it('Spiral Undertow turns the field and keeps every emoji whole inside it', () => {
     const { engine, run, target } = arena(['spiral-undertow']);
-    const start = { x: target().x, y: target().y }; let paused = false;
-    for (let step = 0; step < 300; step += 1) {
-      const before = engine.snapshot(); engine.tick(16); const after = engine.snapshot();
-      for (const entity of after.targets.concat(after.ambient)) { expect(entity.x).toBeGreaterThan(-60); expect(entity.x).toBeLessThan(960); expect(entity.y).toBeGreaterThan(-60); expect(entity.y).toBeLessThan(660); }
-      const out = before.target!.x < 0 || before.target!.y < 0 || before.target!.x > 900 || before.target!.y > 600;
-      if (out && before.target!.id === after.target!.id) { expect(after.targetRemainingMs).toBe(before.targetRemainingMs); paused = true; }
+    let last = { ...target() }, moved = 0;
+    for (let step = 0; step < 900; step += 1) {
+      run(16); const shot = engine.snapshot();
+      for (const entity of shot.targets.concat(shot.ambient)) { const half = entity.size * entity.visualScale / 2 - .01; expect(Math.min(entity.x - half, entity.y - half, 900 - half - entity.x, 600 - half - entity.y)).toBeGreaterThanOrEqual(0); }
+      if (target().id === last.id) moved += Math.hypot(target().x - last.x, target().y - last.y);
+      last = { ...target() };
     }
-    expect(Math.hypot(target().x - start.x, target().y - start.y)).toBeGreaterThan(20);
-    engine.setBossCycleState([], false, { patrons: {} }); run(16);
-    for (const entity of engine.snapshot().targets) { expect(entity.x).toBeGreaterThan(0); expect(entity.y).toBeLessThan(600); }
-    void paused;
+    expect(moved).toBeGreaterThan(200);
   });
   it('sweeps and squids leave coral that grabs a Heart, then costs one', () => {
     for (const cycle of ['tidal-sweep', 'peppering-squids']) {

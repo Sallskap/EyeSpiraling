@@ -18,8 +18,8 @@ let sceneSeed = 0;
 export class PracticeWorld {
   readonly scene: Scene; readonly ability = new ActiveMinigameAbility();
   wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; pinball: PinballWidget | null = null;
-  at = 0; count = 0; private size = { width: 900, height: 480 }; private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
-  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = SCENES[id]?.copies ?? 1) { this.scene = SCENES[id]!; this.build(); }
+  at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
+  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = SCENES[id]?.copies ?? 1, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }) { this.scene = SCENES[id]!; this.build(); }
 
   get step(): Step | undefined { return this.scene.steps[this.at]; }
   get done(): boolean { return this.at >= this.scene.steps.length; }

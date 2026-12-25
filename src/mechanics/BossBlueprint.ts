@@ -35,7 +35,7 @@ export const BOSS_BLUEPRINTS: Readonly<Record<PatronId, { readonly phases: reado
   CoC: { phases: [
     { title: 'Rising Foam & Coral', rule: 'Tentacled emojis grab a Heart. Click the Heart to free it before a second one does.', cycles: [
       C('bubble-accretion', 'Bubble Accretion', 5, 70, ['spiral-undertow'], 'Targets gain a bubble layer every second.'),
-      C('spiral-undertow', 'Spiral Undertow', [10, 15], 60, ['bubble-accretion'], 'Everything circles the chamber, fastest at the rim. Targets out of view stop their clock.'),
+      C('spiral-undertow', 'Spiral Undertow', [10, 15], 60, ['bubble-accretion'], 'Everything circles the chamber, fastest at the rim.'),
     ], interventions: [
       I('Current Shear', 'Random', 'Each emoji has a 50/50 chance to reverse'), I('Raining Salty Octopus', 'Random', 'A blast throws everything out, then pulls it back'), I('Pressure Check', 'pops-4', 'A false seal: one more bubble, -0.3s', 4_000),
       I('Brackish Eddy', 'click', 'An emoji swirls around its neighbour for 3s', 5_000), I('Shell Barnacle', 'bubble-expire', 'Smaller click areas for 5s'),

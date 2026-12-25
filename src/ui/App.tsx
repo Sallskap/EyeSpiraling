@@ -1785,6 +1785,8 @@ export function App() {
   const spotDifferenceDirection = shouldShowSpotDifferenceDirection(spotDifferenceActive || modeCompositionHas(round.modeComposition, 'StD') || round.modeComposition.spatialLayer === 'StD', cthulhuEncounter?.phase) || directionalRules.activatesSpotDifference;
   const arenaTheme = setup?.isGauntlet || setup?.isAzathoth ? 'HOMECOMING' : cult;
   const roundLive = round.status === 'ACTIVE' && !inShop;
+  // The shop's start button can be far down the page. Play begins with the whole field in view.
+  useEffect(() => { if (!roundLive) return; const frame = requestAnimationFrame(() => document.querySelector('.game-shell .field-frame')?.scrollIntoView({ block: 'nearest' })); return () => cancelAnimationFrame(frame); }, [roundLive]);
   useEffect(() => { reflowDocks(); }, [roundLive, gamePhase]);
   const roundLeft = round.status === 'ACTIVE' ? Math.max(0, Math.min(1, round.roundRemainingMs / Math.max(1, round.roundDurationMs))) : 0;
   const background = pixelBackground ?? fieldBackground(arenaTheme, entities.map((entity) => entity.emoji), monochromeField);

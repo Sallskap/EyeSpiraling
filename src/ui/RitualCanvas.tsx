@@ -173,6 +173,14 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
+/** The field's own size. Its box on screen is bigger while the shop has it zoomed, and emojis placed by that box would end up past the edge. */
+const fieldBox = (canvas: HTMLCanvasElement) => ({ width: canvas.clientWidth, height: canvas.clientHeight });
+/** Where on the field a pointer is, also when the field is zoomed or upside down. */
+function fieldPoint(canvas: HTMLCanvasElement, event: { clientX: number; clientY: number }, flipped: boolean): [number, number] {
+  const bounds = canvas.getBoundingClientRect(), { width, height } = fieldBox(canvas);
+  const x = (event.clientX - bounds.left) / (bounds.width || 1) * width, y = (event.clientY - bounds.top) / (bounds.height || 1) * height;
+  return flipped ? [width - x, height - y] : [x, y];
+}
 export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -239,7 +247,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
     const octopus = new Image();
 
     const draw = () => {
-      const bounds = canvas.getBoundingClientRect();
+      const bounds = fieldBox(canvas);
       const ratio = window.devicePixelRatio || 1;
       if (canvas.width !== Math.round(bounds.width * ratio) || canvas.height !== Math.round(bounds.height * ratio)) {
         canvas.width = Math.round(bounds.width * ratio);
@@ -586,7 +594,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
     squid.src = assetRegistry.resolve('OPENMOJI_1F991')?.src ?? '/assets/openmoji/1F991.svg';
     octopus.src = assetRegistry.resolve('OPENMOJI_1F419')?.src ?? '/assets/openmoji/1F419.svg';
     const resize = () => {
-      const bounds = canvas.getBoundingClientRect();
+      const bounds = fieldBox(canvas);
       resizeRef.current(bounds.width, bounds.height);
       safeDraw();
     };
@@ -615,23 +623,19 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       onPointerDown={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const bounds = canvas.getBoundingClientRect();
         canvas.setPointerCapture(event.pointerId);
-        onPointerDown?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top);
+        onPointerDown?.(...fieldPoint(canvas, event, viewportFlipped));
       }}
       onPointerUp={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const bounds = canvas.getBoundingClientRect();
-        consumedSliderClickRef.current = onPointerUp?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top) ?? false;
+        consumedSliderClickRef.current = onPointerUp?.(...fieldPoint(canvas, event, viewportFlipped)) ?? false;
       }}
       onClick={(event) => {
         if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const bounds = canvas.getBoundingClientRect();
-        const x = viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left;
-        const y = viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top;
+        const [x, y] = fieldPoint(canvas, event, viewportFlipped);
         const line = coralLineRef.current;
         const activeCoralLine = !!line?.active && distanceToLineSegment(x, y, line.x1, line.y1, line.x2, line.y2) <= coralReachRef.current;
         const hitCoral = activeCoralLine || coralLinesRef.current && isPointOnCoralLine(x, y, entitiesRef.current, coralReachRef.current, bossViewRef.current?.coralWave ?? null);
@@ -640,8 +644,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       onPointerMove={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const bounds = canvas.getBoundingClientRect();
-        onPointerMove?.(viewportFlipped ? bounds.width - (event.clientX - bounds.left) : event.clientX - bounds.left, viewportFlipped ? bounds.height - (event.clientY - bounds.top) : event.clientY - bounds.top, event.pointerType);
+        onPointerMove?.(...fieldPoint(canvas, event, viewportFlipped), event.pointerType);
       }}
       onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}
     />

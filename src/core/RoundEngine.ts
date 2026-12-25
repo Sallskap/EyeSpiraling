@@ -854,7 +854,7 @@ export class RoundEngine {
     if (!hadSize || this.status === 'READY') return;
     for (const entity of [...this.activeTargetEntities(), ...this.ambientEntities]) {
       if (!entity) continue;
-      const fullSize = entity.size * this.config.spawn.maxEmojiScale;
+      const fullSize = entity.size * this.maxVisualScale();
       entity.x = this.clampXToSide(entity.normalizedX * safeWidth, fullSize, safeWidth, entity.side);
       const paddingY = Math.min(fullSize / 2, safeHeight / 2);
       entity.y = clamp(entity.normalizedY * safeHeight, paddingY, safeHeight - paddingY);
@@ -3166,7 +3166,17 @@ export class RoundEngine {
     return true;
   }
 
+  /** Whole on the field at the size it is drawn, wherever something put it and however much it has grown. */
+  private keepOnField(entity: MutableFieldEntity): void {
+    if (entity.modifierMarker === 'SPOTOUT_ARROW' || entity.modifierMarker === 'POINTOUT_ARROW') return;
+    const half = entity.size * entity.visualScale * Math.max(1, entity.fx?.bloom ?? 1) / 2, padX = Math.min(half, this.fieldWidth / 2), padY = Math.min(half, this.fieldHeight / 2);
+    const x = clamp(entity.x, padX, this.fieldWidth - padX), y = clamp(entity.y, padY, this.fieldHeight - padY);
+    if (x !== entity.x) { entity.x = x; entity.normalizedX = x / this.fieldWidth; }
+    if (y !== entity.y) { entity.y = y; entity.normalizedY = y / this.fieldHeight; }
+  }
+
   private registerHitbox(entity: MutableFieldEntity): void {
+    this.keepOnField(entity);
     const size = this.bossRules.hitboxSize(entity, Math.max(1, entity.size * entity.visualScale * (1 + (entity.bubble || entity.role === 'TARGET' ? this.modifierRuntime.value('hitboxExpansionPercent') : 0))
       + this.modifierRuntime.value('clickRadius')));
     const hitbox: ISpawnHitbox = {

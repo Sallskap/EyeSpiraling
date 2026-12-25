@@ -14,7 +14,7 @@ describe('boss live UI wiring', () => {
   });
   it('mounts the configured Puzzle Prison and maps flipped viewport input back to game coordinates', () => {
     expect(app).toContain('<PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns}');
-    expect(canvas).toContain('bounds.width - (event.clientX - bounds.left)');
+    expect(canvas).toContain('return flipped ? [width - x, height - y] : [x, y];');
     expect(config).toContain('blurStrength: 0.25');
   });
   it('retires the unused Nyarlathotep reduced OddOut cluster setting', () => {

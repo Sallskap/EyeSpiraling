@@ -219,7 +219,7 @@ export class BossRules {
   }
 
   // ---- clock -------------------------------------------------------------
-  /** Shared targets pause only when every one of them is out of view. */
+  /** Shared targets pause only when every one of them is burning. */
   frozenTimerIds(): readonly string[] {
     const { host } = this;
     const running = new Set<string>(), all = new Set<string>();
@@ -227,8 +227,7 @@ export class BossRules {
       const id = host.timerOf(target)?.id;
       if (!id) continue;
       all.add(id);
-      const away = this.has('spiral-undertow') && (target.x < 0 || target.y < 0 || target.x > host.width || target.y > host.height);
-      if (!away && !((target.fx?.burnUntil ?? 0) > host.now)) running.add(id);
+      if (!((target.fx?.burnUntil ?? 0) > host.now)) running.add(id);
     }
     return [...all].filter(id => !running.has(id));
   }
@@ -340,9 +339,9 @@ export class BossRules {
       const state = this.fx(entity);
       if (state.offset) { entity.x -= state.offset.x; entity.y -= state.offset.y; }
       if (undertow) {
-        // Rotate in chamber-normalised space, so the rim just leaves the view and comes back.
+        // Rotate in chamber-normalised space. Whatever reaches the wall slides along it: nothing leaves the view.
         const u = (entity.x - host.width / 2) / (host.width / 2), v = (entity.y - host.height / 2) / (host.height / 2);
-        const radius = Math.min(1.1, Math.hypot(u, v)), angle = Math.atan2(v, u) + (.2 + .5 * radius) * seconds * (state.spin ?? 1);
+        const radius = Math.min(1, Math.hypot(u, v)), angle = Math.atan2(v, u) + (.2 + .5 * radius) * seconds * (state.spin ?? 1);
         entity.x = host.width / 2 * (1 + radius * Math.cos(angle)); entity.y = host.height / 2 * (1 + radius * Math.sin(angle));
       }
       if (spike) { entity.x += entity.driftX * host.width * seconds * 2; entity.y += entity.driftY * host.height * seconds * 2; }
@@ -361,11 +360,9 @@ export class BossRules {
           ox += hub.x + radius * Math.cos(Math.atan2(dy, dx) + turn) - entity.x; oy += hub.y + radius * Math.sin(Math.atan2(dy, dx) + turn) - entity.y;
         }
       }
-      if (!undertow) {
-        const pad = entity.size / 2;
-        entity.x = clamp(entity.x, pad, host.width - pad); entity.y = clamp(entity.y, pad, host.height - pad);
-        ox = clamp(entity.x + ox, pad, host.width - pad) - entity.x; oy = clamp(entity.y + oy, pad, host.height - pad) - entity.y;
-      }
+      const half = entity.size * entity.visualScale * Math.max(1, entity.fx?.bloom ?? 1) / 2, padX = Math.min(half, host.width / 2), padY = Math.min(half, host.height / 2);
+      entity.x = clamp(entity.x, padX, host.width - padX); entity.y = clamp(entity.y, padY, host.height - padY);
+      ox = clamp(entity.x + ox, padX, host.width - padX) - entity.x; oy = clamp(entity.y + oy, padY, host.height - padY) - entity.y;
       state.offset = ox || oy ? { x: ox, y: oy } : undefined;
       entity.x += ox; entity.y += oy;
       this.settle(entity);
