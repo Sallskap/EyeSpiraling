@@ -86,6 +86,12 @@ export function clearCult(meta: MetaSave, cult: CultKey): { meta: MetaSave; open
   if (opened) next = withCult(next, opened, { unlocked: true });
   return { meta: next, opened };
 }
+/** First sight of a Boon or Blight, and a practice scene played through. */
+export function noteCodex(meta: MetaSave, seen: { readonly boons?: readonly string[]; readonly blights?: readonly string[]; readonly practiced?: string }): MetaSave {
+  const add = (list: readonly string[], more: readonly string[] = []) => more.every(id => list.includes(id)) ? list : [...new Set([...list, ...more])], { codex } = meta;
+  const next = { seenBoons: add(codex.seenBoons, seen.boons), seenBlights: add(codex.seenBlights, seen.blights), completedTutorials: add(codex.completedTutorials, seen.practiced ? [seen.practiced] : []) };
+  return next.seenBoons === codex.seenBoons && next.seenBlights === codex.seenBlights && next.completedTutorials === codex.completedTutorials ? meta : { ...meta, codex: next };
+}
 export const unlockEverything = (meta: MetaSave): MetaSave => ({ ...meta, unlockAllUsed: true, cults: each(key => ({ ...meta.cults[key], unlocked: true, goodEndingCleared: true })) });
 
 const obj = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};

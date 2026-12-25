@@ -12,6 +12,8 @@ import { formatBlights } from './vitalSigns';
 import { formatAllSynergies } from '../modifiers/SynergyReveal';
 
 export interface BottomScannerProps {
+  /** False keeps the panels where they are put, and out of the way of the others. */
+  readonly docked?: boolean;
   readonly modeComposition?: ActiveModeComposition;
   readonly bossCycleIds?: readonly string[];
   readonly synergyIds?: readonly string[];
@@ -238,8 +240,8 @@ function belowField(index: number, viewportHeight: number, panelWidth: number) {
   return rect?.width ? scannerSlotBelowField(index, { left: rect.left, right: rect.right, bottom: rect.bottom + window.scrollY }, viewportHeight, panelWidth) : null;
 }
 
-function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, keepMain = false, guard, guardedText, afterimage = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
-  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
+function ScannerUnit({ docked = true, modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, keepMain = false, guard, guardedText, afterimage = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
+  const dock = useDraggableDock(scannerPanelStorageKey(panelKey), docked, {
     coordinateSpace: 'viewport',
     defaultPosition: (width, height, panelWidth) => belowField(unitIndex - 1, height, panelWidth) ?? defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
   });

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import { SCENES } from './scenes';
+describe('practice scenes', () => {
+  it('has one for every Boon and Blight, and none for anything else', () => { expect(Object.keys(SCENES).sort()).toEqual([...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => item.id).sort()); });
+  it('only asks for things that exist, in full sentences', () => { for (const [id, scene] of Object.entries(SCENES)) { for (const other of scene.with ?? []) expect(MODIFIER_REGISTRY.getBoon(other) ?? MODIFIER_REGISTRY.getHazard(other), `${id}: ${other}`).toBeTruthy(); const item = MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)!; expect(scene.copies ?? 1, id).toBeLessThanOrEqual(item.stackLimit); for (const step of scene.steps) { expect(step.say, id).toMatch(/\.$/); expect(step.n).toBeGreaterThan(0); } } });
+});
+import { readFileSync } from 'node:fs';
+import type { EmojiEntity } from '../data/emoji_taxonomy';
+import { PracticeWorld } from './world';
+const catalog = JSON.parse(readFileSync(new URL('../../public/data/emoji_catalog.json', import.meta.url), 'utf8')) as EmojiEntity[];
+describe('playing them', () => {
+  it('can be finished by doing what each step says', () => {
+    const stuck: string[] = [];
+    for (const id of Object.keys(SCENES)) {
+      const world = new PracticeWorld(id, catalog);
+      for (let n = 0; n < 7_500 && !world.done; n += 1) {
+        world.tick(16);
+        const shot = world.snapshot(), task = world.step?.task, target = shot?.targets[0];
+        if (shot?.unlockDirection) { (world.engine as unknown as { unlockDirection: null }).unlockDirection = null; }
+        if (shot?.heartTentacled) world.engine!.clearHeartTentacle();
+        if (n % 12) continue;
+        if (task === 'clear' && shot) for (const one of shot.targets) if (!one.tentacled) { const hold = one.holdProgress; if (hold) { world.engine!.pointerDown(one.x, one.y); for (let held = 0; held < 60; held += 1) world.tick(16); world.engine!.pointerUp(one.x, one.y); } else world.click(one.x, one.y); }
+        if (task === 'wrong' && shot) { const other = shot.ambient.find(item => !item.modifierMarker && shot.targets.every(one => Math.hypot(one.x - item.x, one.y - item.y) > 90)); if (other) world.click(other.x, other.y); }
+        if (task === 'empty') world.click(1, 1);
+        if (task === 'hover' && target) world.move(n % 24 ? target.x : 0, n % 24 ? target.y : 0);
+        if (task === 'finish') world.endRound();
+        if (task === 'buy') [0, 1, 2, 3].some(index => world.buy(index)); if (task === 'reroll') world.reroll(); if (task === 'blight') world.take(world.shop.offeredHazards[0]!.id);
+        if (task === 'chess') { const game = world.chess!; outer: for (let from = 0; from < 64; from += 1) if (game.board[from]?.side === game.playerSide) for (let to = 0; to < 64; to += 1) { const was = game.playerTurn; game.move(from, to); if (was && !game.playerTurn) { world.chessMoved(true); break outer; } } }
+        if (task === 'pool' && !world.pool!.anyMoving) { const cue = world.pool!.balls[0]!; world.pool!.pointerDown(cue.x, cue.y); world.pool!.pointerMove(cue.x - .2, cue.y); world.pool!.pointerUp(); }
+        if (task === 'build') world.built();
+        if (task === 'pinball') { if (n % 24) { world.pinball!.pressFlipper('left'); world.pinball!.pressFlipper('right'); } else { world.pinball!.releaseFlipper('left'); world.pinball!.releaseFlipper('right'); } }
+      }
+      if (!world.done) stuck.push(`${id} at step ${world.at + 1}: ${world.count}/${world.step?.n}`);
+    }
+    expect(stuck).toEqual([]);
+  }, 120_000);
+  it('has the thing it teaches switched on, as many times as it says', () => { for (const [id, scene] of Object.entries(SCENES)) { if (id === 'UN_RE_CUNDITY') continue; const { boons, blights } = new PracticeWorld(id, catalog).loadout; expect([...boons, ...blights].filter(other => other === id).length, id).toBeGreaterThanOrEqual(scene.copies ?? 1); } });
+  it('starts over after a lost round without losing your place', () => { const world = new PracticeWorld('BRISK_DECAY', catalog); world.engine!.loseExternalHearts(9); world.tick(16); expect(world.ending).toContain('Out of Hearts'); for (let n = 0; n < 100; n += 1) world.tick(16); expect(world.ending).toBeNull(); expect(world.snapshot()!.hearts).toBe(3); });
+});

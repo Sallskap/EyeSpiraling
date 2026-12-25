@@ -57,7 +57,9 @@ import { RunEvents, SWARM_TAG, type DeskAccess } from '../events/RunEvents';
 import { EVENTS, eventById, type EventDef } from '../events/EventCatalog';
 import { DAILY_BOONS, dailyKit, dailyLabel, dailyOf, dateKeyOf } from '../meta/daily';
 import { borrowable, sinByKey, type SinKey } from '../events/SinCatalog';
-import { CULT_NAMES, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, lockedIds, newRun, settleRun, storeMeta, unlockEverything, type CultKey, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
+import { CULT_NAMES, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, loadSettings, lockedIds, noteCodex, newRun, settleRun, storeMeta, storeSettings, unlockEverything, type CultKey, type MetaSave, type PatronKey, type Settings, type XpGain } from '../meta/progress';
+import { Codex } from './Codex';
+import { PracticeScreen } from '../practice/PracticeScreen';
 import { DraevilthPanel } from './DraevilthPanel';
 import { CultLevel, DailyBrief, DailyPanel, RevealScreen, UnlockEverything, XpSummary } from './Progress';
 
@@ -245,6 +247,9 @@ export function App() {
       ...(run.carry.skippedBoon ? { skippedBoon: true } : {}), ...(hasSin('BROTHERHOOD7') && score === 0 ? { corrupt: 1 } : {}),
       ...(hasSin('BROTHERHOOD5') && score !== null && score >= 500 ? { purse: Math.min(10, 2 * Math.floor(score / 500)), hexes: 1 } : {}) } } });
   };
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const saveSettings = (next: Partial<Settings>) => { const all = { ...settings, ...next }; setSettings(all); storeSettings(all); };
+  const [codex, setCodex] = useState<{ start?: PatronKey } | null>(null), [practice, setPractice] = useState<string | null>(null), [offers, setOffers] = useState<readonly string[]>([]);
   const isLocked = (id: CultKey) => !meta.cults[id].unlocked;
   /** A shop that knows what this save has opened. */
   const newShop = () => { const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current); shop.setLocked(metaRef.current.run?.daily ? new Set() : lockedIds(metaRef.current, metaRef.current.run?.cult)); return shop; };
@@ -1603,9 +1608,10 @@ export function App() {
   };
   const toCultSelect = () => startAgain('CULT_SELECT');
 
+  const openCodex = (start?: PatronKey) => { pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); setCodex({ start }); };
   const openMenu = () => { pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); setShowMenu(true); };
   const resumeGame = () => {
-    setShowMenu(false);
+    setShowMenu(false); setCodex(null);
     const remainPaused = shopOverlayOpen || vaultProtectionOpen || !!runtimeError;
     pausedRef.current = remainPaused;
     setPaused(remainPaused);
@@ -1613,7 +1619,8 @@ export function App() {
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       const action = escapeMenuAction(event.key, event.target, showMenu);
-      if (action === 'IGNORE' || event.repeat) return;
+      if (action === 'IGNORE' || event.repeat || practice) return;
+      if (codex) { event.preventDefault(); resumeGame(); return; }
       if (showSins) { event.preventDefault(); setShowSins(null); return; }
       if (showDaily) { event.preventDefault(); setShowDaily(false); return; }
       if (showHomecomingSetup) { event.preventDefault(); setShowHomecomingSetup(false); return; }
@@ -1624,7 +1631,7 @@ export function App() {
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [showMenu, showSins, showDaily, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
+  }, [showMenu, codex, practice, showSins, showDaily, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
   const restartRun = () => {
     const chosen = cult, daily = metaRef.current.run?.daily ?? null;
     startAgain();
@@ -1710,6 +1717,15 @@ export function App() {
   const canChooseRunCult = ready && gamePhase === 'CULT_SELECT' && runCultId === null;
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
+  // The first time something is taken in a shop, offer to practice it. Older saves only hear about what is new to them from here on.
+  useEffect(() => {
+    if (!activeSaveId || cult === 'TEST' || !meta.run) return;
+    const fresh = [...new Set([...inventory.boons, ...inventory.hazards])].filter(id => !metaRef.current.codex.seenBoons.includes(id) && !metaRef.current.codex.seenBlights.includes(id));
+    if (!fresh.length) return;
+    putMeta(noteCodex(metaRef.current, { boons: fresh.filter(id => MODIFIER_REGISTRY.getBoon(id)), blights: fresh.filter(id => MODIFIER_REGISTRY.getHazard(id)) }));
+    if (settings.tutorialsEnabled_eyespiraling && gamePhase === 'SHOP') setOffers(current => [...current, ...fresh].slice(-3));
+  }, [inventory.boons, inventory.hazards]);
+  useEffect(() => { if (gamePhase !== 'SHOP') setOffers([]); }, [gamePhase]);
   const dailyNow = meta.run?.daily ? dailyOf(meta.run.daily) : null;
   const runSins = meta.run && !meta.run.paid ? sinKeys().flatMap(key => sinByKey(key) ?? []) : [], shuffling = inShop && hasSin('NYARLATHOTEP6');
   useEffect(() => { if (!shuffling) return; const timer = window.setInterval(() => setStallTurn(turn => turn + 1), 3_000); return () => window.clearInterval(timer); }, [shuffling]);
@@ -1980,6 +1996,7 @@ export function App() {
         <div class="brand-mark">E<span>👁</span></div>
         <div><p class="eyebrow">RITUAL STABILIZATION CONTRACT</p><h1>EyeSpiraling</h1></div>
         <button class="gallery-open" type="button" onClick={() => setShowGallery(true)}>ASSET GALLERY</button>
+        {activeSaveId && <button class="gallery-open menu-open" type="button" disabled={!catalog.length} onClick={() => openCodex()}>CODEX</button>}
         <button class="gallery-open menu-open" type="button" onClick={openMenu}>MENU</button>
         <div class="topbar-status"><span class={`status-dot ${round.status === 'ACTIVE' ? 'live' : ''}`} /> {round.status === 'ACTIVE' ? 'RITUAL ACTIVE' : catalog.length ? 'SYSTEM READY' : 'LOADING CATALOG'}</div>
       </header>
@@ -2144,7 +2161,10 @@ export function App() {
       {liveEvent && <EventOverlay key={liveEvent.event.id} event={liveEvent.event} seed={liveEvent.seed} fee={eventFee()} desk={() => eventsRef.current.desk(liveEvent.access)} onAnswer={(option, picked) => { if (!eventTakenRef.current) { eventTakenRef.current = true; if (eventFee()) soulWalletRef.current.spend(eventFee()); } const said = eventsRef.current.answer(liveEvent.event, option, eventsRef.current.desk(liveEvent.access), picked); syncInventory(); return said; }} onClose={closeEvent} />}
       {showSins && <DraevilthPanel cult={showSins} meta={meta.cults[showSins]} onChange={draevil => putMeta(withCult(metaRef.current, showSins, { draevil }))} onClose={() => setShowSins(null)} />}
       {showDaily && <DailyPanel daily={dailyOf(dateKeyOf())} record={dailyRecord(meta, dateKeyOf())} onClose={() => setShowDaily(false)} onStart={daily => { setShowDaily(false); startRound(daily.cult, false, daily.dateKey); }} />}
-      {runSummary?.opened && !runSummary.seen && <RevealScreen opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} />}
+      {runSummary?.opened && !runSummary.seen && <RevealScreen opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} onCodex={runSummary.opened === 'HOMECOMING' ? undefined : () => { const { opened } = runSummary; setRunSummary({ ...runSummary, seen: true }); openCodex(opened as PatronKey); }} />}
+      {codex && <Codex meta={meta} start={codex.start} onPractice={setPractice} onClose={resumeGame} />}
+      {practice && <PracticeScreen key={practice} id={practice} catalog={catalog} onDone={id => putMeta(noteCodex(metaRef.current, { practiced: id }))} onClose={() => setPractice(null)} />}
+      {offers.length > 0 && gamePhase === 'SHOP' && !practice && !codex && !liveEvent && <aside class="new-offer" role="status"><small>NEW TO YOU</small>{offers.map(id => <div key={id}><strong>{(MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id))?.name}</strong><button type="button" onClick={() => { setOffers(current => current.filter(other => other !== id)); setPractice(id); }}>PRACTICE</button><button type="button" aria-label="Not now" onClick={() => setOffers(current => current.filter(other => other !== id))}>×</button></div>)}<button type="button" class="quiet" onClick={() => { setOffers([]); saveSettings({ tutorialsEnabled_eyespiraling: false }); }}>Stop offering</button></aside>}
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">PAWS OFF · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {
         const modifier = MODIFIER_REGISTRY.getBoon(id);
@@ -2153,7 +2173,7 @@ export function App() {
         return <button key={`${id}-${index}`} type="button" class={selected ? 'selected' : ''} aria-pressed={selected} onMouseEnter={() => previewModifier(modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(modifier)} onBlur={() => setModifierPreview(null)} onClick={() => setVaultProtectionSelection(current => selected ? current.filter(item => item !== id) : current.length < (shopRef.current?.protectedBoonCapacity() ?? 0) ? [...current, id] : current)}>{modifier.name}</button>;
       })}</div><button type="button" class="homecoming-start" onClick={confirmVaultProtection}>BEGIN ROUND <span>→</span></button></section></div>}
       {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label>{draevilLimit(meta.cults.HOMECOMING) > 0 && <button type="button" class="draevilth-button" onClick={() => setShowSins('HOMECOMING')}>Draevilth <span>{chosenSins(meta.cults.HOMECOMING).length} / 7 →</span></button>}{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
-          {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><SecondaryDragGrip handleRef={menuDock.secondaryHandleRef} label="menu" /><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={hudSnapToWalls} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudSnapToWalls(enabled); setHudSnapToWallsEnabled(enabled); }} /><span><strong>HUD WALL SNAP</strong><small>{hudSnapToWalls ? 'Clamp panels to the viewport and snap within 12 px of an edge.' : 'Allow free placement beyond the viewport; edge snapping and clamping are off.'}</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={!hideAllScanners} onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)} /><span><strong>SHOW ALL SCANNERS</strong><small>Show every intruder scanner panel.</small></span></label><button onClick={resumeGame}>RESUME</button><button onClick={toCultSelect}>TO CULT SELECT</button><button onClick={goToTitle}>TITLE</button><button onClick={restartRun}>RESTART RUN</button><button onClick={() => restartCurrentRound()} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD POSITIONS · RECOVERY</button>{activeSaveId && <UnlockEverything done={meta.unlockAllUsed} onUnlock={() => { putMeta(unlockEverything(metaRef.current)); shopRef.current?.setLocked(new Set()); }} />}</section></div>}
+          {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><SecondaryDragGrip handleRef={menuDock.secondaryHandleRef} label="menu" /><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={hudSnapToWalls} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudSnapToWalls(enabled); setHudSnapToWallsEnabled(enabled); }} /><span><strong>HUD WALL SNAP</strong><small>{hudSnapToWalls ? 'Clamp panels to the viewport and snap within 12 px of an edge.' : 'Allow free placement beyond the viewport; edge snapping and clamping are off.'}</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={!hideAllScanners} onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)} /><span><strong>SHOW ALL SCANNERS</strong><small>Show every intruder scanner panel.</small></span></label>{([['tutorialsEnabled_eyespiraling', 'EYESPIRALING TUTORIALS'], ['tutorialsEnabled_rpd', 'PINBALL DUNGEONS TUTORIALS']] as const).map(([key, label]) => <label class="hud-collision-toggle" key={key}><input type="checkbox" checked={settings[key]} onChange={event => saveSettings({ [key]: (event.currentTarget as HTMLInputElement).checked })} /><span><strong>{label}</strong><small>Offer practice when something is new. Practice from the Codex always works.</small></span></label>)}<button onClick={resumeGame}>RESUME</button><button onClick={toCultSelect}>TO CULT SELECT</button><button onClick={goToTitle}>TITLE</button><button onClick={restartRun}>RESTART RUN</button><button onClick={() => restartCurrentRound()} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD POSITIONS · RECOVERY</button>{activeSaveId && <UnlockEverything done={meta.unlockAllUsed} onUnlock={() => { putMeta(unlockEverything(metaRef.current)); shopRef.current?.setLocked(new Set()); }} />}</section></div>}
     </main>
   );
 }

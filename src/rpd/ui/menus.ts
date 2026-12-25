@@ -1,3 +1,4 @@
+import { loadSettings, storeSettings } from '../../meta/progress';
 /** The Skill Tree and Settings screens, painted from plain items like everything else. */
 import { CHARACTERS, type CharacterId } from '../game/data';
 import { SKILLS, buySkill, newProfile, saveProfile, skillCost, skillId, soulGoal, type Profile } from '../game/skills';
@@ -30,9 +31,11 @@ export function settingItems(add: Add, p: Profile, state: { sure: boolean; text:
   add(60, 24, 280, 24, [`Look: ${LOOKS[l][1]}`, LOOKS[l][2]], { kind: 'button', size: 7, color: '#ffe08a', label: 'Look', onPress: () => { p.look = look.mode = LOOKS[(l + 1) % LOOKS.length][0]; saveProfile(p); redraw(); } });
   add(60, 51, 280, 24, [`Riddles: ${p.plain ? 'off' : 'on'}`, p.plain ? 'Rewards, shops and events say what they are' : 'Offers speak in riddles until you point at them'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Riddles', on: !p.plain, onPress: () => { p.plain = speech.plain = !p.plain; saveProfile(p); redraw(); } });
   add(60, 78, 280, 24, [`Map turns with you: ${p.upright ? 'off' : 'on'}`, p.upright ? 'The map keeps still and an arrow shows which way you face' : 'The way you walk is always up'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Map turns with you', on: !p.upright, onPress: () => { p.upright = !p.upright; mapStyle.upright = p.upright; saveProfile(p); redraw(); } });
-  add(60, 105, 280, 24, [state.sure ? 'Press again to erase everything' : 'Erase Spirits and skills', state.sure ? 'This cannot be undone' : 'Starts your progress over'], { kind: 'button', size: 7, color: '#ff9d8a', label: 'Erase progress', onPress: () => { if (state.sure) { const fresh = newProfile(); Object.assign(p, fresh, { upright: p.upright, look: p.look, plain: p.plain }); saveProfile(p); state.text = 'Progress erased'; } state.sure = !state.sure; redraw(); } });
-  add(60, 131, 280, 12, state.text, { size: 7, color: '#7ee0c8' });
-  ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: active items', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 146 + i * 11, 280, 10, t, { size: 7 }));
+  const settings = loadSettings(), offer = settings.tutorialsEnabled_rpd;
+  add(60, 105, 280, 24, [`Practice offers: ${offer ? 'on' : 'off'}`, offer ? 'New finds ask if you want to try them out first' : 'Practice is still there in the Bag and before a run'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Practice offers', onPress: () => { storeSettings({ ...settings, tutorialsEnabled_rpd: !offer }); redraw(); } });
+  add(60, 132, 280, 24, [state.sure ? 'Press again to erase everything' : 'Erase Spirits and skills', state.sure ? 'This cannot be undone' : 'Starts your progress over'], { kind: 'button', size: 7, color: '#ff9d8a', label: 'Erase progress', onPress: () => { if (state.sure) { const fresh = newProfile(); Object.assign(p, fresh, { upright: p.upright, look: p.look, plain: p.plain }); saveProfile(p); state.text = 'Progress erased'; } state.sure = !state.sure; redraw(); } });
+  add(60, 157, 280, 10, state.text, { size: 7, color: '#7ee0c8' });
+  ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: active items', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 168 + i * 9.4, 280, 9, t, { size: 6.5 }));
   add(150, 226, 100, 18, 'Back to menu', { kind: 'button', onPress: back });
 }
 

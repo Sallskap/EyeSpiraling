@@ -25,12 +25,14 @@ import { STATUSES, STATUS_ICONS } from '../game/status';
 import { activeMods, mod } from '../game/mods';
 import { clue, clues } from '../game/clues';
 import { dropInfo } from '../game/drops';
+import { KINDS, ENTRIES, carried, entryById, loadCodex, practiceTick, saveCodex, startPractice, type EntryKind, type Practice, type RpdCodex } from '../game/practice';
+import { loadSettings } from '../../meta/progress';
 import { labItems, newLab, slotNames, type Lab } from './lab';
 import './rpdGame.css';
 
 const src = (code: string) => `/assets/openmoji/${code}.svg`;
-const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F392', '1F52E', '1F4B0', '1F4A1', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
-type Panel = 'lab' | 'map' | 'bag' | 'info' | 'quit';
+const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F383', '1F392', '1F52E', '1F4B0', '1F4A1', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
+type Panel = 'practice' | 'lab' | 'map' | 'bag' | 'info' | 'quit';
 interface Setup { character: CharacterId; main: number; sides: number[]; ball: number; world: World; level: number; tier: number; boss: number; note: string }
 
 export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; screen?: 'play' | 'skills' | 'settings' }) {
@@ -55,6 +57,17 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   mapStyle.upright = !!saved.current.upright;
   speech.plain = !!saved.current.plain;
   look.mode = saved.current.look ?? 'pixel';
+  // Practice puts the run aside, whole, and hands it back after.
+  const drill = useRef<{ p: Practice; aside: Game | null; bank: { spirits: number; paid: number } } | null>(null), codex = useRef<RpdCodex>(undefined as unknown as RpdCodex), shelf = useRef<EntryKind>('main'), offer = useRef<string | undefined>(undefined);
+  codex.current ??= loadCodex();
+  const practise = (id: string) => {
+    const entry = entryById(id); if (!entry) return;
+    const { g: room, p } = startPractice(entry), was = drill.current;
+    drill.current = { p, aside: was ? was.aside : game.current, bank: was ? was.bank : banked.current };
+    game.current = room; banked.current = { spirits: 0, paid: 0 }; offer.current = undefined; setPanel(undefined); setAbilityMode(false); redraw();
+  };
+  const leavePractice = () => { const was = drill.current; if (!was) return; drill.current = null; game.current = was.aside; banked.current = was.bank; setPanel(was.aside ? undefined : 'practice'); redraw(); };
+  const noteEntry = (list: 'seenEntries' | 'completedTutorials', ids: readonly string[]) => { const c = codex.current, fresh = ids.filter(id => !c[list].includes(id)); if (fresh.length) { c[list].push(...fresh); saveCodex(c); } return fresh; };
   // Play picks up a saved run right where it was left.
   const looked = useRef(false);
   if (!looked.current) {
@@ -68,6 +81,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const next = startGame({ ...setup, tier: setup.tier < 0 ? undefined : setup.tier, seed: String(Date.now()), lab: lab.current.mods, bundles: lab.current.bundles, free: lab.current.free, skills: saved.current.skills });
     banked.current = { spirits: 0, paid: 0 };
     if (testBoss) { next.bossOrder[setup.level - 1] = setup.boss; enterRoom(next, 4); }
+    noteEntry('seenEntries', carried(next));
     game.current = next; setCamp([]); setAbilityMode(false); redraw();
   };
 
@@ -78,9 +92,9 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       const passed = Math.min(.1, (now - last) / 1000);
       owed += passed;
       last = now;
-      const g = game.current;
+      let g = game.current;
       // Paul's cue aim slows time by 65% while he drags.
-      if (g) {
+      if (g && !drill.current) {
         const b = banked.current, p = saved.current;
         if (g.spirits > b.spirits) { p.spirits += g.spirits - b.spirits; b.spirits = g.spirits; saveProfile(p); }
         // Spirits spent in a run come out of the bank they already went into.
@@ -88,7 +102,19 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
         const paid = payThreshold(p, g.character, g.earned, b.paid);
         if (paid) { b.paid = 1; saveProfile(p); g.note = `${paid.goal} Souls in one run: +${paid.spirits} Spirits`; g.message = g.note; }
       }
-      while (owed >= STEP) { if (g && !labOpen.current) step(g, g.cue ? STEP * .35 : STEP); owed -= STEP; }
+      while (owed >= STEP) {
+        if (g && !labOpen.current) {
+          step(g, g.cue ? STEP * .35 : STEP);
+          const d = drill.current;
+          if (d) {
+            const stays = practiceTick(g, d.p, STEP);
+            if (d.p.over) noteEntry('completedTutorials', [d.p.entry.id]);
+            // Something carried you off: the same room again, with your progress.
+            if (!stays) { const next = startPractice(d.p.entry); Object.assign(next.p, { done: d.p.done, over: d.p.over, seconds: d.p.seconds }); d.p = next.p; g = game.current = next.g; }
+          }
+        }
+        owed -= STEP;
+      }
       if (g && !labOpen.current) follow(g, passed);
       const ctx = canvas.current?.getContext('2d', { willReadFrequently: true });
       if (ctx) {
@@ -159,14 +185,15 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     stepper(301, 'Boss', bosses[setup.boss].name, d => change({ boss: cycle(setup.boss, d, bosses.length) }));
     add(4, 204, 392, 22, wrap(setup.note, 90));
     const loaded = Object.keys(lab.current.mods).length + lab.current.bundles.flat().length;
-    add(4, 232, 96, 18, 'Start run', { onPress: () => start() });
-    add(103, 232, 96, 18, 'Test the boss', { onPress: () => start(true) });
-    add(202, 232, 96, 18, `Modifiers${loaded ? ` (${loaded})` : ''}`, { label: 'Modifiers', on: loaded > 0, onPress: () => setShowLab(true) });
-    add(301, 232, 96, 18, 'Back to menu', { onPress: onQuit });
+    add(4, 232, 76, 18, 'Start run', { onPress: () => start() });
+    add(83, 232, 76, 18, 'Practice', { onPress: () => setPanel('practice') });
+    add(162, 232, 76, 18, 'Test the boss', { onPress: () => start(true) });
+    add(241, 232, 76, 18, `Modifiers${loaded ? ` (${loaded})` : ''}`, { label: 'Modifiers', on: loaded > 0, onPress: () => setShowLab(true) });
+    add(320, 232, 76, 18, 'Back to menu', { onPress: onQuit });
   } else {
     const who = CHARACTERS[g.character];
     add(73, 2, 255, 12, `World ${g.world}  Level ${g.level}/${LEVELS}  ${g.phase === 'paths' ? 'The way down' : g.here.hidden ?? KIND[g.here.kind].name}`, { size: 8 });
-    if (g.goal && g.phase === 'fight' && !g.foes.some(f => f.boss)) {
+    if (g.goal && !drill.current && g.phase === 'fight' && !g.foes.some(f => f.boss)) {
       const count = (o: Goal) => o.met ? 'done' : o.heat !== undefined ? `Overload ${Math.round((o.full ?? 0) * 100)}%` : o.kind === 'relic' ? `${g.relic?.hits ?? 0} knocks left` : o.kind === 'kill' ? o.waves ? `Wave ${o.waves - g.waves} of ${o.waves}` : '' : o.kind === 'king' ? '' : o.kind === 'score' ? `${o.done ? `${o.done}00` : 0} of ${o.need}00` : `${Math.floor(o.done)} of ${o.need}`, line = (o: Goal) => `${o.text}${count(o) ? `: ${count(o)}` : ''}`, also = g.goal.also;
       if (also) [g.goal, also].forEach((o, i) => add(73 + i * 128, 11.5, 127, 8, line(o), { size: 5.5, color: o.met ? '#7ee07e' : '#ffe08a' }));
       else add(73, 11.5, 255, 8, `${line(g.goal)}${g.clockLeft > 0 ? `  ${Math.ceil(g.clockLeft)}s left` : ''}${g.failed ? '  (bonus lost)' : ''}`, { size: 6.5, color: g.failed ? '#ff9d8a' : '#ffe08a' });
@@ -246,7 +273,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       showRing();
     } else if (g.pachinko) add(2, 215, 396, 14, g.pachinko.state === 'done' ? `Lane ${g.pachinko.lane + 1}. Down you go` : 'Falling...', { size: 9, color: '#ffe08a' });
     else {
-      const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${who.abilityHint}` : who.abilityHint);
+      const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${drill.current ? '' : who.abilityHint}` : drill.current ? drill.current.p.entry.text : who.abilityHint);
       // A boss introduces itself at length, so the message may take two lines.
       add(2, 197, 396, 14, wrap(tip.length > 118 && g.message ? g.message : tip, 118).slice(0, 2), { size: tip.length > 118 ? 5.2 : 6 });
       showRing();
@@ -281,8 +308,34 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     if (g.dialog) { list.length = 0; dialogItems(add, g, act, items.current[hover.current]?.label); }
     if (g.phase === 'won' || g.phase === 'lost') { if (!g.note) g.note = clue(`${g.level}-${g.room}-${g.score}`, g.phase === 'won' ? 'points and Souls' : 'crack in a Heart'); popup(g.phase === 'won' ? `World ${g.world} cleared` : 'Out of Hearts', [['New run', () => { game.current = null; }]]); }
   }
+  if (g && drill.current && !panel) {
+    // The run's own buttons make no sense in here.
+    const { p } = drill.current, gone = new Set(['Quit run', 'Modifiers', 'Map']);
+    for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].label ?? '')) list.splice(i, 1);
+    list.find(i => i.y === 2 && i.w === 255)!.lines = [`Practice: ${p.entry.name}`];
+    add(73, 11.5, 255, 8, p.over ? 'That is how it works. Keep playing, or leave' : `${p.say}  ${p.need > 1 ? `${p.done} of ${p.need}` : ''}`, { size: 6.5, color: p.over ? '#7ee07e' : '#ffe08a' });
+    add(330, 155, 68, 13, 'Leave', { size: 6, label: 'Leave practice', hint: 'Back to where you were', onPress: leavePractice });
+    add(330, 170, 68, 13, 'Start over', { size: 6, label: 'Start over', onPress: () => practise(p.entry.id) });
+  }
+  // Something new in hand, and time to look at it.
+  if (g && !drill.current && !panel && !g.dialog && ['calm', 'doors'].includes(g.phase)) {
+    const fresh = noteEntry('seenEntries', carried(g));
+    if (fresh.length && loadSettings().tutorialsEnabled_rpd) offer.current = fresh[fresh.length - 1];
+    const entry = offer.current && entryById(offer.current);
+    if (entry) { add(BOARD.x + 40, BOARD.y + 24, 150, 14, `New: ${entry.name}. Practice?`, { size: 6, icon: entry.icon, kind: 'button', color: '#ffe08a', label: `Practice ${entry.name}`, hint: 'Try it in a room of its own. The run waits', onPress: () => practise(entry.id) }); add(BOARD.x + 192, BOARD.y + 24, 14, 14, 'x', { size: 7, kind: 'button', label: 'Not now', onPress: act(() => { offer.current = undefined; }) }); }
+  } else if (g && g.phase === 'fight') offer.current = undefined;
+  if (panel === 'practice') {
+    list.length = 0;
+    const done = new Set(codex.current.completedTutorials), mine = ENTRIES.filter(e => e.kind === shelf.current), tip = items.current[hover.current]?.hint;
+    add(0, 0, 400, 256, '', { kind: 'panel' });
+    add(8, 3, 330, 13, `Practice  ${ENTRIES.filter(e => done.has(e.id)).length} of ${ENTRIES.length} done`, { size: 8, kind: 'text', color: '#eed29b' });
+    add(346, 3, 50, 13, 'Close', { size: 6, kind: 'button', onPress: () => setPanel(undefined) });
+    KINDS.forEach((k, i) => add(3 + i * 66, 19, 64, 13, k.name, { size: 5.5, kind: 'button', on: shelf.current === k.kind, onPress: act(() => { shelf.current = k.kind; }) }));
+    mine.forEach((e, i) => add(3 + (i % 3) * 131.5, 36 + Math.floor(i / 3) * 14.2, 130, 13.4, `${e.name}${done.has(e.id) ? ' (done)' : ''}`, { size: 5.5, icon: e.icon, chip: true, align: 'left', on: done.has(e.id), kind: 'button', label: e.name, hint: `${e.name}. ${e.text}`, onPress: () => practise(e.id) }));
+    add(4, 231, 392, 22, wrap(tip ?? 'Each one gets a room of its own with dummies to hit. Your run waits, and nothing here counts.', 100).slice(0, 3), { size: 6 });
+  }
   if (g && panel === 'map') { list.length = 0; mapItems(add, g, images.current, () => setPanel(undefined)); }
-  if (g && panel === 'bag') { list.length = 0; bagItems(add, g, act, bag.current, items.current[hover.current]?.hint, () => setPanel(undefined)); }
+  if (g && panel === 'bag') { list.length = 0; bagItems(add, g, act, bag.current, items.current[hover.current]?.hint, () => setPanel(undefined)); if (!drill.current) add(262, 230, 80, 17, 'Practice', { kind: 'button', hint: 'Try any weapon, ball or item in a room of its own', onPress: () => setPanel('practice') }); }
   if (g && panel === 'info') { list.length = 0; infoItems(add, g, act, info.current, () => setPanel(undefined)); }
   if (g && panel === 'quit') {
     list.length = 0;

@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { assetRegistry } from '../assets/AssetRegistry';
+import { effectiveSubTagScrambleStacks, blindspotOverridesScannerProtection, scannerInventoryForcesCategoryMode, BottomScanner } from '../ui/BottomScanner';
+import { ChessWidget } from '../ui/ChessWidget';
+import { PoolWidget } from '../ui/PoolWidget';
+import { PinballTable } from '../ui/PinballTable';
+import { RitualCanvas } from '../ui/RitualCanvas';
+import { fieldBackground } from '../ui/fieldBackground';
+import { modeCompositionHas } from '../modifiers/ModifierRuntime';
+import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import type { EmojiEntity } from '../data/emoji_taxonomy';
+import { PracticeWorld } from './world';
+
+const STEP = 16, label = (id: string) => MODIFIER_REGISTRY.getBoon(id)?.name ?? MODIFIER_REGISTRY.getHazard(id)?.name ?? id;
+const Chips = ({ title, ids, temporary = [], me }: { title: string; ids: readonly string[]; temporary?: readonly string[]; me: string }) => {
+  const kept = [...ids]; for (const id of temporary) kept.splice(kept.indexOf(id), 1);
+  const names = (list: readonly string[], open: string, shut: string) => [...new Set(list)].map(id => { const n = list.filter(other => other === id).length; return <span key={open + id} class={id === me ? 'me' : ''}>{open}{label(id)}{n > 1 ? ` x${n}` : ''}{shut}</span>; });
+  return <p class="practice-chips"><b>{title}</b> {ids.length ? <>{names(kept, '[', ']')}{names(temporary, '(', ')')}</> : '—'}</p>;
+};
+
+/** One Boon or Blight, alone with what it needs. Nothing here counts for the run or the save. */
+export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; catalog: readonly EmojiEntity[]; onDone: (id: string) => void; onClose: () => void }) {
+  const item = MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)!, isBoon = !!MODIFIER_REGISTRY.getBoon(id);
+  const world = useRef<PracticeWorld | null>(null), [, redraw] = useState(0), [floor, setFloor] = useState<1 | 2>(1), told = useRef(false);
+  const none = useRef<HTMLElement>(null);
+  world.current ??= new PracticeWorld(id, catalog);
+  const show = () => redraw(n => n + 1), restart = (copies = world.current!.copies) => { world.current = new PracticeWorld(id, catalog, copies); setFloor(1); show(); };
+  useEffect(() => {
+    let frame = 0, last = 0, owed = 0;
+    const loop = (now: number) => {
+      if (last) owed += Math.min(100, now - last);
+      last = now;
+      const before = owed; while (owed >= STEP) { world.current!.tick(STEP); owed -= STEP; }
+      if (before >= STEP) { if (world.current!.done && !told.current) { told.current = true; onDone(id); } show(); }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    const key = (event: KeyboardEvent) => {
+      const down = event.type === 'keydown', pinball = world.current!.pinball, k = event.key.toLowerCase();
+      if (k === 'escape') { if (down) { event.preventDefault(); event.stopPropagation(); onClose(); } return; }
+      if (pinball && (k === 'a' || k === 'd')) { event.preventDefault(); const side = k === 'a' ? 'left' : 'right'; if (down) pinball.pressFlipper(side); else pinball.releaseFlipper(side); }
+      event.stopPropagation(); // The run behind this must not hear any of it.
+    };
+    window.addEventListener('keydown', key, true); window.addEventListener('keyup', key, true);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); };
+  }, [id]);
+  const now = world.current, round = now.snapshot(), { boons, blights, temporary } = now.loadout, has = (other: string) => boons.includes(other) || blights.includes(other), many = (other: string) => [...boons, ...blights].filter(one => one === other).length;
+  const entities = round ? [...round.ambient, ...round.additionalTargets, ...(round.target ? [round.target] : [])] : [], theme = now.scene.cults[0] ?? 'LILITH', background = fieldBackground(theme, entities.map(entity => entity.emoji), !!round?.comboMonochrome);
+  const blind = many('BLINDSPOT'), overridden = blindspotOverridesScannerProtection(blind), immune = has('TRUE_SIGHT_MATRIX') && !overridden, crisp = has('CRISP_TELEMETRY') && !overridden, category = scannerInventoryForcesCategoryMode(boons, blights);
+  const masks = immune ? [] : [...(has('CHROMATIC_BLINDNESS') && !crisp ? ['COLOR' as const] : []), ...(effectiveSubTagScrambleStacks(many('SUB_TAG_SCRAMBLE'), many('SUB_TAG_TETHER')) > 0 ? ['SUB' as const] : [])];
+  const shop = now.shop, nap = shop.isNyaRcolepticShopOpen, heart = assetRegistry.resolve('UI_HEART_FULL')?.src, limit = item.stackLimit;
+  const board = now.pinball?.board;
+  return <div class="practice" role="dialog" aria-modal="true" aria-labelledby="practice-title" data-patron={theme}>
+    <header><div><small>PRACTICE · {isBoon ? 'BOON' : 'BLIGHT'} · {item.tier.toUpperCase()}</small><h2 id="practice-title">{item.name}</h2></div>
+      {limit > 1 && <div class="practice-copies" aria-label="Copies"><button type="button" aria-label="One copy fewer" disabled={now.copies <= 1} onClick={() => restart(now.copies - 1)}>−</button><b>x{now.copies}</b><button type="button" aria-label="One copy more" disabled={now.copies >= limit} onClick={() => restart(now.copies + 1)}>+</button></div>}
+      <button type="button" class="practice-close" onClick={onClose}>LEAVE</button></header>
+    <div class="practice-body">
+      <main>
+        {round && <div class="field-frame practice-field"><RitualCanvas sins={round.sins} theme={theme} modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(one => one.id)} boss={round.boss} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} laserHalf={round.laserHalf} coralReachPx={round.coralReachPx} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={many('OMNISCIENT_LENS')} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={has('QUADRANT_LOCK')} monochrome={!!round.comboMonochrome} background={background} showCoralLines={round.coralLine !== null}
+          onCoralClick={(x, y) => now.engine?.triggerCoralTentacle(x, y)} onPointerDown={(x, y) => now.engine?.pointerDown(x, y)} onPointerUp={(x, y) => !!now.engine?.pointerUp(x, y)} onPointerMove={(x, y, kind) => now.move(x, y, kind)} onPointerLeave={kind => now.engine?.pointerLeave(kind)} onFieldClick={(x, y) => { now.click(x, y); show(); }} onFieldResize={(width, height) => now.resize(width, height)} />
+          {now.ending && <div class="field-prompt"><strong>{now.ending}</strong></div>}</div>}
+        {now.scene.place === 'shop' && <div class="practice-shop"><p><b>{now.wallet.balance}</b> Souls</p>
+          <h3>BOONS <button type="button" onClick={() => { now.reroll(); show(); }} disabled={now.wallet.balance < shop.boonRerollCost}>Reroll · {shop.boonRerollCost} Souls</button></h3>
+          <div>{Array.from({ length: shop.offerSlots.boons }, (_, index) => { const offer = nap ? shop.nyarlathotepOfferAt(index) : null, boon = offer?.boon ?? (nap ? null : shop.boonOfferAt(index)), price = offer ? shop.freeBoonOffersRemaining ? 0 : offer.price : shop.boonPriceAt(index); return boon ? <button key={index} type="button" disabled={now.wallet.balance < price} onClick={() => { now.buy(index); show(); }}><strong>{boon.name}{offer && offer.stacks > 1 ? ` x${offer.stacks}` : ''}</strong><small>{price} Souls. {boon.description}</small></button> : <span key={index} class="empty">Empty slot</span>; })}</div>
+          {nap ? <><h3>HEARTS</h3><div>{shop.heartRecoveryOffers.map(offer => <button key={offer.slot} type="button" disabled={!shop.canBuyHeartRecovery(offer.slot)} onClick={() => { now.buyHeart(offer.slot); show(); }}><strong>+{offer.heartsRestored} Heart</strong><small>{offer.cost} Souls</small></button>)}</div></>
+            : <><h3>BLIGHTS · TAKE {shop.hazardsRemainingToTake}</h3><div>{shop.offeredHazards.slice(0, shop.offerSlots.blights).map(blight => <button key={blight.id} type="button" class="blight" disabled={!shop.hazardsRemainingToTake} onClick={() => { now.take(blight.id); show(); }}><strong>{blight.name}</strong><small>{blight.description}</small></button>)}</div></>}
+          <button type="button" class="practice-next" onClick={() => { now.openShop(); show(); }}>NEXT SHOP</button></div>}
+        {now.pinball && board && <div class="practice-pinball"><PinballTable model={now.pinball} floor={floor} editMode={has('PINBALL_PARTS_BOON')} interactionAllowed onPickupPart={() => undefined} onMoveAttachmentPoint={(point, x, y) => { if (board.moveAttachmentPoint(point, x, y, floor)) now.built(); show(); }} onPlacePart={(part, x, y) => { if (board.place(part, floor, x, y)) now.built(); show(); }} />
+          <div class="event-pair"><button type="button" onPointerDown={() => now.pinball!.pressFlipper('left')} onPointerUp={() => now.pinball!.releaseFlipper('left')} onPointerLeave={() => now.pinball!.releaseFlipper('left')}>LEFT · A</button><button type="button" onPointerDown={() => now.pinball!.pressFlipper('right')} onPointerUp={() => now.pinball!.releaseFlipper('right')} onPointerLeave={() => now.pinball!.releaseFlipper('right')}>RIGHT · D</button></div>
+          <p>{now.pinball.score} points{board.secondFloor && <button type="button" onClick={() => setFloor(floor === 1 ? 2 : 1)}>SHOWING FLOOR {floor} · SWITCH</button>}</p></div>}
+      </main>
+      <aside>
+        <p class="practice-what">{item.description}</p>
+        <ol>{now.scene.steps.map((step, index) => <li key={index} class={index < now.at ? 'done' : index === now.at ? 'now' : ''}>{step.say}{index === now.at && <small>{step.task === 'watch' ? `${Math.ceil(step.n - now.count)}s` : step.n > 1 ? `${now.count} of ${step.n}` : ''}</small>}</li>)}</ol>
+        {now.done ? <div class="practice-end" role="status"><strong>That is {item.name}.</strong><div class="event-pair"><button type="button" onClick={() => restart()}>AGAIN</button><button type="button" class="event-go" onClick={onClose}>DONE</button></div></div>
+          : now.step?.task === 'finish' ? <button type="button" class="practice-next" onClick={() => now.endRound()}>END THE ROUND</button> : null}
+        {many('MINIGAME_TIME_DILATION') > 0 && <button type="button" class="practice-next" disabled={now.ability.active} onClick={() => now.slowTime()}>{now.ability.active ? 'TIME IS SLOW' : 'SLOW TIME'}</button>}
+        {now.chess && <ChessWidget game={now.chess} panelRef={none} handleRef={none} secondaryHandleRef={none} onChange={() => { now.chessMoved(true); show(); }} />}
+        {now.pool && <PoolWidget game={now.pool} panelRef={none} handleRef={none} secondaryHandleRef={none} onChange={show} />}
+        {round && <p class="practice-vitals"><span aria-label={`${round.hearts} Hearts`} onClick={() => { const engine = now.engine; if (round.leakingLife) return; engine?.clearHeartTentacle(); }}>{Array.from({ length: round.maximumHearts }, (_, index) => { const last = index === round.hearts - 1; return <img key={index} src={heart} alt="" class={index >= round.hearts ? 'lost' : last && round.heartTentacled ? 'held' : round.leakingLife?.heartIndex === index ? 'leaking' : ''} style={last && round.corruption ? { filter: `brightness(${1 - round.corruption})` } : undefined} onClick={() => { if (round.leakingLife) now.engine?.clickHeart(index); }} />; })}</span>{round.leakingLife && <em>{round.leakingLife.count} of {round.leakingLife.maximum} ghosts on Heart {round.leakingLife.heartIndex + 1}</em>}{round.heartTentacled && <em>Caught. Click it.</em>}{round.corruption > 0 && <em>{Math.round(round.corruption * 3)}/3 corrupted</em>}<b>{round.souls} Souls</b></p>}
+        {round && <p class="practice-said">{round.lastOutcome}</p>}
+        {round && <div class="practice-scanners"><BottomScanner docked={false} modeComposition={round.modeComposition} synergyIds={[]} ownedModifierIds={[]} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={(round.scannerVisible || round.scannerOpacity >= 1 || crisp) && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={category} forceCategoryMode={category} showAllCategories={has('SCRAMBLED_FREQUENCIES')} scrambledFrequencies={has('SCRAMBLED_FREQUENCIES')} maskedBadges={[...masks, ...round.synergyMaskedBadges]} subTagScrambleStacks={many('SUB_TAG_SCRAMBLE')} subTagTetherStacks={many('SUB_TAG_TETHER')} scannerDisabled={!immune && !crisp && has('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={modeCompositionHas(round.modeComposition, 'StD') && has('DIRECTIONAL_INDICATION') ? round.target?.side : undefined} blindspotStacks={immune ? 0 : blind} attributeLock={has('ATTRIBUTE_LOCK')} sealBreakerStacks={immune ? 0 : many('SEAL_BREAKER')} crispTelemetry={crisp} emojiCatalog={catalog} arenaBackground={background} /></div>}
+        <Chips title="BOONS" ids={boons} temporary={temporary.filter(one => MODIFIER_REGISTRY.getBoon(one))} me={id} /><Chips title="BLIGHTS" ids={blights} temporary={temporary.filter(one => MODIFIER_REGISTRY.getHazard(one))} me={id} />
+      </aside>
+    </div>
+  </div>;
+}
