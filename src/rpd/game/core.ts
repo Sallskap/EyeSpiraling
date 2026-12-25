@@ -75,7 +75,9 @@ export interface Game {
   parts: Part[]; nextPart: number; build: Build; mounts: Set<number>; caught?: Part; combo: number; heavy: number; warp: boolean;
   score: number; souls: number; pickups: Pickup[]; trail: { x: number; y: number; life: number }[]; shake: number;
   /** Floor modifiers, Lab modifiers, and bundles on main, sides, ball and player. */
-  mods: Stacks; lab: Stacks; bundles: Bundle[][]; paths: Path[]; ballStatus: Record<StatusKey, number>; ballProcAt: number; ghosts: { x: number; y: number; life: number }[];
+  mods: Stacks; lab: Stacks; /** Run modifiers sworn at an altar: they last the whole run. */ sworn: Stacks;
+  /** Promises made at altars: hands left empty, Souls lent, toasts raised, tickets bought. */ vows: Record<string, number>; /** Your own weapons, while you play with borrowed ones. */ lent?: { main: Equipped; sides: (Equipped | null)[]; bundles: Bundle[][] };
+  bundles: Bundle[][]; paths: Path[]; ballStatus: Record<StatusKey, number>; ballProcAt: number; ghosts: { x: number; y: number; life: number }[];
   src?: number; quiet: boolean; strike?: RpdType; blanked: boolean; streak: number; linger: number; circuit: number; polished: boolean; unhurt: boolean; corruption: number;
   spirits: number; bossesBeaten: number; bonusHeart: number; cracked: boolean; windUsed: boolean; frenzy: number; extraFoes: number; kills: number; usedMain: boolean; seen: Record<string, number>; note: string; offer?: { slot: 0 | 1 | 2 | 3; bundle: Bundle };
   /** The map, where you are on it, and which doors are open. */

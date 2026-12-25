@@ -116,7 +116,7 @@ export function labItems(add: Add, v: LabView): void {
     add(240, 65, 78, 16, 'Boss', { size: 6, kind: 'button', onPress: act(() => { if (game) { const b = game.dungeon.nodes.find(n => n.id === game.dungeon.boss)!; b.saved = undefined; b.cleared = false; enterNode(game, b.id); v.close(); } }) });
     add(319, 65, 78, 16, 'Rift', { size: 6, kind: 'button', hint: 'This level again, dealt differently', onPress: act(() => { if (game) { enterRift(game); v.close(); } }) });
     add(3, 86, 394, 9, 'Events', { size: 7 });
-    EVENTS.forEach((e, i) => add(3 + (i % 4) * 99, 97 + Math.floor(i / 4) * 15, 97, 14, e, { size: 6, kind: 'button', onPress: go(n => { n.kind = 'event'; n.variant = i + EVENTS.length * 7 + (((i + EVENTS.length * 7) % 7) ? 0 : EVENTS.length); }) }));
+    EVENTS.forEach((e, i) => add(3 + (i % 5) * 79, 97 + Math.floor(i / 5) * 12, 78, 11.4, e, { size: 5.5, kind: 'button', onPress: go(n => { n.kind = 'event'; n.variant = i + EVENTS.length * 7 + (((i + EVENTS.length * 7) % 7) ? 0 : EVENTS.length); }) }));
     add(3, 146, 394, 9, 'Hidden Rooms', { size: 7 });
     HIDDEN.forEach((h, i) => (['A', 'B'] as const).forEach((side, k) => add(3 + (i % 4) * 99 + k * 78 * (k ? 1 : 0), 157 + Math.floor(i / 4) * 15, k ? 19 : 77, 14, k ? 'B' : `${h} A`, { size: 5.5, kind: 'button', label: `${h} ${side}`, onPress: go(n => { n.kind = 'hidden'; n.hidden = h; n.side = side; }) })));
     add(3, 196, 196, 15, lab.free ? 'Free build: on' : 'Free build: off', { on: lab.free, kind: 'button', hint: 'On: unlimited parts. Off: the real rules, 5 random Charms and 5 sockets a room, and leftovers go to your Bag', onPress: act(() => { lab.free = !lab.free; if (game) game.free = lab.free; }) });
@@ -124,7 +124,7 @@ export function labItems(add: Add, v: LabView): void {
     foot ||= 'Visiting swaps a room on your current map for the one you pick.';
   }
   if (lab.tab === 'Scrambler') {
-    Object.keys(THEMES).forEach((name, i) => add(3 + (i % 4) * 99, 20 + Math.floor(i / 4) * 15, 97, 14, name, { size: 6, on: lab.talk?.about === name, kind: 'button', onPress: act(() => { lab.talk = startTalk(v.rng, name); }) }));
+    Object.keys(THEMES).forEach((name, i) => add(3 + (i % 5) * 79, 20 + Math.floor(i / 5) * 15, 78, 14, name, { size: 5.5, on: lab.talk?.about === name, kind: 'button', onPress: act(() => { lab.talk = startTalk(v.rng, name); }) }));
     lab.talk ??= startTalk(v.rng, 'Nyarlathotep');
     add(20, 82, 360, 88, [`${lab.talk.about}:`, '', ...wrap(lab.talk.line, 72)], { size: 7, kind: 'box' });
     add(60, 176, 130, 20, lab.talk.yes, { size: 6, label: `Agree: ${lab.talk.yes}`, color: '#9fd6a8', kind: 'button', hint: 'Agree: another line in the same mood', onPress: act(() => { lab.talk = agree(v.rng, lab.talk!); }) });

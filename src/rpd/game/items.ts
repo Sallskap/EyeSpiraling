@@ -163,7 +163,7 @@ const activeDef = (a: Held) => ACTIVES.find(d => d.key === a.key)!;
 export const activeTier = (a: Held) => a.tier ?? activeDef(a).tier;
 const activeRanks = (a: Held) => activeTier(a) - activeDef(a).tier;
 /** Each tier charges 8% faster and does more. */
-const need = (g: Game, a: Held) => { const d = activeDef(a), n = d.need * .92 ** activeRanks(a); return d.charge === 'time' ? n * Math.max(.4, 1 - .07 * pas(g, 'cell')) : Math.max(1, Math.round(n)); };
+export const need = (g: Game, a: Held) => { const d = activeDef(a), n = d.need * .92 ** activeRanks(a); return d.charge === 'time' ? n * Math.max(.4, 1 - .07 * pas(g, 'cell')) : Math.max(1, Math.round(n)); };
 /** What a carried active item says about itself. */
 export const activeText = (a: Held): string => { const k = activeRanks(a); return `${activeDef(a).text}${k ? `. Up ${k} tier${k > 1 ? 's' : ''}: stronger, and ${Math.round((1 - .92 ** k) * 100)}% quicker to charge` : ''}${activeTier(a) < 5 ? '. Another copy ranks it up' : ''}`; };
 /** Ready fraction, 0 to 1. */

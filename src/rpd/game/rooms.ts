@@ -10,6 +10,7 @@ import { DIRS, KIND, WAYS, addSideRoom, deal, makeDungeon, nodeOf, openFacing, o
 import { agePotions, addBundle, cashOut, curseCount, luck, mod, randomBundle, rollPaths, soulScale, spiritsFor, type Bundle, type Path } from './mods';
 import { CHARMS, seedParts, syncParts } from './parts';
 import { GEAR_SLOTS, furnish, type Dialog } from './npcs';
+import { giveBack } from './altars';
 import { openPachinko } from './pachinko';
 import { rollDrop, spill, sweep } from './drops';
 import { skill } from './skills';
@@ -63,18 +64,21 @@ function newBoard(g: Game, node: Node, fighting: boolean): void {
   // Whole sockets, still inside the range. Calm Rooms can hold one lone Gravity Well.
   const low = Math.ceil(n * rule.hexes[0]), high = Math.floor(n * rule.hexes[1]), wanted = clamp(Math.round(n * share), low, high);
   // Cthulhu's favours are paid for with one more Hex than the room would hold.
-  const hexes = fighting && node.kind !== 'game' ? wanted + (g.next.peek ? 1 : 0) : 0;
+  const hexes = fighting && node.kind !== 'game' ? Math.max(0, wanted + (g.next.peek ? 1 : 0) + (g.next.hexes ?? 0) + (g.vows.empty ? 1 : 0)) : 0;
   const charms = node.kind === 'game' ? 0 : fighting ? 3 : node.kind === 'calm' ? 1 : 0;
   seedParts(g, charms, hexes, node.kind === 'calm' ? ['speed', 'pad', ...(g.rng.next() < .35 ? ['well'] : [])] : []);
   // Run rules: five Charms and five sockets a room to build with.
   g.supply = { socket: 5 };
   const pool = CHARMS.filter(c => c.key !== 'circuit');
-  for (let i = 5 + skill(g, 'hand'); i > 0; i--) { const key = pool[Math.floor(g.rng.next() * pool.length)].key; g.supply[key] = (g.supply[key] ?? 0) + 1; }
+  const bare = fighting && !!g.vows.empty;
+  if (bare) g.vows.empty--;
+  for (let i = bare ? 0 : 5 + skill(g, 'hand') + (fighting ? g.next.charms ?? 0 : 0); i > 0; i--) { const key = pool[Math.floor(g.rng.next() * pool.length)].key; g.supply[key] = (g.supply[key] ?? 0) + 1; }
 }
 
 /* ------------------------------------------------------------ Levels */
 const plan = (g: Game): Plan => ({ hidden: mod(g, 'hollow') - mod(g, 'reinforced'), hits: 2 - mod(g, 'hairline') + mod(g, 'masonry'), rifts: 1.5 ** mod(g, 'patient') * (2 / 3) ** mod(g, 'fleeting'), revealed: mod(g, 'keen') > 0, bSide: mod(g, 'ab') > 0 });
 export function enterCalm(g: Game, level: number, size: Size = 'Tiny', keepMap = false, made?: Dungeon): void {
+  if (level !== g.level) delete g.vows.plain;
   Object.assign(g, { level, windUsed: false, beatUsed: false, here: undefined });
   if (keepMap && g.dungeon) deal(g.rng, g.dungeon, plan(g)); else g.dungeon = made ?? makeDungeon(g.rng, size, plan(g));
   if (pas(g, 'skeleton')) for (const n of g.dungeon.nodes.filter(x => x.kind === 'hidden').slice(0, up(g, 'skeleton') ? 9 : 1)) n.known = true;
@@ -104,6 +108,7 @@ function leave(g: Game): void {
 interface Saved { shape: Shape; board: PinballBoard; parts: Game['parts']; mounts: Set<number>; wares: Game['wares']; npcs: Game['npcs']; supply: Game['supply'] }
 
 export function enterNode(g: Game, id: number, force?: GoalKind, facing?: Way): void {
+  giveBack(g);
   leave(g);
   const node = nodeOf(g.dungeon, id), first = !node.seen, fighting = !KIND[node.kind].safe && !node.cleared;
   if (fighting && !node.frozen) agePotions(g);
@@ -132,6 +137,7 @@ export function enterNode(g: Game, id: number, force?: GoalKind, facing?: Way): 
   // Flood the Pegs and Greased Rails ride in on the next active room.
   if (g.buff.flood) for (const p of g.parts) if (p.spec.family === 'charm') p.coat = { type: 'Frost', until: 1e9 };
   if (g.buff.warm) g.shield = 1;
+  if (fighting && g.buff.frostbite) { g.ballStatus.frostbitten = 8; delete g.buff.frostbite; }
   if (g.buff.gift) { const l = randomLoot(g, 3); if (!give(g, l)) g.message = `Waiting for you: ${lootInfo(l).name}`; }
   if (first && fighting && !g.message) g.message = node.kind === 'boss' ? '' : g.goal!.text;
 }
@@ -169,7 +175,7 @@ export function choosePath(g: Game, i?: number): void {
 function setGoal(g: Game, node: Node, force?: GoalKind): void {
   const L = g.level, wave = Math.min(7, 2 + Math.floor((L - 1) / 2) + (g.world - 1) * 2 + (g.depth > 2 ? 1 : 0));
   g.waves = 0;
-  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; summon(g, boss, .75, .26, true); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
+  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; const f = summon(g, boss, .75, .26, true); if (g.vows.toast) f.hp = Math.ceil(f.hp * .85); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
   if (node.kind === 'game') { if (node.variant % 2) setupChess(g); else rackPool(g); return; }
   const kind = force ?? (node.kind === 'trap' ? (g.rng.next() < .5 ? 'targets' : 'survive') : node.kind === 'gauntlet' || node.kind === 'trial' ? 'kill' : (['kill', 'kill', 'kill', 'kill', 'score', 'score', 'targets', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 9)]);
   begin(g, kind, wave);
@@ -278,7 +284,9 @@ export function finishRoom(g: Game): void {
   g.here.cleared = true;
   if (g.trial && !g.failed) { g.spirits++; g.note += `${g.note ? '. ' : ''}Trial passed: +1 Spirit`; }
   if (boss) {
-    const pay = spiritsFor(g, ++g.bossesBeaten);
+    const pay = Math.max(0, spiritsFor(g, ++g.bossesBeaten) - (g.vows.toast ? 1 : 0));
+    if (g.vows.tide) { g.souls += g.vows.tide; g.note += `${g.note ? '. ' : ''}The tide pays back ${g.vows.tide} Souls`; }
+    delete g.vows.tide; delete g.vows.toast;
     g.spirits += pay; g.note += `${g.note ? '. ' : ''}+${pay} Spirit${pay === 1 ? '' : 's'}`;
     if (mod(g, 'forge')) { const gear = [g.main, ...g.sides.filter(x => x !== null)].sort((a, b) => a.tier - b.tier)[0]; gear.tier = Math.min(5, gear.tier + 1); }
     // Each way down has its own boss waiting. Bosses already beaten are earlier in the order.

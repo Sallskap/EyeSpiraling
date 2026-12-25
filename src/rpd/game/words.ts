@@ -25,6 +25,13 @@ export const THEMES: Record<string, Pool> = {
   'The Skill Shot': pool('target arrow ring angle breath thread bullseye feather string moment / lands misses whistles waits lines whispers aims settles / narrow clean steady single perfect held impossible'),
   'The Haunted Table': pool('candle draught chair hand cupboard knock planchette veil portrait guest / tilts moans lingers taps leans rattles weeps rearranges / cold empty watched crooked draughty uninvited faded'),
   'The Static Room': pool('static mirror whisper door teeth payphone receiver channel hallway wallpaper / rings blinks watches answers buzzes dials hisses repeats / wrong wet flickering unplugged dead backwards familiar'),
+  'The Motherless Cradle': pool('cradle eggshell nurse nest yolk bonnet twin blanket rattle womb / hatches nurses rocks swaddles splits hums broods doubles / motherless doubled warm unborn speckled hushed small tender'),
+  'The Drowned Font': pool('basin fathom seat ripple faucet puddle chapel sponge drain minnow / leans swallows fills drips waits soaks gurgles sinks / brimming patient drowned clear deep courteous cold level'),
+  'The Blind Press': pool('press piston tray rivet stencil shift foreman stamp thumb conveyor / stamps counts presses punches measures clocks flattens repeats / oiled exact blind punctual flat identical unattended warm'),
+  'The Unlit Stage': pool('curtain understudy script audience spotlight prompter mask applause balcony act / rehearses bows forgets enters whispers applauds overacts exits / tattered applauded unlit second breathless rehearsed painted late'),
+  'The Tide Scale': pool('anchor ballast pan scale kelp debt sailor pebble ledger moon / hauls sinks balances weighs lends drags settles returns / salted heavy even iron owed black level sunken'),
+  'The Smiling Till': pool('receipt clause till signature coupon refund face counter penny customer / grins haggles rings signs charges itemizes winks refunds / priced polite blank final smiling overdue valued fine'),
+  'The Long Table': pool('chair homecoming gravy cousin seventh candle toast photograph doorbell leftover / remembers passes carves embraces waits gathers toasts saves / seventh warm fond missing familiar crowded late empty'),
 };
 
 export interface Weighted { pool: Pool; weight: number }

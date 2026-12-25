@@ -73,7 +73,9 @@ export function mapItems(add: Add, g: Game, images: Map<string, HTMLImageElement
 /** Settings: show every name straight away. */
 export const speech = { plain: false };
 /** Whether something on offer should show what it is: you are pointing at it, or riddles are off. */
-export const told = (g: Game, pointed: boolean): boolean => speech.plain || pointed && !mod(g, 'scrambler');
+export const told = (g: Game, pointed: boolean): boolean => plainly(g) || pointed && !mod(g, 'scrambler');
+/** Riddles are off for good in the settings, or for this level with a ticket from the Unlit Stage. */
+export const plainly = (g: Game): boolean => speech.plain || !!g.vows.plain;
 export function dialogItems(add: Add, g: Game, act: (run: () => void) => () => void, over?: string): void {
   const d = g.dialog as Dialog, open = !!d.secret && told(g, d.options.some(o => o.label === over)), rows = d.options.length, long = rows <= 5 && d.options.some(o => (o.off ?? o.hint ?? '').length > 74), row = rows > 6 ? 17 : long ? 27 : 20;
   const w = 340, box = d.input ? 20 : 0, rest = 24 + box + rows * row + (d.talk ? 17 : 0) + 20;
@@ -175,12 +177,16 @@ export function infoItems(add: Add, g: Game, act: (run: () => void) => () => voi
     for (const m of activeMods(g)) rows.push({ name: `${m.mod.name}${m.n > 1 ? ` x${m.n}` : ''}`, text: `${KINDS[m.mod.kind][0]}. ${m.mod.text}${m.cancelled ? '. Cancelled out by its opposite' : ''}`, color: KINDS[m.mod.kind][1], off: m.cancelled });
     if (g.core) rows.push({ name: `Reforged core x${g.core}`, text: 'Dagon: your ball hits harder and bounces further', color: '#7ee0c8' });
     if (g.scars) rows.push({ name: `Signed away x${g.scars}`, text: `${g.scars} fewer max Heart${g.scars > 1 ? 's' : ''}, for good`, color: '#ff9d8a' });
+    if (g.vows.empty) rows.push({ name: 'Empty hands', text: `No Charms dealt and 1 extra Hex for ${g.vows.empty} more fight${g.vows.empty > 1 ? 's' : ''}`, color: '#ff9d8a' });
+    if (g.vows.tide) rows.push({ name: 'Lent to the tide', text: `Beat this level's boss for ${g.vows.tide} Souls. A shattered ball takes 10 off`, color: '#7ee0c8' });
+    if (g.vows.toast) rows.push({ name: 'A glass raised', text: 'This boss starts with 15% of its health gone, and pays 1 fewer Spirit', color: '#7ee0c8' });
+    if (g.vows.plain) rows.push({ name: 'Ticket stub', text: 'No riddles for the rest of this level', color: '#7ee0c8' });
     empty = 'No Blessings or Jinxes on this level. The path you pick after a boss brings them.';
   } else if (state.tab === 'room') {
     if (g.goal) rows.push({ name: 'Objective', text: g.goal.text, color: '#ffe08a' });
     if (g.trial) rows.push({ name: 'Trial', text: TRIAL_TEXT[g.trial], color: '#ffe08a' });
-    const BUFF: Record<string, string> = { chip: 'Weapons 25% faster', coolant: 'Weapon cooldowns 25% shorter', warm: 'Shielded against the first crack', tonic: 'Bouncier everything', lantern: 'Ink and darkness cannot touch you', midas: 'Double Souls', token: 'Pick 2 rewards', flood: 'Charms lend Frost', sponge: 'Soaks up the next Hex hit', peek: 'One extra Hex', grease: 'Faster ball', weighty: 'You shove harder', haunt: 'Something keeps touching the ball', gift: 'Something was left for you' };
-    for (const [set, when] of [[g.buff, 'This room'], [g.next, 'Next fight']] as const) for (const k of Object.keys(set)) if (BUFF[k]) rows.push({ name: when, text: BUFF[k], color: '#7ee0c8' });
+    const BUFF: Record<string, string> = { charms: 'Extra Charms to place', frostbite: 'Your ball starts Frostbitten', chip: 'Weapons 25% faster', coolant: 'Weapon cooldowns 25% shorter', warm: 'Shielded against the first crack', tonic: 'Bouncier everything', lantern: 'Ink and darkness cannot touch you', midas: 'Double Souls', token: 'Pick 2 rewards', flood: 'Charms lend Frost', sponge: 'Soaks up the next Hex hit', peek: 'One extra Hex', grease: 'Faster ball', weighty: 'You shove harder', haunt: 'Something keeps touching the ball', gift: 'Something was left for you' };
+    for (const [set, when] of [[g.buff, 'This room'], [g.next, 'Next fight']] as const) for (const k of Object.keys(set)) if (k === 'hexes' && set[k]) rows.push({ name: when, text: `${Math.abs(set[k])} ${set[k] > 0 ? 'more' : 'fewer'} Hex${Math.abs(set[k]) > 1 ? 'es' : ''}`, color: set[k] > 0 ? '#ff9d8a' : '#7ee0c8' }); else if (BUFF[k]) rows.push({ name: when, text: BUFF[k], color: '#7ee0c8' });
     if (g.bonusHeart) rows.push({ name: 'Next fight', text: `+${g.bonusHeart} Heart`, color: '#7ee0c8' });
     if (g.extraFoes) rows.push({ name: 'Next fight', text: `${g.extraFoes} extra enemies`, color: '#ff9d8a' });
     for (const s of STATUSES) if (g.ballStatus[s.key] > 0) rows.push({ name: `Ball: ${s.name}`, text: `${s.ball}. ${g.ballStatus[s.key].toFixed(0)}s left`, color: '#ff9d8a' });

@@ -106,6 +106,7 @@ export function loseHeart(g: Game, why: string): void {
     g.hearts -= 1;
     g.cracks = 0; // Any Heart loss gives a clean ball.
     g.unhurt = false; g.cracked = true;
+    if (why === 'Ball shattered' && g.vows.tide) g.vows.tide = Math.max(0, g.vows.tide - 10);
     if (why === 'Drained' && mod(g, 'hungry')) g.extraFoes = Math.min(4, g.extraFoes + 2);
     g.message = why;
     if (g.hearts <= 0 && pas(g, 'heartbeat') && !g.beatUsed) { g.beatUsed = true; g.hearts = Math.min(2, maxHearts(g)); g.hexes = []; g.bullets = []; g.zones = []; g.message = 'A second heartbeat'; }
@@ -173,7 +174,7 @@ export function startGame(config: Config): Game {
     character: config.character, world: config.world, level: config.level, rng, bossOrder, cracks: 0, ballTier: earned,
     main: { id: config.main, tier: earned },
     sides: [0, 1].map(i => { const id = config.sides[i]; return id === null || id === undefined ? null : { id, tier: Math.max(SIDE_WEAPONS[id].start, earned) }; }),
-    parts: [], nextPart: 1, souls: 0, mods: {}, lab: config.lab ?? {}, bundles: (config.bundles ?? [[], [], [], [], []]).map(list => list.map(b => ({ ...b, tags: { ...b.tags } }))), paths: [],
+    parts: [], nextPart: 1, souls: 0, mods: {}, sworn: {}, vows: {}, lab: config.lab ?? {}, bundles: (config.bundles ?? [[], [], [], [], []]).map(list => list.map(b => ({ ...b, tags: { ...b.tags } }))), paths: [],
     corruption: 0, spirits: 0, bossesBeaten: 0, bonusHeart: 0, depth: 0, open: [], gear: [], core: 0, scars: 0, actives: [null, null, null], passives: {}, tab: [], buff: {}, next: {}, guard: 0, banked: 0, pings: 0, ratchet: 0, cored: 0, supply: {}, free: config.free ?? true, skills: config.skills ?? {}, earned: 0, purse: 0, facing: 'north', extraFoes: 0, kills: 0, seen: {}, note: '', ballStatus: noStatus(), power: .5, charge: 0, launchPower: 1, pointer: { x: .75, y: .2 }, still: { x: 0, y: 0, t: 0 },
   } as unknown as Game;
   startKit(g);

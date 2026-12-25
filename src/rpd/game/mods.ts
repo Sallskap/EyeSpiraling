@@ -61,7 +61,7 @@ export const runMod = (key: string): RunMod => RUN_MODS.find(m => m.key === key)
 export const runCap = (m: RunMod) => m.kind === 'blessing' || m.kind === 'jinx' ? 3 : 1;
 export type Stacks = Record<string, number>;
 /** Level, Lab, and anything a Wildcard ball switched on for a moment. */
-const stacks = (g: Game, key: string) => (g.mods[key] ?? 0) + (g.lab[key] ?? 0) + (g.buff[`mod:${key}`] ? 1 : 0);
+const stacks = (g: Game, key: string) => (g.mods[key] ?? 0) + (g.lab[key] ?? 0) + (g.sworn[key] ?? 0) + (g.buff[`mod:${key}`] ? 1 : 0);
 /** Stacks left after its opposite cancels it out. */
 export function mod(g: Game, key: string): number {
   const own = stacks(g, key);

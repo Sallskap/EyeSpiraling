@@ -14,7 +14,7 @@ export const lastHeart = (g: Game): boolean => costsHeart(g) && g.hearts <= 1 &&
 /** The run exactly as it was left: same room, same ball state, nothing charged for yet. */
 function rebuild(text: string): { g: Game; flying: boolean } {
   const { game, board, flying, rerolls } = decode(text) as Snapshot;
-  const g = { later: [], effects: [], shots: [], bullets: [], zones: [], echoes: [], trail: [], ghosts: [], build: {}, ...game } as Game;
+  const g = { later: [], effects: [], shots: [], bullets: [], zones: [], echoes: [], trail: [], ghosts: [], build: {}, sworn: {}, vows: {}, ...game } as Game;
   g.table = new PinballWidget(50_000, board, g.rng);
   for (const f of g.foes) { f.dashes = []; f.pull = 0; f.bond = undefined; }
   // Rooms you walked out of keep their own shelves and people.

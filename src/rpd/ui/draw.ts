@@ -16,7 +16,7 @@ import { CORNERS, confine, entry, rebound } from '../game/shape';
 import { POCKETS } from '../game/gamerooms';
 import { priceTag } from '../game/npcs';
 import { alias } from '../game/clues';
-import { speech } from './overlays';
+import { plainly } from './overlays';
 import { pas, up } from '../game/items';
 import { mod, tag } from '../game/mods';
 import { STATUSES } from '../game/status';
@@ -219,7 +219,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const e of g.echoes) { disc(e.x, e.y, .02, '#b9a8ff'); icon(BALLS[g.ball].icon, e.x, e.y, .035, .7); }
   for (const p of g.pickups) if (!p.loot) { disc(p.x, p.y, .011, '#7ee0c8'); disc(p.x, p.y, .006, '#eafff8'); }
   // Real loot sits on a lit plate in its tier's colour.
-  for (const p of g.pickups) if (p.loot) { const d = dropInfo(p.loot, g), y = p.y + Math.sin(g.time * 4 + p.x * 9) * .006, c = TIER[d.tier]; disc(p.x, y, .042 + Math.sin(g.time * 5) * .004, c + '44'); disc(p.x, y, .03, '#d8dfe8'); circle(p.x, y, .03, c, 2); icon(d.icon, p.x, y, .046); text(speech.plain ? d.name : alias(`${g.level}${d.name}`, d.text), p.x, y + .052, c, 4.5); }
+  for (const p of g.pickups) if (p.loot) { const d = dropInfo(p.loot, g), y = p.y + Math.sin(g.time * 4 + p.x * 9) * .006, c = TIER[d.tier]; disc(p.x, y, .042 + Math.sin(g.time * 5) * .004, c + '44'); disc(p.x, y, .03, '#d8dfe8'); circle(p.x, y, .03, c, 2); icon(d.icon, p.x, y, .046); text(plainly(g) ? d.name : alias(`${g.level}${d.name}`, d.text), p.x, y + .052, c, 4.5); }
   if (g.disc) { const d = g.disc; disc(d.x, d.y, d.r + .008, '#1a1030'); circle(d.x, d.y, d.r + .008, '#b07bff', 2); icon(d.icon, d.x, d.y, d.r * 2, 1, g.time * 6); }
 
   if (g.pachinko) {

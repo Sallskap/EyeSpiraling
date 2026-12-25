@@ -13,6 +13,8 @@ import { collect, loneTag } from './drops';
 import { skill } from './skills';
 import { CHARMS, HEXES, socketsText } from './parts';
 import { alias, clues, ramble } from './clues';
+import { altarDialog } from './altars';
+import { ALTARS, ALTAR_NAMES, isAltar } from './altarTexts';
 import { THEMES, generatedName, speak, startTalk, type Talk } from './words';
 
 export interface Choice { label: string; hint?: string; /** Why it cannot be picked. */ off?: string; run: (g: Game) => void; /** Always shown by name. */ plain?: boolean }
@@ -30,7 +32,7 @@ export function buyer(s: Sale): Ware['buy'] {
     case 'potion': return h => { addBundle(h, 4, s.bundle); return ''; };
   }
 }
-const sells = (sale: Sale) => ({ sale, buy: buyer(sale) });
+export const sells = (sale: Sale) => ({ sale, buy: buyer(sale) });
 export interface Npc extends Point { who: string; icon: string; vx: number; vy: number; wander: boolean; quiet: boolean; at: number; open: (g: Game) => Dialog }
 
 export const PATRON: Record<string, string> = { Nyarlathotep: '1F576', Cthulhu: '1F991', GodMachine: '1F916', Dagon: '1F420', Hastur: '1F3AD', Lilith: '1F987' };
@@ -45,11 +47,11 @@ export function pick(g: Game, c: Choice): void { const was = g.dialog; if (c.off
   if (g.dialog === was) g.dialog = undefined;
 }
 const patron = (g: Game, who: string, options: Choice[], leave = 'Leave'): Dialog => { const talk = startTalk(g.rng, who); return { who, icon: PATRON[who], line: talk.line, talk, options, leave }; };
-const pay = (g: Game, n: number): boolean => { if (g.souls < n) return false; g.souls -= n; return true; };
-const afford = (g: Game, n: number) => g.souls < n ? `Needs ${n} Souls` : undefined;
+export const pay = (g: Game, n: number): boolean => { if (g.souls < n) return false; g.souls -= n; return true; };
+export const afford = (g: Game, n: number) => g.souls < n ? `Needs ${n} Souls` : undefined;
 const tierUp = (g: Game, pickBall = false): string => { const gear = [g.main, ...g.sides.filter(s => s !== null)].filter(s => s.tier < 5).sort((a, b) => a.tier - b.tier)[0]; if (pickBall || !gear) { g.ballTier = Math.min(5, g.ballTier + 1); return 'Your ball ranks up'; } gear.tier++; return `A weapon reaches ${TIERS[gear.tier]}`; };
-const scar = (g: Game) => { g.scars++; g.hearts = Math.min(g.hearts, maxHearts(g)); };
-const curse = (g: Game, rooms = 1): Bundle => { const list = TAGS.filter(t => t.curse && !t.needs && t.tier < 3); return makeBundle(g.rng, { [list[Math.floor(g.rng.next() * list.length)].key]: 1 }, undefined, rooms); };
+export const scar = (g: Game) => { g.scars++; g.hearts = Math.min(g.hearts, maxHearts(g)); };
+export const curse = (g: Game, rooms = 1): Bundle => { const list = TAGS.filter(t => t.curse && !t.needs && t.tier < 3); return makeBundle(g.rng, { [list[Math.floor(g.rng.next() * list.length)].key]: 1 }, undefined, rooms); };
 const greyed = (g: Game) => { addBundle(g, 4, curse(g)); };
 
 /* ------------------------------------------------------------- Stock */
@@ -59,7 +61,7 @@ export function priceOf(g: Game, base: number): number {
 }
 const lootWare = (g: Game, l: Exclude<Loot, { kind: 'bundle' }>, base = 1): Omit<Ware, 'x' | 'y' | 'at'> => { const i = lootInfo(l); return { icon: i.icon, name: i.name, text: i.text, tier: i.tier, price: base ? priceOf(g, PRICE[i.tier] * base * (l.kind === 'consumable' ? .8 : 1.3)) : 0, ...sells({ kind: 'loot', loot: l }) }; };
 /** Put goods on the room's own pegs, spread out. */
-function lay(g: Game, list: Omit<Ware, 'x' | 'y' | 'at'>[]): void {
+export function lay(g: Game, list: Omit<Ware, 'x' | 'y' | 'at'>[]): void {
   const pegs = g.table.board.attachmentPoints.map(s => ({ x: s.x * 1.5, y: s.y })).filter(p => !g.npcs.some(n => !n.wander && dist(n, p) < .05)).sort((a, b) => a.y - b.y || a.x - b.x);
   // Shops with more goods than pegs squeeze the rest onto open felt.
   for (let i = 0; pegs.length < list.length && i < 300; i++) { const p = { x: .28 + g.rng.next() * .9, y: .16 + g.rng.next() * .42 }; if (pegs.every(q => dist(p, q) > .1) && g.npcs.every(n => dist(n, p) > .12)) pegs.push(p); }
@@ -148,7 +150,7 @@ export type Gear = { kind: 'side'; id: number; tier?: number; bundles?: Bundle[]
 export const GEAR_SLOTS = 10;
 export const gearName = (it: Gear) => it.kind === 'side' ? SIDE_WEAPONS[it.id].name : it.kind === 'main' ? CHARACTERS[it.who].mains[it.id].name : it.kind === 'ball' ? `${BALLS[it.id].name} ball` : it.bundle.name;
 export const tagList = (b: Bundle) => Object.entries(b.tags).map(([k, n]) => `${tagDef(k).name}${n > 1 ? ` x${n}` : ''}`).join(', ');
-const keep = (item: Gear) => (g: Game): string => { if (g.gear.length >= GEAR_SLOTS) return 'The Equipment Tab is full'; g.gear.push(item); return ''; };
+export const keep = (item: Gear) => (g: Game): string => { if (g.gear.length >= GEAR_SLOTS) return 'The Equipment Tab is full'; g.gear.push(item); return ''; };
 /** Enchantments add their price; every Curse takes some off. */
 export const bundlePrice = (b: Bundle) => Math.max(2, Object.entries(b.tags).reduce((n, [k, v]) => n + (tagDef(k).curse ? -.45 : .75) * PRICE[tagDef(k).tier] * v, 0));
 const bundleWare = (g: Game, b: Bundle, free = false): Omit<Ware, 'x' | 'y' | 'at'> => ({ icon: Object.keys(b.tags).some(k => tagDef(k).curse) ? '1F4DC' : '2728', name: b.name, text: tagList(b), tier: b.tier, price: free ? 0 : priceOf(g, bundlePrice(b)), ...sells({ kind: 'gear', item: { kind: 'bundle', bundle: b } }) });
@@ -166,7 +168,7 @@ function stockForge(g: Game): void {
 }
 function forge(g: Game): void { npc(g, 'GodMachine', false, godMachine); npc(g, 'Dagon', true, dagonForge); stockForge(g); g.reroll = h => stockForge(h); }
 export const godMachine = (g: Game): Dialog => ({ plain: true, ...patron(g, 'GodMachine', [...(g.gear.length ? g.gear.slice(0, 8).map((it, i): Choice => ({ label: `Strike: ${gearName(it)}`, hint: gearHint(it), run: h => strike(h, i) })) : [{ label: 'Nothing in your Equipment Tab', off: 'Buy something from the forge first', run: () => undefined }]), { label: 'Open a bundle slot', hint: 'One more bundle fits on an item, for good. Costs Souls and a Curse', run: h => { h.dialog = claspDialog(h); } }]) });
-const wornNames = (g: Game): string[] => [CHARACTERS[g.character].mains[g.main.id].name, ...g.sides.map(s => s ? SIDE_WEAPONS[s.id].name : ''), `${BALLS[g.ball].name} ball`];
+export const wornNames = (g: Game): string[] => [CHARACTERS[g.character].mains[g.main.id].name, ...g.sides.map(s => s ? SIDE_WEAPONS[s.id].name : ''), `${BALLS[g.ball].name} ball`];
 /** Take on a Curse and pay a few Souls for a fourth, then a fifth, bundle slot. */
 export function claspDialog(g: Game): Dialog {
   return { who: 'GodMachine', icon: PATRON.GodMachine, plain: true, line: 'More room for more weight.', leave: 'Not now', options: wornNames(g).flatMap((n, slot): Choice[] => {
@@ -278,19 +280,20 @@ function treasure(g: Game): void {
 
 /* ------------------------------------------------------------ Events */
 const STORIES = ['The Cracked Shrine', 'The Loaded Table', 'The Quiet Workbench', 'The Melting Pot', 'The Static Room', 'The Skill Shot', 'The Haunted Table'] as const;
-export const EVENTS = [...STORIES, 'Nyarlathotep', 'GodMachine', 'Hastur', 'Dagon', 'Cthulhu', 'Lilith'] as const;
+export const EVENTS = [...STORIES, 'Nyarlathotep', 'GodMachine', 'Hastur', 'Dagon', 'Cthulhu', 'Lilith', ...ALTAR_NAMES] as const;
 const isMini = (g: Game, node: Node) => !!node.mini || g.world > 1 && node.variant % 7 === 0;
 function event(g: Game, node: Node): void {
-  const name = EVENTS[node.variant % EVENTS.length];
+  // The Long Table is the last on the list, and only set from World 2.
+  const name = EVENTS[node.variant % (EVENTS.length - (g.world > 1 ? 0 : 1))];
   // World 2 and later can hide a Miniboss Room behind the question mark.
   if (isMini(g, node)) { npc(g, 'GodMachine', false, miniboss); g.dialog = miniboss(); return; }
   npc(g, name, false, h => talkTo(h, name));
-  g.npcs[0].icon = PATRON[name] ?? STORY_ICON[name];
+  g.npcs[0].icon = isAltar(name) ? ALTARS[name].icon : PATRON[name] ?? STORY_ICON[name];
   g.dialog = talkTo(g, name);
 }
 const talkTo = (h: Game, name: string) => h.here.used ? spent(h) : eventDialog(h, name);
 const STORY_ICON: Record<string, string> = { 'The Cracked Shrine': '26EA', 'The Loaded Table': '1F3B2', 'The Quiet Workbench': '1F6E0', 'The Melting Pot': '2697', 'The Static Room': '1F4DE', 'The Skill Shot': '1F3AF', 'The Haunted Table': '1F56F' };
-export const EVENT_ICONS = ['1F56F', '26EA', '1F6E0', '1F4DE', '1F576', '1F916', '1F420', '1F987'];
+export const EVENT_ICONS = ['1F56F', '26EA', '1F6E0', '1F4DE', '1F576', '1F916', '1F420', '1F987', ...Object.values(ALTARS).map(a => a.icon)];
 const spent = (g: Game): Dialog => ({ who: 'Quiet', icon: FX.dial, line: speak(g.rng, [{ pool: THEMES['The Static Room'], weight: 2 }]), options: [], leave: 'Move on' });
 const miniboss = (): Dialog => ({ who: 'Miniboss Room', icon: '1F480', line: `Five old bosses remember you. ${ramble('five', 'boss damage')}`, options: [{ label: 'Fight all five', hint: 'Bosses from World 1, at this level. Pays a Legendary item and 5 Spirits', run: h => { h.here.used = true; begin(h, 'kill', 0, w => { w.spirits += 5; const l = randomLoot(w, 4); w.message = give(w, l) || `Won ${lootInfo(l).name}`; endEvent(w, { risky: true }); }); for (let i = 0; i < 5; i++) { const b = summon(h, BOSSES[(h.here.variant + i * 2) % 12], .35 + i * .19, .18 + (i % 2) * .16, true); b.hp = b.maxHp = Math.ceil(b.maxHp * .45); } } }], leave: 'Slip away' });
 function eventOffers(g: Game, name: string): Dialog {
@@ -368,7 +371,7 @@ function hidden(g: Game, node: Node): void {
 /** Offers are fixed by the room, so walking off and coming back never rerolls them. */
 function steady<T>(g: Game, make: () => T): T { const was = g.rng; g.rng = new SeededRng(`${g.level}-${g.here.id}-${g.here.variant}-${g.rerolls}-${g.pot}-${g.forged}`); const out = make(); g.rng = was; return out; }
 export function hiddenDialog(g: Game): Dialog { return steady(g, () => hiddenOffers(g)); }
-export function eventDialog(g: Game, name: string): Dialog { return steady(g, () => eventOffers(g, name)); }
+export function eventDialog(g: Game, name: string): Dialog { return steady(g, () => isAltar(name) ? altarDialog(g, name) : eventOffers(g, name)); }
 function hiddenOffers(g: Game): Dialog {
   const node = g.here, A = node.side === 'A', name = node.hidden!, done = (h: Game) => { h.here.used = true; portal(h); };
   const flip: Choice[] = mod(g, 'ab') ? [{ label: `Pull the lever: ${A ? 'B' : 'A'}-Side`, run: h => { h.here.side = A ? 'B' : 'A'; h.dialog = hiddenDialog(h); } }] : [];

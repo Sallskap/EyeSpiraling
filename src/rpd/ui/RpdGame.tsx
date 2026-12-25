@@ -10,7 +10,7 @@ import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
 import { saveRun, takeRun } from '../game/resume';
 import { doorAt, doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
 import { CHESS_ICONS } from '../game/gamerooms';
-import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, rewardLabel, speech, told, type InfoTab } from './overlays';
+import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, plainly, rewardLabel, speech, told, type InfoTab } from './overlays';
 import { skillItems, quitItems, settingItems } from './menus';
 import { SKILLS, loadProfile, payThreshold, saveProfile, type Profile } from '../game/skills';
 import { abilityDown, abilityMove, abilityUp } from '../game/abilities';
@@ -81,6 +81,8 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       if (g) {
         const b = banked.current, p = saved.current;
         if (g.spirits > b.spirits) { p.spirits += g.spirits - b.spirits; b.spirits = g.spirits; saveProfile(p); }
+        // Spirits spent in a run come out of the bank they already went into.
+        if (g.spirits < b.spirits) { p.spirits = Math.max(0, p.spirits - (b.spirits - g.spirits)); b.spirits = g.spirits; saveProfile(p); }
         const paid = payThreshold(p, g.character, g.earned, b.paid);
         if (paid) { b.paid = 1; saveProfile(p); g.note = `${paid.goal} Souls in one run: +${paid.spirits} Spirits`; g.message = g.note; }
       }
@@ -212,7 +214,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const canBuild = building(g);
     // Point at something lying on the board to hear about it.
     const spot = g.pointer, ware = g.phase !== 'fight' ? g.wares.find(w => Math.hypot(w.x - spot.x, w.y - spot.y) < .045) : undefined, loot = g.pickups.find(p => p.loot && Math.hypot(p.x - spot.x, p.y - spot.y) < .05);
-    const seen = loot ? dropInfo(loot.loot!, g) : undefined, gossip = seen ? `${seen.name}. ${seen.text}` : ware ? speech.plain ? `${ware.name}. ${ware.text}` : `"${clues(`${g.level}-${g.here.id}-${ware.name}`, ware.text)}" Click for a closer look.` : undefined;
+    const seen = loot ? dropInfo(loot.loot!, g) : undefined, gossip = seen ? `${seen.name}. ${seen.text}` : ware ? plainly(g) ? `${ware.name}. ${ware.text}` : `"${clues(`${g.level}-${g.here.id}-${ware.name}`, ware.text)}" Click for a closer look.` : undefined;
     if (canBuild) {
       // Build mode: every Charm, every Hex, and personal sockets.
       const help = items.current[hover.current]?.hint ?? (g.message || (g.build.pick ? `${g.build.pick.spec.name}, ${socketsText(g.build.pick.spec)}: ${g.build.pick.spec.hint}${!canTurn(g.build.pick) ? '' : g.build.pick.spec.span === 2 ? ' Drag either end to another socket. Your own square sockets come along.' : ' Drag the handle to turn it.'}` : g.build.key === 'socket' ? 'Click open board space to add a personal socket' : g.build.key ? `${partSpec(g.build.key).name}, ${socketsText(partSpec(g.build.key))}: click a glowing socket${partSpec(g.build.key).span === 2 ? ', then a second' : ''}` : g.pachinko ? 'Bend the way down: place Charms on open pegs, then drop the ball when it swings where you want it.' : g.phase === 'fight' ? 'Build: pick a part, then a socket. Then launch.' : 'Doors are open. Shoot the ball through one, or click it. You can build here too.'));
