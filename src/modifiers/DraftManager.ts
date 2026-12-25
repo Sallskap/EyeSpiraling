@@ -86,7 +86,7 @@ export class DraftManager implements IShopDraftStub {
   get boonRerollCost(): number {
     const bankruptcyStacks = this.hazardInventory.filter(item => item.id === 'SOUL_BANKRUPTCY').length;
     const volatileMultiplier = Math.max(1, this.hazardInventory.filter(item => item.id === 'VOLATILE_DECK').length);
-    const multiplier = Math.max(1, bankruptcyStacks * volatileMultiplier);
+    const multiplier = 1 + bankruptcyStacks * volatileMultiplier;
     if (this.nyaRcolepticShopOpen) return this.nyaBoonRerollPrice * multiplier;
     if (this.freeBoonRerolls > 0) return 0;
     return this.boonRerollPrice * multiplier;
@@ -420,8 +420,10 @@ export class DraftManager implements IShopDraftStub {
     else if (this.hazardUnlocksOffers(id)) this.refreshBoonOffers();
   }
   addRandomTemporaryHazards(count: number, roundId: string): void {
-    const pool = BLIGHT_CATALOG.filter(item => item.temporary);
-    for (let index = 0; index < count && pool.length; index += 1) this.addTemporaryHazardToInventory(this.rng.pick(pool).id, roundId);
+    for (let index = 0; index < count; index += 1) {
+      const pool = this.usefulBlights(item => !!item.temporary);
+      if (pool.length) this.addTemporaryHazardToInventory(this.rng.pick(pool).id, roundId);
+    }
   }
   addTemporarySynergies(count: number, roundId: string, tripleVolatileDeck = false): readonly string[] {
     const candidates = [...SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')];
@@ -443,8 +445,15 @@ export class DraftManager implements IShopDraftStub {
     return picked;
   }
   addRandomPermanentHazards(count: number): void {
-    const pool = BLIGHT_CATALOG.filter(item => !item.temporary && item.id !== 'FOOL_S_BLIGHT');
-    for (let index = 0; index < count && pool.length; index += 1) this.addHazardToInventory(this.rng.pick(pool).id);
+    for (let index = 0; index < count; index += 1) {
+      const pool = this.usefulBlights(item => !item.temporary && item.id !== 'FOOL_S_BLIGHT');
+      if (pool.length) this.addHazardToInventory(this.rng.pick(pool).id);
+    }
+  }
+  /** Blights that can do something in this run and are not already at their limit. */
+  private usefulBlights(wanted: (item: IHazardModifier) => boolean): readonly IHazardModifier[] {
+    const active = this.inventory().hazards, context = this.modifierEligibilityContext();
+    return BLIGHT_CATALOG.filter(item => wanted(item) && isModifierEligible(item, context) && active.filter(owned => owned.id === item.id).length < this.hazardStackLimit(item.id));
   }
   removeTemporaryHazardForIntruder(intruderId: string): void {
     let clearedCount = 0;

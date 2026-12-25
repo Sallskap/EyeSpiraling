@@ -83,10 +83,12 @@ export class CultMechanicRuntime implements CultMechanic {
   }
   targetHit(targetId: string, extraRequiredHits = 0, extraPops = 0): { cleared: boolean; souls: number; bubble: boolean; bubbleOpacity: number } {
     if (this.cult !== 'CTHULHU') return { cleared: true, souls: 0, bubble: false, bubbleOpacity: 0 };
-    const hits = (this.targetHits.get(targetId) ?? 0) + 1 + Math.max(0, extraPops);
+    const required = GAME_CONFIG.girlyPop.hitsToClearPerTarget + Math.max(0, extraRequiredHits), before = this.targetHits.get(targetId) ?? 0;
+    const hits = before + 1 + Math.max(0, extraPops);
     this.targetHits.set(targetId, hits);
-    const required = GAME_CONFIG.girlyPop.hitsToClearPerTarget + Math.max(0, extraRequiredHits);
-    return { cleared: hits >= required, souls: GAME_CONFIG.girlyPop.soulsPerHit * (1 + Math.max(0, extraPops)), bubble: hits === 1, bubbleOpacity: extraRequiredHits > 0 ? hits >= required ? 1 : Math.min(0.9, hits * 0.1) : hits === 1 ? 1 : 0 };
+    // Only layers that were really there pay out.
+    const popped = Math.max(1, Math.min(required, hits) - before);
+    return { cleared: hits >= required, souls: GAME_CONFIG.girlyPop.soulsPerHit * popped, bubble: hits === 1, bubbleOpacity: extraRequiredHits > 0 ? hits >= required ? 1 : Math.min(0.9, hits * 0.1) : hits === 1 ? 1 : 0 };
   }
   primeTargetForShallows(targetId: string, extraRequiredHits = 0): void {
     if (this.cult === 'CTHULHU') this.targetHits.set(targetId, Math.max(0, GAME_CONFIG.girlyPop.hitsToClearPerTarget + Math.max(0, extraRequiredHits) - 1));

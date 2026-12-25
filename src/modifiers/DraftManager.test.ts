@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
-import { BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
+import { timeBonusText, BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, boonBundlePrice, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
@@ -122,7 +122,7 @@ describe('modifier catalog and draft lifecycle', () => {
   it('provides clear in-game copy for every Boon and Blight and describes key stack-scaled behaviors', () => {
     for (const item of [...BOON_CATALOG, ...BLIGHT_CATALOG]) {
       expect(PLAIN_DESCRIPTIONS[item.id], `${item.id} needs reviewed player-facing copy`).toBeDefined();
-      expect(item.description).toBe(PLAIN_DESCRIPTIONS[item.id]);
+      expect(item.description).toBe(PLAIN_DESCRIPTIONS[item.id] + timeBonusText(item));
       expect(item.summary).toBe(item.description);
       expect(item.description).not.toMatch(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b(?:Scope|Tier|Max Stack|What Stacks):/);
     }
@@ -274,7 +274,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.buyBoon('DEMAND_OF_KAREN_S', 0)).toBe(true);
     manager.configureDraft(1);
     expect(manager.freeBoonOffersRemaining).toBe(2);
-    expect(manager.boonRerollCost).toBe(2);
+    expect(manager.boonRerollCost).toBe(3);
   });
   it('prunes only the lowest Blight tiers after rounds 3 and 4, independently of unlocks and quotas', () => {
     const manager = new DraftManager('hazard-tier-pruning', new SoulWallet(100));
@@ -911,10 +911,13 @@ describe('modifier catalog and draft lifecycle', () => {
     const manager = new DraftManager('soul-bankruptcy-reroll', wallet);
     manager.addHazardToInventory('SOUL_BANKRUPTCY');
     manager.addHazardToInventory('SOUL_BANKRUPTCY');
-    expect(manager.boonRerollCost).toBe(2);
+    expect(manager.boonRerollCost).toBe(3);
     expect(manager.rerollBoons()).toBe(true);
-    expect(wallet.balance).toBe(98);
-    expect(manager.boonRerollCost).toBe(4);
+    expect(wallet.balance).toBe(97);
+    expect(manager.boonRerollCost).toBe(6);
+    const single = new DraftManager('soul-bankruptcy-one-copy', new SoulWallet(100));
+    single.addHazardToInventory('SOUL_BANKRUPTCY');
+    expect(single.boonRerollCost).toBe(2); // One copy has to cost something.
   });
   it('catalogs Tent-So-Cruel and Corner Tendril as distinct Blights with separate descriptions', () => {
     const tent = BLIGHT_CATALOG.find(item => item.id === 'TENT_SO_CRUEL')!;

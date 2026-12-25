@@ -35,8 +35,8 @@ export class NyaRnballRuntime {
   private initialized = false;
   reset(width: number, height: number): void { this.x = width / 2; this.y = height / 2; this.anchors.splice(0); this.initialized = true; }
   snapshot(): YarnballSnapshot { return { x: this.x, y: this.y, anchors: this.anchors.map(anchor => ({ ...anchor })) }; }
-  tick(deltaMs: number, width: number, height: number, stacks: number, bounceVelocityPercent = 15, target?: { x: number; y: number; size: number }): boolean {
-    if (stacks <= 0 || deltaMs <= 0 || width <= 0 || height <= 0) return false;
+  tick(deltaMs: number, width: number, height: number, stacks: number, bounceVelocityPercent = 15, targets: readonly { id: string; x: number; y: number; size: number }[] = []): { id: string } | null {
+    if (stacks <= 0 || deltaMs <= 0 || width <= 0 || height <= 0) return null;
     if (!this.initialized) this.reset(width, height);
     const speed = 1 + Math.min(3, stacks) * bounceVelocityPercent / 100;
     this.x += this.vx * speed * deltaMs / 1000;
@@ -49,12 +49,14 @@ export class NyaRnballRuntime {
       this.y = clamp(this.y, 12, height - 12); this.vy *= -1;
       if (this.anchors.length < stacks) this.anchors.push({ x: this.x, y: this.y });
     }
-    if (!target) return false;
-    const radius = target.size / 2 + 10;
-    if (Math.hypot(this.x - target.x, this.y - target.y) <= radius) return true;
-    const hit = this.anchors.findIndex(anchor => pointSegmentDistance(target.x, target.y, anchor.x, anchor.y, this.x, this.y) <= radius);
-    if (hit >= 0) { this.anchors.splice(hit, 1); return true; }
-    return false;
+    // The first target touched by the ball or a tether, whichever one it is.
+    for (const target of targets) {
+      const radius = target.size / 2 + 10;
+      if (Math.hypot(this.x - target.x, this.y - target.y) <= radius) return target;
+      const hit = this.anchors.findIndex(anchor => pointSegmentDistance(target.x, target.y, anchor.x, anchor.y, this.x, this.y) <= radius);
+      if (hit >= 0) { this.anchors.splice(hit, 1); return target; }
+    }
+    return null;
   }
 }
 

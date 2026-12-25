@@ -157,10 +157,24 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
 const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   LOKI_S_2_CENTS: 'Fecundity', POPIT_GIRL: 'Girly-Pop', ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', ADDITION: 'OddOut',
 };
+/** Their own text already gives the exact time. */
+const TIME_ALREADY_TOLD: ReadonlySet<string> = new Set(['TWIN_RESONANCE', 'THESPIAN_S_GRACE', 'BRISK_DECAY']);
+/** Many modifiers quietly lengthen targets and rounds. Say so, from the same numbers the round uses. */
+export function timeBonusText(item: IModifierDefinition): string {
+  if (TIME_ALREADY_TOLD.has(item.id)) return '';
+  const target = (item.statDeltas?.targetExpirySeconds ?? 0) + (item.statDeltas?.expirySeconds ?? 0) + (item.statDeltas?.targetShrinkSeconds ?? 0) + (item.expiryDeltaSeconds ?? 0);
+  const round = item.roundTimerDeltaSeconds ?? 0;
+  if (!target && !round) return '';
+  const time = (seconds: number) => `${Number(Math.abs(seconds).toFixed(2))} ${Math.abs(seconds) === 1 ? 'second' : 'seconds'}`;
+  const each = item.stackLimit > 1 ? ' per copy' : '';
+  const verb = (target || round) > 0 ? 'Adds' : 'Takes';
+  if (target === round) return ` ${verb} ${time(target)}${each} to every target and to the round.`;
+  return ` ${verb} ${[target ? `${time(target)}${each} to every target` : '', round ? `${time(round)}${each} to the round` : ''].filter(Boolean).join(' and ')}.`;
+}
 function addModifierEmoji<T extends IModifierDefinition>(items: readonly T[]): readonly T[] {
   return items.map(item => {
     const activatesMechanic = item.activatesMechanic ?? ACTIVATED_MECHANIC_BY_ID[item.id];
-    const description = PLAIN_DESCRIPTIONS[item.id] ?? (cleanPlayerDescription(item.description ?? '') || item.name);
+    const description = (PLAIN_DESCRIPTIONS[item.id] ?? (cleanPlayerDescription(item.description ?? '') || item.name)) + timeBonusText(item);
     const withActivation = { ...item, description, summary: description, ...(activatesMechanic ? { activatesMechanic } : {}) };
     if (/^\p{Extended_Pictographic}/u.test(item.name)) return withActivation;
     const emoji = MODIFIER_EMOJI[item.id];
