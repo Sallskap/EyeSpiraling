@@ -88,6 +88,7 @@ function SecondaryDragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElem
   return <button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label={`Alternate drag handle for ${label}`} title={`Alternate drag handle for ${label}`} onPointerDown={event => event.stopPropagation()}>⠿</button>;
 }
 
+interface RoundStart { souls: number; boons: string[]; blights: string[]; pinballBoard: PinballBoardSave | null; shop: unknown; events: unknown; nyaRcoleptic: NyaRcolepticSchedule }
 export function App() {
   const [titleDestination, setTitleDestination] = useState<'EYESPIRALING' | 'RANDALL_DUNGEONS'>('EYESPIRALING');
   const [catalog, setCatalog] = useState<EmojiEntity[]>([]);
@@ -352,7 +353,7 @@ export function App() {
   const bossPhaseRef = useRef(0);
   const nyarlaRandomizeMsRef = useRef(0);
   const nyaRcolepticScheduleRef = useRef<NyaRcolepticSchedule>(initialNyaRcolepticSchedule);
-  const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; hearts?: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; homecomingTimePercent: number } | null>(null);
+  const runSetupRef = useRef<{ cult: CultId; round: number; souls: number; hearts?: number; isBoss: boolean; isGauntlet: boolean; isAzathoth: boolean; homecomingTimePercent: number; /** Everything as it stood when the round began, for Restart Round. */ start: RoundStart; /** Hearts bought with Souls since then. */ heartsBought: number } | null>(null);
   pausedRef.current = paused;
   const pinballInputBlocked = () => {
     const liveRound = engineRef.current?.snapshot();
@@ -391,7 +392,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (shouldIgnoreHotkey(event)) { pinballRef.current?.setEnabled(false); return; }
-      if ((event.key === '1' || event.key === '2') && engineRef.current?.castFortuneHotkey(event.key)) {
+      if ((event.key === '1' || event.key === '2') && castFortune(event.key)) {
         event.preventDefault();
         return;
       }
@@ -576,9 +577,22 @@ export function App() {
       shop: shop ? { ...shop.saveShop(closed || machineRef.current.state === 'SHOP', closed), parts: pinballShopOffers.map(part => part.type) } : null,
     };
   };
+  const castFortune = (key: '1' | '2'): boolean => {
+    const cast = engineRef.current?.castFortuneHotkey(key) ?? false;
+    if (cast && key === '1' && runSetupRef.current) runSetupRef.current.heartsBought += 1;
+    return cast;
+  };
+  const putBoard = (saved: PinballBoardSave | null) => {
+    const board = saved ? new PinballBoard() : null;
+    if (board && saved) board.restore(saved);
+    pinballBoardRef.current = board; pinballRef.current = null;
+    pinballPartPurchasesRef.current.clear();
+    for (const part of board?.acquiredParts ?? []) pinballPartPurchasesRef.current.set(part.type, (pinballPartPurchasesRef.current.get(part.type) ?? 0) + 1);
+  };
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     if (chosen === 'TEST' && (isGauntlet || isAzathoth || isBoss)) throw new Error('TEST mode is isolated from patron and Homecoming encounters');
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
+    const start: RoundStart = { souls: soulWalletRef.current.balance, ...ownedProgress(true), events: eventsRef.current.state, nyaRcoleptic: nyaRcolepticScheduleRef.current };
     // A round that is quit starts again from here, so this is the last thing saved about what you own until it ends.
     // Azathoth resumes at the sixth round instead, so that round's save stays.
     if (activeSaveId && !isAzathoth) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, runCultId: runCultId ?? (chosen === 'TEST' ? null : chosen), lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent, ...(chosen === 'TEST' ? {} : ownedProgress(true)) } });
@@ -593,7 +607,7 @@ export function App() {
     if (!catalog.length || !fieldSizeRef.current.width) return;
     const nextSeed = crypto.randomUUID();
     const roundEvents = new EventBus();
-    runSetupRef.current = { cult: chosen, round: roundNumber, souls, hearts: initialHearts, isBoss, isGauntlet, isAzathoth, homecomingTimePercent: homecomingPercentElapsed };
+    runSetupRef.current = { cult: chosen, round: roundNumber, souls, hearts: initialHearts, isBoss, isGauntlet, isAzathoth, homecomingTimePercent: homecomingPercentElapsed, start, heartsBought: 0 };
     setSeed(nextSeed);
     const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, roundEvents, undefined, BLIGHT_CATALOG.map(item => item.id), isGauntlet || isAzathoth, () => shopRef.current?.eligibleBlightIds() ?? BLIGHT_CATALOG.map(item => item.id)) : null;
     const fullMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : isAzathoth && eventsRef.current.has(70) ? GAME_CONFIG.azathoth.durationMs : undefined;
@@ -609,14 +623,9 @@ export function App() {
     if (pinball) seedPinballShopBlights(chosen, roundNumber, isGauntlet ? 'homecoming' : 'campaign');
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
-      setReselectionBoonsRemaining(Math.max(1, inventory.boons.length));
+      setReselectionBoonsRemaining(Math.max(1, shopRef.current.inventory().boons.length));
       const currentInventory = shopRef.current.inventory();
-      const temporary = [...temporaryHazardIds];
-      const permanent = inventory.hazards.filter((id) => {
-        const index = temporary.indexOf(id);
-        if (index < 0) return true;
-        temporary.splice(index, 1); return false;
-      });
+      const permanent = shopRef.current.permanent().blights;
       const vaultStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'VAULT_LOCK').length;
       const volatileStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'VOLATILE_DECK').length;
       const protectedBoons = shopRef.current.protectedBoons();
@@ -630,7 +639,7 @@ export function App() {
       setMessage(`Nyarlathotep strips your loadout. Pick ${permanent.length} new Blight${permanent.length === 1 ? '' : 's'} and buy your Boons back.`);
     }
     pinballRef.current = pinball;
-    if (pinball) { applyPinballBoardModifiers(pinball, inventory.boons); pinball.setEvents(events.table); }
+    if (pinball) { applyPinballBoardModifiers(pinball, shopRef.current?.inventory().boons.map(item => item.id) ?? inventory.boons); pinball.setEvents(events.table); }
     const chesterStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
@@ -1139,6 +1148,7 @@ export function App() {
     if (!shop || !engine || !shop.canBuyHeartRecovery(slot) || engine.snapshot().hearts >= engine.maximumHearts) return;
     if (!shop.buyHeartRecovery(slot)) return;
     if (!engine.restoreHeart()) { soulWalletRef.current.add(10); return; }
+    if (runSetupRef.current) runSetupRef.current.heartsBought += 1;
     setRound(engine.snapshot());
     setMessage('Heart recovery purchased for 10 Banked Souls. +1 Heart restored and corruption cleared.');
   };
@@ -1295,11 +1305,7 @@ export function App() {
     const opening = homecomingOpeningItemsRef.current;
     if (opening) {
       shopRef.current?.restoreInventory({ boons: opening.boons, hazards: opening.blights });
-      const board = opening.board ? new PinballBoard() : null;
-      if (board && opening.board) board.restore(opening.board);
-      pinballBoardRef.current = board; pinballRef.current = null;
-      pinballPartPurchasesRef.current.clear();
-      for (const part of board?.acquiredParts ?? []) pinballPartPurchasesRef.current.set(part.type, (pinballPartPurchasesRef.current.get(part.type) ?? 0) + 1);
+      putBoard(opening.board);
       homecomingOpeningItemsRef.current = null;
     }
     shopRef.current?.setForcedHazardPicks(0);
@@ -1493,12 +1499,14 @@ export function App() {
     startAgain();
     startRound(chosen, true);
   };
+  /** From the menu this undoes the round: Souls, purchases, events. A lost Chess or Pool board (`heartsOverride`) replays it at the price of a Heart and keeps the rest. */
   const restartCurrentRound = (heartsOverride?: number) => {
     const setup = runSetupRef.current;
     if (!setup) { resumeGame(); return; }
     if (setup.cult === 'TEST') {
       if (heartsOverride !== undefined && heartsOverride <= 0) return;
-      const currentSouls = engineRef.current?.snapshot().souls ?? round.souls;
+      if (heartsOverride === undefined) soulWalletRef.current.set(setup.start.souls);
+      const currentSouls = soulWalletRef.current.balance;
       engineRef.current = null;
       setTestShopActive(true);
       if (machineRef.current.state !== 'SHOP') {
@@ -1510,17 +1518,30 @@ export function App() {
       return;
     }
     const currentRound = engineRef.current?.snapshot();
-    const souls = currentRound?.souls ?? round.souls;
-    const hearts = heartsOverride ?? currentRound?.hearts ?? setup.hearts;
-    if (hearts !== undefined && hearts <= 0) return;
+    const heartsNow = currentRound?.hearts ?? setup.hearts;
+    if ((heartsOverride ?? heartsNow ?? 1) <= 0) return;
+    // Hearts lost stay lost, but one bought with Souls that are handed back goes back too.
+    const hearts = heartsOverride ?? (heartsNow === undefined ? undefined : Math.max(1, heartsNow - setup.heartsBought));
+    if (heartsOverride === undefined) {
+      const { start } = setup, shop = shopRef.current;
+      shop?.restoreInventory({ boons: start.boons, hazards: start.blights }); shop?.loadShop(start.shop);
+      putBoard(start.pinballBoard);
+      eventsRef.current.reset(start.events); saveEvents();
+      nyaRcolepticScheduleRef.current = start.nyaRcoleptic;
+      soulWalletRef.current.set(start.souls);
+      setShopOverlayOpen(false); setReselectionBoonsRemaining(0); setModifierPreview(null);
+      syncInventory();
+    }
+    const souls = soulWalletRef.current.balance;
     if (setup.isAzathoth) gauntletRef.current?.restartAzathoth();
     else if (setup.isGauntlet) gauntletRef.current?.restartCurrentRound();
-    else if (campaignRef.current) campaignRef.current.restartEncounter(setup.isBoss, souls);
+    else if (campaignRef.current) setCampaign(campaignRef.current.restartEncounter(setup.isBoss, souls));
     engineRef.current = null;
+    // Clear every pause first: a boss that opens with a shop pauses again as it launches.
+    setShowMenu(false); setVaultProtectionOpen(false); pausedRef.current = false; setPaused(false);
     const nextState: GameState = setup.isAzathoth ? 'AZATHOTH' : setup.isGauntlet ? 'GAUNTLET_ROUND' : setup.isBoss ? 'BOSS_ACTIVE' : 'ROUND_ACTIVE';
     if (machineRef.current.state !== nextState) transitionTo(nextState);
     launchRound(setup.cult, setup.round, souls, setup.isBoss, setup.isGauntlet, setup.isAzathoth, setup.homecomingTimePercent, hearts);
-    resumeGame();
   };
   const goToTitle = () => startAgain('TITLE');
 

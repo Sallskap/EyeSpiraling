@@ -49,7 +49,7 @@ export const HEXES: readonly PartSpec[] = [
   x('cursed', 'Cursed Bumper', '1F47F', -350, '#be123c', 'Knocks the ball away and takes points.', { shared: 'NEGATIVE_BUMPER' }),
   x('piston', 'Two-Way Piston', '2194', -100, '#f97316', 'Shoves the ball out along its line, whichever side it came from.', { turns: true, solid: true }),
   x('sludge', 'Sludge', '1F6E2', -100, '#7f1d1d', 'Nearly halves the ball speed.', { shared: 'SPEED_DAMPER' }),
-  x('well', 'Gravity Well', '1F300', 0, '#7c3aed', 'Drags the ball to its centre. Stuck over 4s and it warps.', { hole: true }),
+  x('well', 'Gravity Well', '1F300', 0, '#7c3aed', 'Drags the ball to its centre. Stuck over 4s and it warps you, maybe into an active room or a Hidden Room. Mid-fight it usually just throws the ball.', { hole: true }),
   x('jam', 'Flipper Jam', '1F6D1', 0, '#dc2626', 'Kills the ball\'s momentum.'),
   x('spike', 'Spike Peg', '1F335', 0, '#16a34a', 'Cracks the ball.', { solid: true }),
   x('miswarp', 'Miswarp', '1F501', 0, '#6366f1', 'Two linked holes that spit the ball out skewed.', { span: 2, hole: true }),
@@ -383,7 +383,7 @@ export function updateParts(g: Game, dt: number, hurtBall: (g: Game) => void): v
         if (d > .2) break;
         const pull = 6 * (1 - d / .24); p.flash = .2;
         setBall(g, { vx: b.vx * (1 - 1.3 * dt) - (b.x - o.x) / (d || 1) * pull * dt, vy: b.vy * (1 - 1.3 * dt) - (b.y - o.y) / (d || 1) * pull * dt });
-        if (d < .05) { p.t += dt; if (g.phase === 'calm' && p.t > 4) g.warp = true; } else p.t = 0;
+        if (d < .05) { p.t += dt; if (p.t > 4) { p.t = 0; g.warp = true; } } else p.t = 0;
         break;
       }
       case 'jam': if (entered && ready(1)) { setBall(g, { vx: b.vx * .15, vy: b.vy * .15 }); touch(g, p); } break;

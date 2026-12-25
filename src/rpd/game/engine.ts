@@ -11,7 +11,7 @@ import { mostCharges, mostHexes, updatePieces } from './abilities';
 import { ballBounce, ballHurt, ballStart, ballTime, ballUpdate, grip, hitScale, phasing, lootPull, shove, steady } from './balls';
 import { releaseCatch, syncParts, updateParts } from './parts';
 import { catchDrain, itemSouls, pas, ranks, tickItems, up } from './items';
-import { enterCalm, finishRoom, launchTick, touchDoors, updateGoal, warpRandom } from './rooms';
+import { enterCalm, finishRoom, launchTick, touchDoors, updateGoal, wellWarp } from './rooms';
 import { updateNpcs } from './npcs';
 import { dropPachinko, stepPachinko } from './pachinko';
 import { collect, dropLoot, dropInfo } from './drops';
@@ -585,7 +585,7 @@ function advance(g: Game, dt: number): void {
   updateParts(g, dt, h => { if (h.buff.sponge) { delete h.buff.sponge; h.message = 'The sponge soaked it up'; } else damageBall(h); });
   if (g.ready || g.caught) return;
   if (live(g) && touchDoors(g)) return;
-  if (g.warp) { g.warp = false; warpRandom(g); return; }
+  if (g.warp) { g.warp = false; if (wellWarp(g)) return; }
   updatePickups(g, dt);
   if (live(g)) {
     const b = ball(g);

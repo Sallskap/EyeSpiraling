@@ -3,7 +3,7 @@ import { clues } from './clues';
 import { PinballWidget } from '../../minigames/PinballWidget';
 import { PinballBoard } from '../../mechanics/PinballBoard';
 import { BALLS, ENEMIES, FX, LEFT, RIGHT, SIDE_WEAPONS, TOP } from './data';
-import { LEVELS, ball, clamp, dist, fx, live, type Game, type Point } from './core';
+import { LEVELS, ball, clamp, dist, fx, live, setBall, type Game, type Point } from './core';
 import { bossesOf, clearRoom, enemiesOf, rollEnemy, summon } from './engine';
 import { DOORS, inside, type Door, type Shape } from './shape';
 import { DIRS, KIND, WAYS, addSideRoom, deal, makeDungeon, nodeOf, openFacing, opposite, wayOf, type Dir, type Dungeon, type Node, type Plan, type Size, type Way } from './dungeon';
@@ -16,6 +16,7 @@ import { rollDrop, spill, sweep } from './drops';
 import { skill } from './skills';
 import { give, itemSouls, lootInfo, pas, randomLoot, ranks, roomStart, roomWon, stash, up, type Loot } from './items';
 import { phasing } from './balls';
+import { randomAir } from './moves';
 import { rackPool, setupChess } from './gamerooms';
 
 export const isBoss = (g: Game) => g.here.kind === 'boss';
@@ -149,10 +150,31 @@ export function travel(g: Game, dir: Dir): boolean {
   walk(g, dir, to);
   return true;
 }
-export function warpRandom(g: Game): void {
-  const rare = g.rng.next() < .12, all = g.dungeon.nodes.filter(n => n.id !== g.here.id && n.kind !== 'boss' && n.kind !== 'greedy' && (n.kind === 'hidden') === rare);
-  enterNode(g, all[Math.floor(g.rng.next() * all.length)].id);
+function warpTo(g: Game, among: readonly Node[]): void {
+  enterNode(g, among[Math.floor(g.rng.next() * among.length)].id);
   g.message = `Warped to the ${KIND[g.here.kind].name}`;
+}
+const elsewhere = (g: Game): Node[] => g.dungeon.nodes.filter(n => n.id !== g.here.id && n.kind !== 'boss' && n.kind !== 'greedy');
+export function warpRandom(g: Game): void {
+  const rare = g.rng.next() < .12, all = elsewhere(g), pick = all.filter(n => (n.kind === 'hidden') === rare);
+  warpTo(g, pick.length ? pick : all);
+}
+/** A Gravity Well lets go: often into a fight still waiting, sometimes a Hidden Room, otherwise anywhere.
+ *  Mid-fight it mostly throws the ball across the room; now and then it takes you with it, and the fight freezes until you return. */
+export function wellWarp(g: Game): boolean {
+  const fight = g.phase === 'fight', stay = isBoss(g) || !fight && !['calm', 'doors'].includes(g.phase);
+  if (stay || fight && g.rng.next() >= .25) {
+    const b = ball(g), to = randomAir(g), turn = g.rng.next() * Math.PI * 2;
+    fx(g, b.x, b.y, FX.suction, .12); fx(g, to.x, to.y, FX.flash, .12);
+    setBall(g, { ...to, vx: Math.cos(turn) * .5, vy: Math.sin(turn) * .5 });
+    return false;
+  }
+  const all = elsewhere(g), active = all.filter(n => !KIND[n.kind].safe && !n.cleared), hidden = all.filter(n => n.kind === 'hidden'), unfound = hidden.filter(n => !n.seen);
+  const roll = g.rng.next() * (fight ? .6 : 1);
+  if (roll < .4 && active.length) warpTo(g, active);
+  else if (roll < .6 && hidden.length) warpTo(g, unfound.length ? unfound : hidden);
+  else warpRandom(g);
+  return true;
 }
 /** A rift: same map, dealt again, with its own Hyper-Blessing, Hyper-Jinx and Meta-Rule. */
 export function enterRift(g: Game): void {
