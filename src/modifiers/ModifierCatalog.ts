@@ -63,7 +63,7 @@ const SPEC_ID_ALIASES: Readonly<Record<string, string>> = {
   "harpoon": "HARPOON", "cursorpin": "CURSOR_PIN", "corralling": "CORAL_CORRALLING",
 };
 const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
-  TIMECUNDITY: 'Fecundity', TWIN_RESONANCE: 'Fecundity', WILD_PROLIFERATION: 'Fecundity',
+  TIMECUNDITY: 'Fecundity', TWIN_RESONANCE: 'Fecundity',
   THICKENED_MEMBRANE: 'Girly-Pop', DOUBLE_BUBBLE: 'Girly-Pop', FROM_THE_SHALLOWS: 'Girly-Pop', SOAP_NEEDLE: 'Girly-Pop',
   ADD_SPOT_DIFFERENCE_EXE: 'Spot the Difference', W4Y: 'Spot the Difference',
   ADDITION: 'OddOut', DIVISION: 'OddOut', OUTLIER_INTUITION: 'OddOut', WHISPERING_DECOY: 'OddOut', EXPANDED_FLOCK: 'OddOut',

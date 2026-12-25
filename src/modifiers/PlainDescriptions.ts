@@ -56,7 +56,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   INTRUDING_INTRUDERS: 'Adds distinct targets that share the active target expiry timer, and adds one further intruder per copy on an independent cadence matching the target expiry interval.',
   LOKI_S_2_CENTS: 'Adds two extra copies of targets to the board and activates the Fecundity effect.',
   ADDED_AMBIENCE: 'Adds harmless background emojis to the board.',
-  WILD_PROLIFERATION: 'When targets spawn, each copy has a 15% chance per stack to add that many extra targets to the active timer.',
+  WILD_PROLIFERATION: 'Each new wave has a 15% chance per copy to bring one extra target per copy, different from the first and on the same timer. It works under any patron.',
   HALIA_S_HAZY_BLIGHTS: 'Adds one temporary Blight per copy at the start of each round. These Blights are removed when the round ends.',
   LINGERING_CURSE: 'When a target timer expires with targets still active, each copy gives a 25% chance per stack to make temporary Blights permanent, up to the number of expired targets.',
   MIRROR_MIRAGE: 'Adds fading mirror images near targets. Clicking one counts as a miss.',

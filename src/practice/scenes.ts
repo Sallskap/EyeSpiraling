@@ -25,7 +25,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   LOKI_S_2_CENTS: field(O, [step('clear', 4, 'Every target comes with two more copies. Clear them all before the timer ends.')]),
   HALIA_S_HAZY_BLIGHTS: field(O, [step('watch', 3, 'The Blight in ( ) came with this round and leaves with it.')]),
   ADDED_AMBIENCE: field(O, [step('clear', 3, 'Find 3 targets among the extra emojis.')], { copies: 5 }),
-  WILD_PROLIFERATION: field(L, [step('clear', 8, 'Keep clearing. Some waves bring extra targets, different from the first.')], { copies: 5 }),
+  WILD_PROLIFERATION: field(O, [step('clear', 8, 'Keep clearing. Some waves bring extra targets, different from the first.')], { copies: 5 }),
   LINGERING_CURSE: field(O, [step('escape', 2, 'Let targets run out. A Blight in ( ) can turn into one in [ ], and that one stays.')], { copies: 3, with: ['HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS'] }),
   MIRROR_MIRAGE: field(O, [step('watch', 3, 'The fading copy near the target is a mirror image.'), step('clear', 2, 'Click the real target, not its reflection.')]),
   /* Cthulhu */

@@ -833,11 +833,15 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isModifierEligible(dependentBoon, { cult: 'CTHULHU' })).toBe(true);
     expect(isModifierEligible(dependentBoon, { mechanics: ['Girly-Pop'] })).toBe(true);
   });
+  it('gives Wild Proliferation alone, for good or for a while', () => {
+    const manager = new DraftManager('wild-alone', new SoulWallet(0)); manager.addHazardToInventory('WILD_PROLIFERATION'); expect(manager.inventory().hazards.map(item => item.id)).toEqual(['WILD_PROLIFERATION']);
+    const brief = new DraftManager('wild-brief', new SoulWallet(0)); brief.addTemporaryHazardToInventory('WILD_PROLIFERATION', 'x'); expect(brief.inventory().hazards.map(item => item.id)).toEqual(['WILD_PROLIFERATION']);
+  });
   it('auto-grants a same-polarity prerequisite and refreshes cross-polarity offers', () => {
     const manager = new DraftManager('dependency-same-polarity', new SoulWallet(1_000_000));
-    manager.addHazardToInventory('WILD_PROLIFERATION');
-    expect(manager.inventory().hazards.some(item => item.id === 'LOKI_S_2_CENTS')).toBe(true);
-    expect(manager.inventory().hazards.some(item => item.activatesMechanic === 'Fecundity')).toBe(true);
+    manager.addHazardToInventory('THICKENED_MEMBRANE');
+    expect(manager.inventory().hazards.some(item => item.id === 'POPIT_GIRL')).toBe(true);
+    expect(manager.inventory().hazards.some(item => item.activatesMechanic === 'Girly-Pop')).toBe(true);
     const cross = new DraftManager('dependency-cross-polarity', new SoulWallet(1_000_000));
     cross.configureDraft(5, false, { cult: 'LILITH' });
     expect(cross.offeredBoons.some(item => item.id === 'FROM_THE_SHALLOWS')).toBe(false);
