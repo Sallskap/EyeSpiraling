@@ -62,6 +62,8 @@ export function settleRun(meta: MetaSave, souls: number, end: { readonly won: bo
 export const withCult = (meta: MetaSave, cult: CultKey, patch: Partial<CultMeta>): MetaSave => ({ ...meta, cults: { ...meta.cults, [cult]: { ...meta.cults[cult], ...patch } } });
 
 /** A good ending: marks the patron, then opens the next one, or Homecoming after all six. */
+/** Today's Daily Run, as it stands. A new date starts a new record. */
+export const dailyRecord = (meta: MetaSave, dateKey: string): DailyMeta => meta.daily.dateKey === dateKey ? meta.daily : { dateKey, attempts: 0, bestRound: 0, cleared: false };
 export function clearCult(meta: MetaSave, cult: CultKey): { meta: MetaSave; opened: CultKey | null } {
   let next = withCult(meta, cult, { goodEndingCleared: true, unlocked: true }), opened: CultKey | null = null;
   if (cult !== 'HOMECOMING') {

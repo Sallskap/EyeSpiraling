@@ -7,6 +7,7 @@ import { GameStateMachine } from '../core/GameStateMachine';
 import { EventBus } from '../core/EventBus';
 import type { GameState } from '../core/GameStateMachine';
 import { SoulWallet } from '../core/SoulWallet';
+import { SeededRng } from '../core/Rng';
 import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager';
 import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
 import { DraftManager, type SavedShop } from '../modifiers/DraftManager';
@@ -54,8 +55,9 @@ import { FieldFx, clickEffect, type FieldFxHandle } from './FieldFx';
 import { EventOverlay } from './EventOverlay';
 import { RunEvents, SWARM_TAG, type DeskAccess } from '../events/RunEvents';
 import { EVENTS, eventById, type EventDef } from '../events/EventCatalog';
-import { CULT_NAMES, freshMeta, loadMeta, lockedIds, newRun, settleRun, storeMeta, unlockEverything, type CultKey, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
-import { CultLevel, RevealScreen, UnlockEverything, XpSummary } from './Progress';
+import { DAILY_BOONS, dailyKit, dailyLabel, dailyOf, dateKeyOf } from '../meta/daily';
+import { CULT_NAMES, dailyRecord, freshMeta, loadMeta, lockedIds, newRun, settleRun, storeMeta, unlockEverything, type CultKey, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
+import { CultLevel, DailyBrief, DailyPanel, RevealScreen, UnlockEverything, XpSummary } from './Progress';
 
 const CULTS: readonly { id: CultId; name: string; description: string }[] = [
   { id: 'LILITH', name: 'Lilith', description: 'The First Covenant' },
@@ -182,12 +184,28 @@ export function App() {
   const [meta, setMeta] = useState<MetaSave>(metaRef.current);
   const [runSummary, setRunSummary] = useState<{ gain: XpGain | null; opened: CultKey | null; seen?: boolean } | null>(null);
   const putMeta = (next: MetaSave) => { metaRef.current = next; setMeta(next); storeMeta(saveIdRef.current, next); };
+  const [showDaily, setShowDaily] = useState(false);
+  /** The Daily Run being played, if this is one. It keeps its own date past midnight. */
+  const dailyRun = () => { const date = metaRef.current.run?.daily; return date ? dailyOf(date) : null; };
+  /** Hands over everything the day has given by this round. Doing it twice changes nothing. */
+  const equipDaily = (roundNumber: number) => {
+    const daily = dailyRun(), shop = shopRef.current;
+    if (!daily || !shop) return;
+    shop.restoreInventory(dailyKit(daily, roundNumber)); shop.setForcedHazardPicks(0);
+    syncInventory();
+  };
+  const recordDaily = (done: { bestRound?: number; cleared?: boolean; attempts?: number }) => {
+    const date = metaRef.current.run?.daily; if (!date) return;
+    const had = dailyRecord(metaRef.current, date);
+    putMeta({ ...metaRef.current, daily: { dateKey: date, attempts: had.attempts + (done.attempts ?? 0), bestRound: Math.max(had.bestRound, done.bestRound ?? 0), cleared: had.cleared || !!done.cleared } });
+  };
   const isLocked = (id: CultKey) => !meta.cults[id].unlocked;
   /** A shop that knows what this save has opened. */
-  const newShop = () => { const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current); shop.setLocked(lockedIds(metaRef.current, metaRef.current.run?.cult)); return shop; };
+  const newShop = () => { const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current); shop.setLocked(metaRef.current.run?.daily ? new Set() : lockedIds(metaRef.current, metaRef.current.run?.cult)); return shop; };
   /** Ends the run once: XP, and what a good ending opens. Later calls do nothing. */
   const endRun = (won: boolean, clears = true): XpGain | null => {
-    const result = settleRun(metaRef.current, soulWalletRef.current.balance, { won, clears });
+    // A Daily Run is anyone's to win, but only a patron this save has open counts as cleared.
+    const run = metaRef.current.run, result = settleRun(metaRef.current, soulWalletRef.current.balance, { won, clears: clears && !(run?.daily && !metaRef.current.cults[run.cult].unlocked) });
     if (result.meta === metaRef.current) return null;
     putMeta(result.meta);
     setRunSummary({ gain: result.gain, opened: result.opened });
@@ -217,7 +235,7 @@ export function App() {
   };
   /** Shows this shop's event if it has one now. Answers false when there is nothing to show. */
   const offerEvent = (when: 'pre' | 'post', round: number, homecoming: boolean, done: () => void): boolean => {
-    if (!shopRef.current || cult === 'TEST') return false;
+    if (!shopRef.current || cult === 'TEST' || metaRef.current.run?.daily) return false;
     const access = eventAccess(when, round, homecoming), event = eventsRef.current.next(when, RunEvents.poolOf(cult, homecoming), access);
     saveEvents();
     if (!event) return false;
@@ -235,6 +253,16 @@ export function App() {
   const seedPinballShopBlights = (chosen: CultId, shopRound: number, mode: 'campaign' | 'homecoming') => {
     const board = pinballRef.current?.board ?? pinballBoardRef.current;
     if (!board || chosen === 'TEST') return;
+    const daily = dailyRun();
+    if (daily) {
+      const rng = new SeededRng(`${daily.dateKey}-board-${shopRound}`), random = () => rng.next();
+      const hexes = board.seedBlightsForRound(`${mode}:${chosen}:${shopRound}`, requiredPinballBlights(chosen, shopRound), random);
+      // Nobody has to build anything: the Hexes go on by themselves, with a Charm for company.
+      for (const part of hexes) board.placeAnywhere(part, random);
+      if (hexes.length) board.placeAnywhere(board.addPart(rollPinballBoonOffers(random, 1)[0]!.type), random);
+      setMinigameVersion(version => version + 1);
+      return;
+    }
     board.seedBlightsForRound(`${mode}:${chosen}:${shopRound}`, requiredPinballBlights(chosen, shopRound));
     setMinigameVersion(version => version + 1);
   };
@@ -623,7 +651,7 @@ export function App() {
     ];
     shopRef.current?.configureDraft(roundNumber, isGauntlet || isAzathoth, { cult: chosen, boss: isBoss ? chosen : undefined, mechanics: mechanicPool });
     if (!catalog.length || !fieldSizeRef.current.width) return;
-    const nextSeed = crypto.randomUUID();
+    const nextSeed = metaRef.current.run?.daily ? `${metaRef.current.run.daily}-${roundNumber}` : crypto.randomUUID();
     const roundEvents = new EventBus();
     runSetupRef.current = { cult: chosen, round: roundNumber, souls, hearts: initialHearts, isBoss, isGauntlet, isAzathoth, homecomingTimePercent: homecomingPercentElapsed, start, heartsBought: 0 };
     setSeed(nextSeed);
@@ -639,7 +667,7 @@ export function App() {
       ? createPinballWidget(isAzathoth || isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
     pinball?.beginRound();
     if (pinball) seedPinballShopBlights(chosen, roundNumber, isGauntlet ? 'homecoming' : 'campaign');
-    if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current) {
+    if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current && !metaRef.current.run?.daily) {
       setShopOverlayOpen(true); pausedRef.current = true; setPaused(true);
       setReselectionBoonsRemaining(Math.max(1, shopRef.current.inventory().boons.length));
       const currentInventory = shopRef.current.inventory();
@@ -899,6 +927,7 @@ export function App() {
           transitionTo('GOOD_END');
           const hollow = !!engineRef.current?.endedByFlippedRules;
           setHollowEnding(hollow);
+          recordDaily({ bestRound: DAILY_BOONS.length, cleared: true });
           endRun(true, !hollow);
           setMessage(hollow ? 'You lost while the rules were flipped, so you won. It unlocks nothing.' : 'The boss has fallen. Your campaign is complete.');
         } else {
@@ -913,9 +942,10 @@ export function App() {
           if (shopState) shopRef.current?.setForcedHazardPicks(shopState.draftPicks);
           setCampaign(shopState);
           transitionTo('ROUND_ENDING');
+          recordDaily({ bestRound: roundNumber });
           events.schedule(nextShopRound, false); saveEvents();
           shopSoulsSnapshotRef.current = snapshotShopSouls(earnedSouls);
-          setMessage(`Round ${roundNumber} complete. Open the shop to spend Souls.${returned ? ` ${returned}` : ''}`);
+          setMessage(`Round ${roundNumber} complete. ${metaRef.current.run?.daily ? 'The next Boons and Blights are waiting.' : 'Open the shop to spend Souls.'}${returned ? ` ${returned}` : ''}`);
         }
       },
     });
@@ -970,8 +1000,8 @@ export function App() {
     setMessage(isBoss ? 'Final cult boss encounter. Survive the boss timer.' : 'Find the intruder shown by the scanner. Avoid ambient spirits.');
   };
 
-  const startRound = (chosen: CultId, restarting = false) => {
-    if (!restarting && (gamePhase !== 'CULT_SELECT' || runCultId !== null || chosen !== 'TEST' && isLocked(chosen)) || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
+  const startRound = (chosen: CultId, restarting = false, daily: string | null = null) => {
+    if (!restarting && (gamePhase !== 'CULT_SELECT' || runCultId !== null || chosen !== 'TEST' && !daily && isLocked(chosen)) || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
     const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
     const savedProgress = savedFile?.progress;
     vesselWardStateRef.current = { spent: false };
@@ -991,7 +1021,8 @@ export function App() {
     shopSoulsSnapshotRef.current = started.souls;
     setCampaign(manager ? started as CampaignSnapshot : null);
     setRunSummary(null);
-    putMeta({ ...metaRef.current, run: chosen === 'TEST' ? null : newRun(chosen) });
+    putMeta({ ...metaRef.current, run: chosen === 'TEST' ? null : newRun(chosen, { daily }) });
+    recordDaily({ attempts: 1 });
     shopRef.current = newShop();
     if (savedProgress?.ritualsStarted) {
       shopRef.current.restoreInventory({ boons: savedProgress.boons ?? [], hazards: savedProgress.blights ?? [] });
@@ -1033,7 +1064,9 @@ export function App() {
     if (chosen === 'BROTHERHOOD') { pinballBoardRef.current ??= new PinballBoard(); seedPinballShopBlights(chosen, 1, 'campaign'); } // The Hex to place shows from the start.
     setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: 1, souls: started.souls });
     transitionTo('SHOP');
-    setMessage('Shop 1 · Round 1. Prepare your loadout before the first ritual.');
+    equipDaily(1);
+    if (daily) { setCult(chosen); setMessage(`Daily Run · ${dailyLabel(daily)}. No shops: every round brings its own Boons and Blights.`); }
+    else setMessage('Shop 1 · Round 1. Prepare your loadout before the first ritual.');
   };
 
   const beginTestRitual = () => {
@@ -1071,6 +1104,7 @@ export function App() {
       const nextShopRound = campaignRef.current?.snapshot().shopRound ?? round.roundNumber + 1;
       if (offerEvent('post', nextShopRound, false, openShop)) return;
       seedPinballShopBlights(cult, nextShopRound, 'campaign');
+      equipDaily(nextShopRound);
       if (shopRef.current) eventsRef.current.openShop(shopRef.current, nextShopRound);
       shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
       transitionTo('SHOP');
@@ -1515,6 +1549,7 @@ export function App() {
     const onEscape = (event: KeyboardEvent) => {
       const action = escapeMenuAction(event.key, event.target, showMenu);
       if (action === 'IGNORE' || event.repeat) return;
+      if (showDaily) { event.preventDefault(); setShowDaily(false); return; }
       if (showHomecomingSetup) { event.preventDefault(); setShowHomecomingSetup(false); return; }
       if (showGallery) { event.preventDefault(); setShowGallery(false); return; }
       if (vaultProtectionOpen || liveEvent) return;
@@ -1523,11 +1558,11 @@ export function App() {
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [showMenu, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
+  }, [showMenu, showDaily, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
   const restartRun = () => {
-    const chosen = cult;
+    const chosen = cult, daily = metaRef.current.run?.daily ?? null;
     startAgain();
-    startRound(chosen, true);
+    startRound(chosen, true, daily);
   };
   /** From the menu this undoes the round: Souls, purchases, events. A lost Chess or Pool board (`heartsOverride`) replays it at the price of a Heart and keeps the rest. */
   const restartCurrentRound = (heartsOverride?: number) => {
@@ -1608,7 +1643,8 @@ export function App() {
   const canChooseRunCult = ready && gamePhase === 'CULT_SELECT' && runCultId === null;
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
-  const pinballShopOpen = canAccessPinballShop(!!pinballRef.current, inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase), circuitwrightOwned, gamePhase, round.status, paused);
+  const dailyNow = meta.run?.daily ? dailyOf(meta.run.daily) : null;
+  const pinballShopOpen = !dailyNow && canAccessPinballShop(!!pinballRef.current, inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase), circuitwrightOwned, gamePhase, round.status, paused);
   const pinballContinueBlocked = !!pinballRef.current && !pinballRef.current.board.canContinue;
   const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
   const nyarlathotepShopActive = usesPricedBoonBundleShop(!!shopRef.current?.isNyaRcolepticShopOpen, nyarlathotepBossDraft, shopOverlayOpen);
@@ -1828,6 +1864,7 @@ export function App() {
     shop.setForcedHazardPicks(resumedCampaign.draftPicks);
     eventsRef.current.reset(progress.events ?? undefined); eventsRef.current.schedule(resumedCampaign.shopRound, true); reopenShop(shop, progress.shop, resumedCampaign.shopRound);
     shopRef.current = shop;
+    if (dailyRun()) shop.setForcedHazardPicks(0);
     setInventory(validModifierInventory(chosen === 'TEST' ? savedTestSetup?.boons ?? [] : progress.boons ?? [], chosen === 'TEST' ? savedTestSetup?.hazards ?? [] : progress.blights ?? []));
     setTemporaryHazardIds([]);
     setCult(chosen);
@@ -1838,6 +1875,7 @@ export function App() {
     setPaused(true);
     if (chosen === 'TEST') setTestShopActive(savedTestSetup?.shopActive ?? true);
     setMessage(chosen === 'TEST' ? `TEST round ${savedRound}. Restore this save's TEST setup and continue.` : `Round ${savedRound} shop. Spend Souls, prepare the board, then continue to Floor 1.`);
+    if (dailyRun()) { equipDaily(resumedCampaign.shopRound); setMessage(`Daily Run · Round ${resumedCampaign.shopRound}. No shops: every round brings its own Boons and Blights.`); }
   };
 
   useEffect(() => {
@@ -1905,8 +1943,8 @@ export function App() {
             {puzzlePrisonActive && <PuzzlePrison rows={GAME_CONFIG.godMachine.puzzleRows} columns={GAME_CONFIG.godMachine.puzzleColumns} onSolved={() => { puzzlePrisonRef.current = false; setPuzzlePrisonActive(false); }} />}
             {round.boss?.flipped && <button class="hastur-flip-toggle" type="button" onClick={() => engineRef.current?.flipBossViewport()}>FLIP VIEWPORT</button>}
             {bossRef.current && round.status === 'ACTIVE' && <BossCyclePanel cycles={bossRef.current.snapshot().activeCycles} notice={round.boss?.notice ?? null} />}
-            {ready && <div class="field-prompt">{gamePhase === 'SHOP' ? <><span>SHOP OPEN</span><strong>Pick your offers on the right, then continue</strong></> : <><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></>}</div>}
-            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} />}{gamePhase === 'ROUND_ENDING' ? <button onClick={openShop}>OPEN SHOP</button> : gamePhase === 'GAUNTLET_TRANSITION' ? <button onClick={openHomecomingShop}>OPEN HOMECOMING SHOP</button> : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : <button onClick={goToTitle}>TITLE</button>}</div>}
+            {ready && <div class="field-prompt">{gamePhase === 'SHOP' && dailyNow ? <><span>DAILY RUN · {dailyLabel(dailyNow.dateKey).toUpperCase()}</span><strong>See what today gives you on the right, then begin</strong></> : gamePhase === 'SHOP' ? <><span>SHOP OPEN</span><strong>Pick your offers on the right, then continue</strong></> : <><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></>}</div>}
+            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} />}{gamePhase === 'ROUND_ENDING' ? <button onClick={openShop}>{dailyNow ? 'NEXT ROUND' : 'OPEN SHOP'}</button> : gamePhase === 'GAUNTLET_TRANSITION' ? <button onClick={openHomecomingShop}>OPEN HOMECOMING SHOP</button> : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : gamePhase === 'SHOP' ? null : <button onClick={goToTitle}>TITLE</button>}</div>}
             <div class="corner corner-tl" /><div class="corner corner-tr" /><div class="corner corner-bl" /><div class="corner corner-br" />
           </div>
           <div class="field-footer"><span>◈ {round.status === 'ACTIVE' ? 'TARGET FIELD LIVE' : 'TARGET FIELD STANDBY'}</span><span>SEED {seed || '————————'}</span></div>
@@ -1956,12 +1994,13 @@ export function App() {
           <section ref={contractDock.panelRef} class="objective panel-card dockable-panel">
             <SecondaryDragGrip handleRef={contractDock.secondaryHandleRef} label="contract" />
             <div class="panel-label"><DragGrip handleRef={contractDock.handleRef} label="contract" />CURRENT CONTRACT</div>
-            <div class="objective-icon">◌</div><h2>{testShopActive ? 'TEST · Shop' : inShop ? `${selectedCult.name} · Shop` : gamePhase === 'GOOD_END' ? isLocked('HOMECOMING') ? 'Campaign Complete' : 'Final Stage Unlocked' : gamePhase === 'GAUNTLET_TRANSITION' ? `Gauntlet Round ${gauntletRound} Complete` : gamePhase === 'AZATHOTH' ? 'Azathoth Encounter' : ready ? 'First Ritual' : round.status === 'ACTIVE' ? `${selectedCult.name} Covenant` : round.status === 'COMPLETE' ? 'Contract fulfilled' : 'Ritual collapsed'}</h2>
+            <div class="objective-icon">◌</div><h2>{testShopActive ? 'TEST · Shop' : inShop ? dailyNow ? `${selectedCult.name} · Daily Run` : `${selectedCult.name} · Shop` : gamePhase === 'GOOD_END' ? isLocked('HOMECOMING') ? 'Campaign Complete' : 'Final Stage Unlocked' : gamePhase === 'GAUNTLET_TRANSITION' ? `Gauntlet Round ${gauntletRound} Complete` : gamePhase === 'AZATHOTH' ? 'Azathoth Encounter' : ready ? 'First Ritual' : round.status === 'ACTIVE' ? `${selectedCult.name} Covenant` : round.status === 'COMPLETE' ? 'Contract fulfilled' : 'Ritual collapsed'}</h2>
             <p>{loadError || message}</p>
             {ready && gamePhase !== 'SHOP' && <button type="button" disabled={!catalog.length} onClick={() => startRound(cult)}>INITIALIZE RITUAL <span>→</span></button>}
             {setup?.cult === 'TEST' && round.status === 'ACTIVE' && !testShopActive && <button type="button" onClick={openTestShop}>OPEN TEST SHOP</button>}
-            {gamePhase === 'ROUND_ENDING' && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
-            {round.status === 'ACTIVE' && canOpenShopMidRound && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
+            {gamePhase === 'ROUND_ENDING' && <button type="button" onClick={openShop}>{dailyNow ? 'NEXT ROUND' : 'OPEN SHOP'} <span>→</span></button>}
+            {dailyNow && inShop && gamePhase === 'SHOP' && <DailyBrief daily={dailyNow} round={campaign?.shopRound ?? 1} onPreview={item => item ? previewModifier(item) : setModifierPreview(null)} onBegin={continueCampaign} />}
+            {round.status === 'ACTIVE' && canOpenShopMidRound && !dailyNow && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {gamePhase === 'GOOD_END' && <button type="button" onClick={() => startAgain()}>CHOOSE AGAIN <span>→</span></button>}
             {gamePhase === 'GOOD_END' && !hollowEnding && !isLocked('HOMECOMING') && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
             {round.status === 'BAD_END' && <button type="button" onClick={toCultSelect}>TO CULT SELECT <span>→</span></button>}
@@ -1974,7 +2013,7 @@ export function App() {
               <p>BOONS × {inventory.boons.length} · BLIGHTS × {inventory.hazards.length}</p>
               <button class="continue-campaign" type="button" onClick={beginTestRitual}>START RITUAL <span>→</span></button>
             </div>}
-            {!testShopActive && (inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
+            {!testShopActive && !dailyNow && (inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
               <div class="shop-boon-toolbar"><span>BOON OFFERS</span><button class="shop-reroll-button" type="button" onClick={rerollBoons} disabled={!shopRef.current || soulWalletRef.current.balance < (shopRef.current?.boonRerollCost ?? 1)} aria-label={`Reroll Boon offers for ${shopRef.current?.boonRerollCost ?? 1} Souls`} title={`Reroll Boon offers · ${shopRef.current?.boonRerollCost ?? 1} Souls`}>↻<small>{shopRef.current?.boonRerollCost ?? 1} SOUL</small></button></div>
               {nyarlathotepShopActive ? <div class="shop-offer-grid" aria-label="Nyarlathotep Boon bundles">{nyarlathotepOffers.map((offer, index) => <div class={`shop-boon-card${offer ? '' : ' empty'}`} key={`nyarl-boon-slot-${index}`}>
                 {offer ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(offer.boon)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(offer.boon)} onBlur={() => setModifierPreview(null)} onClick={() => buyNyarlathotepBundle(index)} disabled={!shopRef.current?.canBuyNyarlathotepOffer(index) || !!nyarlathotepBossDraft && reselectionBoonsRemaining === 0}><strong>{offer.boon.name} ×{offer.stacks}</strong><small>{shopRef.current?.freeBoonOffersRemaining ? 0 : offer.price} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
@@ -1997,6 +2036,7 @@ export function App() {
             <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} class={`${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{isLocked(entry.id as PatronKey) ? `🔒 ${entry.name}` : entry.name}</button>)}</div>
             {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} />}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
+            {gamePhase === 'CULT_SELECT' && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}
             <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult('TEST'); }} aria-pressed={cult === 'TEST'}>TEST</button>
             <p>{runCultId ? `RUN LOCKED · ${runCultId}` : canChooseRunCult ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
             {round.activeSynergies.some(item => item.id === 'FORTUNE_OF_VAULT') && <small class="fortune-patron-signal">FORTUNE · {round.fortuneCooldowns?.healMs ? 'HEAL COOLING' : '1 HEAL READY'} · {round.fortuneCooldowns?.freezeMs ? 'FREEZE COOLING' : `2 FREEZE · ${round.fortuneCooldowns?.freezeCost ?? 1000} SOULS`}</small>}
@@ -2027,6 +2067,7 @@ export function App() {
       {bossPrompt && <div class="menu-backdrop boss-prompt-backdrop"><section class="menu-panel boss-prompt" role="dialog" aria-modal="true" aria-labelledby="boss-prompt-title"><h2 id="boss-prompt-title">{bossPrompt.id === 'pay-to-win' ? 'PAY TO WIN' : 'DOWN PAYMENT'}</h2><p>{bossPrompt.id === 'pay-to-win' ? `Spend ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} Souls to end the encounter now. Refusing runs the last 50 seconds again, once.` : 'Pay 100 Souls for a Heart and a Boon for 10 seconds. Refusing costs a Heart and adds 10 seconds to the clock.'}</p><small>No answer counts as refusing · {Math.max(0, Math.ceil((bossPrompt.expiresAt - Date.now()) / 1000))}s</small><div><button type="button" disabled={round.souls < (bossPrompt.id === 'pay-to-win' ? engineRef.current?.payToWinPrice ?? 0 : 100)} onClick={() => closeBossPrompt(true)}>{bossPrompt.id === 'pay-to-win' ? `PAY ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} SOULS` : 'PAY 100 SOULS'}</button><button type="button" onClick={() => closeBossPrompt(false)}>REFUSE</button></div></section></div>}
       <BottomScanner modifierPreview={modifierPreview} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target && bossScanner?.swap ? { ...round.target, emoji: bossScanner.swap } : round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={!round.events?.clueHidden && (round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry) && !bossScanner?.blank && !bossScanner?.flicker && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} keepMain={round.events?.mainClue} guard={round.events?.guard} guardedText={round.events?.guarded} afterimage={round.events?.afterimage} fade={bossScanner?.fade ?? 1} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={[...maskedBadges, ...round.synergyMaskedBadges, ...(bossScanner?.masked ?? [])]} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && liveInventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={liveInventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} />
       {liveEvent && <EventOverlay key={liveEvent.event.id} event={liveEvent.event} seed={liveEvent.seed} desk={() => eventsRef.current.desk(liveEvent.access)} onAnswer={(option, picked) => { const said = eventsRef.current.answer(liveEvent.event, option, eventsRef.current.desk(liveEvent.access), picked); syncInventory(); return said; }} onClose={closeEvent} />}
+      {showDaily && <DailyPanel daily={dailyOf(dateKeyOf())} record={dailyRecord(meta, dateKeyOf())} onClose={() => setShowDaily(false)} onStart={daily => { setShowDaily(false); startRound(daily.cult, false, daily.dateKey); }} />}
       {runSummary?.opened && !runSummary.seen && <RevealScreen opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} />}
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
       {vaultProtectionOpen && <div class="menu-backdrop vault-protection-backdrop"><section class="menu-panel vault-protection" role="dialog" aria-modal="true" aria-labelledby="vault-protection-title"><header><h2 id="vault-protection-title">PAWS OFF · PROTECT BOONS</h2></header><p>Select up to {shopRef.current?.protectedBoonCapacity() ?? 0} Boons to protect for this round.</p><div class="vault-boon-options">{inventory.boons.filter(id => id !== 'VAULT_LOCK').map((id, index) => {

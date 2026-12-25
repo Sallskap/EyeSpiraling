@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
-import { CULT_NAMES, belongings, xpRequiredForLevel, type CultKey, type CultMeta, type XpGain } from '../meta/progress';
+import { DAILY_BOONS, dailyLabel, type DailyRun } from '../meta/daily';
+import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
+import { CULT_NAMES, belongings, xpRequiredForLevel, type CultKey, type CultMeta, type DailyMeta, type XpGain } from '../meta/progress';
 import { SPEAKERS } from './EventOverlay';
 import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 
@@ -35,4 +37,25 @@ export function UnlockEverything({ done, onUnlock }: { done: boolean; onUnlock: 
   if (done) return <button type="button" disabled>EVERYTHING IS UNLOCKED</button>;
   if (!asking) return <button type="button" onClick={() => setAsking(true)}>UNLOCK EVERYTHING</button>;
   return <div class="unlock-ask" ref={panel => panel?.scrollIntoView({ block: 'nearest' })} role="alertdialog" aria-label="Unlock everything"><p>Open every patron, Homecoming, and all their Boons and Blights in this save? It cannot be undone. XP stays as it is.</p><div class="event-pair"><button type="button" onClick={() => setAsking(false)}>CANCEL</button><button type="button" class="event-go" onClick={() => { setAsking(false); onUnlock(); }}>UNLOCK</button></div></div>;
+}
+
+const find = (id: string) => MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id);
+const nameList = (ids: readonly string[]) => ids.map(id => find(id)?.name ?? id).join(', ');
+const roundName = (index: number) => index === DAILY_BOONS.length - 1 ? 'Boss' : `Round ${index + 1}`;
+/** Today's run, all of it, before you start. */
+export function DailyPanel({ daily, record, onStart, onClose }: { daily: DailyRun; record: DailyMeta; onStart: (daily: DailyRun) => void; onClose: () => void }) {
+  const speaker = SPEAKERS[daily.cult];
+  return <div class="menu-backdrop event-backdrop" data-patron={daily.cult}><section class="menu-panel event-panel daily-panel" role="dialog" aria-modal="true" aria-labelledby="daily-title">
+    <header class="event-head"><img src={`/assets/openmoji/${speaker.icon}.svg`} alt="" /><div><small>DAILY RUN · {dailyLabel(daily.dateKey).toUpperCase()}</small><h2 id="daily-title">{CULT_NAMES[daily.cult]}</h2></div></header>
+    <p class="event-text">Five rounds and the boss, with no shops and no events. Everyone gets the same Boons and Blights today, and they add up.</p>
+    <table><thead><tr><th>Before</th><th>Boons</th><th>Blights</th></tr></thead><tbody>{daily.rounds.map((round, index) => <tr key={index}><th>{roundName(index)}</th><td>{nameList(round.boons)}</td><td>{nameList(round.blights)}</td></tr>)}</tbody></table>
+    <p class="daily-record">{!record.attempts ? 'Not played yet today.' : record.cleared ? `Cleared today, in ${record.attempts} ${record.attempts === 1 ? 'try' : 'tries'}.` : `${record.attempts} ${record.attempts === 1 ? 'try' : 'tries'} today. ${record.bestRound ? `Best: ${record.bestRound} of 5 rounds.` : 'No round cleared yet.'}`}</p>
+    <div class="event-pair"><button type="button" onClick={onClose}>BACK</button><button type="button" class="event-go" onClick={() => onStart(daily)}>START →</button></div>
+  </section></div>;
+}
+/** What this round adds, where the shop would be. */
+export function DailyBrief({ daily, round, onPreview, onBegin }: { daily: DailyRun; round: number; onPreview: (item: IModifierDefinition | null) => void; onBegin: () => void }) {
+  const now = daily.rounds[round - 1] ?? { boons: [], blights: [] };
+  const row = (title: string, ids: readonly string[]) => <><span>{title}</span>{ids.map((id, index) => { const item = find(id); return item && <button type="button" key={`${id}-${index}`} class="daily-item" onMouseEnter={() => onPreview(item)} onMouseLeave={() => onPreview(null)} onFocus={() => onPreview(item)} onBlur={() => onPreview(null)}><strong>{item.name}</strong><small>{item.tier}. {item.description}</small></button>; })}</>;
+  return <div class="daily-brief" aria-label="Today's Boons and Blights">{row('NEW BOONS', now.boons)}{row('NEW BLIGHTS', now.blights)}<button class="continue-campaign" type="button" onClick={onBegin}>{round >= DAILY_BOONS.length ? 'FACE THE BOSS' : `BEGIN ROUND ${round}`} <span>→</span></button></div>;
 }
