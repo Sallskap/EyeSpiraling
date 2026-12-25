@@ -180,7 +180,7 @@ export const BOSS3_BRAINS: Record<string, Brain> = {
       // P4: fallen edges stand on the floor and narrow the middle.
       if (p >= 4 && turn % 2 === 0) for (const s of [-1, 1]) rail(c, MID + s * (p >= 7 ? .22 : .29), .52, Math.PI / 2 - s * .35, .16, 5, FX.pane);
       // P5: light runs between two panes, then the far one fires.
-      if (p >= 5) { const a = turn % 6, b = (a + 3) % 6; tether(g, 'web', { a: pane(a), b: pane(b), life: .8, owner: f }); soon(c, .6, () => beam(c, { from: pane(b), tele: .8 })); }
+      if (p >= 5) { const a = turn % 6, b = (a + 3) % 6; tether(g, 'aim', { a: pane(a), b: pane(b), life: .8, owner: f }); soon(c, .6, () => beam(c, { from: pane(b), tele: .8 })); }
       if (p >= 6) soon(c, 1, () => sweep(c, p >= 8 ? 6 : 3, Math.PI * .3, Math.PI * .4 / (p >= 8 ? 5 : 2), .3));
       if (p >= 7) for (const s of [-1, 1]) tether(g, 'shock', { a: { x: MID + s * .5, y: .3 }, b: { x: MID + s * .3, y: .5 }, life: 2, owner: f });
       if (p >= 8) { soon(c, 1.5, () => aimed(c, { at: { x: f.x, y: 1 }, count: 9, spread: .2, icon: FX.shard, speed: .34, reticle: false })); soon(c, 2, pulse); }
@@ -362,7 +362,7 @@ export const BOSS3_BRAINS: Record<string, Brain> = {
       wake();
       if (p >= 3) soon(c, .6, pings);
       // P4: a line of stars turns slowly through the middle.
-      if (p >= 4) { const n = p >= 6 ? 5 : 3; for (let i = 0; i < n; i++) soon(c, i * (p >= 6 ? .35 : .5), () => { const a = turn * .6 + i * .32, at = { x: MID, y: .44 }; const [s, t] = [around(at, a, .3), around(at, a + Math.PI, .3)]; g.tethers.push({ a: s, b: t, life: .5, kind: 'web', at: 0, owner: f }); later(g, .5, () => { if (alive(g, f)) g.tethers.push({ a: s, b: t, life: .3, kind: 'shock', at: 0, owner: f }); }); }); }
+      if (p >= 4) { const n = p >= 6 ? 5 : 3; for (let i = 0; i < n; i++) soon(c, i * (p >= 6 ? .35 : .5), () => { const a = turn * .6 + i * .32, at = { x: MID, y: .44 }; const [s, t] = [around(at, a, .3), around(at, a + Math.PI, .3)]; g.tethers.push({ a: s, b: t, life: .5, kind: 'aim', at: 0, owner: f }); later(g, .5, () => { if (alive(g, f)) g.tethers.push({ a: s, b: t, life: .3, kind: 'shock', at: 0, owner: f }); }); }); }
       // P5: living pods feed the saucer's twin beams.
       if (p >= 5) { const n = Math.min(2, pods().length); if (n) { heal(c, .008 * pods().length); for (let i = 0; i < n; i++) soon(c, 1, () => beam(c, { from: { x: f.x + (i ? .07 : -.07), y: f.y }, angle: Math.PI / 2 + (i ? -.15 : .15), tele: .8 })); } }
       if (p >= 6) soon(c, 1.3, pings);

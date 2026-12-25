@@ -121,7 +121,9 @@ export function pixelRing(ctx: CanvasRenderingContext2D, x: number, y: number, r
 const PALETTE = ('0a0e15 1a212c 2c3848 435264 5c6b7e 7d8a9b a3aebb cbd4de f4f1e6 f5e8ca d9c49a c49a62 927346 6b5236 46341f 2a1d12 '
   + '3a1216 6e1c22 a32d32 d64545 ff6b5e ff9d8a ffd0c2 7a3414 b85a1e e8862e ffb04a ffd84a ffe08a fff3bd '
   + '17331f 2a5c35 3f8f4a 7ee07e bdf0a8 4d5a1f 8aa83a c5dc52 0f3b40 1f6d6b 36a593 7ee0c8 c8f5e8 '
-  + '12284a 244f8f 3a7bd5 4fa3ff 7ee0ff cfeeff 221846 40307c 6b4bb0 8f6be0 b07bff b9a8ff e0d2ff 4a1a45 8a2f72 c04a8a f472b6 ffc0dc 000000 ffffff eed29b 8fb4cc c98f8f dba9a9 bcd2e2 8a5a66 56677a')
+  + '12284a 244f8f 3a7bd5 4fa3ff 7ee0ff cfeeff 221846 40307c 6b4bb0 8f6be0 b07bff b9a8ff e0d2ff 4a1a45 8a2f72 c04a8a f472b6 ffc0dc 000000 ffffff eed29b 8fb4cc c98f8f dba9a9 bcd2e2 8a5a66 56677a '
+  // Felt for each kind of table, and the darker edge under its rails.
+  + '14222d 1f1833 11282c 2c151b 1f2618 0d161e 140f22 0a1a1d 1c0c11 13180e')
   .split(' ').map(h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)] as const);
 /** The eye forgives blue and punishes green. */
 const far = (r: number, g: number, b: number, p: readonly number[]) => 2 * (r - p[0]) ** 2 + 4 * (g - p[1]) ** 2 + 3 * (b - p[2]) ** 2;

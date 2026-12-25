@@ -22,7 +22,7 @@ export function beam({ g, f }: Ctx, o: BeamOpts = {}): void {
     if (end.out === undefined) break;
     angle = end.out; at = { x: end.x + Math.cos(angle) * .004, y: end.y + Math.sin(angle) * .004 };
   }
-  for (const [a, b] of legs) g.tethers.push({ a, b, life: tele, kind: 'web', at: 0, owner: f });
+  for (const [a, b] of legs) g.tethers.push({ a, b, life: tele, kind: 'aim', at: 0, owner: f });
   later(g, tele, () => { if (alive(g, f)) for (const [a, b] of legs) g.tethers.push({ a, b, life: hold, kind: 'shock', at: 0, owner: f }); });
 }
 /** One beam after another, turning as they go. */
@@ -43,7 +43,7 @@ export function leash({ g, f }: Ctx, o: { to?: Point; life?: number; reach?: num
 }
 
 /** Soak up the next few hits. */
-export const ward = (g: Game, foe: Foe, n = 1) => { foe.ward = Math.max(foe.ward ?? 0, n); fx(g, foe.x, foe.y, FX.shield, .1, .6); };
+export const ward = (g: Game, foe: Foe, n = 1) => { foe.ward = Math.max(foe.ward ?? 0, n); fx(g, foe.x, foe.y - .05, FX.shield, .05, .35); };
 /** Two allies share every hit. */
 export const bond = (a: Foe, b: Foe) => { a.bond = b; b.bond = a; };
 export const allies = (g: Game, f: Foe) => g.foes.filter(o => o !== f && !o.decoy && !o.mite).sort((x, y) => dist(x, f) - dist(y, f));

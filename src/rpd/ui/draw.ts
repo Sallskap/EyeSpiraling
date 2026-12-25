@@ -21,20 +21,30 @@ import { pas, up } from '../game/items';
 import { mod, tag } from '../game/mods';
 import { STATUSES } from '../game/status';
 import { ballGauge, phasing } from '../game/balls';
+import { eachSpark, flash, lagging, watch } from './juice';
 import { DRAINING, FILLING, READY, ring, share } from './timers';
 import { riftLeft } from '../game/rooms';
 
 const TIER = ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'];
 export const W = 255, H = 179, S = 170;
-const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#e8d24a33', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', haste: '#ffd84a44', flip: '#e0b0ff44', slash: '#ffd27a66' };
-const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#8a8f99', leash: '#ff9d4a' };
+const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#d6454555', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', haste: '#ffd84a44', flip: '#e0b0ff44', slash: '#ffd27a66' };
+/** The rim says what a circle on the floor does: red and orange hurt, green helps, blues and violets only slow or pull. */
+const ZONE_RIM: Partial<Record<ZoneKind, string>> = { burn: '#ff6b5e', static: '#ff9d8a', slow: '#8fb4cc', chill: '#7ee0ff', void: '#8f6be0', gravity: '#8f6be0', ink: '#6b4bb0', haste: '#7ee07e', flip: '#e0d2ff', acid: '#c5dc52', mist: '#8aa83a', pocket: '#4fa3ff', knot: '#b07bff', bloom: '#b07bff' };
+/** Felt, the shade under the rails, floor marks, rail and rail highlight. One set per world, plus boss rooms and safe rooms. */
+interface Felt { felt: string; shade: string; mark: string; rail: string; lit: string }
+const FELT: Record<'1' | '2' | '3' | 'boss' | 'safe', Felt> = {
+  1: { felt: '#14222d', shade: '#0d161e', mark: '#1a212c', rail: '#927346', lit: '#eed29b' }, 2: { felt: '#1f1833', shade: '#140f22', mark: '#221846', rail: '#6b4bb0', lit: '#b9a8ff' }, 3: { felt: '#11282c', shade: '#0a1a1d', mark: '#0f3b40', rail: '#1f6d6b', lit: '#7ee0c8' },
+  boss: { felt: '#2c151b', shade: '#1c0c11', mark: '#3a1216', rail: '#a32d32', lit: '#ff9d8a' }, safe: { felt: '#1f2618', shade: '#13180e', mark: '#17331f', rail: '#927346', lit: '#ffe08a' },
+};
+const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3'];
+const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#5c6b7e', aim: '#ffb04a', leash: '#ff9d4a' };
 
 export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
   const icon = (code: string, x: number, y: number, size: number, alpha = 1, turn = 0) => {
     const image = images.get(code);
     if (!image?.complete) return;
     // Snowflake art is dark line work: give it a pale backing so it reads on the dark board.
-    if (code === FX.frost) pixelDisc(ctx, x * S, y * S, size * .42 * S, `rgba(190,232,255,${.8 * alpha})`);
+    if (code === FX.frost || code === FX.arrow) pixelDisc(ctx, x * S, y * S, size * .42 * S, `rgba(190,232,255,${.8 * alpha})`);
     const was = ctx.globalAlpha; ctx.globalAlpha = alpha; sprite(ctx, code, image, x * S, y * S, size * S, turn); ctx.globalAlpha = was;
   };
   const line = (x1: number, y1: number, x2: number, y2: number, color: string, width: number) => {
@@ -46,19 +56,26 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   const text = (value: string, x: number, y: number, color = '#f5e8ca', size = 8) => say(ctx, value, x * S, y * S, size, color);
   const square = (at: { x: number; y: number }, color: string) => { ctx.fillStyle = color; ctx.fillRect((at.x - CELL_W / 2) * S + 1, (at.y - CELL_H / 2) * S + 1, CELL_W * S - 2, CELL_H * S - 2); };
 
-  ctx.fillStyle = '#0d121b'; ctx.fillRect(0, 0, W, H);
-  if (look.mode === 'pixel') floor(ctx, g);
+  watch(g);
+  const felt = feltOf(g);
+  ctx.fillStyle = '#0a0e15'; ctx.fillRect(0, 0, W, H);
   ctx.save();
   if (g.shake > 0) ctx.translate(Math.sin(g.time * 90) * g.shake * 14, Math.cos(g.time * 77) * g.shake * 14);
-  // A triangle or pentagon room: everything past its slanted walls is dark cabinet.
-  const outline = CORNERS[g.shape];
-  if (outline.length) {
-    const peak = outline.reduce((a, b) => b.y < a.y ? b : a), foot = [outline[0], outline.at(-1)!];
-    ctx.fillStyle = '#06080c';
-    for (const side of [0, 1]) { const run = side ? outline.slice(outline.indexOf(peak)) : outline.slice(0, outline.indexOf(peak) + 1).reverse(), x = foot[side].x * S; ctx.beginPath(); ctx.moveTo(peak.x * S, 0); for (const p of run) ctx.lineTo(p.x * S, p.y * S); ctx.lineTo(x, 0); ctx.fill(); }
-    for (let i = 1; i < outline.length; i++) line(outline[i - 1].x, outline[i - 1].y, outline[i].x, outline[i].y, '#c49a62', 2);
-    for (const guide of [G.leftGuide, G.rightGuide]) table([...guide[0], ...guide[1]], '#c49a62', 2);
-  } else for (const wall of [[G.leftWall, G.topWall, G.rightWall, G.topWall], [G.leftWall, G.topWall, G.leftWall, G.lowerWallY], [G.rightWall, G.topWall, G.rightWall, G.lowerWallY], [...G.leftGuide[0], ...G.leftGuide[1]], [...G.rightGuide[0], ...G.rightGuide[1]]]) table(wall, '#c49a62', 2);
+  // The table: lit felt inside the rails, dark cabinet outside.
+  const wall = G.leftWall * 1.5, east = G.rightWall * 1.5, roof = CORNERS[g.shape].length ? CORNERS[g.shape] : [{ x: wall, y: G.lowerWallY }, { x: wall, y: G.topWall }, { x: east, y: G.topWall }, { x: east, y: G.lowerWallY }];
+  const rails = [{ x: G.leftGuide[1][0] * 1.5, y: G.leftGuide[1][1] }, ...roof, { x: G.rightGuide[1][0] * 1.5, y: G.rightGuide[1][1] }];
+  const tablePath = () => { ctx.beginPath(); rails.forEach((p, k) => { if (k) ctx.lineTo(p.x * S, p.y * S); else ctx.moveTo(p.x * S, p.y * S); }); ctx.lineTo(rails.at(-1)!.x * S - 5, .9 * S); ctx.lineTo(rails[0].x * S + 5, .9 * S); ctx.closePath(); };
+  tablePath(); ctx.fillStyle = felt.felt; ctx.fill();
+  ctx.save(); tablePath(); ctx.clip();
+  if (look.mode === 'pixel') floor(ctx, g, felt.mark);
+  for (let k = 1; k < rails.length; k++) line(rails[k - 1].x, rails[k - 1].y, rails[k].x, rails[k].y, felt.shade, 13);
+  // The pit between the flippers.
+  for (const [y, color] of [[.845, felt.shade], [.872, '#0a0e15']] as const) { ctx.fillStyle = color; ctx.fillRect(0, y * S, W, H); }
+  ctx.restore();
+  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y, z.x, z.y, '#0a0e15', 6); }
+  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y, z.x, z.y, felt.rail, 3.6); }
+  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y - .004, z.x, z.y - .004, felt.lit, 1); }
+  for (const p of rails) { disc(p.x, p.y, .017, '#0a0e15'); disc(p.x, p.y, .013, felt.rail); disc(p.x - .003, p.y - .003, .006, felt.lit); }
   // Exit holes in the middle of three walls: open, locked, or a wall that sounds hollow.
   for (const dir of DIRS) {
     const state = doorState(g, dir), p = doorAt(g, dir);
@@ -73,19 +90,22 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     else { line(a.x, a.y, z.x, z.y, state === 'cracked' ? '#8a6a44' : '#a98352', 5); if (state === 'cracked') for (const k of [-.03, 0, .03]) line(p.x + (flat ? k : -.012), p.y + (flat ? -.012 : k), p.x + (flat ? k + .012 : .012), p.y + (flat ? .012 : k + .014), '#0d121b', 1); else circle(p.x, p.y, .03, '#ffe08a88', 1); }
   }
   // The plunger lane, outside the right wall.
-  if (!g.pachinko) for (const x of [G.launcherLeft, G.launcherRight]) line(x * 1.5, G.topWall, x * 1.5, .9, '#5c4a33', 1);
+  if (!g.pachinko) for (const x of [G.launcherLeft, G.launcherRight]) line(x * 1.5, G.topWall, x * 1.5, .9, '#46341f', 2);
   const build = building(g), hand = g.build.key && !['socket', 'mount'].includes(g.build.key) ? partSpec(g.build.key) : undefined;
   for (const s of g.table.board.attachmentPoints) {
     const o = spotOf(s), open = build && hand && (hand.span === 1 || g.build.first !== s) && fits(g, hand, s);
     if (open) circle(o.x, o.y, .034 + Math.sin(g.charge * 5) * .004, '#7ee07e', 1.5);
     if (g.build.first === s || g.build.sock === s) circle(o.x, o.y, .036, '#ffffff', 1.5);
     // Circles are the dungeon's own sockets; squares and diamonds are yours.
+    if (isPermanent(s)) disc(o.x, o.y, build || g.character === 'randall' ? .019 : .014, felt.shade);
     if (isPermanent(s)) disc(o.x, o.y, build || g.character === 'randall' ? .014 : .009, build || g.character === 'randall' ? '#6b7f9a' : '#3a4654');
     else { const mount = g.mounts.has(s.id); ctx.save(); ctx.translate(o.x * S, o.y * S); if (mount) ctx.rotate(Math.PI / 4); ctx.fillStyle = mount ? '#f472b6' : '#5fc9b0'; ctx.fillRect(-2.6, -2.6, 5.2, 5.2); ctx.restore(); }
   }
 
+  // Nothing on the floor spills past the rails.
+  ctx.save(); tablePath(); ctx.clip();
   for (const z of g.zones) {
-    if (z.kind === 'ring') { circle(z.x, z.y, z.r, '#ff6b5e88'); disc(z.x, z.y, z.r, ZONE_FILL.ring); continue; }
+    if (z.kind === 'ring') { circle(z.x, z.y, z.r, '#ff6b5e88'); disc(z.x, z.y, z.r, ZONE_FILL.ring); circle(z.x, z.y, z.r * Math.min(1, z.age / Math.max(.1, z.age + z.life)), '#ff6b5e', 1); continue; }
     // Suction reach: a dashed violet pull, never mistaken for a damaging telegraph.
     if (z.kind === 'suck') { ctx.setLineDash([2, 5]); circle(z.x, z.y, z.r, '#b9a8ff99'); circle(z.x, z.y, z.r * (.35 + z.life), '#b9a8ff66'); ctx.setLineDash([]); continue; }
     if (z.kind === 'slash') { circle(z.x, z.y, z.r * (1.2 - z.life), '#ffd27a', 3); for (let i = 0; i < 4; i++) icon(z.icon, z.x + Math.cos(i * 1.57 + .8) * z.r * .75, z.y + Math.sin(i * 1.57 + .8) * z.r * .75, .05); continue; }
@@ -114,9 +134,10 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     }
     const pulse = z.pulse ? .85 + Math.sin(z.age * z.pulse) * .15 : 1;
     disc(z.x, z.y, z.r * pulse, ZONE_FILL[z.kind]);
-    if (z.pulse) circle(z.x, z.y, z.r * pulse, ZONE_FILL[z.kind].slice(0, 7));
+    circle(z.x, z.y, z.r * pulse, ZONE_RIM[z.kind] ?? ZONE_FILL[z.kind].slice(0, 7), z.kind === 'burn' || z.kind === 'static' ? 1.5 : 1);
     icon(z.icon, z.x, z.y, Math.min(.085, z.r * 1.1), .8);
   }
+  ctx.restore();
 
   for (const p of g.parts) if (p.spec.family === 'hex') drawPart(p);
   for (const p of g.parts) if (p.spec.family === 'charm') drawPart(p);
@@ -136,9 +157,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     icon(w.icon, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, .045, faint ? .2 : 1);
   }
   for (const t of g.tethers) {
-    if (t.kind === 'web') ctx.setLineDash([3, 3]);
-    line(t.a.x, t.a.y, t.b.x, t.b.y, TETHER[t.kind], t.kind === 'ink' ? 3 : 2); ctx.setLineDash([]);
-    if (t.life > .4 && t.kind !== 'leash') { const end = t.kind === 'ink' ? FX.squid : t.kind === 'repair' ? FX.vine : t.kind === 'web' ? FX.arrow : FX.link; if (t.kind !== 'web') icon(end, t.a.x, t.a.y, .045); icon(end, t.b.x, t.b.y, .045); }
+    // Orange dashes: about to hurt. Bright with a white core: hurts now. Thin grey: only a cord.
+    if (t.kind === 'aim') { ctx.setLineDash([4, 3]); line(t.a.x, t.a.y, t.b.x, t.b.y, Math.floor(g.time * 10) % 2 ? '#ffe08a' : TETHER.aim, 1.5); ctx.setLineDash([]); continue; }
+    if (t.kind === 'shock') { line(t.a.x, t.a.y, t.b.x, t.b.y, '#3a7bd5', 4); line(t.a.x, t.a.y, t.b.x, t.b.y, '#cfeeff', 1.5); }
+    else line(t.a.x, t.a.y, t.b.x, t.b.y, TETHER[t.kind], t.kind === 'ink' ? 3 : t.kind === 'web' ? 1 : 2);
+    if (t.life > .4 && t.kind !== 'leash') { const end = t.kind === 'ink' ? FX.squid : t.kind === 'repair' ? FX.vine : FX.link; if (t.kind !== 'web') icon(end, t.a.x, t.a.y, .045); icon(end, t.b.x, t.b.y, .045); }
     if (t.kind === 'shock' && t.life > .3) icon(FX.zap, (t.a.x + t.b.x) / 2, (t.a.y + t.b.y) / 2, .045);
   }
   for (const t of g.turrets) { disc(t.x, t.y, .034, t.cardinal ? '#d8d2c4' : '#3b4658'); icon(t.icon, t.x, t.y, .065); ring(ctx, t.x * S, t.y * S, .042 * S, share(t, 'life', t.life), DRAINING); }
@@ -148,11 +171,12 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const foe of g.foes) {
     const size = foe.size ?? (foe.boss && !foe.mite && !foe.decoy ? .17 : foe.mite ? .06 : .095);
     const dash = foe.dashes[0];
-    if (dash) { ctx.setLineDash([3, 3]); line(foe.x, foe.y, dash.x, dash.y, '#ff6b5e', 1); ctx.setLineDash([]); icon(FX.arrow, (foe.x + dash.x) / 2, (foe.y + dash.y) / 2, .045, 1, Math.atan2(dash.y - foe.y, dash.x - foe.x)); circle(dash.x, dash.y, .035, '#ff6b5e'); }
+    if (dash) { ctx.setLineDash([3, 3]); line(foe.x, foe.y, dash.x, dash.y, '#ff6b5e', 1); ctx.setLineDash([]); circle(dash.x, dash.y, .035 + .02 * Math.max(0, Math.min(1, dash.t)), '#ff6b5e', 1.5); disc(dash.x, dash.y, .008, '#ff6b5e'); }
     const flickering = foe.mem.flicker && Math.sin(g.time * 12) > 0;
     const alpha = foe.hidden > 0 ? .1 : foe.decoy ? (flickering ? .2 : .45) : 1;
-    ctx.globalAlpha = alpha; disc(foe.x, foe.y, size / 2 + .005, foe.frozen > 0 ? '#9fd4f0' : foe.boss ? '#8a5a66' : '#56677a'); if (!foe.decoy && !foe.mem.shy) circle(foe.x, foe.y, size / 2 + .006, TYPE_COLORS[foe.def.type], 1.5); ctx.globalAlpha = 1;
-    icon(foe.icon ?? foe.def.icon, foe.x, foe.y, size, alpha);
+    const hot = flash(foe) > 0; if (alpha === 1) { disc(foe.x + .006, foe.y + .012, size / 2 + .01, felt.shade); disc(foe.x, foe.y, size / 2 + .014, '#0a0e15'); }
+    ctx.globalAlpha = alpha; disc(foe.x, foe.y, size / 2 + .005, hot ? '#ffffff' : foe.frozen > 0 ? '#9fd4f0' : foe.boss ? '#8a5a66' : '#56677a'); if (!foe.decoy && !foe.mem.shy) circle(foe.x, foe.y, size / 2 + .006, TYPE_COLORS[foe.def.type], 1.5); ctx.globalAlpha = 1;
+    icon(foe.icon ?? foe.def.icon, foe.x, foe.y, size * (hot ? .9 : 1), alpha);
     if (foe.hidden > 0) icon(FX.shimmer, foe.x, foe.y, size * .7, .35);
     if (foe.stunned > 0) icon(FX.dial, foe.x, foe.y - size / 2 - .045, .045);
     if (foe.charmed > 0) icon(FX.heart, foe.x + size / 2, foe.y - size / 2, .045);
@@ -161,12 +185,21 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     if (foe.chill > 0) circle(foe.x, foe.y, size / 2 + .016, '#a9d8f5aa', 1);
     foe.dots.slice(0, 5).forEach((d, i) => disc(foe.x - size / 2 + i * .014, foe.y + size / 2 + .012, .005, TYPE_COLORS[d.type]));
     STATUSES.filter(s => foe.status[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = foe.x + (i - (all.length - 1) / 2) * .042, y = foe.y + size / 2 + .034; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); });
-    if (foe.hidden <= 0 && !foe.decoy && !foe.mem.shy && (foe.boss || !tag(g, 3, 'blinded'))) {
-      ctx.fillStyle = '#3a1216'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S, 2);
-      ctx.fillStyle = '#e05a47'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S * Math.max(0, foe.hp / foe.maxHp), 2);
+    if (foe.hidden <= 0 && !foe.decoy && !foe.mem.shy && !(foe.boss && bossFoes.length === 1) && foe.hp < foe.maxHp && (foe.boss || !tag(g, 3, 'blinded'))) {
+      // Unhurt enemies need no bar. The pale part is what the last hit took.
+      const x = (foe.x - size / 2) * S, y = (foe.y - size / 2 - .03) * S, w = size * S, part = (hp: number) => w * Math.max(0, Math.min(1, hp / foe.maxHp));
+      ctx.fillStyle = '#0a0e15'; ctx.fillRect(x - 1, y - 1, w + 2, 4.4); ctx.fillStyle = '#3a1216'; ctx.fillRect(x, y, w, 2.4);
+      ctx.fillStyle = '#ffd0c2'; ctx.fillRect(x, y, part(lagging(foe)), 2.4); ctx.fillStyle = '#d64545'; ctx.fillRect(x, y, part(foe.hp), 2.4); ctx.fillStyle = '#ff9d8a'; ctx.fillRect(x, y, part(foe.hp), .7);
     }
   }
-  if (bossFoes.length && g.ballStatus.forgotten <= 0) text(`${bossFoes[0].def.name} ${Math.max(0, bossFoes.reduce((n, f) => n + f.hp, 0))}/${bossFoes.reduce((n, f) => n + f.maxHp, 0)}`, .75, .036, '#eed29b', 8);
+  if (bossFoes.length && g.ballStatus.forgotten <= 0) {
+    // The boss's health, right across the top, in its own colour.
+    const sum = (read: (f: typeof bossFoes[number]) => number) => bossFoes.reduce((n, f) => n + Math.max(0, read(f)), 0), most = sum(f => f.maxHp), x = 24, w = 202, now = w * sum(f => f.hp) / most, tone = TYPE_COLORS[bossFoes[0].def.type];
+    ctx.fillStyle = '#0a0e15'; ctx.fillRect(x - 1.5, -1, w + 3, 9.6); ctx.fillStyle = '#eed29b'; ctx.fillRect(x - 1, -.5, w + 2, 8.6); ctx.fillStyle = '#1c0c11'; ctx.fillRect(x, .5, w, 6.6);
+    ctx.fillStyle = '#ffd0c2'; ctx.fillRect(x, .5, w * sum(lagging) / most, 6.6); ctx.fillStyle = '#a32d32'; ctx.fillRect(x, .5, now, 6.6); ctx.fillStyle = tone; ctx.fillRect(x, .5, now, 1.2);
+    ctx.fillStyle = '#0a0e15'; for (const k of [.25, .5, .75]) ctx.fillRect(x + w * k, 5.6, .8, 1.5);
+    say(ctx, bossFoes[0].def.name, x + 3, 4, 6, '#ffffff', 'left'); say(ctx, `${sum(f => f.hp)}/${most}`, x + w - 3, 4, 6, '#ffffff', 'right');
+  }
 
   // Where Rooks and Bishops run, and the loop a Knight keeps hopping.
   ctx.setLineDash([1, 4]);
@@ -179,7 +212,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const s of [...g.shots, ...g.bullets]) {
     const hostile = g.bullets.includes(s);
     if (s.label !== undefined) { disc(s.x, s.y, s.r, s.color!); if (s.label) { disc(s.x, s.y, s.r * .62, '#fff'); text(s.label, s.x, s.y + .002, '#111', 5); } continue; }
-    if (hostile) disc(s.x, s.y, .017, s.color ?? (s.soft ? '#7ee0ff' : '#ff6b5e'));
+    if (hostile) { disc(s.x, s.y, .028, '#0a0e15'); disc(s.x, s.y, .023 + Math.sin(g.time * 14 + s.x * 9) * .002, s.color ?? (s.soft ? '#7ee0ff' : '#ff6b5e')); disc(s.x, s.y, .016, '#fff3bd'); }
     else if (s.color) disc(s.x, s.y, s.r + .004, s.color);
     icon(s.icon, s.x, s.y, Math.max(.042, s.r * 2), 1, s.spin ? g.time * 14 : 0);
   }
@@ -194,8 +227,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     for (let i = 1; i < n; i++) { const x = LEFT + (RIGHT - LEFT) * i / n; line(x, LANE_Y - .03, x, LANE_Y + .04, '#c49a62', 3); }
     if (p.state === 'aim') { ctx.setLineDash([2, 4]); line(p.x, .13, p.x, .6, '#ffffff55', 1); ctx.setLineDash([]); }
   } else {
-    table(pinballFlipperSegment('left', g.table.leftFlipperProgress), '#eed29b', 5);
-    table(pinballFlipperSegment('right', g.table.rightFlipperProgress), '#eed29b', 5);
+    for (const side of ['left', 'right'] as const) flipper(pinballFlipperSegment(side, side === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress), side === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress);
   }
   for (const o of g.ghosts) icon(FX.ghost, o.x, o.y, .05, o.life * .5);
   const b = g.table.ball, at = ball(g), r = b.radius + .006;
@@ -204,6 +236,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   if (g.ballTier >= 5) circle(at.x, at.y, r + .014 + Math.sin(g.time * 8) * .004, glow, 1.5);
   if (g.frenzy > 0) circle(at.x, at.y, r + .02 + Math.sin(g.time * 20) * .006, '#ffd84a', 3);
   if (g.shield > 0) disc(at.x, at.y, r + .018, '#7ee0ff66');
+  disc(at.x + .005, at.y + .01, r + .006, felt.shade); disc(at.x, at.y, r + .011, '#0a0e15');
   disc(at.x, at.y, r + .004, g.invulnerable > 0 && Math.floor(g.time * 12) % 2 ? '#ff9d8a' : '#fff6d9');
   // Cracks also dim the ball.
   icon(BALLS[g.ball].icon, at.x, at.y, r * 2.3, phasing(g) ? .3 : 1 - g.cracks * .22, b.angle);
@@ -218,6 +251,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     line(at.x - Math.cos(angle) * back, at.y - Math.sin(angle) * back, at.x - Math.cos(angle) * (back + .24), at.y - Math.sin(angle) * (back + .24), '#b9854a', 3);
     if (g.cue) { ctx.setLineDash([2, 3]); line(at.x, at.y, at.x + Math.cos(angle) * .45, at.y + Math.sin(angle) * .45, '#ffffff', 1); ctx.setLineDash([]); }
   }
+  eachSpark((x, y, size, color) => disc(x, y, size, color));
   for (const e of g.effects) { if (e.icon) icon(e.icon, e.x, e.y, e.size, Math.min(1, e.life * 3)); if (e.text) text(e.text, e.x, e.y - e.size / 2, e.color ?? (e.icon ? '#ffffff' : e.text.startsWith('-') ? '#ff8d7a' : '#ffe08a'), e.icon ? 8 : e.color ? 7 : 6); }
 
   // Drag the round handle to turn a part, a degree at a time.
@@ -260,6 +294,15 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     ctx.fillStyle = '#eed29b'; ctx.fillRect(4, H - 10 - 52 * g.power, 5, 52 * g.power);
   }
   ctx.restore();
+
+  /** A flipper: thick at the hinge, thin at the tip, and it lights up as it swings. */
+  function flipper(s: readonly number[], up: number): void {
+    const a = { x: s[0] * 1.5, y: s[1] }, z = { x: s[2] * 1.5, y: s[3] }, lit = up > .1, at2 = (k: number) => ({ x: a.x + (z.x - a.x) * k, y: a.y + (z.y - a.y) * k });
+    const body = (grow: number, color: string) => { for (let i = 0; i <= 14; i++) { const p = at2(i / 14); disc(p.x, p.y, .025 - .011 * i / 14 + grow, color); } };
+    body(.006, '#0a0e15'); body(0, lit ? '#ffb04a' : '#d64545');
+    const p = at2(.12), q = at2(.86); line(p.x, p.y - .008, q.x, q.y - .005, lit ? '#fff3bd' : '#ff9d8a', 1);
+    disc(a.x, a.y, .013, '#0a0e15'); disc(a.x, a.y, .009, '#f5e8ca');
+  }
 
   /** A creature built from chess pieces: rook torso, knight head, jointed limbs that walk and swipe. */
   function creature(m: Minion): void {
@@ -323,11 +366,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   }
 }
 /** Flagstones: a few chips and joints per room, always the same ones, too faint to mistake for anything. */
-function floor(ctx: CanvasRenderingContext2D, g: Game): void {
+function floor(ctx: CanvasRenderingContext2D, g: Game, mark: string): void {
   const tile = 17, seed = g.level * 131 + (g.here?.id ?? 0) * 17;
   for (let row = 0; row * tile < H; row++) for (let col = -1; col * tile * 2 < W; col++) {
     const x = (col * 2 + row % 2) * tile, y = row * tile, n = Math.abs(Math.sin(seed + row * 12.9898 + col * 78.233) * 43758.5453) % 1;
-    ctx.fillStyle = '#1a212c';
+    ctx.fillStyle = mark;
     if (n > .3) ctx.fillRect(x + 2, y, tile * 2 * (.35 + n * .5), .62);
     if (n < .75) ctx.fillRect(x, y + 2, .62, tile * (.3 + n * .7));
     if (n > .82) { ctx.fillRect(x + tile * n, y + 7, 1.3, .62); ctx.fillRect(x + tile * n + 1.3, y + 7.6, .62, 1.3); }

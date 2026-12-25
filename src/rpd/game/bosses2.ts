@@ -240,7 +240,7 @@ export const BOSS2_BRAINS: Record<string, Brain> = {
       const pop = p >= 5 ? (at: Point) => { swarm(at); swarm({ x: (at.x + f.x) / 2, y: (at.y + f.y) / 2 }); } : undefined;
       const sting = () => {
         const to = farSocket(g, f);
-        g.tethers.push({ a: f, b: to, life: tele, kind: 'web', at: 99999 });
+        g.tethers.push({ a: f, b: to, life: tele, kind: 'aim', at: 99999 });
         if (p >= 3) swarm(f);
         run(c, to, tele);
       };

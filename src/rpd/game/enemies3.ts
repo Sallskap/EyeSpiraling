@@ -211,7 +211,7 @@ export const ENEMY3_BRAINS: Record<string, Brain> = {
       const { f } = c, home = { x: f.phase < 3 ? LEFT + .16 : RIGHT - .16, y: .2 };
       f.x += (home.x - f.x) * dt * .6; f.y += (home.y + Math.sin(c.g.time + f.phase) * .04 - f.y) * dt * .8;
     },
-    act(c) { const { g, f } = c; if (!live(g)) return; tether(g, 'web', { a: f, b: ball(g), life: .9, owner: f }); later(g, .9, () => { if (alive(g, f)) aimed(c, { icon: FX.star, speed: .5 }); }); },
+    act(c) { const { g, f } = c; if (!live(g)) return; tether(g, 'aim', { a: f, b: ball(g), life: .9, owner: f }); later(g, .9, () => { if (alive(g, f)) aimed(c, { icon: FX.star, speed: .5 }); }); },
   },
   'Stardust Mite': {
     every: 3,

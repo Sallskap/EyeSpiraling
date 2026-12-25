@@ -49,7 +49,7 @@ export interface Wall {
   x1: number; y1: number; x2: number; y2: number; hits: number; life: number; at: number; onBreak?: () => void;
   owner?: Foe; ox: number; oy: number; len: number; angle: number; spin: number; orbit?: number; sweep?: number; flicker?: boolean; /** Throws shots back. */ glass?: boolean; tag?: string; /** Which place in its set, so a broken plate comes back where it was. */ slot?: number; icon: string;
 }
-export type TetherKind = 'shock' | 'ink' | 'repair' | 'frost' | 'mirror' | 'leech' | 'web' | 'leash';
+export type TetherKind = 'shock' | 'ink' | 'repair' | 'frost' | 'mirror' | 'leech' | 'web' | 'leash' | 'aim';
 export interface Tether { a: Point; b: Point; life: number; kind: TetherKind; at: number; owner?: Foe; follow?: boolean; onPass?: () => void }
 export interface Effect { x: number; y: number; icon: string; life: number; size: number; text?: string; color?: string }
 export interface Hex extends Point { life: number; owner?: Foe; icon: string; onPop?: () => void }
