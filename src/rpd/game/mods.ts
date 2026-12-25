@@ -8,7 +8,7 @@ import { BALLS, FX, WEAPON_DAMAGE } from './data';
 import { ball, blast, dist, fx, hurt, later, live, nearestFoe, setBall, type Foe, type Game, type Point, type Shot } from './core';
 import { slotDef } from './weapons';
 import { skill } from './skills';
-import { generatedName, pool, scramble, type Pool } from './words';
+import { describe, generatedName, pool, type Pool } from './words';
 
 /* ------------------------------------------------------------ Run-wide */
 export type RunKind = 'blessing' | 'jinx' | 'hyperBlessing' | 'hyperJinx' | 'meta';
@@ -161,7 +161,7 @@ export function makeBundle(rng: ISeededRng, tags: Stacks, types?: RpdType[], roo
   const keys = Object.entries(tags).flatMap(([k, n]) => Array<string>(n).fill(k)), pools = keys.map(k => tagDef(k).words);
   const wanted = tags.infused ?? 0;
   return {
-    name: generatedName(rng, pools), flavor: scramble(rng, pools.map(p => ({ pool: p, weight: 2 }))), tags,
+    name: generatedName(rng, pools), flavor: describe(rng, pools.map(p => ({ pool: p, weight: 2 }))), tags,
     types: types ?? Array.from({ length: wanted }, () => RPD_TYPES[Math.floor(rng.next() * RPD_TYPES.length)]),
     tier: Math.max(...keys.map(k => tagDef(k).tier)), rooms,
   };

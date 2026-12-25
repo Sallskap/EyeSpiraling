@@ -5,6 +5,7 @@ import { LEFT, RIGHT, TOP, FLOOR } from './data';
 import { breakHexes, hazards, isPermanent, proc, syncParts, at as spot } from './parts';
 import { expire } from './balls';
 import { skill } from './skills';
+import { confine, inside } from './shape';
 
 export const MAX_CHARGES = { randall: 3, chester: 2, paul: 2 } as const;
 export const COLS = 8, ROWS = 6;
@@ -24,13 +25,13 @@ export function randomPiece(g: Game): PieceKind {
 
 const pawnCaptures = (g: Game, p: ChessPiece): Point[] => [-1, 1].map(dx => ({ x: p.col + dx, y: p.row + p.dir }))
   .filter(c => c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS)
-  .map(c => cellCenter(c.x, c.y))
+  .map(c => cellCenter(c.x, c.y)).filter(at => inside(g.shape, at))
   .filter(at => hazards(g).some(h => dist(h, at) < CELL_W / 2) || g.pieces.some(o => o !== p && dist(o, at) < CELL_W / 2) || placedParts(g).some(q => dist({ x: q.x * 1.5, y: q.y }, at) < CELL_W / 2));
 
 /** Legal destination squares, as cell centres. */
 export function chessMoves(g: Game, p: ChessPiece, from: { col: number; row: number } = p): Point[] {
   const out: Point[] = [];
-  const add = (col: number, row: number) => { if (col >= 0 && col < COLS && row >= 0 && row < ROWS && (col !== from.col || row !== from.row)) out.push(cellCenter(col, row)); };
+  const add = (col: number, row: number) => { if (col >= 0 && col < COLS && row >= 0 && row < ROWS && (col !== from.col || row !== from.row) && inside(g.shape, cellCenter(col, row))) out.push(cellCenter(col, row)); };
   const ray = (dx: number, dy: number) => { for (let i = 1; i < 8; i++) add(from.col + dx * i, from.row + dy * i); };
   if (p.kind === 'rook' || p.kind === 'queen') { ray(1, 0); ray(-1, 0); ray(0, 1); ray(0, -1); }
   if (p.kind === 'bishop' || p.kind === 'queen') { ray(1, 1); ray(-1, 1); ray(1, -1); ray(-1, -1); }
@@ -207,7 +208,7 @@ export function abilityMove(g: Game, at: Point): void {
   g.pointer = at;
   const c = g.carry;
   if (c?.kind === 'hex') { Object.assign(c.hex, at); if (c.part) { c.part.ox = at.x / 1.5 - c.part.socks[0].x; c.part.oy = at.y - c.part.socks[0].y; } }
-  if (c?.kind === 'socket') { c.socket.x = clamp(at.x, LEFT + .03, RIGHT - .03) / 1.5; c.socket.y = clamp(at.y, TOP + .02, FLOOR); }
+  if (c?.kind === 'socket') { const to = { x: clamp(at.x, LEFT + .03, RIGHT - .03), y: clamp(at.y, TOP + .02, FLOOR) }; confine(g.shape, to, .03); c.socket.x = to.x / 1.5; c.socket.y = to.y; }
   if (c) syncParts(g);
   if (g.cue?.from) g.cue.power = clamp(dist(at, g.cue.from) / .3, 0, 1);
 }

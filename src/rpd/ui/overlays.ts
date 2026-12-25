@@ -75,16 +75,19 @@ export const speech = { plain: false };
 /** Whether something on offer should show what it is: you are pointing at it, or riddles are off. */
 export const told = (g: Game, pointed: boolean): boolean => speech.plain || pointed && !mod(g, 'scrambler');
 export function dialogItems(add: Add, g: Game, act: (run: () => void) => () => void, over?: string): void {
-  const d = g.dialog as Dialog, open = !!d.secret && told(g, d.options.some(o => o.label === over)), said = wrap(d.line, 58).slice(0, 4), truth = d.secret ? wrap(d.secret.text, 58).slice(0, 4) : [], line = Array.from({ length: Math.max(said.length, truth.length) }, (_, i) => (open ? truth : said)[i] ?? ''), rows = d.options.length, long = rows <= 5 && d.options.some(o => (o.off ?? o.hint ?? '').length > 74), row = rows > 6 ? 17 : long ? 27 : 20;
-  const w = 290, box = d.input ? 20 : 0, h = 24 + line.length * 9 + box + rows * row + (d.talk ? 17 : 0) + 20, x = 200 - w / 2, y = Math.max(2, 118 - h / 2);
+  const d = g.dialog as Dialog, open = !!d.secret && told(g, d.options.some(o => o.label === over)), rows = d.options.length, long = rows <= 5 && d.options.some(o => (o.off ?? o.hint ?? '').length > 74), row = rows > 6 ? 17 : long ? 27 : 20;
+  const w = 340, box = d.input ? 20 : 0, rest = 24 + box + rows * row + (d.talk ? 17 : 0) + 20;
+  // People talk for up to seven verses. The type steps down until the whole speech fits, so nothing is ever cut off.
+  const { size, step, said, truth } = [7, 6.5, 6, 5.5, 5].map(s => { const chars = Math.floor((w - 14) / (s * .685)); return { size: s, step: s + 1.8, said: wrap(d.line, chars), truth: d.secret ? wrap(d.secret.text, chars) : [] }; }).find((o, i) => i === 4 || rest + Math.max(o.said.length, o.truth.length) * o.step <= 250)!;
+  const line = Array.from({ length: Math.max(said.length, truth.length) }, (_, i) => (open ? truth : said)[i] ?? ''), tall = line.length * step, h = rest + tall, x = 200 - w / 2, y = Math.max(2, Math.min(118 - h / 2, 254 - h));
   add(x, y, w, h, '', { kind: 'panel' });
   add(x + 5, y + 4, 16, 15, '', { icon: d.icon, chip: true, kind: 'text' });
   add(x + 20, y + 4, w - 90, 14, open ? d.secret!.name : d.who, { size: 9, color: '#eed29b' });
   add(x + w - 68, y + 4, 64, 14, `Souls ${g.souls}`, { size: 6.5, color: '#7ee0c8' });
-  add(x + 6, y + 20, w - 12, line.length * 9, line, { size: 7 });
+  add(x + 6, y + 20, w - 12, tall, line, { size, leading: step });
   // The page lays a real text box over this one.
-  if (d.input) add(x + 40, y + 22 + line.length * 9, w - 80, 16, '', { kind: 'box', field: d.input });
-  const top = y + 24 + line.length * 9 + box;
+  if (d.input) add(x + 40, y + 22 + tall, w - 80, 16, '', { kind: 'box', field: d.input });
+  const top = y + 24 + tall + box;
   d.options.forEach((o, i) => {
     // Every offer is a riddle until you point at it. Your own things keep their names.
     const riddle = !d.plain && !o.plain && !told(g, over === o.label), about = `${o.label}. ${o.hint ?? ''}`, small = row < 18;
@@ -122,11 +125,11 @@ export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void
   // A bundle says what it is, what it does and what it mutters.
   const shown = g.gear.find((it): it is Extract<typeof it, { kind: 'bundle' }> => it.kind === 'bundle' && !!hint?.startsWith(`${it.bundle.name}. `));
   if (shown) {
-    const { bundle } = shown, enchants = wrap(tagList(bundle), 72).slice(0, 2), verse = wrap(`"${bundle.flavor}"`, 72).slice(0, 2), h = 15 + (enchants.length + verse.length) * 7.5;
+    const { bundle } = shown, enchants = wrap(tagList(bundle), 72).slice(0, 2), verse = wrap(`"${bundle.flavor}"`, 72), h = 15 + (enchants.length + verse.length) * 7.5;
     add(60, 150 - h, 280, h, '', { kind: 'panel' });
     add(64, 152 - h, 272, 9, `${bundle.name}, ${TIERS[bundle.tier]}`, { size: 7, kind: 'text', color: '#ffe08a' });
     add(64, 162 - h, 272, enchants.length * 7.5, enchants, { size: 6, kind: 'text', color: '#9fd6a8' });
-    add(64, 162 - h + enchants.length * 7.5, 272, verse.length * 7.5, verse, { size: 6, kind: 'text', color: '#b9a8ff' });
+    add(64, 162 - h + enchants.length * 7.5, 272, verse.length * 7.5, verse, { size: 6, kind: 'text', color: '#b9a8ff', wash: true });
   } else add(60, 141, 280, 9, hint ?? (chosen ? `${tabInfo(chosen.key).name}. ${tabInfo(chosen.key).text}` : g.tab.length ? 'Click something to use it' : 'Empty. Clear rooms, open treasure or visit a shop'), { size: 6 });
   add(60, 151, 280, 8, g.gear.length ? `Equipment Tab ${g.gear.length}/10` : 'Equipment Tab empty. Weapons, balls and bundles you find wait here', { size: 5.5, kind: 'text' });
   g.gear.forEach((it, i) => { const d = dropInfo(it, g); add(92 + i * 21.5, 160, 20, 13, '', { icon: d.icon, tint: '#c9b9a0', kind: 'button', label: `${gearName(it)}, slot ${i + 1}`, hint: `${gearName(it)}. ${TIERS[d.tier]}. ${d.text}`, onPress: () => undefined }); });
@@ -188,10 +191,13 @@ export function infoItems(add: Add, g: Game, act: (run: () => void) => () => voi
       for (const b of g.bundles[slot]) rows.push({ name: `  ${b.name}`, text: `${b.types.length ? `Adds ${b.types.join(' and ')}. ` : ''}"${b.flavor}"`, color: '#ffe08a' }, ...tagsOf(b));
     });
   }
+  // A row holds two lines. Longer text, like a potion's two or three verses, runs on into the rows below.
+  const spread = rows.flatMap(r => { const lines = wrap(r.text, 76), out: Row[] = []; for (let i = 0; i < Math.max(1, lines.length); i += 2) out.push({ ...r, name: i ? '' : r.name, text: lines.slice(i, i + 2).join(' ') }); return out; });
+  rows.splice(0, rows.length, ...spread);
   const PAGE = 15, pages = Math.max(1, Math.ceil(rows.length / PAGE)); state.page = Math.min(state.page, pages - 1);
   rows.slice(state.page * PAGE, (state.page + 1) * PAGE).forEach((r, i) => {
     add(6, 22 + i * 14.4, 118, 13, r.name, { size: 6, kind: 'text', align: 'left', color: r.off ? '#6d6a62' : r.color });
-    add(124, 22 + i * 14.4, 270, 13, wrap(r.text, 76).slice(0, 2), { size: r.text.length > 76 ? 5 : 5.8, kind: 'text', align: 'left', color: r.off ? '#6d6a62' : '#f5e8ca', strike: r.off });
+    add(124, 22 + i * 14.4, 270, 13, wrap(r.text, 76).slice(0, 2), { size: r.text.length > 76 || !r.name ? 5 : 5.8, kind: 'text', align: 'left', color: r.off ? '#6d6a62' : '#f5e8ca', strike: r.off });
   });
   if (!rows.length) add(20, 100, 360, 14, empty, { size: 7 });
   if (pages > 1) add(150, 240, 100, 13, `Page ${state.page + 1} of ${pages}`, { size: 6, kind: 'button', onPress: act(() => { state.page = (state.page + 1) % pages; }) });

@@ -2,8 +2,9 @@
 import { hazards } from './parts';
 import { healScale } from './status';
 import { FX, type FoeDef } from './data';
-import { LEFT, RIGHT, TOP, FLOOR, ball, clamp, dist, freeSockets, fx, later, live, randomSocket, setBall, shoot, sockets, zone, type Dash, type Foe, type Game, type Hex, type Point, type Shot, type TetherKind, type Wall, type ZoneKind } from './core';
+import { LEFT, RIGHT, TOP, FLOOR, ball, clamp, dist, freeSockets, fx, later, live, radius, randomSocket, setBall, shoot, sockets, zone, type Dash, type Foe, type Game, type Hex, type Point, type Shot, type TetherKind, type Wall, type ZoneKind } from './core';
 import { levelEscalation } from '../runtime/rules';
+import { confine } from './shape';
 
 export interface Ctx { g: Game; f: Foe; damageBall: (g: Game) => void; spawn: (def: FoeDef, x: number, y: number) => Foe }
 export interface Brain {
@@ -43,6 +44,7 @@ export function nudge({ g, f }: Ctx, push = .5): void {
 
 export function dash({ g, f }: Ctx, to: Point, tele = 1.2, extra: Partial<Dash> = {}): void {
   const target = { x: clamp(to.x, LEFT + .08, RIGHT - .08), y: clamp(to.y, TOP + .08, FLOOR) };
+  confine(g.shape, target, .07);
   f.dashes.push({ ...target, t: tele, ...extra });
   fx(g, target.x, target.y, FX.arrow, .06, Math.min(1, tele));
 }
@@ -104,16 +106,18 @@ export function radial({ g, f }: Ctx, count: number, icon: string, offset = 0, f
 }
 
 export function field(g: Game, at: Point, kind: ZoneKind, r = .15, life = 3.5, icon: string = FX.field, extra: { follow?: Foe; pulse?: number } = {}): void {
-  zone(g, { x: at.x, y: at.y, kind, r, life, icon, ...extra });
+  const spot = { x: at.x, y: at.y };
+  confine(g.shape, spot, .02);
+  zone(g, { ...spot, kind, r, life, icon, ...extra });
 }
 export const trail = (g: Game, a: Point, b: Point, kind: ZoneKind, icon: string, life = 3, r = .075) => {
   for (let i = 0; i <= 4; i++) field(g, { x: a.x + (b.x - a.x) * i / 4, y: a.y + (b.y - a.y) * i / 4 }, kind, r, life, icon);
 };
 
-export interface PlateOpts { dx?: number; dy?: number; len?: number; angle?: number; hits?: number; life?: number; spin?: number; orbit?: number; sweep?: number; flicker?: boolean; tag?: string; icon?: string; onBreak?: (w: Wall) => void; free?: boolean }
+export interface PlateOpts { dx?: number; dy?: number; len?: number; angle?: number; hits?: number; life?: number; spin?: number; orbit?: number; sweep?: number; flicker?: boolean; glass?: boolean; tag?: string; icon?: string; onBreak?: (w: Wall) => void; free?: boolean }
 /** A no-health wall plate. It blocks the ball and shots, rides its owner, and may rotate, slide or orbit. */
 export function plate({ g, f }: Ctx, o: PlateOpts = {}): Wall {
-  const w: Wall = { x1: 0, y1: 0, x2: 0, y2: 0, hits: o.hits ?? 3, life: o.life ?? 999, at: 0, owner: o.free ? undefined : f, ox: o.dx ?? 0, oy: o.dy ?? .13, len: o.len ?? .18, angle: o.angle ?? 0, spin: o.spin ?? 0, orbit: o.orbit, sweep: o.sweep, flicker: o.flicker, tag: o.tag ?? 'plate', icon: o.icon ?? FX.plate };
+  const w: Wall = { x1: 0, y1: 0, x2: 0, y2: 0, hits: o.hits ?? 3, life: o.life ?? 999, at: 0, owner: o.free ? undefined : f, ox: o.dx ?? 0, oy: o.dy ?? .13, len: o.len ?? .18, angle: o.angle ?? 0, spin: o.spin ?? 0, orbit: o.orbit, sweep: o.sweep, flicker: o.flicker, glass: o.glass, tag: o.tag ?? 'plate', icon: o.icon ?? FX.plate };
   if (o.free) { w.ox = o.dx ?? f.x; w.oy = o.dy ?? f.y; }
   w.onBreak = o.onBreak && (() => o.onBreak!(w));
   placeWall(w, 0);
@@ -135,7 +139,9 @@ export function placeWall(w: Wall, time: number): void {
 export const plates = (g: Game, f: Foe, tag = 'plate') => g.walls.filter(w => w.owner === f && w.tag === tag);
 /** Top up to `n` plates of one tag, built by `make(index)`. */
 export function keepPlates(c: Ctx, n: number, make: (i: number) => PlateOpts, tag = 'plate'): void {
-  for (let i = plates(c.g, c.f, tag).length; i < n; i++) plate(c, { tag, ...make(i) });
+  const have = plates(c.g, c.f, tag);
+  let need = n - have.length;
+  for (let i = 0; i < n && need > 0; i++) if (!have.some(w => w.slot === i)) { plate(c, { tag, ...make(i) }).slot = i; need--; }
 }
 
 export interface TetherOpts { life?: number; a?: Point; b?: Point; owner?: Foe; follow?: boolean; onPass?: () => void }
@@ -175,7 +181,9 @@ export const decoysOf = (g: Game, f: Foe) => g.foes.filter(x => x.decoy && x.own
 
 export function blink({ g, f }: Ctx, to = randomAir(g), hidden = 0): void {
   fx(g, f.x, f.y, FX.flash, .14);
-  Object.assign(f, { x: to.x, y: to.y, vx: 0, vy: 0, hidden });
+  const spot = { x: to.x, y: to.y };
+  confine(g.shape, spot, radius(f));
+  Object.assign(f, { ...spot, vx: 0, vy: 0, hidden });
   fx(g, to.x, to.y, hidden ? FX.shimmer : FX.flash, .12, .7);
 }
 

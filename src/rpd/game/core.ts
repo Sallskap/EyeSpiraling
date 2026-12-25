@@ -13,7 +13,8 @@ import type { Drop } from './drops';
 import type { Pachinko } from './pachinko';
 import type { Skills } from './skills';
 import { damageScale, heartCap, shatterCap, tagHit, tuneShot, typesOf, type Bundle, type Path, type Stacks } from './mods';
-import { FX, type CharacterId, type FoeDef } from './data';
+import { FX, type CharacterId, type FoeDef, type World } from './data';
+import type { Shape } from './shape';
 
 export { LEFT, RIGHT, TOP, FLOOR } from './data';
 export { ARMOR, type Armor } from './armor';
@@ -25,6 +26,7 @@ export interface Foe {
   def: FoeDef; x: number; y: number; vx: number; vy: number; hp: number; maxHp: number; boss: boolean; decoy?: boolean; mite?: boolean; splits: number;
   timer: number; turn: number; hitAt: number; lastHit: number; dashes: Dash[]; pull: number; sling?: () => void; hidden: number; frozen: number; stunned: number; vulnerable: number; tacks: number; phase: number;
   mem: Record<string, number>; icon?: string; size?: number; fade?: number; owner?: Foe; chain?: Foe[];
+  /** Hits a shield still soaks up, and an ally sharing half of every hit. */ ward?: number; bond?: Foe;
   status: Record<StatusKey, number>; marks: Map<RpdType, number>; dots: { left: number; damage: number; type: RpdType; t: number }[];
   chill: number; fever: number; locked: number; charmed: number; slam: number; shatter: boolean;
 }
@@ -38,16 +40,16 @@ export interface Shot {
   label?: string; color?: string; spin?: boolean; soft?: boolean;
   onHit?: (foe: Foe) => void; onWall?: (s: Shot) => void; onEnd?: (s: Shot) => void; onTick?: (s: Shot, dt: number) => void;
 }
-export type ZoneKind = 'slow' | 'chill' | 'burn' | 'static' | 'gravity' | 'void' | 'swing' | 'pocket' | 'ink' | 'mist' | 'acid' | 'knot' | 'rack' | 'lane' | 'wave' | 'ring' | 'suck' | 'slash' | 'bloom';
+export type ZoneKind = 'slow' | 'chill' | 'burn' | 'static' | 'gravity' | 'void' | 'swing' | 'pocket' | 'ink' | 'mist' | 'acid' | 'knot' | 'rack' | 'lane' | 'wave' | 'ring' | 'suck' | 'slash' | 'bloom' | 'haste' | 'flip';
 export interface Zone {
   x: number; y: number; r: number; life: number; age: number; icon: string; kind: ZoneKind; damage: number; type: RpdType; tick: number; rare?: boolean; ancient?: boolean; onEnd?: () => void;
   angle?: number; x2?: number; y2?: number; follow?: Foe; pulse?: number; hit?: Set<unknown>; src?: number;
 }
 export interface Wall {
   x1: number; y1: number; x2: number; y2: number; hits: number; life: number; at: number; onBreak?: () => void;
-  owner?: Foe; ox: number; oy: number; len: number; angle: number; spin: number; orbit?: number; sweep?: number; flicker?: boolean; tag?: string; icon: string;
+  owner?: Foe; ox: number; oy: number; len: number; angle: number; spin: number; orbit?: number; sweep?: number; flicker?: boolean; /** Throws shots back. */ glass?: boolean; tag?: string; /** Which place in its set, so a broken plate comes back where it was. */ slot?: number; icon: string;
 }
-export type TetherKind = 'shock' | 'ink' | 'repair' | 'frost' | 'mirror' | 'leech' | 'web';
+export type TetherKind = 'shock' | 'ink' | 'repair' | 'frost' | 'mirror' | 'leech' | 'web' | 'leash';
 export interface Tether { a: Point; b: Point; life: number; kind: TetherKind; at: number; owner?: Foe; follow?: boolean; onPass?: () => void }
 export interface Effect { x: number; y: number; icon: string; life: number; size: number; text?: string; color?: string }
 export interface Hex extends Point { life: number; owner?: Foe; icon: string; onPop?: () => void }
@@ -60,10 +62,10 @@ export interface Echo { x: number; y: number; vx: number; vy: number; life: numb
 export interface Pickup extends Point { vx: number; vy: number; value: number; loot?: Drop; at?: number }
 export interface Equipped { id: number; tier: number }
 export type Phase = 'calm' | 'fight' | 'reward' | 'doors' | 'paths' | 'campfire' | 'won' | 'lost';
-export interface Config { character: CharacterId; main: number; sides: (number | null)[]; ball?: number; world: 1 | 2; level: number; tier?: number; seed?: string; lab?: Stacks; bundles?: Bundle[][]; /** Unlimited parts while building. */ free?: boolean; skills?: Skills }
+export interface Config { character: CharacterId; main: number; sides: (number | null)[]; ball?: number; world: World; level: number; tier?: number; seed?: string; lab?: Stacks; bundles?: Bundle[][]; /** Unlimited parts while building. */ free?: boolean; skills?: Skills }
 
 export interface Game {
-  character: CharacterId; world: 1 | 2; level: number; room: number; phase: Phase; hearts: number; cracks: number; shield: number; time: number;
+  character: CharacterId; world: World; /** Outline of this room's board. */ shape: Shape; level: number; room: number; phase: Phase; hearts: number; cracks: number; shield: number; time: number;
   table: PinballWidget; ready: boolean; power: number; charge: number; launchPower: number; rng: ISeededRng; bossOrder: number[];
   foes: Foe[]; shots: Shot[]; bullets: Shot[]; zones: Zone[]; walls: Wall[]; tethers: Tether[]; effects: Effect[]; hexes: Hex[];
   pieces: ChessPiece[]; turrets: Turret[]; minions: Minion[]; echoes: Echo[]; disc?: Shot; later: { t: number; run: () => void }[];
@@ -151,11 +153,14 @@ export const foeTypes = (foe: Foe): RpdType[] => foe.def.also ? [foe.def.type, f
 
 export function hurt(g: Game, foe: Foe, amount: number, type: RpdType, quiet = false, from?: Point): void {
   if (foe.hidden > .3 && !from) return;
+  if (foe.ward) { foe.ward--; g.lastFoe = foe; fx(g, foe.x, foe.y, FX.shield, .1, .4); return; }
   // Item hits may carry extra types. Reaction damage never sets off more of itself.
   const own = !g.quiet && g.src !== undefined && g.src >= 0, types = own ? typesOf(g, g.src, type) : [type];
   const edge = edgeOf(types, foe), scale = own ? damageScale(g, g.src) : 1;
-  const dealt = Math.max(1, Math.round(amount * scale * edge * (foe.vulnerable > 0 ? 1.25 : 1) * softness(foe) * armorOf(g, foe, type, from)));
+  const share = foe.bond && g.foes.includes(foe.bond) && foe.bond.hp > 1 ? foe.bond : undefined;
+  const dealt = Math.max(1, Math.round((share ? .5 : 1) * amount * scale * edge * (foe.vulnerable > 0 ? 1.25 : 1) * softness(foe) * armorOf(g, foe, type, from)));
   foe.hp -= dealt;
+  if (share) { share.hp = Math.max(1, share.hp - dealt); fx(g, share.x, share.y - .07, FX.ring, .045, .4, `${dealt}`); }
   g.lastFoe = foe;
   if (!quiet) { fx(g, foe.x, foe.y - .07, FX.ring, .045, .4, `${dealt}${edge > 1 ? '!' : ''}`); g.effects.at(-1)!.color = edge > 1 ? '#ffd27a' : edge < 1 ? '#8f97a3' : '#ffffff'; }
   if (!own) return;

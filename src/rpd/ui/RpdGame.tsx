@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { REPAIR_PRICE } from '../game/rooms';
-import { ALL_ICONS, BALLS, CHARACTERS, FX, SIDE_WEAPONS, TIERS, type CharacterId } from '../game/data';
+import { ALL_ICONS, BALLS, CHARACTERS, FX, SIDE_WEAPONS, TIERS, type CharacterId, type World } from '../game/data';
 import { CHARMS, HEXES, PART_ICONS, at, canTurn, partSpec, socketsText, buildDown, buildMove, buildUp, building, choosePart, dragging, removeSocket, ringAct, ringActions, stockOf, type RingAction } from '../game/parts';
 import { LEVELS, STEP, bossesOf, campfire, choosePath, chooseReward, enterRoom, skipReward, fire, maxHearts, pressClock, shatterLimit, pressLaunch, slotDef, startGame, step, weaponSummary, type Game } from '../game/engine';
 import { DIRS, KIND, nodeOf } from '../game/dungeon';
 import { flavor } from '../game/flavor';
 import { ACTIVES, CONSUMABLES, PASSIVES, readiness, useActive } from '../game/items';
 import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
-import { doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
+import { doorAt, doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
 import { CHESS_ICONS } from '../game/gamerooms';
 import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, rewardLabel, speech, told, type InfoTab } from './overlays';
 import { skillItems, settingItems } from './menus';
@@ -21,7 +21,7 @@ import { chips, drawAbility, drawActive, drawBallGauge, drawChip, drawWeapon, we
 import { SeededRng } from '../../core/Rng';
 import { STATUSES, STATUS_ICONS } from '../game/status';
 import { activeMods, mod } from '../game/mods';
-import { clue } from '../game/clues';
+import { clue, clues } from '../game/clues';
 import { dropInfo } from '../game/drops';
 import { labItems, newLab, slotNames, type Lab } from './lab';
 import './rpdGame.css';
@@ -29,7 +29,7 @@ import './rpdGame.css';
 const src = (code: string) => `/assets/openmoji/${code}.svg`;
 const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F392', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
 type Panel = 'lab' | 'map' | 'bag' | 'info';
-interface Setup { character: CharacterId; main: number; sides: number[]; ball: number; world: 1 | 2; level: number; tier: number; boss: number; note: string }
+interface Setup { character: CharacterId; main: number; sides: number[]; ball: number; world: World; level: number; tier: number; boss: number; note: string }
 
 export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; screen?: 'play' | 'skills' | 'settings' }) {
   const game = useRef<Game | null>(null);
@@ -139,7 +139,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     };
     const bosses = bossesOf(setup.world);
     const cycle = (v: number, d: number, n: number) => (v + d + n) % n;
-    stepper(4, 'World', String(setup.world), () => change({ world: setup.world === 1 ? 2 : 1, boss: 0 }));
+    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 3)) as World, boss: 0 }));
     stepper(103, 'Level', String(setup.level), d => change({ level: 1 + cycle(setup.level - 1, d, LEVELS) }));
     stepper(202, 'Tier', setup.tier < 0 ? 'Earned' : TIERS[setup.tier], d => change({ tier: cycle(setup.tier + 1, d, TIERS.length + 1) - 1 }));
     stepper(301, 'Boss', bosses[setup.boss].name, d => change({ boss: cycle(setup.boss, d, bosses.length) }));
@@ -204,11 +204,11 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const canBuild = building(g);
     // Point at something lying on the board to hear about it.
     const spot = g.pointer, ware = g.phase !== 'fight' ? g.wares.find(w => Math.hypot(w.x - spot.x, w.y - spot.y) < .045) : undefined, loot = g.pickups.find(p => p.loot && Math.hypot(p.x - spot.x, p.y - spot.y) < .05);
-    const seen = loot ? dropInfo(loot.loot!, g) : undefined, gossip = seen ? `${seen.name}. ${seen.text}` : ware ? speech.plain ? `${ware.name}. ${ware.text}` : `"${clue(`${g.level}-${g.here.id}-${ware.name}`, ware.text)}" Click for a closer look.` : undefined;
+    const seen = loot ? dropInfo(loot.loot!, g) : undefined, gossip = seen ? `${seen.name}. ${seen.text}` : ware ? speech.plain ? `${ware.name}. ${ware.text}` : `"${clues(`${g.level}-${g.here.id}-${ware.name}`, ware.text)}" Click for a closer look.` : undefined;
     if (canBuild) {
       // Build mode: every Charm, every Hex, and personal sockets.
-      const help = gossip ?? items.current[hover.current]?.hint ?? (g.message || (g.build.pick ? `${g.build.pick.spec.name}, ${socketsText(g.build.pick.spec)}: ${g.build.pick.spec.hint}${!canTurn(g.build.pick) ? '' : g.build.pick.spec.span === 2 ? ' Drag either end to another socket. Your own square sockets come along.' : ' Drag the handle to turn it.'}` : g.build.key === 'socket' ? 'Click open board space to add a personal socket' : g.build.key ? `${partSpec(g.build.key).name}, ${socketsText(partSpec(g.build.key))}: click a glowing socket${partSpec(g.build.key).span === 2 ? ', then a second' : ''}` : g.pachinko ? 'Bend the way down: place Charms on open pegs, then drop the ball when it swings where you want it.' : g.phase === 'fight' ? 'Build: pick a part, then a socket. Then launch.' : 'Doors are open. Shoot the ball through one, or click it. You can build here too.'));
-      add(2, 197, 396, 9, help, { size: 6 });
+      const help = items.current[hover.current]?.hint ?? (g.message || (g.build.pick ? `${g.build.pick.spec.name}, ${socketsText(g.build.pick.spec)}: ${g.build.pick.spec.hint}${!canTurn(g.build.pick) ? '' : g.build.pick.spec.span === 2 ? ' Drag either end to another socket. Your own square sockets come along.' : ' Drag the handle to turn it.'}` : g.build.key === 'socket' ? 'Click open board space to add a personal socket' : g.build.key ? `${partSpec(g.build.key).name}, ${socketsText(partSpec(g.build.key))}: click a glowing socket${partSpec(g.build.key).span === 2 ? ', then a second' : ''}` : g.pachinko ? 'Bend the way down: place Charms on open pegs, then drop the ball when it swings where you want it.' : g.phase === 'fight' ? 'Build: pick a part, then a socket. Then launch.' : 'Doors are open. Shoot the ball through one, or click it. You can build here too.'));
+      add(2, 196, 396, 11, wrap(help, help.length > 118 ? 140 : 200).slice(0, 2), { size: help.length > 118 ? 4.8 : 6, leading: help.length > 118 ? 5.4 : undefined });
       (g.pachinko ? [CHARMS] : [CHARMS, HEXES]).forEach((row, r) => row.forEach((part, i) => add(2 + i * 18, 207 + r * 16, 17, 15, '', { draw: (ctx, it) => {
         // One pip per socket it needs.
         if (part.key !== 'mount') for (let k = 0; k < part.span; k++) { ctx.fillStyle = '#0d121b'; ctx.fillRect(it.x + 1.4 + k * 3.6, it.y + it.h - 4.8, 3.4, 3.4); ctx.fillStyle = '#fff3bd'; ctx.fillRect(it.x + 2 + k * 3.6, it.y + it.h - 4.2, 2.2, 2.2); }
@@ -226,12 +226,17 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       });
     } else if (g.pachinko) add(2, 215, 396, 14, g.pachinko.state === 'done' ? `Lane ${g.pachinko.lane + 1}. Down you go` : 'Falling...', { size: 9, color: '#ffe08a' });
     else {
-      add(2, 197, 396, 10, gossip ?? items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${who.abilityHint}` : who.abilityHint), { size: 6 });
+      const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${who.abilityHint}` : who.abilityHint);
+      // A boss introduces itself at length, so the message may take two lines.
+      add(2, 197, 396, 14, wrap(tip.length > 118 && g.message ? g.message : tip, 118).slice(0, 2), { size: tip.length > 118 ? 5.2 : 6 });
       add(2, 212, 96, 40, ['Left flipper', '(A)'], flip('left'));
       add(101, 212, 96, 40, [g.ready ? 'Launch' : 'Reset', '(Space)'], { label: g.ready ? 'Launch (Space)' : 'Reset (Space)', onPress: act(() => pressLaunch(g)) });
       add(202, 212, 96, 40, [who.ability, '(or right button)'], { label: who.ability, on: abilityMode, onPress: () => setAbilityMode(!abilityMode) });
       add(302, 212, 96, 40, ['Right flipper', '(D)'], flip('right'));
     }
+
+    // Something on the board that you are pointing at gets its own panel, with room for a few verses.
+    if (gossip && !g.dialog) { const told2 = wrap(gossip, 62), tall = 6 + told2.length * 7.6; add(76, 170 - tall, 249, tall, '', { kind: 'panel' }); add(80, 173 - tall, 241, told2.length * 7.6, told2, { size: 6, kind: 'text' }); }
 
     const popup = (title: string, choices: [string | [string, string], () => void, boolean?][], riddles = false) => {
       const row = choices.length > 6 ? 18 : 22, h = 22 + choices.length * row + (g.note ? 9 : 0), y = Math.max(16, 106 - h / 2), wide = 270;
@@ -251,7 +256,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     if (g.phase === 'campfire') popup('Campfire: pick 2', ([['patch', 'Patch', 'Free. Mends 1 crack'], ['mend', `Full repair: ${REPAIR_PRICE} Souls`, g.souls < REPAIR_PRICE ? `You have ${g.souls} Souls` : 'Mends every crack'], ['rest', 'Rest and warm up', 'Next fight starts with a shield'], ['polish', 'Polish', 'Weapons 25% faster next fight'], ['burn', 'Burn', 'Newest consumable becomes Souls and mends 1 crack'], ['brew', 'Brew', 'Drink a random potion']] as const).map(([id, label, sub]) =>
       [[label, sub], () => { if (id === 'mend' && g.souls < REPAIR_PRICE) return; const next = camp.includes(id) ? camp.filter(c => c !== id) : [...camp, id]; if (next.length === 2) { campfire(g, next); setCamp([]); } else setCamp(next); }, camp.includes(id)]), true);
     // Doors double as buttons, so nobody is stuck behind a hard shot.
-    if (['calm', 'doors'].includes(g.phase)) DIRS.filter(d => doorState(g, d) === 'open').forEach(d => { const to = nodeOf(g.dungeon, exitAt(g, d)!), name = to.known ? KIND[to.kind].name : 'Unknown room'; add(d === 'left' ? 74 : d === 'right' ? 299 : 178, d === 'up' ? 18 : 90, d === 'up' ? 40 : 24, 7, name.replace(' Room', ''), { size: 5, color: '#7ee0c8', kind: 'text' }); });
+    if (['calm', 'doors'].includes(g.phase)) DIRS.filter(d => doorState(g, d) === 'open').forEach(d => { const to = nodeOf(g.dungeon, exitAt(g, d)!), name = to.known ? KIND[to.kind].name : 'Unknown room'; const p = doorAt(g, d); add(g.shape === 'square' ? d === 'left' ? 74 : d === 'right' ? 299 : 178 : BOARD.x + p.x * S - (d === 'up' ? 20 : 12), g.shape === 'square' ? d === 'up' ? 18 : 90 : BOARD.y + p.y * S + (d === 'up' ? 8 : 9), d === 'up' ? 40 : 24, 7, name.replace(' Room', ''), { size: 5, color: '#7ee0c8', kind: 'text' }); });
     if (g.dialog) { list.length = 0; dialogItems(add, g, act, items.current[hover.current]?.label); }
     if (g.phase === 'won' || g.phase === 'lost') { if (!g.note) g.note = clue(`${g.level}-${g.room}-${g.score}`, g.phase === 'won' ? 'points and Souls' : 'crack in a Heart'); popup(g.phase === 'won' ? `World ${g.world} cleared` : 'Out of Hearts', [['New run', () => { game.current = null; }]]); }
   }

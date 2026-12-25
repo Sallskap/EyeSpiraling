@@ -6,7 +6,8 @@ import { emit } from './weapons';
 import { itemBounce, itemSteady } from './items';
 import { tag, tagBounce } from './mods';
 import { statusBounce } from './status';
-import { DOOR, doorState, exitAt } from './rooms';
+import { doorAt, doorState, exitAt } from './rooms';
+import { confine, rebound } from './shape';
 import { DIRS, nodeOf, wayOf } from './dungeon';
 import { rollDrop, spill } from './drops';
 import { RUN_MODS } from './mods';
@@ -24,7 +25,9 @@ function boost(g: Game, k: number, cap: number): void {
 const jolt = (g: Game, amount: number) => { g.shake = Math.max(g.shake, amount); };
 
 export const phasing = (g: Game) => (g.ballState.phasing ?? 0) > 0;
-export const hitScale = (g: Game) => id(g) === 'Dense' ? 1 + .22 * feel(g) : 1;
+/** Floaty hits harder the longer it has been in the air: a hint at Common, nearly double at Ancient. */
+const aloft = (g: Game) => Math.min(1, (g.ballState.aloft ?? 0) / 2.5);
+export const hitScale = (g: Game) => id(g) === 'Dense' ? 1 + .22 * feel(g) : id(g) === 'Floaty' ? 1 + .3 * feel(g) * aloft(g) : 1;
 /** Knockback the ball deals. */
 export const shove = (g: Game) => (g.buff.weighty ? 1.8 : 1) * (id(g) === 'Dense' ? 1 + .9 * feel(g) : id(g) === 'Zippy' ? 1 + .35 * feel(g) : 1);
 /** How much of an enemy's kick the ball takes. */
@@ -65,12 +68,13 @@ function update(g: Game, dt: number): void {
   raw.ay = name === 'Floaty' ? (ancient(g) ? (Math.floor(s.air / 10) % 2 ? .3 : .02) : FLOAT[tier]) : name === 'Dense' ? HEAVY[tier] : 1.05;
   const push = (from: Point, strength: number) => { const d = dist(from, b) || 1, v = ball(g); setBall(g, { vx: v.vx + (b.x - from.x) / d * strength * dt, vy: v.vy + (b.y - from.y) / d * strength * dt }); };
 
-  if (name === 'Floaty' && tier >= 2 && b.vy > 0) { const cap = 1 - .13 * tier; if (b.vy > cap) setBall(g, { vy: b.vy + (cap - b.vy) * 6 * dt }); }
+  if (name === 'Floaty') s.aloft = (s.aloft ?? 0) + dt;
+  if (name === 'Floaty' && b.vy > 0) { const cap = [1.15, .94, .74, .61, .48, .35][tier]; if (b.vy > cap) setBall(g, { vy: b.vy + (cap - b.vy) * 6 * dt }); }
   if (name === 'Attraction') {
     // Loot first, then Charms. Rare and up leans toward hollow walls too, and Ancient drags hard at doors.
     const prize = g.pickups.filter(p => p.loot).sort((x, y) => dist(x, b) - dist(y, b))[0];
     if (prize) push(prize, -.5 * f);
-    if (tier >= 2 && g.phase !== 'fight') for (const dir of DIRS) { const door = exitAt(g, dir), hidden = door === undefined ? !!g.here.walls[wayOf(g.facing, dir)] : nodeOf(g.dungeon, door).kind === 'hidden'; if (hidden || ancient(g) && doorState(g, dir) === 'open') push(DOOR[dir], ancient(g) ? -1.3 : -.18 * f); }
+    if (tier >= 2 && g.phase !== 'fight') for (const dir of DIRS) { const door = exitAt(g, dir), hidden = door === undefined ? !!g.here.walls[wayOf(g.facing, dir)] : nodeOf(g.dungeon, door).kind === 'hidden'; if (hidden || ancient(g) && doorState(g, dir) === 'open') push(doorAt(g, dir), ancient(g) ? -1.3 : -.18 * f); }
     const part = placedParts(g).map(p => ({ p, d: dist(at(p), b) })).filter(i => g.time - i.p.at > .8).sort((x, y) => x.d - y.d)[0];
     if (part && part.d > .05) {
       push(at(part.p), -.55 * f);
@@ -130,6 +134,7 @@ function updateEchoes(g: Game, dt: number): void {
     let bounced = false;
     if (e.x < LEFT || e.x > RIGHT) { e.vx *= -.95; e.x = clamp(e.x, LEFT, RIGHT); bounced = true; }
     if (e.y < TOP) { e.vy *= -.95; e.y = TOP; bounced = true; }
+    const slope = confine(g.shape, e, .02); if (slope) { rebound(slope, e, .95); bounced = true; }
     for (const foe of g.foes) if (dist(e, foe) < radius(foe) + .02 && g.time >= e.at) {
       e.at = g.time + .3; bounced = true;
       hurt(g, foe, BALL_DAMAGE[g.ballTier] * e.power, BALLS[g.ball].type, false, e);
@@ -171,7 +176,9 @@ function shiftSockets(g: Game, from: Point, reach: number, by: number): void {
     if (d > reach) continue;
     const x = clamp(o.x + (o.x - from.x) / d * by, LEFT + .04, RIGHT - .04), y = clamp(o.y + (o.y - from.y) / d * by, TOP + .03, .66);
     for (const h of g.hexes) if (dist(h, o) < .02) { h.x = x; h.y = y; }
-    socket.x = x / 1.5; socket.y = y;
+    const to = { x, y }; confine(g.shape, to, .03);
+    for (const h of g.hexes) if (h.x === x && h.y === y) Object.assign(h, to);
+    socket.x = to.x / 1.5; socket.y = to.y;
   }
   syncParts(g);
 }
@@ -196,6 +203,7 @@ const drop = (g: Game, list: readonly PartSpec[]): Part | undefined => {
   return open.length ? addPart(g, spec.key, [open[Math.floor(g.rng.next() * open.length)]], false) : undefined;
 };
 const single = (list: readonly PartSpec[]) => list.filter(s => s.span === 1 && s.key !== 'mount');
+const newSocket = (g: Game) => { const p = { x: LEFT + .1 + g.rng.next() * .95, y: .16 + g.rng.next() * .42 }; confine(g.shape, p, .05); return g.table.board.addAttachmentPoint(p.x / 1.5, p.y); };
 /** One random effect for the Wildcard ball. Returns false when it was bad for you. */
 function chaos(g: Game): boolean {
   const b = ball(g), roll = Math.floor(g.rng.next() * (ancient(g) ? 16 : 12));
@@ -212,7 +220,7 @@ function chaos(g: Game): boolean {
     case 8: explode(g, { x: b.x, y: b.y + .05 }); return true;
     case 9: spawnEcho(g, 4); return true;
     case 10: spill(g, { x: b.x, y: b.y - .08 }, rollDrop(g, Math.floor(g.level / 3) + 1)); say('1F381'); return true;
-    case 11: { const s = g.table.board.addAttachmentPoint((LEFT + .1 + g.rng.next() * .95) / 1.5, .16 + g.rng.next() * .42); if (s) { if (ancient(g)) s.id = 1500 + g.nextPart++; say('1F536'); } return true; }
+    case 11: { const s = newSocket(g); if (s) { if (ancient(g)) s.id = 1500 + g.nextPart++; say('1F536'); } return true; }
     // Ancient only: a Hyper-Blessing, Hyper-Jinx or Meta-Rule for a few seconds, and meta effects.
     case 12: { const list = RUN_MODS.filter(m => ['cannon', 'wind', 'supernova', 'zero', 'mirror', 'clockwork', 'glass'].includes(m.key)), m = list[Math.floor(g.rng.next() * list.length)]; g.buff[`mod:${m.key}`] = 8; fx(g, b.x, b.y - .06, '', .02, 1, m.name); return m.kind !== 'hyperJinx'; }
     case 13: blast(g, b, .5, BALL_DAMAGE[g.ballTier], 'Mind', FX.shimmer); return true;
@@ -227,11 +235,13 @@ function wildcard(g: Game): void {
     blast(g, ball(g), 1, BALL_DAMAGE[g.ballTier] * 3, 'Mind', FX.shimmer); jolt(g, .4);
     return;
   }
-  const results = [chaos(g), ...(ancient(g) ? [chaos(g)] : [])];
+  // Better tiers roll luckier: a bad result may be followed by a good turn. Ancient settles its debts below instead.
+  const lucky = () => { const good = chaos(g); return !good && !ancient(g) && g.rng.next() < .16 * g.ballTier ? chaos(g) : good; };
+  const results = [lucky(), ...(ancient(g) ? [chaos(g)] : [])];
   if (!ancient(g)) return;
   g.ballState.debt = (g.ballState.debt ?? 0) + results.filter(good => !good).length;
   // Two bad rolls pay a jackpot: a chest, a permanent socket or a Charm.
-  if (results.every(good => !good)) { const r = g.rng.next(); if (r < .34) spill(g, ball(g), rollDrop(g, 4)); else if (r < .67) { const s = g.table.board.addAttachmentPoint((LEFT + .1 + g.rng.next() * .95) / 1.5, .16 + g.rng.next() * .42); if (s) s.id = 1500 + g.nextPart++; } else drop(g, single(CHARMS)); fx(g, ball(g).x, ball(g).y, '1F3B0', .14, .8); }
+  if (results.every(good => !good)) { const r = g.rng.next(); if (r < .34) spill(g, ball(g), rollDrop(g, 4)); else if (r < .67) { const s = newSocket(g); if (s) s.id = 1500 + g.nextPart++; } else drop(g, single(CHARMS)); fx(g, ball(g).x, ball(g).y, '1F3B0', .14, .8); }
 }
 
 export function ballBounce(g: Game, from: Point, kind: BounceKind): void { as(g, 3, () => bounce(g, from, kind)); }
@@ -242,6 +252,20 @@ function bounce(g: Game, from: Point, kind: BounceKind): void {
   if (g.core && kind !== 'flipper') boost(g, 1 + .03 * g.core, 1.4);
   const s = g.ballState, name = id(g), tier = g.ballTier, f = feel(g), b = ball(g);
   s.bounces = (s.bounces ?? 0) + 1;
+  const paced = (floor: number, cap = 9) => { const v = speed(g); if (kind !== 'plate' && v > .01 && v < floor) boost(g, floor / v, cap); };
+  if (name === 'Floaty' && kind === 'flipper') s.aloft = 0;
+  // Attraction loves what it reaches: Charms ring out around it, wider and harder every tier.
+  if (name === 'Attraction' && kind === 'charm') { blast(g, from, .07 + .035 * f, BALL_DAMAGE[tier] * (.2 + .15 * f), 'Mind', FX.heart, -.12 * f); paced(.3 + .14 * f); }
+  // Repulsion shoves whatever is near each bounce. The Ancient wave below takes over from this one.
+  if (name === 'Repulsion' && !ancient(g) && g.time - (s.wave ?? -9) > 1.4 - .15 * tier) {
+    s.wave = g.time; const reach = .1 + .05 * f;
+    for (const h of g.bullets) { const d = dist(h, b) || 1; if (d < reach) { h.vx += (h.x - b.x) / d * .5 * f; h.vy += (h.y - b.y) / d * .5 * f; } }
+    for (const foe of g.foes) { const d = dist(foe, b) || 1; if (d < reach) knock(foe, (foe.x - b.x) / d * .22 * f, (foe.y - b.y) / d * .22 * f); }
+    fx(g, b.x, b.y, FX.ring, reach, .25);
+  }
+  // Slick leaves frost on whatever it clips, and Ooze leaves some of itself.
+  if (name === 'Slick' && kind === 'enemy') { const foe = nearestFoe(g, from); if (foe) foe.chill = Math.max(foe.chill, .4 + .7 * f); }
+  if (name === 'Ooze' && (kind === 'enemy' || kind === 'wall')) zone(g, { x: b.x, y: b.y, r: .035 + .017 * f, life: .8 + .6 * f, kind: 'ink', icon: FX.glob, damage: BALL_DAMAGE[tier] * (.08 + .05 * f), type: 'Blight' });
   const counted = (n: number) => s.bounces % scaledCount(n, tier) === 0;
   if (name === 'Zippy') {
     // Snaps off everything: never leaves a bounce slower than its floor. Hexes and plates still get their say.
@@ -261,13 +285,14 @@ function bounce(g: Game, from: Point, kind: BounceKind): void {
   }
   if (name === 'Elastic') {
     boost(g, 1 + .09 * f, 1.15 + .22 * f);
+    paced(.35 + .15 * f, 1.15 + .22 * f);
     if (ancient(g) && (kind === 'flipper' || kind === 'wall')) {
       const charm = placedParts(g).map(at).sort((x, y) => dist(x, b) - dist(y, b))[0];
       if (charm && !hazards(g).some(h => segmentDistance(h, b, charm) < .05)) { const d = dist(charm, b) || 1, v = Math.max(.9, speed(g)); setBall(g, { vx: (charm.x - b.x) / d * v, vy: (charm.y - b.y) / d * v }); }
     }
   }
   if (name === 'Ooze') { s.cling = .05 + .06 * f; if (ancient(g) && kind === 'charm') { const p = placedParts(g).find(q => dist(at(q), from) < .02); if (p && !['spring', 'rebound', 'catch'].includes(p.spec.key)) proc(g, p); } }
-  if (name === 'Dense' && tier >= 2 && speed(g) > 1 - .06 * tier && g.time - (s.slam ?? -9) > .5) {
+  if (name === 'Dense' && speed(g) > 1 - .06 * tier && g.time - (s.slam ?? -9) > .5) {
     // Hard slams crater. Ancient ones shatter enemy plates and shake out Souls.
     s.slam = g.time; blast(g, b, .06 + .04 * f, BALL_DAMAGE[tier] * (.3 + .2 * f), 'Frost', FX.ring, .15 * f); jolt(g, .05 * f);
     if (ancient(g)) {
@@ -314,7 +339,7 @@ export function ballGauge(g: Game): BallGauge | undefined {
   if (name === 'Ghost') { const of = scaled(10, g.ballTier); return phasing(g) ? { fill: Math.min(1, s.phasing / (.7 + .4 * feel(g))), drain: true, text: 'phasing' } : { fill: Math.min(1, (s.ghost ?? 0) / of), text: `phase in ${secs(of - (s.ghost ?? 0))}` }; }
   if (name === 'Floaty' && ancient(g)) { const air = s.air ?? 0; return { fill: 1 - air % 10 / 10, drain: true, text: `${Math.floor(air / 10) % 2 ? 'falling' : 'floating'} ${secs(10 - air % 10)}` }; }
   if (name === 'Wildcard' && ancient(g)) return { fill: Math.min(1, (s.debt ?? 0) / 4), steps: 4, text: `debt ${s.debt ?? 0}/4` };
-  if (name === 'Dense' && g.ballTier >= 2) { const k = wait('slam', .5); return { fill: k, text: k < 1 ? 'slam resting' : 'slam ready' }; }
+  if (name === 'Dense') { const k = wait('slam', .5); return { fill: k, text: k < 1 ? 'slam resting' : 'slam ready' }; }
   if (name === 'Repulsion' && ancient(g)) { const k = wait('wave', .6); return { fill: k, text: k < 1 ? 'wave resting' : 'wave ready' }; }
   if (name === 'Ooze' && ancient(g)) return { fill: s.oozed ? 0 : 1, text: s.oozed ? 'save used' : 'save ready' };
   if (name === 'Zippy' && ancient(g)) return { fill: s.charged ? 1 : 0, text: s.charged ? 'charged' : 'speed charges it' };

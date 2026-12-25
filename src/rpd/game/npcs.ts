@@ -11,8 +11,8 @@ import { escalate, greedyDialog, type Push } from './greedy';
 import { collect, loneTag } from './drops';
 import { skill } from './skills';
 import { CHARMS, HEXES, socketsText } from './parts';
-import { alias, clue } from './clues';
-import { THEMES, generatedName, scramble, startTalk, type Talk } from './words';
+import { alias, clues, ramble } from './clues';
+import { THEMES, generatedName, speak, startTalk, type Talk } from './words';
 
 export interface Choice { label: string; hint?: string; /** Why it cannot be picked. */ off?: string; run: (g: Game) => void; /** Always shown by name. */ plain?: boolean }
 export interface Dialog { who: string; icon: string; line: string; talk?: Talk; options: Choice[]; leave?: string; /** A line of text the player may type over. */ input?: { value: string; set: (v: string) => void }; /** Clue words for each option, from what it gives. */ clues?: boolean; /** Your own things, listed by name. */ plain?: boolean; /** What this really is. Shown while you point at an answer. */ secret?: { name: string; text: string } }
@@ -259,13 +259,14 @@ function event(g: Game, node: Node): void {
 }
 const STORY_ICON: Record<string, string> = { 'The Cracked Shrine': '26EA', 'The Loaded Table': '1F3B2', 'The Quiet Workbench': '1F6E0', 'The Melting Pot': '2697', 'The Static Room': '1F4DE', 'The Skill Shot': '1F3AF', 'The Haunted Table': '1F56F' };
 export const EVENT_ICONS = ['1F56F', '26EA', '1F6E0', '1F4DE', '1F576', '1F916', '1F420', '1F987'];
-const spent = (g: Game): Dialog => ({ who: 'Quiet', icon: FX.dial, line: scramble(g.rng, [{ pool: THEMES['The Static Room'], weight: 2 }]), options: [], leave: 'Move on' });
-const miniboss = (): Dialog => ({ who: 'Miniboss Room', icon: '1F480', line: `Five old bosses remember you. ${clue('five', 'boss damage')}`, options: [{ label: 'Fight all five', hint: 'Bosses from World 1, at this level. Pays a Legendary item and 5 Spirits', run: h => { h.here.used = true; begin(h, 'kill', 0, w => { w.spirits += 5; const l = randomLoot(w, 4); w.message = give(w, l) || `Won ${lootInfo(l).name}`; endEvent(w, { risky: true }); }); for (let i = 0; i < 5; i++) { const b = summon(h, BOSSES[(h.here.variant + i * 2) % 12], .35 + i * .19, .18 + (i % 2) * .16, true); b.hp = b.maxHp = Math.ceil(b.maxHp * .45); } } }], leave: 'Slip away' });
+const spent = (g: Game): Dialog => ({ who: 'Quiet', icon: FX.dial, line: speak(g.rng, [{ pool: THEMES['The Static Room'], weight: 2 }]), options: [], leave: 'Move on' });
+const miniboss = (): Dialog => ({ who: 'Miniboss Room', icon: '1F480', line: `Five old bosses remember you. ${ramble('five', 'boss damage')}`, options: [{ label: 'Fight all five', hint: 'Bosses from World 1, at this level. Pays a Legendary item and 5 Spirits', run: h => { h.here.used = true; begin(h, 'kill', 0, w => { w.spirits += 5; const l = randomLoot(w, 4); w.message = give(w, l) || `Won ${lootInfo(l).name}`; endEvent(w, { risky: true }); }); for (let i = 0; i < 5; i++) { const b = summon(h, BOSSES[(h.here.variant + i * 2) % 12], .35 + i * .19, .18 + (i % 2) * .16, true); b.hp = b.maxHp = Math.ceil(b.maxHp * .45); } } }], leave: 'Slip away' });
 function eventOffers(g: Game, name: string): Dialog {
-  const line = `${scramble(g.rng, [{ pool: THEMES[name], weight: 4 }])} ${scramble(g.rng, [{ pool: THEMES[name], weight: 4 }])}`;
+  // A Patron's replies are built from the very words on show, so the line and the talk are one thing.
+  const talk = name in PATRON ? startTalk(g.rng, name) : undefined, line = talk?.line ?? speak(g.rng, [{ pool: THEMES[name], weight: 4 }]);
   const opt = (label: string, hint: string, how: { risky?: boolean; passed?: boolean; treasure?: boolean }, act: (h: Game) => string | void, off?: string): Choice => ({ label, hint, off, run: h => { const said = act(h); if (said) h.message = said; endEvent(h, how); } });
   const loot = (h: Game, tier: number, kind?: 'passive' | 'active' | 'consumable') => { const l = randomLoot(h, tier, kind); return give(h, l) || `Gained ${lootInfo(l).name}`; };
-  const both = (d: Partial<Dialog> & { options: Choice[] }): Dialog => ({ who: name, icon: PATRON[name] ?? STORY_ICON[name], line, clues: true, leave: 'Walk away', talk: name in PATRON ? startTalk(g.rng, name) : undefined, ...d });
+  const both = (d: Partial<Dialog> & { options: Choice[] }): Dialog => ({ who: name, icon: PATRON[name] ?? STORY_ICON[name], line, clues: true, leave: 'Walk away', talk, ...d });
   // The greedy answer: fight for it, right here, for much better loot.
   const push = (label: string, how: Push, tier: number): Choice => ({ label, hint: `Turns this room into ${how === 'ambush' ? 'an Ambush' : how === 'trap' ? 'a Trap' : 'a Trial'}. Win a ${TIERS[tier]} item, a ${TIERS[Math.min(5, tier)]} bundle and 2 Spirits`, run: h => { h.here.used = true; escalate(h, how, 1, (w, _lost, late) => { if (late) w.message = 'Too slow. It is gone'; else { w.spirits += 2; w.message = [collect(w, randomLoot(w, tier)), collect(w, { kind: 'bundle', bundle: randomBundle(w, tier, 0) })].join('. '); } endEvent(w, { risky: true }); }); } });
   switch (name) {
@@ -338,7 +339,7 @@ export function eventDialog(g: Game, name: string): Dialog { return steady(g, ()
 function hiddenOffers(g: Game): Dialog {
   const node = g.here, A = node.side === 'A', name = node.hidden!, done = (h: Game) => { h.here.used = true; portal(h); };
   const flip: Choice[] = mod(g, 'ab') ? [{ label: `Pull the lever: ${A ? 'B' : 'A'}-Side`, run: h => { h.here.side = A ? 'B' : 'A'; h.dialog = hiddenDialog(h); } }] : [];
-  const make = (line: string, options: Choice[]): Dialog => ({ who: `${name}, ${node.side}-Side`, icon: '1F5DD', line: `${line} ${clue(`${g.level}-${node.id}`, line)}`, options: [...options, ...flip], leave: 'Leave it' });
+  const make = (line: string, options: Choice[]): Dialog => ({ who: `${name}, ${node.side}-Side`, icon: '1F5DD', line: `${line} ${ramble(`${g.level}-${node.id}`, line)}`, options: [...options, ...flip], leave: 'Leave it' });
   switch (name) {
     case 'Vault': return make('A sealed door with a ring of targets on it.', [{ label: 'Break the lock', hint: A ? 'Hit every target. A Mythic+ item, a Rare consumable and 60 Souls' : 'Hit every target. 2 bundles and 4 Spirits', run: h => { h.here.used = true; begin(h, 'targets', 0, w => { if (A) { const l = randomLoot(w, 4, 'passive'), c = randomLoot(w, 2, 'consumable'); give(w, l); give(w, c); w.souls += 60; w.message = `Vault open: ${lootInfo(l).name}, ${lootInfo(c).name}, 60 Souls`; } else { for (const s of [0, 3] as const) keep({ kind: 'bundle', bundle: randomBundle(w, 3, s) })(w); w.spirits += 4; w.message = 'Vault open: 2 bundles, 4 Spirits'; } portal(w); }); } }]);
     case 'Rush Room': return make('Seven boss chairs around an empty ring.', [{ label: A ? 'Fight up to 7 bosses' : 'Fight for a chest per boss', hint: A ? 'One after another. A Legendary item and 7 Spirits at the end' : 'Weaker finish, but every boss drops a chest', run: h => { h.here.used = true; startRush(h, A ? 7 : 5); h.onWin = w => { w.spirits += A ? 7 : 2; const l = randomLoot(w, A ? 5 : 3); w.message = give(w, l) || `Rush cleared: ${lootInfo(l).name}`; portal(w); }; } }]);
@@ -371,7 +372,7 @@ export { priceTag };
 export function offer(g: Game, w: Ware): void {
   w.hidden = true; // touching it reveals a Blind Bargain
   const seed = `${g.level}-${g.here.id}-${w.name}`;
-  g.dialog = { who: alias(seed, w.text), icon: w.icon, line: `${clue(seed, w.text)} ${clue(`${seed}!`, w.text)}`, secret: { name: w.name, text: `${TIERS[w.tier]}. ${w.text}` }, leave: 'No thanks', options: [{ plain: true, label: w.price ? `Buy for ${w.price} Souls` : 'Take it', hint: w.price ? `You have ${g.souls}` : w.group ? (g.here.takes ?? 1) > 1 ? 'You may take one more after this' : 'The others vanish' : '', off: afford(g, w.price), run: h => {
+  g.dialog = { who: alias(seed, w.text), icon: w.icon, line: clues(seed, w.text), secret: { name: w.name, text: `${TIERS[w.tier]}. ${w.text}` }, leave: 'No thanks', options: [{ plain: true, label: w.price ? `Buy for ${w.price} Souls` : 'Take it', hint: w.price ? `You have ${g.souls}` : w.group ? (g.here.takes ?? 1) > 1 ? 'You may take one more after this' : 'The others vanish' : '', off: afford(g, w.price), run: h => {
     const no = w.buy(h);
     if (no) { h.message = no; return; }
     pay(h, w.price);

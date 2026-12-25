@@ -40,12 +40,14 @@ export function word(rng: ISeededRng, themes: readonly Weighted[], kind: keyof P
 type Used = Record<keyof Pool, string[]>;
 const tidy = (line: string) => line.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ').replace(/\b([Aa])n (?=[^aeiou\W])/g, '$1 ');
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
-function compose(rng: ISeededRng, themes: readonly Weighted[]): { line: string; used: Used } {
+function compose(rng: ISeededRng, themes: readonly Weighted[], shape = pick(rng, VERSES), before?: Used): { line: string; used: Used } {
   const seen = new Set<string>(), used: Used = { n: [], v: [], a: [] };
-  const line = pick(rng, VERSES).replace(/\{(\w)\}/g, (_, slot: string) => {
+  const line = shape.replace(/\{(\w)\}/g, (_, slot: string) => {
     if (slot === 'h') return pick(rng, HOW);
     const kind = slot.toLowerCase() as keyof Pool;
     let found = '';
+    // A longer speech keeps coming back to things it already said.
+    if (before?.[kind].length && rng.next() < .4) { found = pick(rng, before[kind]); if (seen.has(found)) found = ''; }
     for (let i = 0; i < 12 && (!found || seen.has(found)); i++) found = word(rng, themes, kind);
     seen.add(found); used[kind].push(found);
     return slot === 'A' ? capital(found) : found;
@@ -54,6 +56,24 @@ function compose(rng: ISeededRng, themes: readonly Weighted[]): { line: string; 
 }
 /** A scrambled sentence. The same word never lands twice in a line. */
 export function scramble(rng: ISeededRng, themes: readonly Weighted[]): string { return compose(rng, themes).line; }
+/** Several verses strung together. No sentence shape repeats, and later verses pick up words from earlier ones. */
+function chain(rng: ISeededRng, themes: readonly Weighted[], lo: number, hi: number): { verses: string[]; used: Used } {
+  const n = lo + Math.floor(rng.next() * (hi - lo + 1)), shapes = new Set<string>(), used: Used = { n: [], v: [], a: [] }, verses: string[] = [];
+  while (shapes.size < n) {
+    const shape = pick(rng, VERSES);
+    if (shapes.has(shape)) continue;
+    shapes.add(shape);
+    const next = compose(rng, themes, shape, used);
+    verses.push(next.line);
+    for (const kind of ['n', 'v', 'a'] as const) used[kind].push(...next.used[kind]);
+  }
+  return { verses, used };
+}
+/** Someone talking: 3 to 7 verses. */
+export const SPEECH = [3, 7] as const;
+export const speak = (rng: ISeededRng, themes: readonly Weighted[], lo: number = SPEECH[0], hi: number = SPEECH[1]): string => chain(rng, themes, lo, hi).verses.join(' ');
+/** What a thing is like: 2 or 3 verses. */
+export const describe = (rng: ISeededRng, themes: readonly Weighted[]): string => chain(rng, themes, 2, 3).verses.join(' ');
 /** An answer built only from words in the line it answers. */
 function answer(rng: ISeededRng, shapes: readonly string[], used: Used): string {
   const fits = shapes.filter(shape => [...shape.matchAll(/\{(\w)\}/g)].every(([, slot]) => used[slot.toLowerCase() as keyof Pool].length));
@@ -74,7 +94,7 @@ export function generatedName(rng: ISeededRng, pools: readonly Pool[]): string {
 
 /** The side-by-side dialogue box. Agreeing keeps the tone; refusing scrambles it. Both answers pick up words from what was just said. */
 export interface Talk { about: string; weights: Weighted[]; line: string; yes: string; no: string }
-const say = (rng: ISeededRng, about: string, weights: Weighted[]): Talk => { const { line, used } = compose(rng, weights); return { about, weights, line, yes: answer(rng, YES, used), no: answer(rng, NO, used) }; };
+const say = (rng: ISeededRng, about: string, weights: Weighted[]): Talk => { const { verses, used } = chain(rng, weights, ...SPEECH), line = verses.join(' '); return { about, weights, line, yes: answer(rng, YES, used), no: answer(rng, NO, used) }; };
 export function startTalk(rng: ISeededRng, about: string): Talk { return say(rng, about, [{ pool: THEMES[about], weight: 3 }]); }
 export function agree(rng: ISeededRng, talk: Talk): Talk { return say(rng, talk.about, talk.weights); }
 export function refuse(rng: ISeededRng, talk: Talk): Talk {

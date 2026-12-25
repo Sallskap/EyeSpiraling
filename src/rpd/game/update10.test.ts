@@ -58,7 +58,7 @@ describe('Zippy', () => {
     expect(ballTime(flying('Dense', 4))).toBe(1); expect(grip(flying('Dense', 4))).toBe(1);
     const snap = tiers.map(t => { const g = flying('Zippy', t); setBall(g, { vx: .2, vy: 0 }); ballBounce(g, { x: .6, y: .4 }, 'wall'); return ball(g).vx; });
     expect(rising(snap)).toBe(true); expect(snap[0]).toBeGreaterThan(.5);
-    const far = tiers.map(t => { const g = flying('Zippy', t); setBall(g, { x: .4, y: .3, vx: .3, vy: 0 }); for (let i = 0; i < 6; i++) step(g, STEP); return ball(g).x; });
+    const far = tiers.map(t => { const g = flying('Zippy', t); g.table.board.floors[1].length = 0; setBall(g, { x: .4, y: .3, vx: .3, vy: 0 }); for (let i = 0; i < 6; i++) step(g, STEP); return ball(g).x; });
     expect(rising(far)).toBe(true);
   });
 });

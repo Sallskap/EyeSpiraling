@@ -38,9 +38,13 @@ export const TRIGGER_LABEL: Record<Trigger, string> = {
   bounce4: 'every 4 bounces', bounce10: 'every 10 bounces', wall3: 'every 3 wall hits', wall6: 'every 6 wall hits', hex: 'on Hex hit', charm: 'on Charm hit', charm5: 'every 5 Charm hits', charm8: 'every 8 Charm hits',
 };
 
-export type Move = 'ring' | 'field' | 'zap' | 'hex' | 'shoot' | 'suction' | 'armor' | 'swarm' | 'heal' | 'dash' | 'decoy' | 'tether';
+export type Move = 'ring' | 'field' | 'zap' | 'hex' | 'shoot' | 'suction' | 'armor' | 'swarm' | 'heal' | 'dash' | 'decoy' | 'tether' | 'flight' | 'spawn' | 'sling';
 /** Second types for dual-type bosses. */
-export const ALSO: Record<string, RpdType> = { 'Cinder Kiln': 'Blight', 'Chalk Phantom': 'Kinetic', 'Rime Pendulum': 'Arc', 'Ink Kraken': 'Blight', 'Prism Weaver': 'Frost', 'Hollow Plunger': 'Kinetic', 'Socket Wyrm': 'Kinetic', 'Prism Cathedral': 'Mind', 'Blight Furnace': 'Kinetic', 'Rime Conductor': 'Arc', 'Iron Centipede': 'Arc', 'Hollow Belltower': 'Void', 'Mire Engine': 'Frost', 'Static Matriarch': 'Blight', 'Mirror Golem': 'Kinetic', 'Frost Maw': 'Void', 'Spore Relay': 'Mind', 'Vault Pendulum': 'Kinetic' };
+export const ALSO: Record<string, RpdType> = { 'Cinder Kiln': 'Blight', 'Chalk Phantom': 'Kinetic', 'Rime Pendulum': 'Arc', 'Ink Kraken': 'Blight', 'Prism Weaver': 'Frost', 'Hollow Plunger': 'Kinetic', 'Socket Wyrm': 'Kinetic', 'Prism Cathedral': 'Mind', 'Blight Furnace': 'Kinetic', 'Rime Conductor': 'Arc', 'Iron Centipede': 'Arc', 'Hollow Belltower': 'Void', 'Mire Engine': 'Frost', 'Static Matriarch': 'Blight', 'Mirror Golem': 'Kinetic', 'Frost Maw': 'Void', 'Spore Relay': 'Mind', 'Vault Pendulum': 'Kinetic',
+  'Ratchet Cog': 'Arc', 'Vault Tumbler': 'Kinetic', 'Chime Acolyte': 'Frost', 'Kaleido-Moth': 'Blight', 'Stained Sentinel': 'Kinetic', 'Lens Seeker': 'Mind', 'CRT Gremlin': 'Mind', 'Heat-Sink Brute': 'Kinetic', 'Packet Drone': 'Arc', 'Orbit Bumper': 'Mind', 'Satellite Pod': 'Arc', 'Token Mimic': 'Mind',
+  'The Grand Escapement': 'Arc', 'Master Vault-Keeper': 'Mind', 'Chrono-Spider': 'Blight', 'The Brass Carillon': 'Kinetic', 'Prism Sovereign': 'Frost', 'The Kaleido-Queen': 'Blight', 'Shattered Rose Window': 'Kinetic', 'Mirage Weaver': 'Void',
+  'The Mainframe Leviathan': 'Kinetic', 'Bus-Wire Hydra': 'Void', 'Dead-Pixel Warden': 'Arc', 'Capacitor Overlord': 'Kinetic', 'Eclipse Pinball': 'Kinetic', 'Constellation Mothership': 'Arc', 'Singularity Core': 'Mind', 'High-Score Seraph': 'Mind' };
+export type World = 1 | 2 | 3;
 
 export interface FoeDef { name: string; icon: string; type: RpdType; also?: RpdType; hp: number; moves: readonly Move[]; anchored?: boolean; flies?: boolean }
 
@@ -79,27 +83,53 @@ export const W2_BOSSES: readonly FoeDef[] = [
   foe('Spore Relay', '1F4E1', 'Blight', 320, ['hex', 'shoot', 'armor', 'decoy']), foe('Vault Pendulum', '1F512', 'Void', 360, ['ring', 'suction', 'armor', 'field'], pin),
 ];
 
+/** World 3, the Shattered Relay: three or four archetypes per enemy, five to seven per boss. 'ring' is Bumper, 'shoot' Launcher, 'heal' Support, 'decoy' Trickster. */
+export const W3_ENEMIES: readonly FoeDef[] = [
+  // Clockwork Vault
+  foe('Pendulum Blade', '1F570', 'Kinetic', 44, ['armor', 'dash', 'sling']), foe('Ratchet Cog', '2699', 'Kinetic', 54, ['ring', 'armor', 'tether'], pin), foe('Escapement Beetle', '1FAB2', 'Arc', 26, ['swarm', 'flight', 'dash'], fly),
+  foe('Vault Tumbler', '1F510', 'Void', 60, ['armor', 'spawn', 'field']), foe('Mainspring Turret', '1F529', 'Kinetic', 44, ['ring', 'shoot', 'sling'], pin), foe('Chime Acolyte', '1F514', 'Mind', 36, ['heal', 'tether', 'field']),
+  // Mirror Prism
+  foe('Shard Wisp', '1F48E', 'Mind', 32, ['flight', 'decoy', 'dash'], fly), foe('Kaleido-Moth', '1F98B', 'Mind', 34, ['flight', 'heal', 'field', 'decoy'], fly), foe('Stained Sentinel', '1FA9F', 'Frost', 58, ['armor', 'ring', 'sling'], pin),
+  foe('Refraction Slime', '1FAE7', 'Blight', 44, ['swarm', 'decoy', 'spawn']), foe('Lens Seeker', '1F50D', 'Arc', 38, ['shoot', 'decoy', 'tether']), foe('Glass Bell', '1F378', 'Frost', 40, ['heal', 'ring', 'field'], pin),
+  // Deep Relay
+  foe('CRT Gremlin', '1F4FA', 'Arc', 46, ['ring', 'sling', 'decoy'], pin), foe('Cable Serpent', '1F50C', 'Arc', 42, ['tether', 'dash', 'swarm']), foe('Heat-Sink Brute', '1F9CA', 'Blight', 68, ['armor', 'field', 'ring'], pin),
+  foe('Packet Drone', '1F4E1', 'Void', 36, ['flight', 'spawn', 'shoot'], fly), foe('Fuse Imp', '26A1', 'Arc', 30, ['dash', 'sling', 'decoy', 'swarm']), foe('Patch Node', '1F9E9', 'Blight', 40, ['heal', 'tether', 'spawn']),
+  // Astral Arcade
+  foe('Comet Skater', '2604', 'Kinetic', 38, ['dash', 'flight', 'sling'], fly), foe('Orbit Bumper', '1FA90', 'Void', 50, ['ring', 'field', 'heal'], pin), foe('Satellite Pod', '1F6F0', 'Frost', 38, ['shoot', 'tether', 'flight'], fly),
+  foe('Stardust Mite', '2728', 'Mind', 24, ['swarm', 'decoy', 'dash']), foe('Void Well', '1F573', 'Void', 64, ['field', 'tether', 'armor']), foe('Token Mimic', '1FA99', 'Kinetic', 42, ['decoy', 'ring', 'shoot']),
+];
+export const W3_BOSSES: readonly FoeDef[] = [
+  foe('The Grand Escapement', '1F570', 'Kinetic', 390, ['armor', 'ring', 'tether', 'shoot', 'field'], pin), foe('Master Vault-Keeper', '1F510', 'Kinetic', 380, ['armor', 'spawn', 'sling', 'heal', 'decoy', 'tether']),
+  foe('Chrono-Spider', '1F577', 'Arc', 360, ['dash', 'flight', 'tether', 'sling', 'field', 'ring'], fly), foe('The Brass Carillon', '1F514', 'Mind', 380, ['ring', 'heal', 'field', 'shoot', 'spawn'], pin),
+  foe('Prism Sovereign', '1F48E', 'Mind', 350, ['flight', 'decoy', 'sling', 'shoot', 'field', 'heal'], fly), foe('The Kaleido-Queen', '1F98B', 'Mind', 350, ['flight', 'swarm', 'decoy', 'heal', 'field', 'spawn'], fly),
+  foe('Shattered Rose Window', '1FA9F', 'Frost', 390, ['armor', 'ring', 'sling', 'shoot', 'tether'], pin), foe('Mirage Weaver', '1FA9E', 'Mind', 350, ['decoy', 'tether', 'field', 'dash', 'heal', 'sling']),
+  foe('The Mainframe Leviathan', '1F5A5', 'Arc', 410, ['armor', 'spawn', 'shoot', 'tether', 'field', 'heal'], pin), foe('Bus-Wire Hydra', '1F50C', 'Arc', 390, ['tether', 'dash', 'sling', 'swarm', 'ring', 'armor', 'decoy']),
+  foe('Dead-Pixel Warden', '1F4FA', 'Void', 360, ['decoy', 'field', 'flight', 'shoot', 'sling'], fly), foe('Capacitor Overlord', '1F50B', 'Arc', 400, ['ring', 'armor', 'field', 'shoot', 'dash', 'tether']),
+  foe('Eclipse Pinball', '1F311', 'Void', 370, ['ring', 'dash', 'field', 'tether', 'shoot', 'decoy']), foe('Constellation Mothership', '1F6F8', 'Void', 380, ['flight', 'spawn', 'heal', 'shoot', 'sling', 'tether'], fly),
+  foe('Singularity Core', '1F573', 'Void', 400, ['field', 'tether', 'armor', 'sling', 'decoy', 'spawn', 'shoot'], pin), foe('High-Score Seraph', '1F3C6', 'Arc', 370, ['flight', 'dash', 'ring', 'heal', 'decoy', 'shoot'], fly),
+];
+
 /** The 14 pinballs. */
 export interface BallDef { name: string; icon: string; type: RpdType; hint: string }
 const ballDef = (name: string, icon: string, type: RpdType, hint: string): BallDef => ({ name, icon, type, hint });
 export const BALLS: readonly BallDef[] = [
   ballDef('Basic', '1F914', 'Kinetic', 'Plain and dependable. Every tier it is shoved around less, keeps its pace and finds enemies off the flippers. Ancient: a different ball every launch.'),
-  ballDef('Attraction', '1F60D', 'Mind', 'Drifts toward Charms.'),
-  ballDef('Repulsion', '1F92E', 'Blight', 'Drifts away from Hexes and bullets.'),
+  ballDef('Attraction', '1F60D', 'Mind', 'Drifts toward Charms and loot, and Charms it reaches ring out into enemies. Longer reach and a harder ring every tier.'),
+  ballDef('Repulsion', '1F92E', 'Blight', 'Steers clear of Hexes and bullets, and every bounce shoves enemies and shots back. A bigger shove every tier.'),
   ballDef('Magnet', '1F9F2', 'Arc', 'Pulls in loose Souls and loot, pushes loose Hexes and shots away, harder every tier. Ancient: Charms lean in, set Hexes lean out.'),
   ballDef('Zippy', '26A1', 'Arc', 'Fast, snappy and hard to slow. Every tier it lives a little further ahead of everyone else.'),
-  ballDef('Floaty', '1F388', 'Mind', 'Low gravity, long hang time.'),
-  ballDef('Elastic', '1F3C0', 'Kinetic', 'Bouncier off everything.'),
-  ballDef('Wildcard', '1F0CF', 'Mind', 'Chaos on every bounce.'),
-  ballDef('Ghost', '1F47B', 'Void', 'Phases through harm 1s every 10s.'),
-  ballDef('Dense', '2693', 'Frost', 'Heavy. Hits harder, hard to push.'),
-  ballDef('Ooze', '1F40C', 'Blight', 'Clings, then kicks off.'),
-  ballDef('Slick', '1F9CA', 'Frost', 'Barely any friction.'),
-  ballDef('Twin', '1FA9E', 'Void', 'Echo ball every 7 bounces.'),
-  ballDef('Volatile', '1F4A3', 'Blight', 'Blasts sockets away every 7 bounces.'),
+  ballDef('Floaty', '1F388', 'Mind', 'Low gravity, long hang time, and it hits harder the longer it has been up. Lighter every tier.'),
+  ballDef('Elastic', '1F3C0', 'Kinetic', 'Bouncier off everything, and never leaves a bounce tired. Livelier every tier.'),
+  ballDef('Wildcard', '1F0CF', 'Mind', 'Chaos on a bounce. More of it, and luckier, every tier.'),
+  ballDef('Ghost', '1F47B', 'Void', 'Slips through harm every 10s, hurting what it passes. Longer, sooner and harder every tier.'),
+  ballDef('Dense', '2693', 'Frost', 'Heavy. Hits harder, hard to push, and fast slams leave craters. Heavier every tier.'),
+  ballDef('Ooze', '1F40C', 'Blight', 'Clings, then kicks off, and leaves puddles that slow and burn. Bigger puddles and a harder kick every tier.'),
+  ballDef('Slick', '1F9CA', 'Frost', 'Barely any friction: it keeps gathering speed and chills what it clips. Slicker and colder every tier.'),
+  ballDef('Twin', '1FA9E', 'Void', 'An echo ball every 7 bounces. More, stronger and longer-lived echoes, sooner, every tier.'),
+  ballDef('Volatile', '1F4A3', 'Blight', 'Blasts everything near it every 7 bounces. A bigger bang, sooner, every tier.'),
 ];
 
-export const FX = { double: '1F4A2', hover: '1F4AB', web: '1F578', mend: '2728', plate: '1F9F1', slash: '2694', tooth: '1F9B7', snail: '1F40C', pod: '1F344', sac: '1FAE7', cloud: '2623', shimmer: '1F3AD', ember: '2604', cinder: '1FAA8', ice: '1F9CA', alarm: '23F0', squid: '1F991', gleam: '1F4A0', pane: '1FA9F', vine: '1F33F', egg: '1F95A', bell: '1F514', shieldPlate: '1F6E1', hole: '1F573', mirror: '1FA9E', white: '26AA', rook: '265C', tile: '25AB', dial: '1F550', clock: '1F570', down: '1F53B', toxic: '2623', crown: '1F451', ring: '1F4A5', field: '1F32B', zap: '26A1', warn: '26A0', glob: '1F7E2', reticle: '1F3AF', suction: '1F300', arrow: '27A1', wall: '1F9F1', mite: '1F41C', heal: '1F49A', trail: '1F4A8', flash: '2728', link: '1F517', heart: '2764', frost: '2744', fire: '1F525', ink: '26AB', spore: '1F344', tack: '1F4CC', ball: '1F7E0', band: '1FA79', ghost: '1F47B', shield: '1FAE7', bead: '1F538', knight: '265E' } as const;
+export const FX = { coin: '1FA99', sprung: '1F47E', gear: '2699', pin: '1F5DD', bolt: '1F529', sound: '1F50A', shard: '1F4A0', prism: '1F48E', pixel: '1F7E9', dead: '2B1B', packet: '1F4E6', plug: '1F50C', heat: '2668', star: '2B50', orbit: '1FA90', comet: '2604', moth: '1F98B', digit: '1F522', wing: '1FABD', data: '1F4BE', double: '1F4A2', hover: '1F4AB', web: '1F578', mend: '2728', plate: '1F9F1', slash: '2694', tooth: '1F9B7', snail: '1F40C', pod: '1F344', sac: '1FAE7', cloud: '2623', shimmer: '1F3AD', ember: '2604', cinder: '1FAA8', ice: '1F9CA', alarm: '23F0', squid: '1F991', gleam: '1F4A0', pane: '1FA9F', vine: '1F33F', egg: '1F95A', bell: '1F514', shieldPlate: '1F6E1', hole: '1F573', mirror: '1FA9E', white: '26AA', rook: '265C', tile: '25AB', dial: '1F550', clock: '1F570', down: '1F53B', toxic: '2623', crown: '1F451', ring: '1F4A5', field: '1F32B', zap: '26A1', warn: '26A0', glob: '1F7E2', reticle: '1F3AF', suction: '1F300', arrow: '27A1', wall: '1F9F1', mite: '1F41C', heal: '1F49A', trail: '1F4A8', flash: '2728', link: '1F517', heart: '2764', frost: '2744', fire: '1F525', ink: '26AB', spore: '1F344', tack: '1F4CC', ball: '1F7E0', band: '1FA79', ghost: '1F47B', shield: '1FAE7', bead: '1F538', knight: '265E' } as const;
 export const PIECE_ICONS = { pawn: '2659', rook: '265C', knight: '265E', bishop: '265D', queen: '265B', king: '265A' } as const;
 
 export const BALL_DAMAGE = [6, 9, 13, 18, 25, 35] as const;
@@ -108,5 +138,5 @@ export const SIDE_DAMAGE = [5, 8, 11, 16, 22, 30] as const;
 export const ABILITY_DAMAGE = [14, 20, 28, 39, 54, 75] as const;
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'] as const;
 export const TYPE_COLORS: Record<RpdType, string> = { Kinetic: '#e8b04a', Void: '#8a6bd1', Arc: '#4fd0f0', Frost: '#a9d8f5', Blight: '#8bc34a', Mind: '#ee7fc0' };
-export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES].map(f => f.icon)
+export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES].map(f => f.icon)
   .concat(BALLS.map(b => b.icon), Object.values(FX), Object.values(PIECE_ICONS), SIDE_WEAPONS.map(s => s.icon), Object.values(CHARACTERS).flatMap(c => c.mains.map(m => m.icon))))];

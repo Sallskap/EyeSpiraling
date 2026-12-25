@@ -8,6 +8,7 @@ import { take } from './items';
 import { debuffTime, mod, scoreScale, socketCap, tag } from './mods';
 import { LEFT, RIGHT, TOP, ball, clamp, dist, fx, live, segmentDistance, setBall, type Game, type Point } from './core';
 import { emit } from './weapons';
+import { confine, inside } from './shape';
 import { ballBounce, phasing, spawnEcho } from './balls';
 
 export type Family = 'charm' | 'hex';
@@ -512,7 +513,7 @@ export function buildDown(g: Game, p: Point): void {
     const mine = g.table.board.attachmentPoints.filter(s => !isPermanent(s)).length;
     const most = socketCap(g, MAX_PERSONAL);
     if (mine >= most) { g.message = `Up to ${most} personal sockets`; return; }
-    if (p.x < LEFT + .02 || p.x > RIGHT - .02 || p.y < TOP + .02 || p.y > .7 || socketNear(g, p, .05)) { g.message = 'Pick open board space for a socket'; return; }
+    if (p.x < LEFT + .02 || p.x > RIGHT - .02 || p.y < TOP + .02 || p.y > .7 || !inside(g.shape, p, .03) || socketNear(g, p, .05)) { g.message = 'Pick open board space for a socket'; return; }
     const made = g.table.board.addAttachmentPoint(p.x / 1.5, p.y);
     if (made) spend(g, b.key);
     if (made && b.key === 'mount') g.mounts.add(made.id);
@@ -550,7 +551,7 @@ function dragMount(g: Game, p: Point): void {
   if (s && g.mounts.has(s.id)) g.build = { drag: { socket: s, from: p, moved: false } };
 }
 export const dragging = (g: Game): boolean => !!g.build.drag;
-const moveSocket = (s: PinballAttachmentPoint, p: Point) => { s.x = clamp(p.x, LEFT + .03, RIGHT - .03) / 1.5; s.y = clamp(p.y, TOP + .02, .7); };
+const moveSocket = (g: Game, s: PinballAttachmentPoint, p: Point) => { const to = { x: clamp(p.x, LEFT + .03, RIGHT - .03), y: clamp(p.y, TOP + .02, .7) }; confine(g.shape, to, .03); s.x = to.x / 1.5; s.y = to.y; };
 export function buildMove(g: Game, p: Point, snap = false): void {
   const d = g.build.drag;
   if (d?.turn?.spec.span === 2) {
@@ -560,14 +561,14 @@ export function buildMove(g: Game, p: Point, snap = false): void {
     const near = g.table.board.attachmentPoints.filter(s => s !== own && !q.socks.some((o, k) => o === s && k !== i) && fits(g, q.spec, s, q)).map(s => ({ s, d: dist(at(s), p) })).filter(o => o.d < (loose ? .05 : .3)).sort((a, b) => a.d - b.d)[0];
     d.moved = true;
     if (near && (loose || near.d < dist(at(own), p))) { q.socks[i] = near.s; Object.assign(own, d.home); }
-    else { q.socks[i] = own; if (loose) moveSocket(own, p); }
+    else { q.socks[i] = own; if (loose) moveSocket(g, own, p); }
     syncParts(g);
     return;
   }
   if (d?.turn) { const o = at(d.turn), deg = Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI; setHeading(d.turn, snap ? Math.round(deg / 15) * 15 : deg); syncParts(g); return; }
   if (!d || !d.moved && dist(p, d.from) < .02) return;
   d.moved = true;
-  if (d.socket) moveSocket(d.socket, p);
+  if (d.socket) moveSocket(g, d.socket, p);
   // Show the part in hand; it snaps to a socket on release.
   if (d.part) { d.part.ox = p.x / 1.5 - d.part.socks[0].x; d.part.oy = p.y - d.part.socks[0].y; }
   syncParts(g);
@@ -577,7 +578,7 @@ export function buildUp(g: Game, p: Point): void {
   g.build.drag = undefined;
   if (!d?.part) return;
   d.part.ox = d.part.oy = 0;
-  if (d.moved) { const s = socketNear(g, p, .09); if (s && fits(g, d.part.spec, s, d.part)) d.part.socks = [s]; else if (!s && !isPermanent(d.part.socks[0])) moveSocket(d.part.socks[0], p); }
+  if (d.moved) { const s = socketNear(g, p, .09); if (s && fits(g, d.part.spec, s, d.part)) d.part.socks = [s]; else if (!s && !isPermanent(d.part.socks[0])) moveSocket(g, d.part.socks[0], p); }
   syncParts(g);
 }
 export type RingAction = 'flip' | 'size' | 'third' | 'remove';

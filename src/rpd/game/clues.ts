@@ -1,7 +1,7 @@
 /** Scrambled clues. Anything on offer talks in riddles until you point at it. The riddle is not random:
  *  its words come from what the thing does, so a careful reader can guess. */
 import { SeededRng } from '../../core/Rng';
-import { THEMES, generatedName, pool, scramble, type Pool } from './words';
+import { THEMES, describe, generatedName, pool, scramble, speak, type Pool } from './words';
 
 /** What to look for in a description, and the words that leak out when it is there. */
 const LEAKS: [RegExp, Pool][] = [
@@ -32,6 +32,10 @@ const kept = new Map<string, string>();
 const keep = (key: string, make: () => string): string => { if (kept.size > 500) kept.clear(); let had = kept.get(key); if (had === undefined) kept.set(key, had = make()); return had; };
 /** A sentence about something without saying what it is. The same seed always says the same thing. */
 export const clue = (seed: string, about: string): string => keep(`c${seed}|${about}`, () => scramble(new SeededRng(`${seed}|${about}`), themes(about)));
+/** The same, at description length: 2 or 3 verses. */
+export const clues = (seed: string, about: string): string => keep(`d${seed}|${about}`, () => describe(new SeededRng(`${seed}|${about}`), themes(about)));
+/** Someone going on about it. `lo` to `hi` verses. */
+export const ramble = (seed: string, about: string, lo = 2, hi = 6): string => keep(`r${seed}|${about}`, () => speak(new SeededRng(`${seed}|${about}`), themes(about), lo, hi));
 /** A made-up name for something lying around. */
 export const alias = (seed: string, about: string): string => keep(`a${seed}|${about}`, () => { const t = themes(about); return generatedName(new SeededRng(`${seed}|${about}`), [t[0].pool, (t[1] ?? t[0]).pool]); });
 /** The price stays readable even when nothing else does. */

@@ -3,7 +3,7 @@ import { PinballWidget, pinballFlipperSegment } from '../../minigames/PinballWid
 import { SeededRng } from '../../core/Rng';
 import type { RpdType } from '../data/registry';
 import { levelEscalation } from '../runtime/rules';
-import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_ENEMIES, type FoeDef } from './data';
+import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_ENEMIES, W3_BOSSES, W3_ENEMIES, type FoeDef, type World } from './data';
 import { ARMOR } from './armor';
 import { FEEL, FLOOR, LEFT, RIGHT, TOP, as, ball, blast, clamp, dist, dragBall, freeSockets, fx, foeTypes, freshFoe, hurt, knock, live, maxHearts, nearestFoe, placedParts, radius, scaled, segmentDistance, setBall, shatterLimit, type Config, type Foe, type Game, type Shot } from './core';
 import { emit, updateDisc, updateTurretsAndMinions } from './weapons';
@@ -22,6 +22,9 @@ import { foePace, foeTempo, foeWall, misfires, noStatus, threatenBall, tickBall,
 import { ENEMY_BRAINS } from './enemies';
 import { BOSS_BRAINS } from './bosses';
 import { BOSS2_BRAINS } from './bosses2';
+import { ENEMY3_BRAINS } from './enemies3';
+import { BOSS3_BRAINS } from './bosses3';
+import { confine, entry, rebound } from './shape';
 import { field, mites, placeWall, tether, blink, type Brain, type Ctx } from './moves';
 
 export * from './core';
@@ -32,9 +35,22 @@ export const STEP = 1 / 120;
 
 /** Gathered on first use, once every file has loaded. */
 let brains: Record<string, Brain> | undefined;
-export const brainOf = (name: string): Brain | undefined => (brains ??= { ...ENEMY_BRAINS, ...BOSS_BRAINS, ...BOSS2_BRAINS, ...CHESS_BRAINS })[name];
-export const enemiesOf = (world: 1 | 2) => world === 1 ? ENEMIES : W2_ENEMIES;
-export const bossesOf = (world: 1 | 2) => world === 1 ? BOSSES : W2_BOSSES;
+export const brainOf = (name: string): Brain | undefined => (brains ??= { ...ENEMY_BRAINS, ...BOSS_BRAINS, ...BOSS2_BRAINS, ...ENEMY3_BRAINS, ...BOSS3_BRAINS, ...CHESS_BRAINS })[name];
+export const enemiesOf = (world: World): readonly FoeDef[] => [ENEMIES, W2_ENEMIES, W3_ENEMIES][world - 1];
+/** This world's own bosses first, then the ones that followed you down. */
+const BOSS_POOL: Record<World, readonly FoeDef[]> = { 1: BOSSES, 2: [...W2_BOSSES, ...BOSSES], 3: [...W3_BOSSES, ...W2_BOSSES, ...BOSSES] };
+export const bossesOf = (world: World) => BOSS_POOL[world];
+/** Anything from an earlier world is 15% rarer for each world it has travelled, multiplied. */
+export const carryWeight = (worldsAway: number) => .85 ** worldsAway;
+const homeOf = new Map<FoeDef, World>(([[ENEMIES, BOSSES], [W2_ENEMIES, W2_BOSSES], [W3_ENEMIES, W3_BOSSES]] as const).flatMap((lists, i) => lists.flat().map(def => [def, i + 1 as World] as const)));
+export const worldOf = (def: FoeDef): World => homeOf.get(def) ?? 1;
+/** Every enemy that can turn up in a world, with its weight. */
+export const spawnTable = (world: World) => ([1, 2, 3] as const).filter(w => w <= world).flatMap(w => enemiesOf(w).map(def => ({ def, weight: carryWeight(world - w) })));
+export function rollEnemy(g: Game): FoeDef {
+  const table = spawnTable(g.world);
+  let roll = g.rng.next() * table.reduce((n, e) => n + e.weight, 0);
+  return (table.find(e => (roll -= e.weight) < 0) ?? table[0]).def;
+}
 /** Every cooldown, charge, timer and trigger count comes back with a fresh ball. */
 function refresh(g: Game): void {
   for (const a of g.actives) if (a) a.wait = 0;
@@ -120,7 +136,9 @@ const context = (g: Game, f: Foe): Ctx => ({ g, f, damageBall: game => { if (f.c
 export function spawnFoe(g: Game, def: FoeDef, x: number, y: number, boss = false): Foe {
   const scale = levelEscalation(g.level, g.world - 1);
   const hp = Math.ceil(def.hp * (boss ? scale.bossHp : scale.enemyHp));
-  const foe: Foe = { def, x, y, vx: 0, vy: 0, hp, maxHp: hp, boss, splits: 0, timer: 1.2 + g.rng.next(), turn: 0, hitAt: 0, lastHit: -9, dashes: [], pull: 0, hidden: 0, frozen: 0, stunned: 0, vulnerable: 0, tacks: 0, phase: g.rng.next() * 6, mem: {}, ...freshFoe() };
+  const spot = { x, y };
+  confine(g.shape, spot, boss ? .095 : .055);
+  const foe: Foe = { def, ...spot, vx: 0, vy: 0, hp, maxHp: hp, boss, splits: 0, timer: 1.2 + g.rng.next(), turn: 0, hitAt: 0, lastHit: -9, dashes: [], pull: 0, hidden: 0, frozen: 0, stunned: 0, vulnerable: 0, tacks: 0, phase: g.rng.next() * 6, mem: {}, ...freshFoe() };
   g.foes.push(foe);
   return foe;
 }
@@ -145,12 +163,13 @@ export function clearRoom(g: Game): void {
 
 export function startGame(config: Config): Game {
   const rng = new SeededRng(config.seed ?? 'rpd');
-  const bossOrder = bossesOf(config.world).map((_, i) => i).sort(() => rng.next() - .5);
+  // A weighted shuffle: a visiting boss is less likely to land early.
+  const bossOrder = bossesOf(config.world).map((def, i) => ({ i, key: rng.next() ** (1 / carryWeight(config.world - worldOf(def))) })).sort((a, b) => b.key - a.key).map(o => o.i);
   // Starting deeper for a playtest grants the tiers a run would have earned.
   const earned = config.tier ?? Math.floor((config.level - 1) / 2);
   const chosen = config.ball ?? 0;
   const g = {
-    ball: chosen, balls: [chosen], ballState: {}, echoes: [], healedRoom: false, clock: 0,
+    ball: chosen, balls: [chosen], shape: 'square', ballState: {}, echoes: [], healedRoom: false, clock: 0,
     character: config.character, world: config.world, level: config.level, rng, bossOrder, cracks: 0, ballTier: earned,
     main: { id: config.main, tier: earned },
     sides: [0, 1].map(i => { const id = config.sides[i]; return id === null || id === undefined ? null : { id, tier: Math.max(SIDE_WEAPONS[id].start, earned) }; }),
@@ -200,6 +219,8 @@ function bury(g: Game): void {
 function moveFoe(g: Game, foe: Foe, dt: number): void {
   const dash = foe.dashes[0];
   if (dash) {
+    // The landing spot must be one this foe fits in, or it would never arrive.
+    confine(g.shape, dash, radius(foe) + .012);
     dash.t -= dt;
     if (dash.t > 0) return;
     dash.wire ??= { x: foe.x, y: foe.y };
@@ -225,6 +246,8 @@ function moveFoe(g: Game, foe: Foe, dt: number): void {
   foe.x += foe.vx * dt * pace; foe.y += foe.vy * dt * pace;
   if (foe.x < LEFT + .05 || foe.x > RIGHT - .05) { foe.vx *= -1; foe.x = clamp(foe.x, LEFT + .05, RIGHT - .05); }
   if (foe.y < TOP + .05 || foe.y > FLOOR) { foe.vy *= -1; foe.y = clamp(foe.y, TOP + .05, FLOOR); }
+  const edge = confine(g.shape, foe, radius(foe) + .01);
+  if (edge) { foeWall(g, foe, speed); rebound(edge, foe); }
 }
 
 function updateFoes(g: Game, dt: number): void {
@@ -243,6 +266,7 @@ function updateFoes(g: Game, dt: number): void {
     if (foe.stunned > 0) { foe.stunned -= dt; if (foe.stunned <= 0) hurt(g, foe, foe.mem.chime ?? 0, 'Mind'); }
     else if (foe.locked <= 0 && foe.charmed <= 0) {
       brain?.tick?.(c, dt, g.level);
+      confine(g.shape, foe, radius(foe) + .01);
       if (brain?.act && (foe.timer -= dt * foeTempo(g, foe) * enemyTempo(g)) <= 0) {
         const every = typeof brain.every === 'function' ? brain.every(g.level) : brain.every ?? 4;
         foe.timer = every / pace;
@@ -260,8 +284,8 @@ function updateFoes(g: Game, dt: number): void {
 
 function ballHits(g: Game): void {
   if (phasing(g)) {
-    // Rare and up, a phasing Ghost chills whatever it passes through.
-    if (g.ballTier >= 2) for (const foe of g.foes) if (dist(ball(g), foe) < radius(foe) + .02 && g.time >= foe.hitAt) { as(g, 3, () => hurt(g, foe, BALL_DAMAGE[g.ballTier] * FEEL[g.ballTier] / 2, 'Void', false, ball(g))); foe.hitAt = g.time + .3; }
+    // A phasing Ghost chills whatever it passes through, harder every tier.
+    for (const foe of g.foes) if (dist(ball(g), foe) < radius(foe) + .02 && g.time >= foe.hitAt) { as(g, 3, () => hurt(g, foe, BALL_DAMAGE[g.ballTier] * FEEL[g.ballTier] / 2, 'Void', false, ball(g))); foe.hitAt = g.time + .3; }
     return;
   }
   for (const foe of g.foes) {
@@ -305,7 +329,13 @@ function updateWalls(g: Game, dt: number): void {
         ballBounce(g, { x: b.x - nx * .05, y: b.y - ny * .05 }, 'plate');
       }
     }
-    for (const s of g.shots) if (!s.pierce && s.damage && segmentDistance(s, a, c) < s.r) { s.life = 0; touch(); }
+    for (const s of g.shots) if (!s.pierce && s.damage && segmentDistance(s, a, c) < s.r) {
+      touch();
+      if (!w.glass) { s.life = 0; continue; }
+      // Uncracked glass sends the shot back the way it bounces.
+      const dx = c.x - a.x, dy = c.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, along = s.vx * nx + s.vy * ny;
+      s.vx -= 2 * along * nx; s.vy -= 2 * along * ny; s.x += s.vx * dt * 2; s.y += s.vy * dt * 2; s.home = undefined;
+    }
   }
   const broken = g.walls.filter(w => w.hits <= 0);
   g.walls = g.walls.filter(w => w.hits > 0 && w.life > 0);
@@ -318,6 +348,8 @@ function updateHazards(g: Game, dt: number): void {
     if (t.owner && !g.foes.includes(t.owner)) { t.life = 0; continue; }
     if (!live(g) || phasing(g) || t.life <= 0) continue;
     const b = ball(g);
+    // A leash holds the ball itself and reels it in.
+    if (t.kind === 'leash') { t.b = b; const d = dist(t.a, b) || 1; if (d > .06) setBall(g, { vx: b.vx + (t.a.x - b.x) / d * 1.7 * grip(g) * dt, vy: b.vy + (t.a.y - b.y) / d * 1.7 * grip(g) * dt }); continue; }
     if (segmentDistance(b, t.a, t.b) > .025) continue;
     if (t.kind === 'shock') { if (g.time >= t.at) damageBall(g, t.owner ? foeTypes(t.owner) : ['Arc']); }
     else if (t.kind === 'ink') { if (!g.buff.lantern) dragBall(g, grip(g) * 3 * dt); }
@@ -359,11 +391,12 @@ function updateShot(g: Game, s: Shot, dt: number): void {
     }
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.grow) s.r += s.grow * dt;
-    const side = s.x < LEFT || s.x > RIGHT, top = s.y < TOP, bottom = s.y > .92;
+    const slope = confine(g.shape, s);
+    const side = s.x < LEFT || s.x > RIGHT || !!slope, top = s.y < TOP, bottom = s.y > .92;
     if (side || top || bottom) {
       s.onWall?.(s);
       if (s.bounce && !bottom && (s.bounces === undefined || s.bounces-- > 0)) {
-        if (side) { s.vx *= -1; s.x = clamp(s.x, LEFT, RIGHT); } else { s.vy *= -1; s.y = TOP; }
+        if (slope) rebound(slope, s); else if (side) { s.vx *= -1; s.x = clamp(s.x, LEFT, RIGHT); } else { s.vy *= -1; s.y = TOP; }
         if (s.boost) { s.vx *= 1.15; s.vy *= 1.15; s.damage *= 1.15; }
         s.hit.clear();
       } else s.life = 0;
@@ -401,7 +434,7 @@ function updateBullets(g: Game, dt: number): void {
       if (!s.soft) { s.life = 0; damageBall(g, s.from ? foeTypes(s.from) : [s.type]); }
     }
     // Hostile fire stops at the cabinet walls too.
-    if (s.x < LEFT || s.x > RIGHT || s.y >= .92 || s.y <= TOP) s.life = 0;
+    if (s.x < LEFT || s.x > RIGHT || s.y >= .92 || s.y <= TOP || confine(g.shape, s)) s.life = 0;
     if (s.life <= 0) done.push(s);
   }
   g.bullets = g.bullets.filter(s => !done.includes(s));
@@ -442,6 +475,9 @@ function updateZone(g: Game, z: Game['zones'][number], dt: number): void {
     // Pulsing fields breathe: their sting is only on the high half of the beat.
     const beating = !z.pulse || Math.sin(z.age * z.pulse) > -.2;
     if (z.kind === 'slow' || z.kind === 'chill') { if (inside && beating) dragBall(g, grip(g) * 1.8 * dt); if (!z.damage) return; }
+    if (z.kind === 'haste') { if (inside) { const b = ball(g), v = Math.hypot(b.vx, b.vy); if (v < 1.35) dragBall(g, -1.6 * dt); } return; }
+    // A mirror zone turns the ball's sideways travel and spin around, once each time it enters.
+    if (z.kind === 'flip') { if (inside && !z.hit?.has('ball')) { z.hit = new Set(['ball']); const b = ball(g); setBall(g, { vx: -b.vx }); g.table.ball.spin *= -1; fx(g, b.x, b.y, FX.flash, .08); } else if (!inside && z.hit && dist(z, ball(g)) > z.r + .03) z.hit = undefined; return; }
     if (z.kind === 'void') { if (inside) dragBall(g, grip(g) * 2.4 * dt); return; }
     if (z.kind === 'burn') { if (inside) damageBall(g, ['Blight']); return; }
     if (z.kind === 'static') { if (inside && beating && z.age > .35) damageBall(g, ['Arc']); return; }
@@ -492,6 +528,7 @@ function updatePickups(g: Game, dt: number): void {
     p.vx *= 1 - 1.5 * dt; p.vy = p.vy * (1 - 1.5 * dt) + .1 * dt;
     if (live(g)) { const b = ball(g), d = dist(p, b) || 1, base = lootPull(g), pull = g.buff.vacuum ? { reach: 9, force: 9 } : up(g, 'siderail') ? { reach: Math.max(.35, base.reach), force: base.force + .5 } : { reach: base.reach * (1 + .15 * pas(g, 'siderail')), force: base.force }; if (d < pull.reach) { p.vx += (b.x - p.x) / d * pull.force * dt; p.vy += (b.y - p.y) / d * pull.force * dt; } if (p.loot) { if (d < .05 && g.time - (p.at ?? -9) > 1) { p.at = g.time; const said = collect(g, p.loot); p.value = 0; g.message = said; fx(g, p.x, p.y, dropInfo(p.loot).icon, .12, .8, dropInfo(p.loot).name); } } else if (d < .045) { g.souls += Math.max(1, Math.round(p.value * soulScale(g) * itemSouls(g) * (up(g, 'penny') && g.rng.next() < .15 ? 2 : 1))); p.value = 0; fx(g, p.x, p.y, FX.flash, .05, .3); } }
     p.x = clamp(p.x + p.vx * dt, LEFT, RIGHT); p.y = clamp(p.y + p.vy * dt, TOP, .74);
+    confine(g.shape, p, .02);
   }
   g.pickups = g.pickups.filter(p => p.value > 0);
 }
@@ -532,6 +569,14 @@ function advance(g: Game, dt: number): void {
   // Velvet Cushion gets one try each time the ball falls.
   if (live(g) && ball(g).y > .93 && !g.saving) { g.saving = true; catchDrain(g); } else if (ball(g).y < .75) g.saving = false;
   g.table.tick(dt * 1000 * (live(g) ? ballTime(g) : 1));
+  // Slanted walls belong to the room, not to the shared table.
+  let slope: ReturnType<typeof confine>;
+  if (g.shape !== 'square' && live(g)) {
+    if (mode === 'LAUNCHER') setBall(g, entry(g.shape));
+    const b = ball(g);
+    slope = confine(g.shape, b, .026);
+    if (slope) { const fast = b.vx * slope.nx + b.vy * slope.ny < -.08; rebound(slope, b, .55); setBall(g, b); if (!fast) slope = undefined; }
+  }
   if (g.table.consumeHeartLosses() > 0) { loseHeart(g, 'Drained'); return; }
   if (mode === 'LAUNCHER' && g.table.ballMode === 'PLAYFIELD') setBall(g, { vx: -(.2 + .9 * g.launchPower) * (up(g, 'chalk') && g.launchPower > .97 ? 1.35 : 1) });
 
@@ -545,10 +590,11 @@ function advance(g: Game, dt: number): void {
     const b = ball(g);
     if (b.y > .68 && before.vy > 0 && b.vy < -.05) { if (g.heavy > 0) setBall(g, { vy: b.vy * .75 }); emit(g, 'flipper'); emit(g, 'bounce'); ballBounce(g, { x: b.x, y: b.y + .05 }, 'flipper'); }
     const side = before.vx * b.vx < 0 && (b.x < LEFT + .05 || b.x > RIGHT - .05), top = before.vy < 0 && b.vy > 0 && b.y < TOP + .05;
-    if (side || top) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, side ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall'); }
+    if (slope) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, { x: b.x - slope.nx * .04, y: b.y - slope.ny * .04 }, 'wall'); }
+    else if (side || top) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, side ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall'); }
     ballHits(g);
     // Wildcard asked for a new enemy.
-    if (g.ballState.spawn) { summon(g, enemiesOf(g.world)[g.ballState.spawn - 1], .75, .2); g.ballState.spawn = 0; }
+    if (g.ballState.spawn) { summon(g, rollEnemy(g), .75, .2); g.ballState.spawn = 0; }
   }
 
   for (const item of g.later) item.t -= dt;
@@ -570,10 +616,13 @@ function advance(g: Game, dt: number): void {
   updateGoal(g, dt);
   if (g.phase === 'reward') return;
 
+  // Whatever shoved the ball this step, it never ends one behind a slanted wall.
+  if (g.shape !== 'square' && live(g)) { const b = ball(g), at = { x: b.x, y: b.y }; if (confine(g.shape, at, .02)) setBall(g, at); }
+
   // Stuck-ball rescue: more than 4s in one spot.
   if (live(g) && !g.foes.some(f => f.pull > 0)) {
     const now = ball(g);
     if (dist(now, g.still) > .04) g.still = { x: now.x, y: now.y, t: 0 };
-    else if ((g.still.t += dt) > 4) { setBall(g, { x: .35 + g.rng.next() * .8, y: .15, vx: .2, vy: -.1 }); g.still.t = 0; }
+    else if ((g.still.t += dt) > 4) { { const at = { x: .35 + g.rng.next() * .8, y: .15 }; confine(g.shape, at, .04); setBall(g, { ...at, vx: .2, vy: -.1 }); } g.still.t = 0; }
   }
 }

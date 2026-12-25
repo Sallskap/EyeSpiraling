@@ -8,10 +8,11 @@ import { pinballFlipperSegment, type Game, type Minion, type TetherKind, type Zo
 import { COLS, ROWS, CELL_W, CELL_H, cellCenter, pieceIcon } from '../game/abilities';
 import { FEEL, ball, live } from '../game/core';
 import { DIRS, KIND, nodeOf } from '../game/dungeon';
-import { DOOR, doorState, exitAt } from '../game/rooms';
+import { doorAt, doorState, exitAt } from '../game/rooms';
 import { dropInfo } from '../game/drops';
 import { LANE_Y } from '../game/pachinko';
 import { LEFT, RIGHT } from '../game/data';
+import { CORNERS, confine, entry, rebound } from '../game/shape';
 import { POCKETS } from '../game/gamerooms';
 import { priceTag } from '../game/npcs';
 import { alias } from '../game/clues';
@@ -25,8 +26,8 @@ import { riftLeft } from '../game/rooms';
 
 const TIER = ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'];
 export const W = 255, H = 179, S = 170;
-const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#e8d24a33', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', slash: '#ffd27a66' };
-const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#8a8f99' };
+const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#e8d24a33', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', haste: '#ffd84a44', flip: '#e0b0ff44', slash: '#ffd27a66' };
+const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#8a8f99', leash: '#ff9d4a' };
 
 export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
   const icon = (code: string, x: number, y: number, size: number, alpha = 1, turn = 0) => {
@@ -49,12 +50,20 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   if (look.mode === 'pixel') floor(ctx, g);
   ctx.save();
   if (g.shake > 0) ctx.translate(Math.sin(g.time * 90) * g.shake * 14, Math.cos(g.time * 77) * g.shake * 14);
-  for (const wall of [[G.leftWall, G.topWall, G.rightWall, G.topWall], [G.leftWall, G.topWall, G.leftWall, G.lowerWallY], [G.rightWall, G.topWall, G.rightWall, G.lowerWallY], [...G.leftGuide[0], ...G.leftGuide[1]], [...G.rightGuide[0], ...G.rightGuide[1]]]) table(wall, '#c49a62', 2);
+  // A triangle or pentagon room: everything past its slanted walls is dark cabinet.
+  const outline = CORNERS[g.shape];
+  if (outline.length) {
+    const peak = outline.reduce((a, b) => b.y < a.y ? b : a), foot = [outline[0], outline.at(-1)!];
+    ctx.fillStyle = '#06080c';
+    for (const side of [0, 1]) { const run = side ? outline.slice(outline.indexOf(peak)) : outline.slice(0, outline.indexOf(peak) + 1).reverse(), x = foot[side].x * S; ctx.beginPath(); ctx.moveTo(peak.x * S, 0); for (const p of run) ctx.lineTo(p.x * S, p.y * S); ctx.lineTo(x, 0); ctx.fill(); }
+    for (let i = 1; i < outline.length; i++) line(outline[i - 1].x, outline[i - 1].y, outline[i].x, outline[i].y, '#c49a62', 2);
+    for (const guide of [G.leftGuide, G.rightGuide]) table([...guide[0], ...guide[1]], '#c49a62', 2);
+  } else for (const wall of [[G.leftWall, G.topWall, G.rightWall, G.topWall], [G.leftWall, G.topWall, G.leftWall, G.lowerWallY], [G.rightWall, G.topWall, G.rightWall, G.lowerWallY], [...G.leftGuide[0], ...G.leftGuide[1]], [...G.rightGuide[0], ...G.rightGuide[1]]]) table(wall, '#c49a62', 2);
   // Exit holes in the middle of three walls: open, locked, or a wall that sounds hollow.
   for (const dir of DIRS) {
-    const state = doorState(g, dir), p = DOOR[dir];
+    const state = doorState(g, dir), p = doorAt(g, dir);
     if (state === 'none') continue;
-    const flat = dir === 'up', half = .06, a = flat ? { x: p.x - half, y: p.y } : { x: p.x, y: p.y - half }, z = flat ? { x: p.x + half, y: p.y } : { x: p.x, y: p.y + half };
+    const flat = dir === 'up', half = .06, a = { x: p.x - p.tx * half, y: p.y - p.ty * half }, z = { x: p.x + p.tx * half, y: p.y + p.ty * half };
     if (state === 'open') {
       line(a.x, a.y, z.x, z.y, '#05060a', 7); line(a.x, a.y, z.x, z.y, '#7ee0c8', 1 + Math.sin(g.charge * 3 + g.time * 3) * .5);
       const to = nodeOf(g.dungeon, exitAt(g, dir)!), yellow = to.kind === 'greedy';
@@ -129,7 +138,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const t of g.tethers) {
     if (t.kind === 'web') ctx.setLineDash([3, 3]);
     line(t.a.x, t.a.y, t.b.x, t.b.y, TETHER[t.kind], t.kind === 'ink' ? 3 : 2); ctx.setLineDash([]);
-    if (t.life > .4) { const end = t.kind === 'ink' ? FX.squid : t.kind === 'repair' ? FX.vine : t.kind === 'web' ? FX.arrow : FX.link; if (t.kind !== 'web') icon(end, t.a.x, t.a.y, .045); icon(end, t.b.x, t.b.y, .045); }
+    if (t.life > .4 && t.kind !== 'leash') { const end = t.kind === 'ink' ? FX.squid : t.kind === 'repair' ? FX.vine : t.kind === 'web' ? FX.arrow : FX.link; if (t.kind !== 'web') icon(end, t.a.x, t.a.y, .045); icon(end, t.b.x, t.b.y, .045); }
     if (t.kind === 'shock' && t.life > .3) icon(FX.zap, (t.a.x + t.b.x) / 2, (t.a.y + t.b.y) / 2, .045);
   }
   for (const t of g.turrets) { disc(t.x, t.y, .034, t.cardinal ? '#d8d2c4' : '#3b4658'); icon(t.icon, t.x, t.y, .065); ring(ctx, t.x * S, t.y * S, .042 * S, share(t, 'life', t.life), DRAINING); }
@@ -142,16 +151,17 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     if (dash) { ctx.setLineDash([3, 3]); line(foe.x, foe.y, dash.x, dash.y, '#ff6b5e', 1); ctx.setLineDash([]); icon(FX.arrow, (foe.x + dash.x) / 2, (foe.y + dash.y) / 2, .045, 1, Math.atan2(dash.y - foe.y, dash.x - foe.x)); circle(dash.x, dash.y, .035, '#ff6b5e'); }
     const flickering = foe.mem.flicker && Math.sin(g.time * 12) > 0;
     const alpha = foe.hidden > 0 ? .1 : foe.decoy ? (flickering ? .2 : .45) : 1;
-    ctx.globalAlpha = alpha; disc(foe.x, foe.y, size / 2 + .005, foe.frozen > 0 ? '#9fd4f0' : foe.boss ? '#8a5a66' : '#56677a'); if (!foe.decoy) circle(foe.x, foe.y, size / 2 + .006, TYPE_COLORS[foe.def.type], 1.5); ctx.globalAlpha = 1;
+    ctx.globalAlpha = alpha; disc(foe.x, foe.y, size / 2 + .005, foe.frozen > 0 ? '#9fd4f0' : foe.boss ? '#8a5a66' : '#56677a'); if (!foe.decoy && !foe.mem.shy) circle(foe.x, foe.y, size / 2 + .006, TYPE_COLORS[foe.def.type], 1.5); ctx.globalAlpha = 1;
     icon(foe.icon ?? foe.def.icon, foe.x, foe.y, size, alpha);
     if (foe.hidden > 0) icon(FX.shimmer, foe.x, foe.y, size * .7, .35);
     if (foe.stunned > 0) icon(FX.dial, foe.x, foe.y - size / 2 - .045, .045);
     if (foe.charmed > 0) icon(FX.heart, foe.x + size / 2, foe.y - size / 2, .045);
     if (foe.locked > 0) icon(FX.dial, foe.x, foe.y - size / 2 - .045, .045);
+    if (foe.ward) circle(foe.x, foe.y, size / 2 + .02, '#7ee0ff', 1.5);
     if (foe.chill > 0) circle(foe.x, foe.y, size / 2 + .016, '#a9d8f5aa', 1);
     foe.dots.slice(0, 5).forEach((d, i) => disc(foe.x - size / 2 + i * .014, foe.y + size / 2 + .012, .005, TYPE_COLORS[d.type]));
     STATUSES.filter(s => foe.status[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = foe.x + (i - (all.length - 1) / 2) * .042, y = foe.y + size / 2 + .034; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); });
-    if (foe.hidden <= 0 && !foe.decoy && (foe.boss || !tag(g, 3, 'blinded'))) {
+    if (foe.hidden <= 0 && !foe.decoy && !foe.mem.shy && (foe.boss || !tag(g, 3, 'blinded'))) {
       ctx.fillStyle = '#3a1216'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S, 2);
       ctx.fillStyle = '#e05a47'; ctx.fillRect((foe.x - size / 2) * S, (foe.y - size / 2 - .018) * S, size * S * Math.max(0, foe.hp / foe.maxHp), 2);
     }
@@ -223,10 +233,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   }
   // Protractor: the path a launch at this power would take.
   if (g.ready && pas(g, 'protractor')) {
-    let x = 1.29, y = .105, vx = -(.2 + .9 * Math.min(1, g.power + .05 * pas(g, 'chalk'))), vy = .02, marked = false;
+    const from = entry(g.shape); let { x, y } = from, vx = -(.2 + .9 * Math.min(1, g.power + .05 * pas(g, 'chalk'))), vy = .02, marked = false;
     for (let i = 0; i < 45 + 45 * pas(g, 'protractor'); i++) {
       vy += 1.05 / 60; x += vx / 60; y += vy / 60;
       if (x < .18) { x = .18; vx = -vx; }
+      const at = { x, y }, v = { vx, vy }, edge = confine(g.shape, at, .026); if (edge) { rebound(edge, v, .55); ({ x, y } = at); ({ vx, vy } = v); }
       if (y > .75) break;
       if (i % 3 === 0) disc(x, y, .004, '#ffffff99');
       if (!marked && up(g, 'protractor') && g.parts.some(p => p.spec.family === 'charm' && Math.hypot(spotOf(p).x - x, spotOf(p).y - y) < .05)) { marked = true; circle(x, y, .045, '#ffe08a', 1.5); }

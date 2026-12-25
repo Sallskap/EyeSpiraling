@@ -10,8 +10,8 @@ export interface Item {
   lines: string[]; label?: string; icon?: string; on?: boolean; dim?: boolean;
   onPress?: () => void; onDown?: () => void; onUp?: () => void;
   hint?: string; /** Free drawing, inside the item's box. */ draw?: (ctx: CanvasRenderingContext2D, item: Item) => void; tint?: string; color?: string; /** Pale plate behind dark icon art. */ chip?: boolean;
-  /** A text box the page lays over this item. */ field?: { value: string; set: (v: string) => void }; /** Crossed out. */ strike?: boolean;
-  kind?: 'button' | 'box' | 'text' | 'panel'; size?: number; align?: 'left' | 'center';
+  /** A text box the page lays over this item. */ field?: { value: string; set: (v: string) => void }; /** Crossed out. */ strike?: boolean; /** Colour every line, not just the first. */ wash?: boolean;
+  kind?: 'button' | 'box' | 'text' | 'panel'; size?: number; /** Distance between lines. */ leading?: number; align?: 'left' | 'center';
 }
 
 export function paint(ctx: CanvasRenderingContext2D, items: readonly Item[], images: Map<string, HTMLImageElement>, hover: number): void {
@@ -32,9 +32,9 @@ export function paint(ctx: CanvasRenderingContext2D, items: readonly Item[], ima
     const pad = image ? iconSize + 3 : 0;
     const ink = item.dim ? '#7d776a' : '#f5e8ca';
     const x = left ? item.x + 3 + pad : item.x + pad + (item.w - pad) / 2;
-    const step = size + 1;
+    const step = item.leading ?? size + 1;
     item.draw?.(ctx, item);
-    item.lines.forEach((line, i) => { say(ctx, line, x, item.y + item.h / 2 + (i - (item.lines.length - 1) / 2) * step + .5, size, (i === 0 || item.strike) && item.color ? item.color : ink, left ? 'left' : 'center', item.w - pad - 4); });
+    item.lines.forEach((line, i) => { say(ctx, line, x, item.y + item.h / 2 + (i - (item.lines.length - 1) / 2) * step + .5, size, (i === 0 || item.strike || item.wash) && item.color ? item.color : ink, left ? 'left' : 'center', item.w - pad - 4); });
     if (item.strike) { ctx.strokeStyle = item.color ?? ink; ctx.lineWidth = .7; ctx.font = `bold ${size}px monospace`; ctx.beginPath(); ctx.moveTo(item.x + 3, item.y + item.h / 2); ctx.lineTo(item.x + 3 + Math.min(item.w - 6, ctx.measureText(item.lines[0]).width), item.y + item.h / 2); ctx.stroke(); }
   });
 }

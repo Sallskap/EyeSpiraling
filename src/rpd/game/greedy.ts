@@ -8,7 +8,7 @@ import { randomLoot } from './items';
 import { SOCKETS, begin } from './rooms';
 import { collect } from './drops';
 import type { Dialog } from './npcs';
-import { clue } from './clues';
+import { ramble } from './clues';
 
 export type Push = 'trial' | 'trap' | 'ambush';
 /** Start a fight where you stand. `win` hears how many Hearts it cost and whether a Trial's clock ran out. */
@@ -76,7 +76,7 @@ export function greedyDialog(g: Game): Dialog {
   // One branch is shut each time, so the road down is never quite the same.
   if (state.stage) push.splice(Math.floor(roll.next() * 3), 1);
   return {
-    who: `Greedy Path, rank ${state.rank + 1} of ${TOP_RANK + 1}`, icon: '1F7E1', line: `${LINES[state.rank]} ${clue(`${g.level}-${node.id}-${state.stage}`, 'random price')}`, leave: 'Look around first',
+    who: `Greedy Path, rank ${state.rank + 1} of ${TOP_RANK + 1}`, icon: '1F7E1', line: `${LINES[state.rank]} ${ramble(`${g.level}-${node.id}-${state.stage}`, 'random price')}`, leave: 'Look around first',
     options: [{ plain: true, label: 'Take it and walk', hint: prizeText(now), run: cashOut }, ...(state.rank < TOP_RANK ? push : [])],
   };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SeededRng } from '../../core/Rng';
 import { STEP, damageBall, live, pressLaunch, setBall, startGame, step, travel, type Config, type Game } from './engine';
 import { DIRS, WAYS, makeDungeon, nodeOf, opposite, wayOf, type RoomKind } from './dungeon';
-import { DOOR, REPAIR_PRICE, campfire, enterNode, equipSide, exitAt, finishRoom, touchDoors } from './rooms';
+import { doorAt, REPAIR_PRICE, campfire, enterNode, equipSide, exitAt, finishRoom, touchDoors } from './rooms';
 import { ACTIVES, giveActive, stash, useActive } from './items';
 import { MAX_CHARGES, PIECE_ODDS, abilityDown, randomPiece } from './abilities';
 import { claspDialog, hiddenDialog, offer, pick, workbench, strike, swapDialog, canSwap, type Dialog } from './npcs';
@@ -69,7 +69,7 @@ describe('The turning map', () => {
   });
   it('lets an Ancient Ghost leave a fight and find it frozen later', () => {
     const g = start({ ball: 8, tier: 5 }), room = visit(g, 'objective'); g.phase = 'calm'; room.saved = undefined; enterNode(g, room.id, 'kill'); launch(g); const foes = g.foes.length, dir = DIRS.find(d => exitAt(g, d) !== undefined && exitAt(g, d) !== g.dungeon.boss)!;
-    g.foes[0].hp = 5; g.ballState.phasing = 1; setBall(g, { x: DOOR[dir].x, y: DOOR[dir].y });
+    g.foes[0].hp = 5; g.ballState.phasing = 1; setBall(g, { x: doorAt(g, dir).x, y: doorAt(g, dir).y });
     expect(touchDoors(g)).toBe(true); expect(g.here).not.toBe(room);
     enterNode(g, room.id); expect([g.phase, g.foes.length, g.foes[0].hp]).toEqual(['fight', foes, 5]);
   });

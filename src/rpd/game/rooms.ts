@@ -1,10 +1,11 @@
 /** Room flow: walking through doors, what each room asks of you, and what it pays. */
-import { clue } from './clues';
+import { clues } from './clues';
 import { PinballWidget } from '../../minigames/PinballWidget';
 import { PinballBoard } from '../../mechanics/PinballBoard';
 import { BALLS, ENEMIES, FX, LEFT, RIGHT, SIDE_WEAPONS, TOP } from './data';
 import { LEVELS, ball, clamp, dist, fx, live, type Game, type Point } from './core';
-import { bossesOf, clearRoom, enemiesOf, summon } from './engine';
+import { bossesOf, clearRoom, enemiesOf, rollEnemy, summon } from './engine';
+import { DOORS, inside, type Door, type Shape } from './shape';
 import { DIRS, KIND, WAYS, addSideRoom, deal, makeDungeon, nodeOf, openFacing, opposite, wayOf, type Dir, type Dungeon, type Node, type Plan, type Size, type Way } from './dungeon';
 import { agePotions, addBundle, cashOut, curseCount, luck, mod, randomBundle, rollPaths, soulScale, spiritsFor, type Bundle, type Path } from './mods';
 import { CHARMS, seedParts, syncParts } from './parts';
@@ -17,8 +18,8 @@ import { phasing } from './balls';
 import { rackPool, setupChess } from './gamerooms';
 
 export const isBoss = (g: Game) => g.here.kind === 'boss';
-/** Holes sit in the middle of the left, right and top walls. */
-export const DOOR: Record<Dir, Point> = { left: { x: LEFT, y: .34 }, right: { x: RIGHT, y: .34 }, up: { x: .735, y: TOP } };
+/** Holes sit in the middle of the left and right walls and at the top. */
+export const doorAt = (g: Game, dir: Dir): Door => DOORS[g.shape][dir];
 /** What is behind a wall as you see it, whichever way the map is turned. */
 export const exitAt = (g: Game, dir: Dir): number | undefined => g.here.exits[wayOf(g.facing, dir)];
 const wallIn = (g: Game, dir: Dir) => g.here.walls[wayOf(g.facing, dir)];
@@ -38,19 +39,24 @@ export function layoutSockets(g: Game, n: number): void {
   const spots: Point[] = [];
   for (let gap = .175; spots.length < n && gap > .06; gap -= .008) for (let i = 0; i < 60 && spots.length < n; i++) {
     const p = { x: .24 + g.rng.next() * .99, y: .15 + g.rng.next() * .45 };
-    if (spots.some(q => dist(p, q) < gap) || DIRS.some(d => dist(DOOR[d], p) < .13)) continue;
+    if (spots.some(q => dist(p, q) < gap) || DIRS.some(d => dist(doorAt(g, d), p) < .13) || !inside(g.shape, p, .06)) continue;
     spots.push(p);
   }
   g.table.board.attachmentPoints.splice(0, 99, ...spots.map((p, i) => ({ id: 1000 + i, x: p.x / 1.5, y: p.y, label: String(i + 1), icon: '', color: '#6b7f9a' })));
 }
 /** Sockets per room and the share of them that hold a Hex. */
-export const SOCKETS = { 1: { count: [8, 10], hexes: [.2, .4] }, 2: { count: [10, 15], hexes: [.3, .5] } } as const;
+export const SOCKETS = { 1: { count: [8, 10], hexes: [.2, .4] }, 2: { count: [10, 15], hexes: [.3, .5] }, 3: { count: [11, 16], hexes: [.4, .6] } } as const;
+/** How many sockets a World 3 outline has room for. */
+const ROOMY = { square: SOCKETS[3].count, triangle: [9, 12], pentagon: [12, 18] } as const;
+/** World 3 fights are held on three kinds of board. Everywhere else is a standard one. */
+const rollShape = (g: Game, node: Node, fighting: boolean): Shape => { if (g.world < 3 || !fighting || !['objective', 'trap', 'trial', 'gauntlet', 'boss'].includes(node.kind)) return 'square'; const r = g.rng.next(); return r < .3 ? 'triangle' : r < .7 ? 'pentagon' : 'square'; };
 function newBoard(g: Game, node: Node, fighting: boolean): void {
   const board = new PinballBoard();
   board.floors[1].splice(0);
   g.table = new PinballWidget(50_000, board, g.rng);
   g.mounts = new Set();
-  const rule = SOCKETS[g.world], n = int(g, rule.count[0], rule.count[1]);
+  g.shape = rollShape(g, node, fighting);
+  const rule = SOCKETS[g.world], count = g.world === 3 ? ROOMY[g.shape] : rule.count, n = int(g, count[0], count[1]);
   layoutSockets(g, n);
   // Trap Rooms always sit at the top of the range.
   const share = node.kind === 'trap' ? rule.hexes[1] : rule.hexes[0] + g.rng.next() * (rule.hexes[1] - rule.hexes[0]);
@@ -90,12 +96,12 @@ function leave(g: Game): void {
   const node = g.here;
   if (!node) return;
   // Parts, sockets and shop stock stay the way you left them.
-  node.saved = { board: g.table.board, parts: g.parts, mounts: g.mounts, wares: g.wares, npcs: g.npcs, supply: {} };
+  node.saved = { shape: g.shape, board: g.table.board, parts: g.parts, mounts: g.mounts, wares: g.wares, npcs: g.npcs, supply: {} };
   if (g.phase === 'fight' && g.goal) node.frozen = Object.fromEntries(FREEZE.map(k => [k, g[k]]));
   // Charms you did not place move to the Consumable Tab.
   if (!g.free) for (const [key, n] of Object.entries(g.supply)) if (n > 0 && key !== 'socket') stash(g, `part:${key}`, n);
 }
-interface Saved { board: PinballBoard; parts: Game['parts']; mounts: Set<number>; wares: Game['wares']; npcs: Game['npcs']; supply: Game['supply'] }
+interface Saved { shape: Shape; board: PinballBoard; parts: Game['parts']; mounts: Set<number>; wares: Game['wares']; npcs: Game['npcs']; supply: Game['supply'] }
 
 export function enterNode(g: Game, id: number, force?: GoalKind, facing?: Way): void {
   leave(g);
@@ -107,7 +113,7 @@ export function enterNode(g: Game, id: number, force?: GoalKind, facing?: Way): 
   if (!mod(g, 'fog')) for (const next of Object.values(node.exits)) nodeOf(g.dungeon, next).known = true;
   Object.assign(g, { here: node, facing: facing ?? openFacing(node), phase: fighting ? 'fight' : node.cleared ? 'doors' : 'calm', room: node.kind === 'calm' ? 0 : ++g.depth });
   const saved = node.saved as Saved | undefined;
-  if (saved) { Object.assign(g, { parts: saved.parts, mounts: saved.mounts, wares: saved.wares, npcs: saved.npcs, supply: saved.supply }); for (const p of g.parts) { p.at = -9; p.t = 0; p.armed = p.inside = false; } g.table = new PinballWidget(50_000, saved.board, g.rng); syncParts(g); }
+  if (saved) { Object.assign(g, { shape: saved.shape, parts: saved.parts, mounts: saved.mounts, wares: saved.wares, npcs: saved.npcs, supply: saved.supply }); for (const p of g.parts) { p.at = -9; p.t = 0; p.armed = p.inside = false; } g.table = new PinballWidget(50_000, saved.board, g.rng); syncParts(g); }
   else newBoard(g, node, fighting);
   g.open = fighting ? [] : [...DIRS];
   fadeRifts(g, 'rooms');
@@ -163,7 +169,7 @@ export function choosePath(g: Game, i?: number): void {
 function setGoal(g: Game, node: Node, force?: GoalKind): void {
   const L = g.level, wave = Math.min(7, 2 + Math.floor((L - 1) / 2) + (g.world - 1) * 2 + (g.depth > 2 ? 1 : 0));
   g.waves = 0;
-  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; summon(g, boss, .75, .26, true); g.message = `${boss.name}: "${clue(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
+  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; summon(g, boss, .75, .26, true); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
   if (node.kind === 'game') { if (node.variant % 2) setupChess(g); else rackPool(g); return; }
   const kind = force ?? (node.kind === 'trap' ? (g.rng.next() < .5 ? 'targets' : 'survive') : node.kind === 'gauntlet' || node.kind === 'trial' ? 'kill' : (['kill', 'kill', 'kill', 'kill', 'score', 'score', 'targets', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 9)]);
   begin(g, kind, wave);
@@ -185,7 +191,7 @@ export function begin(g: Game, kind: GoalKind, wave: number, onWin?: (g: Game) =
   if (kind === 'survive') { const need = 22 + 2 * L; g.goal = { kind, need, done: 0, text: `Survive ${need} seconds` }; spawnWave(g, wave); }
   if (kind === 'targets') {
     const need = 4 + Math.floor(L / 2); g.goal = { kind, need, done: 0, text: `Hit all ${need} targets` };
-    for (let i = 0; i < 400 && g.targets.length < need; i++) { const p = { x: .26 + g.rng.next() * .95, y: .14 + g.rng.next() * .45 }; if (g.targets.every(t => dist(t, p) > .15) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .075)) g.targets.push(p); }
+    for (let i = 0; i < 400 && g.targets.length < need; i++) { const p = { x: .26 + g.rng.next() * .95, y: .14 + g.rng.next() * .45 }; if (inside(g.shape, p, .05) && g.targets.every(t => dist(t, p) > .15) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .075)) g.targets.push(p); }
     g.goal.need = g.targets.length;
     if (wave > 2) spawnWave(g, wave - 2);
   }
@@ -194,8 +200,8 @@ const SPOTS = [[.4, .2], [1.05, .2], [.72, .34], [.45, .46], [1.0, .46], [.3, .3
 export function spawnWave(g: Game, count: number): void {
   const roster = enemiesOf(g.world), offset = (g.level - 1) * 3 + g.depth * 4 + g.waves;
   for (let i = 0; i < count; i++) {
-    // Earlier-world enemies can carry forward, never the other way.
-    const def = g.world === 2 && g.depth > 1 && i === 0 ? ENEMIES[offset % ENEMIES.length] : roster[(offset + i) % roster.length];
+    // Earlier-world enemies carry forward, a little rarer for each world, never the other way.
+    const def = g.world > 1 ? rollEnemy(g) : roster[(offset + i) % roster.length];
     summon(g, def, SPOTS[i % 7][0], SPOTS[i % 7][1]);
   }
 }
@@ -332,12 +338,12 @@ export function doorState(g: Game, dir: Dir): DoorState {
   const w = wallIn(g, dir);
   return !w ? 'none' : w.hits <= 1 ? 'cracked' : g.buff.bell || nodeOf(g.dungeon, w.to).known ? 'hollow' : 'none';
 }
-const atDoor = (dir: Dir, p: Point, depth: number) => dir === 'up' ? p.y < TOP + depth && Math.abs(p.x - DOOR.up.x) < DOOR_HALF : Math.abs(p.y - DOOR[dir].y) < DOOR_HALF && (dir === 'left' ? p.x < LEFT + depth : p.x > RIGHT - depth);
+const atDoor = (g: Game, dir: Dir, p: Point, depth: number) => { const door = doorAt(g, dir); return g.shape === 'triangle' || g.shape === 'pentagon' && dir === 'up' ? dist(door, p) < DOOR_HALF - .008 : dir === 'up' ? p.y < TOP + depth && Math.abs(p.x - door.x) < DOOR_HALF : Math.abs(p.y - door.y) < DOOR_HALF && (dir === 'left' ? p.x < LEFT + depth : p.x > RIGHT - depth); };
 /** The ball reached a wall: through an open door, or into a hollow wall. True when the room changed. */
 export function touchDoors(g: Game): boolean {
   const b = ball(g);
   for (const dir of DIRS) {
-    if (!atDoor(dir, b, .04)) continue;
+    if (!atDoor(g, dir, b, .04)) continue;
     if (doorState(g, dir) === 'open') return travel(g, dir);
     const w = wallIn(g, dir), to = exitAt(g, dir) ?? w?.to;
     // Ancient Ghost slips through any door or false wall, even mid-fight. The fight waits, frozen.
@@ -345,7 +351,7 @@ export function touchDoors(g: Game): boolean {
     // Dense breaks false walls in one hit from Mythic up.
     if (w && BALLS[g.ball].name === 'Dense' && g.ballTier >= 3) w.hits = 1;
     // False walls only give way while nothing is hunting you.
-    if (w && g.phase !== 'fight' && g.time - g.wallAt > .4) { g.wallAt = g.time; w.hits--; fx(g, DOOR[dir].x, DOOR[dir].y, FX.plate, .14); g.message = w.hits ? 'The wall cracks' : 'A Hidden Room'; if (w.hits <= 0) breakWall(g, dir); }
+    if (w && g.phase !== 'fight' && g.time - g.wallAt > .4) { g.wallAt = g.time; w.hits--; fx(g, doorAt(g, dir).x, doorAt(g, dir).y, FX.plate, .14); g.message = w.hits ? 'The wall cracks' : 'A Hidden Room'; if (w.hits <= 0) breakWall(g, dir); }
   }
   if (g.portal && g.phase !== 'fight' && dist(g.portal, b) < .06 && g.time - g.wallAt > 1.5) { g.wallAt = g.time; g.dialog = riftDialog(); }
   return false;
@@ -385,7 +391,7 @@ export const riftLeft = (n: Node): string => `${n.rift} ${n.rift === 1 ? n.riftB
 /** Something to click on the board while walking around: doors and rifts. */
 export function pokeDoor(g: Game, p: Point): boolean {
   if (g.portal && g.phase !== 'fight' && dist(g.portal, p) < .05) { g.dialog = riftDialog(); return true; }
-  const dir = DIRS.find(d => doorState(g, d) === 'open' && dist(DOOR[d], p) < .07);
+  const dir = DIRS.find(d => doorState(g, d) === 'open' && dist(doorAt(g, d), p) < .07);
   return dir ? travel(g, dir) : false;
 }
 /** The end of an event: a yellow side room may open, unless you took its main treasure. */

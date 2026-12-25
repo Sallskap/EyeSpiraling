@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SeededRng } from '../../core/Rng';
 import { STEP, ball, choosePath, chooseReward, enterRoom, live, pressLaunch, setBall, skipReward, startGame, step, travel, type Config, type Game } from './engine';
 import { DIRS, HIDDEN, wayOf, KIND, SIZES, makeDungeon, routeTo, type RoomKind, type Size } from './dungeon';
-import { DOOR, exitAt, doorState, enterNode, enterRift, finishRoom, pokeDoor } from './rooms';
+import { doorAt, exitAt, doorState, enterNode, enterRift, finishRoom, pokeDoor } from './rooms';
 import { ACTIVES, CONSUMABLES, PASSIVES, give, givePassive, stash, take, useActive, useConsumable } from './items';
 import { EVENTS, offer, pick, pokeNpc, strike } from './npcs';
 import { choosePart, buildDown, isPermanent, stockOf } from './parts';
@@ -47,14 +47,14 @@ describe('Rooms', () => {
     const g = start(), dir = DIRS.find(d => exitAt(g, d) !== undefined)!, to = exitAt(g, dir)!;
     expect(doorState(g, dir)).toBe('open');
     launch(g);
-    setBall(g, { x: DOOR[dir].x + (dir === 'left' ? .12 : dir === 'right' ? -.12 : 0), y: DOOR[dir].y + (dir === 'up' ? .12 : 0), vx: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, vy: dir === 'up' ? -1 : 0 });
+    setBall(g, { x: doorAt(g, dir).x + (dir === 'left' ? .12 : dir === 'right' ? -.12 : 0), y: doorAt(g, dir).y + (dir === 'up' ? .12 : 0), vx: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, vy: dir === 'up' ? -1 : 0 });
     run(g, .4);
     expect([g.here.id, g.ready]).toEqual([to, true]);
     visit(g, 'objective');
     for (const d of DIRS) if (exitAt(g, d) !== undefined) { expect(doorState(g, d)).toBe('locked'); expect(travel(g, d)).toBe(false); }
     g.foes = []; g.goal = { kind: 'kill', need: 1, done: 0, text: '' }; finishRoom(g); skipReward(g);
     const back = DIRS.find(d => exitAt(g, d) !== undefined)!, was = g.here.id, parts = g.parts.length;
-    expect(pokeDoor(g, DOOR[back])).toBe(true);
+    expect(pokeDoor(g, doorAt(g, back))).toBe(true);
     enterNode(g, was);
     expect([g.phase, g.parts.length]).toEqual(['doors', parts]);
   });
@@ -63,7 +63,7 @@ describe('Rooms', () => {
     const g = start(), host = g.dungeon.nodes.find(n => Object.keys(n.walls).length)!; enterNode(g, host.id);
     g.phase = 'calm'; g.foes = []; g.goal = undefined; g.parts = []; launch(g);
     const dir = DIRS.find(d => g.here.walls[wayOf(g.facing, d)])!, hidden = g.here.walls[wayOf(g.facing, dir)]!.to;
-    for (let i = 0; i < 2; i++) { setBall(g, { x: DOOR[dir].x + (dir === 'left' ? .06 : dir === 'right' ? -.06 : 0), y: DOOR[dir].y + (dir === 'up' ? .06 : 0), vx: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, vy: dir === 'up' ? -1 : 0 }); for (let k = 0; k < 8; k++) step(g); if (!i) run(g, .5); }
+    for (let i = 0; i < 2; i++) { setBall(g, { x: doorAt(g, dir).x + (dir === 'left' ? .06 : dir === 'right' ? -.06 : 0), y: doorAt(g, dir).y + (dir === 'up' ? .06 : 0), vx: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, vy: dir === 'up' ? -1 : 0 }); for (let k = 0; k < 8; k++) step(g); if (!i) run(g, .5); }
     expect(exitAt(g, dir) === hidden || g.here.id === hidden).toBe(true);
   });
 
@@ -133,7 +133,7 @@ describe('Items', () => {
     const g = start({ free: false }); visit(g, 'objective');
     expect([stockOf(g, 'socket'), Object.entries(g.supply).filter(([k]) => k !== 'socket').reduce((n, [, v]) => n + v, 0)]).toEqual([5, 5]);
     choosePart(g, 'spike'); expect(g.build.key).toBeUndefined();
-    choosePart(g, 'socket'); buildDown(g, { x: .5, y: .62 }); expect(stockOf(g, 'socket')).toBe(4);
+    g.table.board.attachmentPoints.length = 3; choosePart(g, 'socket'); buildDown(g, { x: .5, y: .66 }); expect(stockOf(g, 'socket')).toBe(4);
   });
 });
 
