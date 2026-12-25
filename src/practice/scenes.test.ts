@@ -9,6 +9,9 @@ describe('practice scenes', () => {
 import { readFileSync } from 'node:fs';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { PracticeWorld } from './world';
+import { MECHANICS, mechanicOpen } from './mechanics';
+import { BOSS_BLUEPRINTS } from '../mechanics/BossBlueprint';
+import { clearCult, freshMeta, unlockEverything } from '../meta/progress';
 import { RoundEngine } from '../core/RoundEngine';
 import { scannerInventoryForcesCategoryMode } from '../ui/BottomScanner';
 const catalog = JSON.parse(readFileSync(new URL('../../public/data/emoji_catalog.json', import.meta.url), 'utf8')) as EmojiEntity[];
@@ -24,7 +27,7 @@ describe('the scanner', () => {
 describe('playing them', () => {
   it('can be finished by doing what each step says', () => {
     const stuck: string[] = [];
-    for (const id of [...Object.keys(SCENES), ...Object.keys(SYNERGY_SCENES)]) {
+    for (const id of [...Object.keys(SCENES), ...Object.keys(SYNERGY_SCENES), ...MECHANICS.map(one => one.id)]) {
       const world = new PracticeWorld(id, catalog);
       for (let n = 0; n < 7_500 && !world.done; n += 1) {
         world.tick(16);
@@ -34,6 +37,8 @@ describe('playing them', () => {
         if (n % 12) continue;
         if (task === 'clear' && shot) for (const one of shot.targets) if (!one.tentacled) { const hold = one.holdProgress; if (hold) { world.engine!.pointerDown(one.x, one.y); for (let held = 0; held < 60; held += 1) world.tick(16); world.engine!.pointerUp(one.x, one.y); } else world.click(one.x, one.y); }
         if (task === 'wrong' && shot) { const other = shot.ambient.find(item => !item.modifierMarker && shot.targets.every(one => Math.hypot(one.x - item.x, one.y - item.y) > 90)); if (other) world.click(other.x, other.y); }
+        if (task === 'puzzle') world.solved();
+        for (const arrow of task === 'clear' ? shot?.boss?.arrows ?? [] : []) { const held = shot!.targets.find(one => Math.hypot(one.x - arrow.tx, one.y - arrow.ty) < 5); if (held) { world.engine!.pointerDown(arrow.x, arrow.y); world.engine!.pointerMove(held.x, held.y); world.engine!.pointerUp(held.x, held.y); } }
         if (task === 'empty') world.click(1, 1);
         if (task === 'hover' && target) world.move(n % 24 ? target.x : 0, n % 24 ? target.y : 0);
         if (task === 'finish') world.endRound(); if (task === 'fortune') { world.spend('1'); world.spend('2'); }
@@ -51,6 +56,12 @@ describe('playing them', () => {
   it('has one for every synergy, with the synergy really on', () => {
     expect(Object.keys(SYNERGY_SCENES).sort()).toEqual(SYNERGY_CATALOG.map(one => one.id).sort());
     for (const { id, members } of SYNERGY_CATALOG) { const world = new PracticeWorld(id, catalog), { boons, blights } = world.loadout; for (const part of members) expect([...boons, ...blights], id).toContain(part); if (world.engine) expect(world.snapshot()!.activeSynergies.map(one => one.id), id).toContain(id); }
+  });
+  it('has one for every mode and boss rule, shut until its patron is open', () => {
+    const cycles = Object.values(BOSS_BLUEPRINTS).flatMap(boss => boss.phases.flatMap(phase => phase.cycles.map(cycle => cycle.label))), names = MECHANICS.map(one => one.name);
+    expect(cycles.filter(label => !names.includes(label))).toEqual([]); expect(Object.values(BOSS_BLUEPRINTS).flatMap(boss => boss.phases.map(phase => phase.title)).filter(title => !names.includes(title))).toEqual([]); expect(new Set(MECHANICS.map(one => one.id)).size).toBe(MECHANICS.length);
+    const fresh = freshMeta(), homes = (meta: typeof fresh) => [...new Set(MECHANICS.filter(one => mechanicOpen(meta, one)).map(one => one.home))];
+    expect(homes(fresh)).toEqual([null, 'LILITH']); expect(homes(clearCult(fresh, 'LILITH').meta)).toEqual([null, 'LILITH', 'CTHULHU']); expect(MECHANICS.every(one => mechanicOpen(unlockEverything(fresh), one))).toBe(true);
   });
   it('starts over after a lost round without losing your place', () => { const world = new PracticeWorld('BRISK_DECAY', catalog); world.engine!.loseExternalHearts(9); world.tick(16); expect(world.ending).toContain('Out of Hearts'); for (let n = 0; n < 100; n += 1) world.tick(16); expect(world.ending).toBeNull(); expect(world.snapshot()!.hearts).toBe(3); });
 });

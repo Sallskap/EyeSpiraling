@@ -12,15 +12,19 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { DraftManager } from '../modifiers/DraftManager';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
-import { sceneOf, type Scene, type Step, type Task } from './scenes';
+import { VOLLEY_POOL } from '../mechanics/BossBlueprint';
+import { mechanicOf, type MechanicScene } from './mechanics';
+import { SCENES, SYNERGY_SCENES, type Step, type Task } from './scenes';
 
 const PURSE = 60, ROUND_MS = 600_000, AGAIN_MS = 1_400;
 let sceneSeed = 0;
+const CYCLE_REST_MS = 1_500, TRICK_MS = 4_000, DAGON_POINTS = 1_000;
+export const sceneOf = (id: string): MechanicScene | undefined => SCENES[id] ?? SYNERGY_SCENES[id] ?? mechanicOf(id)?.scene;
 const stackOf = (id: string): number => (MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id))?.stackLimit ?? 1;
 /** What a scene is about: one Boon or Blight, or every part of a synergy. */
-export const taught = (id: string): readonly string[] => SYNERGY_CATALOG.find(one => one.id === id)?.members ?? [id];
+export const taught = (id: string): readonly string[] => SYNERGY_CATALOG.find(one => one.id === id)?.members ?? (mechanicOf(id) ? [] : [id]);
 export class PracticeWorld {
-  readonly scene: Scene; readonly ability = new ActiveMinigameAbility();
+  readonly scene: MechanicScene; /** The field is in pieces until the tiles are back. */ jumbled = false; private bossClock = 0; private trickClock = 0; readonly ability = new ActiveMinigameAbility();
   wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; pinball: PinballWidget | null = null;
   at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
   constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = sceneOf(id)?.copies ?? 1, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }) { this.scene = sceneOf(id)!; this.build(); }
@@ -41,7 +45,7 @@ export class PracticeWorld {
   resize(width: number, height: number): void { this.size = { width, height }; this.engine?.resizeField(width, height); }
   build(): void {
     const { scene, id } = this, seed = `practice-${id}-${sceneSeed += 1}`;
-    this.over = null; this.overFor = 0; this.engine = this.chess = this.pool = this.pinball = null;
+    this.over = null; this.overFor = 0; this.bossClock = 0; this.trickClock = 0; this.jumbled = !!scene.puzzle; this.engine = this.chess = this.pool = this.pinball = null;
     this.wallet = new SoulWallet(scene.purse ?? PURSE); this.shop = new DraftManager(seed, this.wallet);
     for (const other of [...(scene.with ?? []), ...taught(id).flatMap(part => Array<string>(Math.min(this.copies, stackOf(part))).fill(part))]) this.shop.returnOne(MODIFIER_REGISTRY.getBoon(other) ? 'boon' : 'blight', other);
     if (scene.place === 'shop') { this.openShop(); return; }
@@ -55,6 +59,10 @@ export class PracticeWorld {
       { dragStacks: this.own('POOL_DRAG_REDUCTION'), ballBounceStacks: this.own('POOL_BALL_BOUNCE'), wallBounceStacks: this.own('POOL_WALL_BOUNCE') }, this.own('POOL_OPPONENT') > 0, this.own('POOL_POCKET_REMOVAL'));
     const engine = new RoundEngine(this.catalog, seed, {
       eventBus: events, roundNumber: 1, soulWallet: this.wallet, vesselWardState: { spent: false }, cultStack: scene.cults, modifiers: this.entries(), roundDurationMs: ROUND_MS,
+      ...(scene.boss ? { bossPhase: () => scene.boss!.phase ?? 1, isGodMachineBoss: () => !!scene.boss!.patrons.ToT, hasturBossEncounter: scene.cults[0] === 'HASTUR' && !!scene.boss.patrons.CoH } : {}),
+      ...(scene.tentacles ? { cthulhuTentaclesActive: () => true } : {}),
+      onBossInventory: action => { const touched = this.shop.applyBossAction(action); if (touched) this.sync(); return touched; },
+      onIntruderSpawned: target => { if (!scene.boss?.blights) return; if (scene.boss.blights === 'temporary') this.shop.addRandomTemporaryHazards(1, target); else this.shop.addRandomPermanentHazards(1); queueMicrotask(() => this.sync()); },
       onIntruderResolved: temp1(target => { this.shop.removeTemporaryHazardForIntruder(target); this.shop.removeTemporaryBoonForIntruder(target); }, () => this.sync()),
       onTemporaryBoonGranted: (target, count) => temp(() => this.shop.addTemporaryBoonForIntruder(target, count))(),
       onPermanentBlightGenerated: count => temp(() => this.shop.addRandomPermanentHazards(count))(), onTemporaryBlightsConverted: count => temp(() => this.shop.convertTemporaryHazardsToPermanent(count))(),
@@ -62,20 +70,32 @@ export class PracticeWorld {
       onOneShotBoonResolved: (boon, refund, used = 1) => temp(() => this.shop.resolveOneShotBoon(boon, refund, used))(),
       onTemporaryBlightSynergies: (count, deck) => temp(() => this.shop.addTemporarySynergies(count, 'practice-chaos', deck))(), onTemporaryBlightSynergiesExpire: temp(() => this.shop.removeTemporaryHazardForIntruder('practice-chaos')),
       onPlayerClick: () => { const rolls = this.own('RA_NYA_OMIZER_RUN'); if (rolls && this.shop.randomizeActiveModifierOnClick(rolls) > 0) this.sync(); },
-      onTargetExcised: () => { if (this.chess) { this.chess.validTargetCleared(this.pace); if (this.chess.outcome !== 'PLAYING') this.chess.reset(); } },
+      onTargetExcised: () => { if (scene.boss?.drain) this.pinball?.addScore(100); if (this.chess) { this.chess.validTargetCleared(this.pace); if (this.chess.outcome !== 'PLAYING') this.chess.reset(); } },
       onEnding: ending => { this.over = ending === 'BAD_END' ? 'BAD_END' : 'COMPLETE'; },
     });
-    this.engine = engine; engine.startRound(this.size.width, this.size.height, scene.cults[0] ?? 'TEST');
+    this.engine = engine; if (scene.boss?.blank) { this.shop.randomizeInventory(); this.sync(); } if (scene.boss?.drain) this.buildTable(); this.runBoss(0); engine.startRound(this.size.width, this.size.height, scene.cults[0] ?? 'TEST');
   }
+  /** Keeps the rule coming back: on for as long as it lasts in a fight, off for a breath, and on again. */
+  private runBoss(ms: number): void {
+    const { boss } = this.scene; if (!boss) return;
+    this.bossClock += ms;
+    const { cycles = [], patrons, table } = boss, long = 12_000, live = this.bossClock % (long + CYCLE_REST_MS) < long;
+    if (table) { this.pinball?.setBossRules({ signFlip: table === 'signs', charmsOff: table === 'charms', ruleShift: false, half: false, jitter: false }); return; }
+    this.engine?.setBossCycleState(live ? cycles : [], false, { patrons });
+    if (cycles.includes('rule-shift')) this.chess?.setRuleShift(live);
+    if (boss.tricks && (this.trickClock += ms) >= TRICK_MS) { this.trickClock = 0; const trick = VOLLEY_POOL[Math.floor(Math.random() * VOLLEY_POOL.length)]!; this.engine?.applyBossIntervention(trick.id, trick.label, trick.text ?? ''); }
+  }
+  solved(): void { this.jumbled = false; this.mark('puzzle'); }
   private buildTable(): void {
     const board = new PinballBoard();
-    for (const type of ['BUMPER', 'BUMPER', 'BUMPER', 'NEGATIVE_BUMPER', 'SPEED_KICK'] as const) board.placeAnywhere(board.addPart(type));
+    for (const type of this.scene.boss?.table ? Array<'NEGATIVE_BUMPER'>(7).fill('NEGATIVE_BUMPER') : ['BUMPER', 'BUMPER', 'BUMPER', 'NEGATIVE_BUMPER', 'SPEED_KICK'] as const) board.placeAnywhere(board.addPart(type));
     if (this.own('PINBALL_SECOND_FLOOR_BOON')) board.unlockSecondFloor();
-    this.pinball = new PinballWidget(0, board); this.pinball.beginRound(); this.pinball.setEnabled(true); this.pinball.setEvents({}); this.lastScore = 0;
+    this.pinball = new PinballWidget(0, board); this.pinball.beginRound(); this.pinball.setEnabled(true); this.pinball.setEvents({}); if (this.scene.boss?.drain) { this.pinball.score = DAGON_POINTS; this.pinball.baseDrainRatePerSecond = this.scene.boss.drain; } if (this.scene.boss?.table) this.pinball.score = DAGON_POINTS;
+    this.lastScore = this.pinball.score;
   }
   /** Another visit, on the house. */
   openShop(): void {
-    this.shop.configureDraft(this.shopRound, false, { cult: undefined }); this.shop.setForcedHazardPicks(2);
+    this.shop.configureDraft(this.shopRound, false, { cult: this.scene.cults[0] }); this.shop.setForcedHazardPicks(2);
     if (this.id === 'NYA_RCOLEPTIC_SHOP') this.shop.openNyaRcolepticShop();
     if (this.wallet.balance < PURSE) this.wallet.set(PURSE);
   }
@@ -83,10 +103,10 @@ export class PracticeWorld {
   tick(ms: number): void {
     if (this.over) { this.overFor += ms; if (this.overFor >= AGAIN_MS && !this.done) this.build(); return; }
     if (this.step?.task === 'watch') this.mark('watch', ms / 1_000);
-    this.ability.tick(ms);
+    this.ability.tick(ms); this.runBoss(ms);
     if (this.engine) { this.engine.setChamberClockPaused(!!this.chess?.chamberClockPaused); this.engine.tick(ms); }
     if (this.pool) { this.pool.tick(ms * this.pace); this.pool.consumeMissedTurn(); if (this.pool.outcome !== 'PLAYING') this.pool.resetRack(); if (this.pool.anyMoving && !this.shotMoving) this.mark('pool'); this.shotMoving = this.pool.anyMoving; }
-    if (this.pinball) { this.pinball.tick(ms); this.pinball.consumeHeartLosses(); this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } }
+    if (this.pinball) { this.pinball.tick(ms); const lost = this.pinball.consumeHeartLosses(); if (lost && this.scene.boss?.drain) { this.engine?.loseExternalHearts(lost); this.pinball.score = DAGON_POINTS; } this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } if (this.scene.boss?.table && this.pinball.score < 400) this.lastScore = this.pinball.score = DAGON_POINTS; }
   }
 
   click(x: number, y: number): void {

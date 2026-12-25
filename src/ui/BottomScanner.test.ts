@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { scannerSlotBelowField, activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
+import { protectedClues, scannerSlotBelowField, activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -124,7 +124,7 @@ describe('BottomScanner modifier hover preview', () => {
     const scanner = readFileSync(new URL('./BottomScanner.tsx', import.meta.url), 'utf8');
     expect(app).toContain('directionalIndicationRules(directionalIndicationStacks)');
     expect(app).toContain('directionalOnly={godMachinePhaseTwo}');
-    expect(scanner).toContain('directionalOnly ? null : emojiOnly');
+    expect(scanner).toContain('directionalOnly && !rescued ? null : emojiOnly');
     expect(scanner).toContain('!directionalOnly && !emojiOnly');
   });
   it('only overrides scanner-protecting Boons at max Blindspot stacks', () => {
@@ -167,5 +167,11 @@ describe('BottomScanner modifier hover preview', () => {
     expect(scannerSlotBelowField(3, field, 950, 260)).toEqual({ left: 42, top: 632 });
     expect(scannerSlotBelowField(4, field, 950, 260)).toBeNull();
     expect(scannerSlotBelowField(0, field, 700, 260)).toBeNull();
+  });
+  it('protects each clue with its own Boon, and loses that to the Blights that break it', () => {
+    const none = { sealBreakers: 0, scrambles: 0, blindspots: 0 }, all = { attributeLock: true, tethers: 1, crisp: true };
+    expect(protectedClues({ attributeLock: false, tethers: 0, crisp: false }, none)).toEqual({ MAIN: false, SUB: false, COLOR: false });
+    expect(protectedClues(all, none)).toEqual({ MAIN: true, SUB: true, COLOR: true });
+    expect(protectedClues(all, { ...none, sealBreakers: 1 }).MAIN).toBe(false); expect(protectedClues(all, { ...none, scrambles: 2 }).SUB).toBe(false); expect(protectedClues(all, { ...none, blindspots: 3 })).toEqual({ MAIN: false, SUB: false, COLOR: false });
   });
 });

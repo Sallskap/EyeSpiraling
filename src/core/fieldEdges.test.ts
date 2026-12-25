@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { RoundEngine } from './RoundEngine';
 import { SoulWallet } from './SoulWallet';
+import { MECHANICS } from '../practice/mechanics';
 import { PracticeWorld } from '../practice/world';
 import { SCENES, SYNERGY_SCENES } from '../practice/scenes';
 
@@ -31,7 +32,7 @@ describe('the edges of the field', () => {
     expect(found).toEqual({});
   }, 240_000);
   it('are kept when a practice room starts over in a small window', () => {
-    for (const id of [...Object.keys(SCENES), ...Object.keys(SYNERGY_SCENES)]) {
+    for (const id of [...Object.keys(SCENES), ...Object.keys(SYNERGY_SCENES), ...MECHANICS.map(one => one.id)]) {
       const world = new PracticeWorld(id, catalog, undefined, { width: 640, height: 340 });
       for (let step = 0; step < 40 && world.engine; step += 1) { world.tick(100); if (world.engine) expect(past(world.engine, 640, 340), id).toEqual([]); }
     }

@@ -2,7 +2,7 @@
 import type { CultId } from '../core/RoundEngine';
 
 /** clear a target · let one escape · click a wrong emoji · click empty space · move the pointer over targets · just watch · end the round · use the shop · play a board */
-export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune';
+export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune' | 'puzzle';
 export interface Step { readonly task: Task; /** Times, or seconds for `watch`. */ readonly n: number; readonly say: string }
 export interface Scene { readonly cults: readonly CultId[]; readonly steps: readonly Step[]; /** Others that have to be on for this one to show. */ readonly with?: readonly string[]; /** Copies it starts with. */ readonly copies?: number; readonly place: 'field' | 'shop' | 'pinball'; /** Souls to start with. */ readonly purse?: number }
 
@@ -108,10 +108,10 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   TRANSFUSION_PACT: field(O, [step('wrong', 1, 'Lose a Heart by clicking a wrong emoji, and watch your Souls.')], { copies: 3 }),
   COSMIC_DIVIDEND: field(O, [step('finish', 1, 'You start with 60 Souls. End the round and count them again.')], { copies: 3 }),
   VESSEL_WARD: field(O, [step('wrong', 3, 'Lose all your Hearts. At the last one it saves you, once a run.')]),
-  CRISP_TELEMETRY: field(O, [step('clear', 2, 'The Blight Chromatic Blindness put tags on the scanner and hid the color. This Boon shows the color again.')], { with: ['CHROMATIC_BLINDNESS'] }),
+  CRISP_TELEMETRY: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps a color up. Clear 3 targets.')]),
   EARLY_WARNING_RING: field(O, [step('watch', 5, 'Yellow rings are targets. Blue rings are not.'), step('clear', 2, 'Clear 2 targets.')], { copies: 3 }),
-  ATTRIBUTE_LOCK: field(N, [step('clear', 2, 'Nyarlathotep’s scanner uses tags, and the Blight Blindspot hides some. This Boon keeps the main one.')], { with: ['BLINDSPOT', 'BLINDSPOT'] }),
-  SUB_TAG_TETHER: field(O, [step('clear', 2, 'The Blight Sub-Tag Scramble put tags on the scanner and hid the subcategory. This Boon brings it back.')], { with: ['SUB_TAG_SCRAMBLE'] }),
+  ATTRIBUTE_LOCK: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps the main category up. Clear 3 targets.')]),
+  SUB_TAG_TETHER: field(T, [step('clear', 3, 'The picture only shows for a moment. After that, this Boon keeps the subcategory up. Clear 3 targets.')]),
   OMNISCIENT_LENS: field(O, [step('clear', 2, 'Every emoji wears its labels. Use them to tell lookalikes apart.')], { copies: 3 }),
   QUANTUM_RETICLE: field(O, [step('clear', 3, 'There is much less in the way. Clear 3 targets.')], { copies: 3 }),
   TRUE_SIGHT_MATRIX: field(O, [step('clear', 2, 'The Blight Complete Eclipse put tags on the scanner and should black them out. This Boon stops it.')], { with: ['COMPLETE_ECLIPSE'] }),
@@ -195,4 +195,3 @@ export const SYNERGY_SCENES: Readonly<Record<string, Scene>> = {
   MIRAGE_FLOCK: field(H, [step('clear', 3, 'Every added emoji has a mirror copy. Clear 3 targets in the crowd.')], { copies: 2 }),
   CHAOTIC_DECAY: field(O, [step('clear', 4, 'Press and hold until the ring fills. Every click shuffles both lists, and extra Blights in ( ) joined in for a while.')], { with: ['STEADY_HAND'] }),
 };
-export const sceneOf = (id: string): Scene | undefined => SCENES[id] ?? SYNERGY_SCENES[id];
