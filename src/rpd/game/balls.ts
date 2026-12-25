@@ -27,12 +27,12 @@ export const CLING = [.15, .25, .4, .55, .7, .9] as const;
 /** Stuck fast: it stays where it landed, then springs off the way it was going to bounce. */
 function cling(g: Game, dt: number): void {
   const s = g.ballState, b = ball(g);
-  if (!s.held) { const outX = b.vx + (s.kickX ?? 0), outY = b.vy + (s.kickY ?? 0), v = Math.hypot(outX, outY) || 1; Object.assign(s, { held: 1, outX, outY, atX: b.x + outX / v * .004, atY: b.y + outY / v * .004 }); }
+  if (!s.held) { const v = speed(g) || 1; Object.assign(s, { held: 1, outX: b.vx, outY: b.vy, atX: b.x + b.vx / v * .004, atY: b.y + b.vy / v * .004 }); }
   // Something stronger took the ball: a warp, a cue shot, a kick.
   else if (Math.hypot(b.x - s.atX, b.y - s.atY) > .03 || speed(g) > .3) { s.hold = s.held = 0; s.unstuck = g.time; return; }
   s.hold -= dt;
   if (s.hold > 0) { setBall(g, { x: s.atX, y: s.atY, vx: 0, vy: 0 }); return; }
-  const v = Math.hypot(s.outX, s.outY) || 1, go = Math.max(v, Math.min(1.5, Math.max(.4, v) * (1.05 + .12 * feel(g))));
+  const v = Math.hypot(s.outX, s.outY) || 1, go = Math.max(v, Math.min(1.5, Math.max(.4, v * (s.spring ?? 1)) * (1.05 + .12 * feel(g))));
   setBall(g, { x: s.atX, y: s.atY, vx: s.outX / v * go, vy: s.outY / v * go });
   s.hold = s.held = 0; s.unstuck = g.time;
 }
@@ -259,8 +259,7 @@ function wildcard(g: Game): void {
   if (results.every(good => !good)) { const r = g.rng.next(); if (r < .34) spill(g, ball(g), rollDrop(g, 4)); else if (r < .67) { const s = newSocket(g); if (s) s.id = 1500 + g.nextPart++; } else drop(g, single(CHARMS)); fx(g, ball(g).x, ball(g).y, '1F3B0', .14, .8); }
 }
 
-/** `lost` is the speed a wall soaked up, pointing back into the room. */
-export function ballBounce(g: Game, from: Point, kind: BounceKind, lost?: Point): void { g.ballState.lostX = lost?.x ?? 0; g.ballState.lostY = lost?.y ?? 0; as(g, 3, () => bounce(g, from, kind)); }
+export function ballBounce(g: Game, from: Point, kind: BounceKind): void { as(g, 3, () => bounce(g, from, kind)); }
 function bounce(g: Game, from: Point, kind: BounceKind): void {
   statusBounce(g, kind);
   tagBounce(g, kind);
@@ -310,7 +309,7 @@ function bounce(g: Game, from: Point, kind: BounceKind): void {
   if (name === 'Ooze') {
     const part = kind === 'charm' ? placedParts(g).find(q => dist(at(q), from) < .02) : undefined;
     // It holds on to walls, enemies and solid Charms. Flippers stay quick, and it only drags across the rest.
-    if (kind === 'wall' || kind === 'enemy' || part && (part.spec.solid || part.spec.key === 'bumper')) { if (!(s.hold > 0) && g.time - (s.unstuck ?? -9) > .25) { s.hold = CLING[tier]; s.held = 0; s.kickX = .8 * s.lostX; s.kickY = .8 * s.lostY; } } else if (!(s.hold > 0)) s.cling = .05 + .06 * f;
+    if (kind === 'wall' || kind === 'enemy' || part && (part.spec.solid || part.spec.key === 'bumper')) { if (!(s.hold > 0) && g.time - (s.unstuck ?? -9) > .25) { s.hold = CLING[tier]; s.held = 0; s.spring = kind === 'wall' ? 1.45 : 1; } } else if (!(s.hold > 0)) s.cling = .05 + .06 * f;
     if (ancient(g) && kind === 'charm') { const p = part; if (p && !['spring', 'rebound', 'catch'].includes(p.spec.key)) proc(g, p); }
   }
   if (name === 'Dense' && speed(g) > 1 - .06 * tier && g.time - (s.slam ?? -9) > .5) {

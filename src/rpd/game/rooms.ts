@@ -177,12 +177,13 @@ export function wellWarp(g: Game): boolean {
   else warpRandom(g);
   return true;
 }
-/** A rift: same map, dealt again, with its own Hyper-Blessing, Hyper-Jinx and Meta-Rule. */
+/** A rift: same map, dealt again. It adds a Blessing, a Jinx, a Hyper of each and a Meta-Rule to whatever this level already carries. */
 export function enterRift(g: Game): void {
-  g.mods = rollPaths(g).at(-1)!.mods;
+  const rift = rollPaths(g).at(-1)!;
+  g.mods = rift.mods;
   swapBoss(g);
   enterCalm(g, g.level, g.dungeon.size, true);
-  g.message = 'The same halls, dealt again';
+  g.message = `The same halls, dealt again. Added: ${rift.label.replace('Rift: ', '').split(' + ').join(', ')}`;
 }
 function swapBoss(g: Game): void { const spare = LEVELS + Math.floor(g.rng.next() * (g.bossOrder.length - LEVELS)), here = g.level - 1; [g.bossOrder[here], g.bossOrder[spare]] = [g.bossOrder[spare], g.bossOrder[here]]; }
 /** After a boss: one of the paths rolled for you. */
@@ -403,7 +404,7 @@ export function revealHidden(g: Game, near: boolean): boolean {
   return found;
 }
 export const nearTargets = (g: Game) => { for (const t of g.targets) fx(g, t.x, t.y, FX.reticle, .14, 1.5); };
-export const riftDialog = (): Dialog => ({ who: 'Rift', icon: FX.suction, line: 'The same dungeon hums on the other side, dealt differently. You would start this level over in there.', options: [{ label: 'Step through', hint: 'Same map, new rooms, plus a Hyper-Blessing, a Hyper-Jinx and a Meta-Rule', run: g => { g.escape = () => enterRift(g); } }], leave: 'Not yet' });
+export const riftDialog = (): Dialog => ({ who: 'Rift', icon: FX.suction, line: 'The same dungeon hums on the other side, dealt differently. You would start this level over in there.', options: [{ label: 'Step through', hint: 'Same map, new rooms. Adds a Blessing, a Jinx, a Hyper of each and a Meta-Rule, on top of any you have, until you leave this level', run: g => { g.escape = () => enterRift(g); } }], leave: 'Not yet' });
 /** Every rift on the level fades a little: some with each launch, some with each room you walk into. A fight in its own room holds it open. */
 function fadeRifts(g: Game, by: 'launches' | 'rooms'): void {
   for (const n of g.dungeon.nodes) {

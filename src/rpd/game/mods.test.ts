@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SeededRng } from '../../core/Rng';
 import { STEP, as, ball, choosePath, chooseReward, damageBall, enterRoom, foeTypes, hurt, maxHearts, pressLaunch, setBall, shatterLimit, startGame, step, type Config, type Game } from './engine';
+import { enterRift } from './rooms';
 import { RUN_MODS, TAGS, addBundle, bundleBlock, cashOut, makeBundle, mod, randomBundle, rate, rollPaths, runCap, spiritsFor, tag, typesOf, type Stacks } from './mods';
 import { COMBOS, CONCENTRATES, REACTIONS, STATUSES, SYNERGIES, afflict, afflictBall, procChance, reactionsFor, statusDef } from './status';
 import { THEMES, agree, refuse, scramble, startTalk } from './words';
@@ -139,7 +140,7 @@ describe('Modifiers', () => {
     enterRoom(g, 4); g.foes = []; g.ready = false; step(g);
     expect([g.phase, g.spirits, g.paths.length]).toEqual(['reward', 1, 3]);
     chooseReward(g, { kind: 'ball' }); choosePath(g, 2);
-    expect([g.level, Object.keys(g.mods).length]).toEqual([1, 3]);
+    expect([g.level, Object.keys(g.mods).length]).toEqual([1, 5]);
     g.phase = 'paths'; g.mods.feather = 1; g.paths = rollPaths(g);
     expect(g.paths[2].mods.feather).toBeGreaterThan(0); // regular ones follow between rifts
     choosePath(g, 0);
@@ -162,5 +163,21 @@ describe('Word scrambler', () => {
     const rng = new SeededRng('t'), talk = startTalk(rng, 'Dagon');
     expect(agree(rng, talk).weights).toBe(talk.weights);
     expect(refuse(rng, talk).weights).not.toEqual(talk.weights);
+  });
+});
+
+describe('Rifts within one level', () => {
+  it('pile up a Blessing, a Jinx, both Hypers and a Meta-Rule each time, and the next level starts clean', () => {
+    for (let n = 0; n < 40; n += 1) {
+      const g = startGame({ character: 'randall', main: 0, sides: [null, null], world: 1, level: 1, seed: `rift-${n}` }); g.mods = { feather: 1 };
+      for (let deep = 1; deep <= 5; deep += 1) {
+        const had = { ...g.mods }; enterRift(g);
+        expect(g.level).toBe(1); for (const [k, v] of Object.entries(had)) expect(g.mods[k]).toBeGreaterThanOrEqual(v);
+        const count = (kind: string) => Object.entries(g.mods).filter(([k]) => RUN_MODS.find(m => m.key === k)!.kind === kind).reduce((t, [, v]) => t + v, 0);
+        expect([count('blessing'), count('jinx'), count('hyperBlessing'), count('hyperJinx'), count('meta')]).toEqual([deep + 1, deep, deep, deep, deep]);
+        for (const k of Object.keys(g.mods)) expect(mod(g, k)).toBe(g.mods[k]); // Nothing cancels, nothing is over its cap.
+      }
+      g.phase = 'paths'; g.paths = rollPaths(g); choosePath(g, 0); expect(g.level).toBe(2); expect(Object.values(g.mods).reduce((a, b) => a + b, 0)).toBe(2);
+    }
   });
 });

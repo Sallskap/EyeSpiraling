@@ -558,6 +558,8 @@ export function step(g: Game, dt = STEP): void {
   if (g.souls > g.purse) g.earned += g.souls - g.purse;
   g.purse = g.souls;
 }
+/** How much of a head-on hit the walls give back. */
+const BOUNCE = .55;
 function advance(g: Game, dt: number): void {
   // Warps and early exits wait until no step is half done.
   if (g.escape) { const go = g.escape; g.escape = undefined; go(g); return; }
@@ -586,14 +588,22 @@ function advance(g: Game, dt: number): void {
   syncParts(g);
   // Velvet Cushion gets one try each time the ball falls.
   if (live(g) && ball(g).y > .93 && !g.saving) { g.saving = true; catchDrain(g); } else if (ball(g).y < .75) g.saving = false;
+  const into = ball(g), out = live(g);
   g.table.tick(dt * 1000 * (live(g) ? ballTime(g) : 1));
+  // The shared table's walls soak up a hit. Here they throw the ball back as hard as the slanted ones do.
+  let flat: 'side' | 'top' | undefined;
+  if (out && live(g)) {
+    const b = ball(g), soaked = (was: number, now: number) => Math.abs(was) > .04 && Math.abs(now) < .015; // Gravity has already nudged it by now.
+    if ((into.vx < 0 ? b.x < LEFT + .05 : b.x > RIGHT - .05) && soaked(into.vx, b.vx)) { setBall(g, { vx: -BOUNCE * into.vx }); if (Math.abs(into.vx) > .08) flat = 'side'; }
+    if (into.vy < 0 && b.y < TOP + .05 && soaked(into.vy, b.vy)) { setBall(g, { vy: -BOUNCE * into.vy }); if (into.vy < -.08) flat ??= 'top'; }
+  }
   // Slanted walls belong to the room, not to the shared table.
   let slope: ReturnType<typeof confine>;
   if (g.shape !== 'square' && live(g)) {
     if (mode === 'LAUNCHER') setBall(g, entry(g.shape));
     const b = ball(g);
     slope = confine(g.shape, b, .026);
-    if (slope) { const fast = b.vx * slope.nx + b.vy * slope.ny < -.08; rebound(slope, b, .55); setBall(g, b); if (!fast) slope = undefined; }
+    if (slope) { const fast = b.vx * slope.nx + b.vy * slope.ny < -.08; rebound(slope, b, BOUNCE); setBall(g, b); if (!fast) slope = undefined; }
   }
   if (g.table.consumeHeartLosses() > 0) { loseHeart(g, 'Drained'); return; }
   if (mode === 'LAUNCHER' && g.table.ballMode === 'PLAYFIELD') setBall(g, { vx: -(.2 + .9 * g.launchPower) * (up(g, 'chalk') && g.launchPower > .97 ? 1.25 + .1 * ranks(g, 'chalk') : 1) });
@@ -607,11 +617,8 @@ function advance(g: Game, dt: number): void {
   if (live(g)) {
     const b = ball(g);
     if (b.y > .68 && before.vy > 0 && b.vy < -.05) { if (g.heavy > 0) setBall(g, { vy: b.vy * .75 }); emit(g, 'flipper'); emit(g, 'bounce'); ballBounce(g, { x: b.x, y: b.y + .05 }, 'flipper'); }
-    // The shared table's walls soak up a head-on hit instead of turning it round, so going from fast to stopped counts as well.
-    const met = (was: number, now: number) => was * now < 0 || Math.abs(was) > .08 && Math.abs(now) < 1e-6;
-    const side = b.x < LEFT + .05 && before.vx < 0 && met(before.vx, b.vx) || b.x > RIGHT - .05 && before.vx > 0 && met(before.vx, b.vx), top = before.vy < 0 && met(before.vy, b.vy) && b.y < TOP + .05;
     if (slope) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, { x: b.x - slope.nx * .04, y: b.y - slope.ny * .04 }, 'wall'); }
-    else if (side || top) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, side ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall', side ? { x: Math.abs(b.vx) < 1e-6 ? -before.vx : 0, y: 0 } : { x: 0, y: Math.abs(b.vy) < 1e-6 ? -before.vy : 0 }); }
+    else if (flat) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, flat === 'side' ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall'); }
     ballHits(g);
     // Wildcard asked for a new enemy.
     if (g.ballState.spawn) { summon(g, rollEnemy(g), .75, .2); g.ballState.spawn = 0; }

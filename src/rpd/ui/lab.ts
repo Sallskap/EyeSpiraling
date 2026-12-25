@@ -51,9 +51,9 @@ export function labItems(add: Add, v: LabView): void {
     const group = (title: string, kind: RunMod['kind'], y: number) => { add(3, y, 394, 10, title, { size: 7 }); RUN_MODS.filter(m => m.kind === kind).forEach((m, i) => { const n = lab.mods[m.key] ?? 0; add(3 + (i % 2) * 198, y + 12 + Math.floor(i / 2) * 16, 196, 15, [m.name, m.text], { size: 5.5, on: n > 0, dim: !!m.needs, kind: 'button', label: m.name, hint: `${m.text}${m.needs ? `. Waiting for ${m.needs}` : ''}`, onPress: m.needs ? act(() => { lab.note = `${m.name} is waiting for ${m.needs}`; }) : act(() => { if (n) delete lab.mods[m.key]; else lab.mods[m.key] = 1; }) }); }); };
     group('Hyper-Blessings', 'hyperBlessing', 20); group('Hyper-Jinxes', 'hyperJinx', 84); group('Meta-Rules', 'meta', 148);
     const three = ['hyperBlessing', 'hyperJinx', 'meta'] as const, wipe = () => RUN_MODS.filter(m => (three as readonly string[]).includes(m.kind)).forEach(m => { delete lab.mods[m.key]; });
-    add(3, 226, 196, 13, 'Randomize: one of each', { kind: 'button', size: 6, hint: 'What a rift would deal you', onPress: act(() => { wipe(); Object.assign(lab.mods, randomMods(v.rng, three, 1)); }) });
+    add(3, 226, 196, 13, 'Randomize: one of each', { kind: 'button', size: 6, hint: 'One Hyper-Blessing, one Hyper-Jinx and one Meta-Rule', onPress: act(() => { wipe(); Object.assign(lab.mods, randomMods(v.rng, three, 1)); }) });
     add(201, 226, 196, 13, 'Clear these', { kind: 'button', size: 6, onPress: act(wipe) });
-    foot ||= 'One of each at a time in a rift. The Lab lets you stack them freely.';
+    foot ||= 'Each rift adds one of each. They pile up until you leave the level.';
   }
   if (lab.tab === 'Bundles') {
     v.names.forEach((name, i) => add(3 + i * 79, 20, 78, 13, name, { size: 5.5, on: lab.slot === i, kind: 'button', dim: name === 'Empty side slot', onPress: act(() => { lab.slot = i as Slot; }) }));

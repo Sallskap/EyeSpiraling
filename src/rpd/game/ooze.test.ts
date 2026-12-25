@@ -27,7 +27,7 @@ describe('Ooze', () => {
     setBall(g, { vx: .9, vy: -.4 }); step(g); step(g); expect(ball(g).vx).toBeGreaterThan(.7);
   });
   it('and every other ball count a wall hit on a square board', () => {
-    for (const [x, y, vx, vy] of [[.3, .3, -.6, 0], [1.2, .3, .6, 0], [.7, .2, 0, -.9]]) { const g = room(0); g.ball = 0; g.foes = g.foes.map(f => Object.assign(f, { x: .7, y: .55 })); setBall(g, { x, y, vx, vy }); for (let i = 0; i < .4 / STEP; i += 1) step(g); expect(g.ballState.bounces).toBe(1); }
+    for (const [x, y, vx, vy] of [[.3, .3, -.6, 0], [1.2, .3, .6, 0], [.7, .2, 0, -.9]]) { const g = room(0); g.ball = 0; g.foes = g.foes.map(f => Object.assign(f, { x: .7, y: .55 })); setBall(g, { x, y, vx, vy }); for (let i = 0; i < .4 / STEP; i += 1) step(g); expect(g.ballState.bounces).toBe(1); if (vx) expect(ball(g).vx / -vx).toBeCloseTo(.55, 1); else expect(ball(g).vy).toBeGreaterThan(.4); }
   });
   it('never gets stuck for good', () => {
     for (const tier of [0, 5]) { const g = room(tier); let still = 0, worst = 0; for (let i = 0; i < 40 / STEP && !g.ready; i += 1) { if (ball(g).y > .75) setBall(g, { y: .7, vy: -1 }); step(g); still = Math.hypot(ball(g).vx, ball(g).vy) < .06 ? still + STEP : 0; worst = Math.max(worst, still); } expect(worst).toBeLessThan(2.2); }

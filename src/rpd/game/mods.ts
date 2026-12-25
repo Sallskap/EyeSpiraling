@@ -90,11 +90,17 @@ export function rollPaths(g: Game): Path[] {
     got.forEach(m => { mods[m.key] = (mods[m.key] ?? 0) + 1; });
     return { label: got.map(m => m.name).join(' + '), mods };
   };
-  const rift = [roll('hyperBlessing'), roll('hyperJinx'), roll('meta')];
-  // Blessings and Jinxes follow you between rifts of one level. Hypers and Metas stay behind.
-  const kept = Object.fromEntries(Object.entries(g.mods).filter(([k]) => runCap(runMod(k)) > 1));
+  // A rift adds one of each kind to everything this level already carries. Only leaving the level clears it.
+  // It never deals what is already full, or the opposite of something you hold: that would take away instead of adding.
+  const deep: Stacks = { ...g.mods }, rift = (['blessing', 'jinx', 'hyperBlessing', 'hyperJinx', 'meta'] as const).flatMap(kind => {
+    const open = (m: RunMod) => (deep[m.key] ?? 0) < runCap(m) && !(m.foil && deep[m.foil]);
+    let pick = roll(kind); for (let i = 0; i < 20 && !open(pick); i++) pick = roll(kind);
+    if (!open(pick)) { const rest = RUN_MODS.filter(m => m.kind === kind && !m.needs && open(m)); if (!rest.length) return []; pick = rest[0]; }
+    deep[pick.key] = (deep[pick.key] ?? 0) + 1;
+    return [pick];
+  });
   const size = (list: Size[]) => list[Math.floor(g.rng.next() * list.length)];
-  return [{ ...path(1, 1), size: 'Tiny' }, { ...path(2, 2), size: size(['Small', 'Small', 'Med', 'Med', 'Large', 'Huge']) }, { label: `Rift: ${rift.map(m => m.name).join(' + ')}`, rift: true, size: g.dungeon?.size ?? 'Tiny', mods: { ...kept, ...Object.fromEntries(rift.map(m => [m.key, 1])) } }];
+  return [{ ...path(1, 1), size: 'Tiny' }, { ...path(2, 2), size: size(['Small', 'Small', 'Med', 'Med', 'Large', 'Huge']) }, { label: `Rift: ${rift.map(m => m.name).join(' + ')}`, rift: true, size: g.dungeon?.size ?? 'Tiny', mods: deep }];
 }
 
 /* -------------------------------------------- Enchantments and Curses */
