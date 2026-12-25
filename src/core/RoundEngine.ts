@@ -3477,7 +3477,7 @@ export class RoundEngine {
   }
   private scannerCategoryFlashMode(): boolean {
     return this.activeCultIds.includes('HASTUR') || this.activeCultIds.includes('NYARLATHOTEP')
-      || ['ATTRIBUTE_LOCK', 'BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE', 'BLIND_HORIZON',
+      || ['BLINDSPOT', 'CHROMATIC_BLINDNESS', 'SUB_TAG_SCRAMBLE', 'BLIND_HORIZON',
       'SCRAMBLED_FREQUENCIES', 'COMPLETE_ECLIPSE', 'DIRECTIONAL_INDICATION', 'STATIC_FLICKER']
         .some(id => this.modifierRuntime.active(id));
   }

@@ -8,7 +8,18 @@ describe('practice scenes', () => {
 import { readFileSync } from 'node:fs';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { PracticeWorld } from './world';
+import { RoundEngine } from '../core/RoundEngine';
+import { scannerInventoryForcesCategoryMode } from '../ui/BottomScanner';
 const catalog = JSON.parse(readFileSync(new URL('../../public/data/emoji_catalog.json', import.meta.url), 'utf8')) as EmojiEntity[];
+describe('the scanner', () => {
+  it('never goes to tags because of a Boon, in the rules or on screen', () => {
+    for (const cult of ['LILITH', 'CTHULHU', 'TECH', 'BROTHERHOOD'] as const) for (const boon of BOON_CATALOG) {
+      const engine = new RoundEngine(catalog, boon.id, { cultStack: [cult], modifiers: Array.from({ length: boon.stackLimit }, () => ({ modifier: boon })) }); engine.startRound(900, 600, cult);
+      const shot = engine.snapshot(); expect([(engine as unknown as { scannerCategoryFlashMode(): boolean }).scannerCategoryFlashMode(), shot.scannerUsesTaxonomy, shot.modeComposition.scannerLayer, shot.scannerOddOutClues], `${cult} ${boon.id}`).toEqual([false, false, null, null]);
+    }
+    expect(scannerInventoryForcesCategoryMode(BOON_CATALOG.map(boon => boon.id), [])).toBe(false);
+  });
+});
 describe('playing them', () => {
   it('can be finished by doing what each step says', () => {
     const stuck: string[] = [];
