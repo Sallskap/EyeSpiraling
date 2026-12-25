@@ -6,6 +6,8 @@ export interface Pool { n: readonly string[]; v: readonly string[]; a: readonly 
 /** "nouns / verbs / adjectives", space separated. */
 export const pool = (spec: string): Pool => { const [n, v, a] = spec.split('/').map(s => s.trim().split(/\s+/)); return { n, v, a }; };
 
+/** The same, for words of more than one part: "porch-light" and "lights-up" come out with a space, adjectives keep their hyphen. */
+export const bank = (spec: string): Pool => { const { n, v, a } = pool(spec); return { n: n.map(one => /-(up|in|out|through)$/.test(one) ? one : one.replace(/-/g, ' ')), v: v.map(one => one.replace(/-/g, ' ')), a }; };
 /** Loose words from the rest of the game, so any line can wander. */
 const STRAY = pool('plunger toad bell socket gutter peg jester kiln wisp beetle rail moth bishop triangle marble flipper lantern pendulum urn cabinet spoon ladder postman hat orchard turnip staircase violin / bounces drains hums rolls tilts wobbles swallows rings forgets clatters knocks blushes unfolds coughs migrates / tilted brass sleeping round borrowed upstairs damp numbered crooked patient overdue wooden second-hand feathered lukewarm');
 const HOW = ['softly', 'twice', 'sideways', 'politely', 'forever', 'indoors', 'backwards', 'almost', 'underneath', 'again', 'on purpose', 'in reverse', 'by candlelight', 'for free', 'without blinking', 'in the walls', 'one tooth at a time', 'before breakfast'];
@@ -38,31 +40,31 @@ export interface Weighted { pool: Pool; weight: number }
 const pick = <T>(rng: ISeededRng, list: readonly T[]): T => list[Math.floor(rng.next() * list.length)];
 
 /** One word, usually on theme. */
-export function word(rng: ISeededRng, themes: readonly Weighted[], kind: keyof Pool): string {
+export function word(rng: ISeededRng, themes: readonly Weighted[], kind: keyof Pool, wander = true): string {
   const total = themes.reduce((n, t) => n + t.weight, 0);
-  let roll = rng.next() * (total * 1.25 || 1);
+  let roll = rng.next() * (total * (wander ? 1.25 : 1) || 1);
   for (const t of themes) if ((roll -= t.weight) < 0) return pick(rng, t.pool[kind]);
   return pick(rng, STRAY[kind]);
 }
 type Used = Record<keyof Pool, string[]>;
-const tidy = (line: string) => line.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ').replace(/\b([Aa])n (?=[^aeiou\W])/g, '$1 ');
+const tidy = (line: string) => line.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ').replace(/\b([Aa])n (?=[^aeiou\W]|one\b|once\b|unique|univers|unicorn|use)/g, '$1 ');
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
-function compose(rng: ISeededRng, themes: readonly Weighted[], shape = pick(rng, VERSES), before?: Used): { line: string; used: Used } {
+function compose(rng: ISeededRng, themes: readonly Weighted[], shape = pick(rng, VERSES), before?: Used, wander = true): { line: string; used: Used } {
   const seen = new Set<string>(), used: Used = { n: [], v: [], a: [] };
-  const line = shape.replace(/\{(\w)\}/g, (_, slot: string) => {
+  const line = shape.replace(/\{([nvaAh])\}/g, (_, slot: string) => {
     if (slot === 'h') return pick(rng, HOW);
     const kind = slot.toLowerCase() as keyof Pool;
     let found = '';
     // A longer speech keeps coming back to things it already said.
     if (before?.[kind].length && rng.next() < .4) { found = pick(rng, before[kind]); if (seen.has(found)) found = ''; }
-    for (let i = 0; i < 12 && (!found || seen.has(found)); i++) found = word(rng, themes, kind);
+    for (let i = 0; i < 12 && (!found || seen.has(found)); i++) found = word(rng, themes, kind, wander);
     seen.add(found); used[kind].push(found);
     return slot === 'A' ? capital(found) : found;
   });
   return { line: tidy(line), used };
 }
 /** A scrambled sentence. The same word never lands twice in a line. */
-export function scramble(rng: ISeededRng, themes: readonly Weighted[], shapes: readonly string[] = VERSES): string { return compose(rng, themes, pick(rng, shapes)).line; }
+export function scramble(rng: ISeededRng, themes: readonly Weighted[], shapes: readonly string[] = VERSES, /** Now and then a word from somewhere else. */ wander = true): string { return compose(rng, themes, pick(rng, shapes), undefined, wander).line; }
 /** Several verses strung together. No sentence shape repeats, and later verses pick up words from earlier ones. */
 function chain(rng: ISeededRng, themes: readonly Weighted[], lo: number, hi: number): { verses: string[]; used: Used } {
   const n = lo + Math.floor(rng.next() * (hi - lo + 1)), shapes = new Set<string>(), used: Used = { n: [], v: [], a: [] }, verses: string[] = [];
