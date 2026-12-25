@@ -7,7 +7,7 @@ export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/
 /** How many sockets a part takes up. */
 export function pinballPartSockets(part: { type: string; sockets?: 2 }): string { return part.type === 'ATTACHMENT_POINT' ? 'Is a socket' : part.sockets === 2 ? '2 sockets' : '1 socket'; }
 export function pinballPartKindLabel(kind: 'BOON' | 'BLIGHT'): 'CHARM' | 'HEX' { return kind === 'BOON' ? 'CHARM' : 'HEX'; }
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; /** Lies on Randall's wide table, where x counts 1.5 times. */ wideTable?: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 export interface PinballBoardEditorState {
   floor: 1 | 2;
@@ -69,11 +69,12 @@ export function pinballPartKickVector(part: Pick<PinballPart, 'rotation' | 'flip
   const angle = pinballPartRotationDeg(part) * Math.PI / 180, x = Math.cos(angle) * (part.flipX ? -1 : 1), y = Math.sin(angle) * (part.flipY ? -1 : 1);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: Math.abs(y) < 1e-12 ? 0 : y };
 }
-export function pinballPartLinearSegment(part: Pick<PinballPart, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY' | 'type'> & { rotationDeg?: number }): [number, number, number, number] | null {
+export function pinballPartLinearSegment(part: Pick<PinballPart, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY' | 'type'> & { rotationDeg?: number; wideTable?: boolean }): [number, number, number, number] | null {
   if (!['PASS_THROUGH', 'BOOST_RAIL', 'TWO_WAY_PISTON'].includes(part.type)) return null;
   const direction = pinballPartKickVector(part);
   const halfLength = part.type === 'BOOST_RAIL' ? .07 : .052;
-  return [part.x - direction.x * halfLength, part.y - direction.y * halfLength, part.x + direction.x * halfLength, part.y + direction.y * halfLength];
+  const tall = part.wideTable ? halfLength * 1.5 : halfLength;
+  return [part.x - direction.x * halfLength, part.y - direction.y * tall, part.x + direction.x * halfLength, part.y + direction.y * tall];
 }
 export function pinballPartPrice(previousPurchases: number): number { return 4 + Math.max(0, Math.floor(previousPurchases)) * 2; }
 export function pinballPartCost(type: PinballPartType, previousPurchases: number): number { return type === 'ATTACHMENT_POINT' ? 2 * 2 ** Math.max(0, Math.floor(previousPurchases)) : pinballPartPrice(previousPurchases); }
@@ -115,6 +116,11 @@ export function pinballPartFlipperSegment(part: PinballPart, progress: number): 
   const localX = Math.cos(localAngle) * (part.flipX ? -1 : 1) * length;
   const localY = Math.sin(localAngle) * (part.flipY ? -1 : 1) * length;
   const angle = pinballPartRotationDeg(part) * Math.PI / 180;
+  if (part.wideTable) {
+    // Randall's Pinball Dungeons draws and collides on a table 1.5 times as wide as these units: one rigid length, whatever the angle.
+    const turned = Math.atan2(localY, localX * 1.5) + angle;
+    return [part.x, part.y, part.x + Math.cos(turned) * length, part.y + Math.sin(turned) * length * 1.5];
+  }
   const cosine = Math.cos(angle), sine = Math.sin(angle);
   // Board x and y are rendered at different pixel scales. Rotate in the same
   // 640×960 physical space used by PinballTable so a turn changes orientation,

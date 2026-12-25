@@ -157,7 +157,7 @@ describe('RPD Charms and Hexes', () => {
     const pad = g.parts[0], o = at(pad);
     buildDown(g, handleAt(pad));
     const to = (deg: number) => ({ x: o.x + Math.cos(deg * Math.PI / 180) * .2, y: o.y + Math.sin(deg * Math.PI / 180) * .2 });
-    buildMove(g, to(37)); expect([heading(pad), pad.shared!.rotationDeg]).toEqual([37, 37]);
+    buildMove(g, to(37)); expect([heading(pad), pad.shared!.rotationDeg]).toEqual([37, 217]);
     buildMove(g, to(37), true); expect(heading(pad)).toBe(30);
     buildUp(g, to(30));
     ringAct(g, 'remove');

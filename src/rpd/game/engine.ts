@@ -532,6 +532,21 @@ function updatePickups(g: Game, dt: number): void {
     confine(g.shape, p, .02);
   }
   g.pickups = g.pickups.filter(p => p.value > 0);
+  jostle(g);
+}
+/** Drops bounce off each other, so a pile spreads out and each one can be seen. Souls are too small to bother. */
+const DROP = .03;
+function jostle(g: Game): void {
+  const drops = g.pickups.filter(p => p.loot);
+  for (let i = 0; i < drops.length; i++) for (let j = i + 1; j < drops.length; j++) {
+    const a = drops[i], b = drops[j], d = dist(a, b);
+    if (d >= DROP * 2) continue;
+    // Two in exactly the same place part sideways.
+    const nx = d > 1e-6 ? (b.x - a.x) / d : 1, ny = d > 1e-6 ? (b.y - a.y) / d : 0, push = (DROP * 2 - d) / 2, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+    if (into > 0) { const k = into * .9; a.vx -= k * nx; a.vy -= k * ny; b.vx += k * nx; b.vy += k * ny; }
+  }
+  for (const p of drops) { p.x = clamp(p.x, LEFT, RIGHT); p.y = clamp(p.y, TOP, .74); confine(g.shape, p, .02); }
 }
 
 export function step(g: Game, dt = STEP): void {

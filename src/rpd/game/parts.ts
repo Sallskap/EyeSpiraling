@@ -105,8 +105,28 @@ export function span(p: Part): [Point, Point] | undefined {
   return [{ x: o.x - d.x * len, y: o.y - d.y * len }, { x: o.x + d.x * len, y: o.y + d.y * len }];
 }
 /** Which way a part points on screen, in degrees clockwise from right, and how to set it. */
-export const heading = (p: Part): number => { const a = p.flip && p.spec.key !== 'flipper' && p.spec.key !== 'spring' ? Math.PI - p.rot : p.rot; return ((Math.round(a * 180 / Math.PI) % 360) + 360) % 360; };
-export function setHeading(p: Part, degrees: number): void { const a = Math.round(degrees) * Math.PI / 180; p.rot = p.flip && p.spec.key !== 'flipper' && p.spec.key !== 'spring' ? Math.PI - a : a; }
+export const heading = (p: Part): number => { const a = !p.flip || p.spec.key === 'spring' ? p.rot : p.spec.key === 'flipper' ? Math.PI + p.rot : Math.PI - p.rot; return ((Math.round(a * 180 / Math.PI) % 360) + 360) % 360; };
+export function setHeading(p: Part, degrees: number): void { const a = Math.round(degrees) * Math.PI / 180; p.rot = !p.flip || p.spec.key === 'spring' ? a : p.spec.key === 'flipper' ? a - Math.PI : Math.PI - a; }
+/** Nothing that turns may hang down into the pit and block it. A flipper counts all the way through its swing. */
+const PIT = .765;
+function dips(p: Part): boolean {
+  if (p.shared) turnShared(p);
+  if (p.shared?.flipperSide) return [0, .25, .5, .75, 1].some(k => pinballPartFlipperSegment(p.shared!, k)![3] > PIT);
+  return !!span(p)?.some(end => end.y > PIT);
+}
+function turnShared(p: Part): void {
+  const deg = Math.round(p.rot * 180 / Math.PI);
+  Object.assign(p.shared!, { x: p.x, y: p.y, rotation: deg, rotationDeg: (deg % 360 + 360) % 360, flipX: p.spec.key !== 'flipper' && p.flip, wideTable: true });
+}
+/** Turn it back to the nearest angle that is clear of the pit. */
+function clearPit(p: Part): boolean {
+  // Nothing this far up can reach. A Sweeper never stops turning, so it never blocks for long.
+  if (!p.spec.turns || p.spec.span !== 1 || p.spec.key === 'sweeper' || p.y < PIT - .3 || !dips(p)) return false;
+  const want = heading(p);
+  for (let off = 1; off <= 180; off++) for (const way of [off, -off]) { setHeading(p, want + way); if (!dips(p)) return true; }
+  setHeading(p, want);
+  return false;
+}
 export const HANDLE = .115;
 /** Two-socket parts have a handle on every end: each can move to another socket. */
 export const handleAt = (p: Part, end = p.socks.length - 1): Point => { if (p.spec.span === 2) return at(p.socks[end]); const o = at(p), a = heading(p) * Math.PI / 180; return { x: o.x + Math.cos(a) * HANDLE, y: o.y + Math.sin(a) * HANDLE }; };
@@ -136,9 +156,9 @@ export function syncParts(g: Game): void {
   for (const p of g.parts) {
     p.x = p.socks.reduce((n, s) => n + s.x, 0) / p.socks.length + p.ox;
     p.y = p.socks.reduce((n, s) => n + s.y, 0) / p.socks.length + p.oy;
+    if (!g.build.drag?.part && !g.build.drag?.socket && clearPit(p) && g.build.pick === p) g.message = 'Any lower and it would hang in the pit';
     if (!p.shared) continue;
-    const deg = Math.round(p.rot * 180 / Math.PI);
-    Object.assign(p.shared, { x: p.x, y: p.y, rotation: deg, rotationDeg: (deg % 360 + 360) % 360, flipX: p.spec.key !== 'flipper' && p.flip });
+    turnShared(p);
     // Muted Charms, covered holes and a phasing ball all skip the shared collision.
     const covered = p.spec.hole && g.parts.some(q => q.spec.key === 'saver' && q.socks[0] === p.socks[0]);
     p.shared.placed = !p.muted && !covered && !(ghost && !p.shared.flipperSide) && !(p.spec.key === 'sludge' && g.ballStatus.hollowed > 0);
@@ -565,7 +585,7 @@ export function buildMove(g: Game, p: Point, snap = false): void {
     syncParts(g);
     return;
   }
-  if (d?.turn) { const o = at(d.turn), deg = Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI; setHeading(d.turn, snap ? Math.round(deg / 15) * 15 : deg); syncParts(g); return; }
+  if (d?.turn) { const o = at(d.turn), deg = Math.atan2(p.y - o.y, p.x - o.x) * 180 / Math.PI; setHeading(d.turn, snap ? Math.round(deg / 15) * 15 : deg); g.message = ''; syncParts(g); return; }
   if (!d || !d.moved && dist(p, d.from) < .02) return;
   d.moved = true;
   if (d.socket) moveSocket(g, d.socket, p);
@@ -576,6 +596,7 @@ export function buildMove(g: Game, p: Point, snap = false): void {
 export function buildUp(g: Game, p: Point): void {
   const d = g.build.drag;
   g.build.drag = undefined;
+  if (d?.socket) syncParts(g);
   if (!d?.part) return;
   d.part.ox = d.part.oy = 0;
   if (d.moved) { const s = socketNear(g, p, .09); if (s && fits(g, d.part.spec, s, d.part)) d.part.socks = [s]; else if (!s && !isPermanent(d.part.socks[0])) moveSocket(g, d.part.socks[0], p); }
@@ -590,7 +611,7 @@ export function ringAct(g: Game, action: RingAction): void {
   const p = g.build.pick;
   if (!p || !building(g)) return;
   if (action === 'flip' && p.spec.key === 'vortex') p.socks.reverse();
-  else if (action === 'flip') { p.flip = !p.flip; if (p.spec.key === 'flipper') makeShared(g, p); }
+  else if (action === 'flip') { p.flip = !p.flip; if (p.spec.key === 'flipper') { p.rot = -p.rot; makeShared(g, p); } } // A flipper mirrors, so it still swings up.
   if (action === 'size') { p.small = !p.small; makeShared(g, p); }
   if (action === 'third') { g.build = { third: p }; g.message = 'Click a third socket to link'; return; }
   if (action === 'remove') { if (p.mine && !g.free) g.supply[p.spec.key] = (g.supply[p.spec.key] ?? 0) + 1; removePart(g, p); g.build = {}; }
