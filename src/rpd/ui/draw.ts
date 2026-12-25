@@ -255,9 +255,9 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const e of g.effects) { if (e.icon) icon(e.icon, e.x, e.y, e.size, Math.min(1, e.life * 3)); if (e.text) text(e.text, e.x, e.y - e.size / 2, e.color ?? (e.icon ? '#ffffff' : e.text.startsWith('-') ? '#ff8d7a' : '#ffe08a'), e.icon ? 8 : e.color ? 7 : 6); }
 
   // Drag the round handle to turn a part, a degree at a time.
-  const turning = build ? g.build.pick : undefined;
+  const dm = g.carry?.kind === 'turn' && g.carry.moved ? g.carry.part : undefined, turning = build ? g.build.pick : dm;
   if (turning && canTurn(turning) && !g.build.drag?.part) {
-    const o = spotOf(turning), h = handleAt(turning), held = g.build.drag?.turn === turning;
+    const o = spotOf(turning), h = handleAt(turning), held = g.build.drag?.turn === turning || dm === turning;
     const wide = turning.spec.span === 2;
     ctx.setLineDash([2, 3]); if (!wide) circle(o.x, o.y, .115, '#ffffff66', 1); else if (held) for (const s of g.table.board.attachmentPoints) if (!turning.socks.includes(s) && s !== g.build.drag?.own && fits(g, turning.spec, s, turning)) { const q = spotOf(s); circle(q.x, q.y, .034, '#7ee07e', 1); } ctx.setLineDash([]);
     if (!wide) line(o.x, o.y, h.x, h.y, '#ffffff88', 1);

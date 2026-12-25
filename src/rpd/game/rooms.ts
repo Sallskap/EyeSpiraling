@@ -11,6 +11,7 @@ import { agePotions, addBundle, cashOut, curseCount, luck, mod, randomBundle, ro
 import { CHARMS, seedParts, syncParts } from './parts';
 import { GEAR_SLOTS, furnish, type Dialog } from './npcs';
 import { giveBack } from './altars';
+import { bagFull, makeRoom } from './fullbag';
 import { openPachinko } from './pachinko';
 import { rollDrop, spill, sweep } from './drops';
 import { skill } from './skills';
@@ -324,6 +325,7 @@ export function finishRoom(g: Game): void {
 }
 export function chooseReward(g: Game, reward: Reward): void {
   if (g.phase !== 'reward') return;
+  if (reward.kind === 'loot' && reward.loot.kind === 'consumable' && bagFull(g, reward.loot.key)) { makeRoom(g, reward.loot.key, h => chooseReward(h, reward), 'Keep everything'); return; }
   if (reward.kind === 'loot') { const no = give(g, reward.loot); if (no) { g.message = g.note = no; return; } }
   if (reward.kind === 'ball') g.ballTier = Math.min(5, g.ballTier + 1);
   if (reward.kind === 'main') g.main.tier = Math.min(5, g.main.tier + 1);

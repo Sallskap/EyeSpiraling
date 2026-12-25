@@ -22,6 +22,20 @@ function boost(g: Game, k: number, cap: number): void {
   const b = ball(g), s = Math.hypot(b.vx, b.vy);
   if (s > .01) { const next = Math.min(cap, s * k) / s; if (next > 1) setBall(g, { vx: b.vx * next, vy: b.vy * next }); }
 }
+/** How long Ooze holds on to whatever it lands on, by tier. */
+export const CLING = [.15, .25, .4, .55, .7, .9] as const;
+/** Stuck fast: it stays where it landed, then springs off the way it was going to bounce. */
+function cling(g: Game, dt: number): void {
+  const s = g.ballState, b = ball(g);
+  if (!s.held) { const outX = b.vx + (s.kickX ?? 0), outY = b.vy + (s.kickY ?? 0), v = Math.hypot(outX, outY) || 1; Object.assign(s, { held: 1, outX, outY, atX: b.x + outX / v * .004, atY: b.y + outY / v * .004 }); }
+  // Something stronger took the ball: a warp, a cue shot, a kick.
+  else if (Math.hypot(b.x - s.atX, b.y - s.atY) > .03 || speed(g) > .3) { s.hold = s.held = 0; s.unstuck = g.time; return; }
+  s.hold -= dt;
+  if (s.hold > 0) { setBall(g, { x: s.atX, y: s.atY, vx: 0, vy: 0 }); return; }
+  const v = Math.hypot(s.outX, s.outY) || 1, go = Math.max(v, Math.min(1.5, Math.max(.4, v) * (1.05 + .12 * feel(g))));
+  setBall(g, { x: s.atX, y: s.atY, vx: s.outX / v * go, vy: s.outY / v * go });
+  s.hold = s.held = 0; s.unstuck = g.time;
+}
 const jolt = (g: Game, amount: number) => { g.shake = Math.max(g.shake, amount); };
 
 export const phasing = (g: Game) => (g.ballState.phasing ?? 0) > 0;
@@ -100,7 +114,8 @@ function update(g: Game, dt: number): void {
   if (name === 'Ghost') { s.ghost = (s.ghost ?? 0) + dt; if (s.ghost >= scaled(10, tier)) { s.ghost = 0; s.phasing = .7 + .4 * f; fx(g, b.x, b.y, FX.ghost, .1 + .03 * f, 1); } }
   if (name === 'Ooze') {
     setBall(g, { vx: ball(g).vx * (1 - .07 * f * dt), vy: ball(g).vy * (1 - .2 * f * dt) });
-    if (s.cling > 0) { const v = ball(g); setBall(g, { vx: v.vx * (1 - 5 * dt), vy: v.vy * (1 - 5 * dt) }); if ((s.cling -= dt) <= 0) boost(g, 1.35 + .35 * f, 1.5); }
+    if (s.hold > 0) cling(g, dt);
+    else if (s.cling > 0) { const v = ball(g); setBall(g, { vx: v.vx * (1 - 5 * dt), vy: v.vy * (1 - 5 * dt) }); if ((s.cling -= dt) <= 0) boost(g, 1.35 + .35 * f, 1.5); }
     if ((s.sticky = (s.sticky ?? 0) - dt) > 0) zone(g, { x: b.x, y: b.y, r: .05, life: 1.5, kind: 'ink', icon: FX.glob });
     // Ancient: the first fall toward the pit each room jumps back to the top.
     if (ancient(g) && !s.oozed && b.y > .9 && b.vy > 0) { s.oozed = 1; s.sticky = 1.2; setBall(g, { x: .75, y: .14, vx: .25, vy: .1 }); blast(g, { x: .75, y: .14 }, .3, BALL_DAMAGE[tier], 'Blight', FX.ring, .5); jolt(g, .25); }
@@ -244,7 +259,8 @@ function wildcard(g: Game): void {
   if (results.every(good => !good)) { const r = g.rng.next(); if (r < .34) spill(g, ball(g), rollDrop(g, 4)); else if (r < .67) { const s = newSocket(g); if (s) s.id = 1500 + g.nextPart++; } else drop(g, single(CHARMS)); fx(g, ball(g).x, ball(g).y, '1F3B0', .14, .8); }
 }
 
-export function ballBounce(g: Game, from: Point, kind: BounceKind): void { as(g, 3, () => bounce(g, from, kind)); }
+/** `lost` is the speed a wall soaked up, pointing back into the room. */
+export function ballBounce(g: Game, from: Point, kind: BounceKind, lost?: Point): void { g.ballState.lostX = lost?.x ?? 0; g.ballState.lostY = lost?.y ?? 0; as(g, 3, () => bounce(g, from, kind)); }
 function bounce(g: Game, from: Point, kind: BounceKind): void {
   statusBounce(g, kind);
   tagBounce(g, kind);
@@ -291,7 +307,12 @@ function bounce(g: Game, from: Point, kind: BounceKind): void {
       if (charm && !hazards(g).some(h => segmentDistance(h, b, charm) < .05)) { const d = dist(charm, b) || 1, v = Math.max(.9, speed(g)); setBall(g, { vx: (charm.x - b.x) / d * v, vy: (charm.y - b.y) / d * v }); }
     }
   }
-  if (name === 'Ooze') { s.cling = .05 + .06 * f; if (ancient(g) && kind === 'charm') { const p = placedParts(g).find(q => dist(at(q), from) < .02); if (p && !['spring', 'rebound', 'catch'].includes(p.spec.key)) proc(g, p); } }
+  if (name === 'Ooze') {
+    const part = kind === 'charm' ? placedParts(g).find(q => dist(at(q), from) < .02) : undefined;
+    // It holds on to walls, enemies and solid Charms. Flippers stay quick, and it only drags across the rest.
+    if (kind === 'wall' || kind === 'enemy' || part && (part.spec.solid || part.spec.key === 'bumper')) { if (!(s.hold > 0) && g.time - (s.unstuck ?? -9) > .25) { s.hold = CLING[tier]; s.held = 0; s.kickX = .8 * s.lostX; s.kickY = .8 * s.lostY; } } else if (!(s.hold > 0)) s.cling = .05 + .06 * f;
+    if (ancient(g) && kind === 'charm') { const p = part; if (p && !['spring', 'rebound', 'catch'].includes(p.spec.key)) proc(g, p); }
+  }
   if (name === 'Dense' && speed(g) > 1 - .06 * tier && g.time - (s.slam ?? -9) > .5) {
     // Hard slams crater. Ancient ones shatter enemy plates and shake out Souls.
     s.slam = g.time; blast(g, b, .06 + .04 * f, BALL_DAMAGE[tier] * (.3 + .2 * f), 'Frost', FX.ring, .15 * f); jolt(g, .05 * f);
@@ -341,6 +362,7 @@ export function ballGauge(g: Game): BallGauge | undefined {
   if (name === 'Wildcard' && ancient(g)) return { fill: Math.min(1, (s.debt ?? 0) / 4), steps: 4, text: `debt ${s.debt ?? 0}/4` };
   if (name === 'Dense') { const k = wait('slam', .5); return { fill: k, text: k < 1 ? 'slam resting' : 'slam ready' }; }
   if (name === 'Repulsion' && ancient(g)) { const k = wait('wave', .6); return { fill: k, text: k < 1 ? 'wave resting' : 'wave ready' }; }
+  if (name === 'Ooze' && s.hold > 0) return { fill: Math.min(1, s.hold / CLING[g.ballTier]), drain: true, text: 'clinging' };
   if (name === 'Ooze' && ancient(g)) return { fill: s.oozed ? 0 : 1, text: s.oozed ? 'save used' : 'save ready' };
   if (name === 'Zippy' && ancient(g)) return { fill: s.charged ? 1 : 0, text: s.charged ? 'charged' : 'speed charges it' };
   return undefined;

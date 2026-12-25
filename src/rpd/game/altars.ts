@@ -4,7 +4,7 @@ import { maxHearts, type Game } from './core';
 import { shatterLimit } from './engine';
 import { ALTARS, type Altar } from './altarTexts';
 import { RUN_MODS, TAGS, addBundle, bundleBlock, makeBundle, mod, runMod, tagDef, type Bundle, type Slot, type Stacks } from './mods';
-import { ACTIVES, CONSUMABLES, PASSIVES, activeTier, consumable, give, givePassive, lootInfo, need, pas, passive, passiveTier, stash, tabInfo, take } from './items';
+import { ACTIVES, CONSUMABLES, PASSIVES, activeTier, consumable, give, givePassive, lootInfo, need, pas, passive, passiveTier, tabInfo, take } from './items';
 import { GEAR_SLOTS, afford, curse, gearName, keep, lay, pay, scar, sells, tagList, wornNames, type Choice, type Dialog, type Gear } from './npcs';
 import { begin, endEvent } from './rooms';
 import { speak, THEMES } from './words';
@@ -38,7 +38,7 @@ export function altarDialog(g: Game, name: Altar): Dialog {
       return altar(
         opt('Feed it a Heart: 1 max Heart', 'Your lowest side weapon rises to your main weapon\'s tier. A Curse on you for 2 rooms', { risky: true, treasure: true }, h => { scar(h); const s = h.sides.filter(x => x !== null).sort((a, b) => a.tier - b.tier)[0]; s.tier = h.main.tier; addBundle(h, 4, curse(h, 2)); return `${SIDE_WEAPONS[s.id].name} grows up to ${TIERS[s.tier]}`; }, heartless(g) ?? (!low ? 'You have no side weapon to raise' : low.tier >= g.main.tier ? 'Your side weapons already match' : undefined)),
         opt('Pay the nurse: 25 Souls', '3 extra Charms to place in your next fight, and 1 extra Hex in it', {}, h => { pay(h, 25); next(h, 'charms', 3); next(h, 'hexes', 1); return 'She tucks 3 Charms into your sleeve'; }, afford(g, 25)),
-        opt('Leave something to hatch', last ? `Gives up ${tabInfo(last.key).name}. 2 consumables come out, each a tier lower` : 'A consumable becomes 2, each a tier lower', {}, h => { const t = kept(h).at(-1)!, tier = Math.max(0, tabInfo(t.key).tier - 1); take(h, t.key); const got = [0, 1].map(() => ofTier(h, CONSUMABLES, tier, c => c.key === t.key)); got.forEach(c => stash(h, c.key)); return `Hatched: ${got.map(c => c.name).join(' and ')}`; }, last ? undefined : 'You hold no consumable'),
+        opt('Leave something to hatch', last ? `Gives up ${tabInfo(last.key).name}. 2 consumables come out, each a tier lower` : 'A consumable becomes 2, each a tier lower', {}, h => { const t = kept(h).at(-1)!, tier = Math.max(0, tabInfo(t.key).tier - 1); take(h, t.key); const got = [0, 1].map(() => ofTier(h, CONSUMABLES, tier, c => c.key === t.key)); got.forEach(c => give(h, { kind: 'consumable', key: c.key })); return `Hatched: ${got.map(c => c.name).join(' and ')}`; }, last ? undefined : 'You hold no consumable'),
       );
     }
     case 'The Drowned Font': return altar(
@@ -88,7 +88,7 @@ export function altarDialog(g: Game, name: Altar): Dialog {
     case 'The Tide Scale': return altar(
       opt('Empty your hands', 'No Charms dealt in your next 2 fights, and 1 extra Hex in each. Gain a Legendary passive and 40 Souls', { risky: true, treasure: true }, h => { h.vows.empty = 2; h.souls += 40; const p = ofTier(h, PASSIVES, 4); givePassive(h, p.key); return `${p.name} and 40 Souls`; }, g.vows.empty ? 'Your hands are already empty' : undefined),
       opt('Lend to the tide: 30 Souls', 'It pays back 70 when you beat this level\'s boss. Each shattered ball before then takes 10 off', {}, h => { pay(h, 30); h.vows.tide = 70; return 'The pan sinks. It will rise'; }, afford(g, 30) ?? (g.vows.tide ? 'The tide already owes you' : undefined)),
-      opt('Trade by weight', '2 consumables for 1, two tiers above the better one', {}, h => { const two = kept(h).flatMap(t => Array<string>(t.n).fill(t.key)).slice(-2), tier = Math.min(5, Math.max(...two.map(k => tabInfo(k).tier)) + 2); two.forEach(k => take(h, k)); const c = ofTier(h, CONSUMABLES, tier); stash(h, c.key); return `The scale tips to ${c.name}`; }, kept(g).reduce((n, t) => n + t.n, 0) >= 2 ? undefined : 'You need 2 consumables'),
+      opt('Trade by weight', '2 consumables for 1, two tiers above the better one', {}, h => { const two = kept(h).flatMap(t => Array<string>(t.n).fill(t.key)).slice(-2), tier = Math.min(5, Math.max(...two.map(k => tabInfo(k).tier)) + 2); two.forEach(k => take(h, k)); const c = ofTier(h, CONSUMABLES, tier); give(h, { kind: 'consumable', key: c.key }); return `The scale tips to ${c.name}`; }, kept(g).reduce((n, t) => n + t.n, 0) >= 2 ? undefined : 'You need 2 consumables'),
     );
     case 'The Smiling Till': {
       const prize = (() => { const kind = any(g, ['passive', 'active'] as const); return { kind, key: ofTier<{ key: string; tier: number }>(g, kind === 'passive' ? PASSIVES : ACTIVES, 4).key }; })(), info = lootInfo(prize);

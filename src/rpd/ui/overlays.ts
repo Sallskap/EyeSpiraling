@@ -8,7 +8,7 @@ import { STATUSES } from '../game/status';
 import { TRIAL_TEXT, riftLeft } from '../game/rooms';
 import { flavor } from '../game/flavor';
 import { dropInfo } from '../game/drops';
-import { tagList, canSwap, gearName, godMachine, pick, swapDialog, type Dialog } from '../game/npcs';
+import { tagList, canSwap, gearName, godMachine, pick, walkAway, swapDialog, type Dialog } from '../game/npcs';
 import { choosePart } from '../game/parts';
 import { agree, refuse } from '../game/words';
 import { clue, priceIn } from '../game/clues';
@@ -102,7 +102,7 @@ export function dialogItems(add: Add, g: Game, act: (run: () => void) => () => v
     add(x + w / 2 + 2, foot, w / 2 - 8, 15, d.talk.no, { size: 6.5, kind: 'button', label: `Refuse: ${d.talk.no}`, color: '#ff9d8a', hint: 'Refuse: it changes the subject', onPress: act(() => { d.talk = refuse(g.rng, d.talk!); d.line = d.talk.line; }) });
     foot += 17;
   }
-  add(x + 6, foot, w - 12, 16, d.leave ?? 'Leave', { size: 7, kind: 'button', onPress: act(() => { g.dialog = undefined; }) });
+  add(x + 6, foot, w - 12, 16, d.leave ?? 'Leave', { size: 7, kind: 'button', onPress: act(() => walkAway(g)) });
 }
 
 /** Weightless things drifting around a box, each with its own option ring. */

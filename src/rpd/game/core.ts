@@ -71,7 +71,7 @@ export interface Game {
   pieces: ChessPiece[]; turrets: Turret[]; minions: Minion[]; echoes: Echo[]; disc?: Shot; later: { t: number; run: () => void }[];
   main: Equipped; sides: (Equipped | null)[]; ball: number; balls: number[]; ballTier: number; cooldowns: number[]; counts: number[]; lastFoe?: Foe;
   charges: number; hexCharges: number; recharge: number; abilityCooldown: number;
-  carry?: { kind: 'hex'; hex: Point; part?: Part } | { kind: 'socket'; socket: PinballAttachmentPoint; from: Point };
+  carry?: { kind: 'hex'; hex: Point; part?: Part } | { kind: 'socket'; socket: PinballAttachmentPoint; from: Point } | { kind: 'turn'; part: Part; from: Point; moved: boolean };
   parts: Part[]; nextPart: number; build: Build; mounts: Set<number>; caught?: Part; combo: number; heavy: number; warp: boolean;
   score: number; souls: number; pickups: Pickup[]; trail: { x: number; y: number; life: number }[]; shake: number;
   /** Floor modifiers, Lab modifiers, and bundles on main, sides, ball and player. */
@@ -92,7 +92,7 @@ export interface Game {
   actives: ({ key: string; wait: number; /** Its rank, once it has gone up. */ tier?: number } | null)[]; passives: Record<string, number>; tab: { key: string; n: number }[]; buff: Record<string, number>; next: Record<string, number>;
   guard: number; banked: number; orb?: Point; history: { x: number; y: number; vx: number; vy: number; cracks: number }[]; sampleAt: number;
   flips: number; hot: number; pings: number; ratchet: number; cored: number; lacquered: boolean; beatUsed: boolean; saving: boolean;
-  supply: Record<string, number>; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
+  supply: Record<string, number>; /** Consumables won with a full bag, waiting to be asked about. */ surplus?: string[]; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
   chess?: { piece: ChessPiece; moves: Point[]; path: Point[] };
   cue?: { angle: number; power: number; from?: Point };
   ballState: Record<string, number>; healedRoom: boolean;

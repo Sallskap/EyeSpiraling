@@ -501,7 +501,7 @@ export const stockOf = (g: Game, key: string): number => g.free ? 99 : (g.supply
 function spend(g: Game, key: string): void { if (g.free) return; if ((g.supply[key] ?? 0) > 0) g.supply[key]--; else take(g, key === 'socket' ? 'socket' : `part:${key}`); }
 export interface Build { key?: string; first?: PinballAttachmentPoint; third?: Part; pick?: Part; sock?: PinballAttachmentPoint; drag?: { turn?: Part; /** Which end of a two-socket part, and where its own socket was. */ end?: number; own?: PinballAttachmentPoint; home?: Point; part?: Part; socket?: PinballAttachmentPoint; from: Point; moved: boolean } }
 
-const partNear = (g: Game, p: Point): Part | undefined => g.parts.map(q => {
+export const partNear = (g: Game, p: Point): Part | undefined => g.parts.map(q => {
   const line = span(q);
   return { q, d: q.spec.span === 2 ? segmentDistance(p, line![0], line![1]) + .012 : Math.min(dist(at(q), p), line ? segmentDistance(p, line[0], line[1]) : 9) };
 }).filter(i => i.d < .05).sort((a, b) => a.d - b.d)[0]?.q;
@@ -521,7 +521,7 @@ export function choosePart(g: Game, key: string): void {
   g.message = '';
 }
 export function buildDown(g: Game, p: Point): void {
-  if (!building(g)) { dragMount(g, p); return; }
+  if (!building(g)) { g.build = {}; dragMount(g, p); return; }
   const b = g.build;
   if (b.third) {
     const s = socketNear(g, p);
@@ -607,9 +607,20 @@ export function ringActions(p: Part): RingAction[] {
   if (p.spec.family === 'hex' && !p.mine) return [];
   return [...(p.spec.key === 'vortex' || p.spec.turns && !['fan', 'arch', 'saver', 'glue', 'spirit', 'piston'].includes(p.spec.key) ? ['flip' as const] : []), ...(p.spec.key === 'flipper' ? ['size' as const] : []), ...(p.spec.key === 'circuit' && p.socks.length < 3 ? ['third' as const] : []), 'remove'];
 }
+export const OUT_OF_MOVES = 'DM is out of moves. They come back with a new ball';
+/** The ball is out, or you are walking around: no building, only what DM can do. */
+export const midRound = (g: Game): boolean => g.character === 'randall' && !g.ready && !g.caught && !g.dialog && !g.chess && !g.pachinko && ['fight', 'calm', 'doors'].includes(g.phase);
+/** What the ring around the chosen part offers right now. */
+export const ringNow = (g: Game): RingAction[] => !g.build.pick ? [] : building(g) ? ringActions(g.build.pick) : midRound(g) && g.build.pick.spec.family === 'charm' ? ringActions(g.build.pick).filter(a => a === 'flip' || a === 'remove') : [];
 export function ringAct(g: Game, action: RingAction): void {
   const p = g.build.pick;
-  if (!p || !building(g)) return;
+  if (!p) return;
+  if (!building(g)) {
+    // Randall's DM reaches Charms while the ball is out, one move each.
+    if (!ringNow(g).includes(action)) return;
+    if (g.charges <= 0) { g.message = OUT_OF_MOVES; return; }
+    g.charges -= 1;
+  }
   if (action === 'flip' && p.spec.key === 'vortex') p.socks.reverse();
   else if (action === 'flip') { p.flip = !p.flip; if (p.spec.key === 'flipper') { p.rot = -p.rot; makeShared(g, p); } } // A flipper mirrors, so it still swings up.
   if (action === 'size') { p.small = !p.small; makeShared(g, p); }

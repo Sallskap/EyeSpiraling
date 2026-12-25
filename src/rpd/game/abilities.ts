@@ -2,7 +2,7 @@
 import { ABILITY_DAMAGE, FX, PIECE_ICONS } from './data';
 import { as, ball, blast, clamp, dist, fx, live, placedParts, scaled, segmentDistance, setBall, shoot, type ChessPiece, type Game, type PieceKind, type Point } from './core';
 import { LEFT, RIGHT, TOP, FLOOR } from './data';
-import { breakHexes, hazards, isPermanent, proc, syncParts, at as spot } from './parts';
+import { OUT_OF_MOVES, breakHexes, canTurn, hazards, isPermanent, midRound, partNear, proc, setHeading, syncParts, at as spot } from './parts';
 import { expire } from './balls';
 import { skill } from './skills';
 import { confine, inside } from './shape';
@@ -176,16 +176,20 @@ export function chooseSquare(g: Game, at: Point): void {
 
 export function abilityDown(g: Game, at: Point): void {
   g.pointer = at;
-  if (g.phase !== 'fight' && g.phase !== 'calm') return;
+  if (!['fight', 'calm', ...(g.character === 'randall' ? ['doors'] : [])].includes(g.phase)) return;
   if (g.chess) { chooseSquare(g, at); return; }
   if (g.abilityCooldown > 0) return;
   if (g.character === 'randall') {
     if (g.carry) return;
     // A hazard first: enemy-made Hexes, then the room's own.
     const hex = g.hexes.find(h => dist(h, at) < .06), part = g.parts.find(p => p.spec.family === 'hex' && p.spec.span === 1 && dist(spot(p), at) < .06);
-    if (hex || part) { if (g.hexCharges > 0) g.carry = { kind: 'hex', hex: hex ?? spot(part!), part: hex ? undefined : part }; return; }
-    if (g.charges <= 0) return;
-    const socket = g.table.board.attachmentPoints.filter(s => dist(at, spot(s)) < .06).sort((a, b) => dist(spot(a), at) - dist(spot(b), at))[0];
+    if (hex || part) { if (g.hexCharges > 0) g.carry = { kind: 'hex', hex: hex ?? spot(part!), part: hex ? undefined : part }; else g.message = OUT_OF_MOVES; return; }
+    // Mid-round a Charm stays where it is: drag to turn it, or click it for the ring.
+    const mid = midRound(g), charm = mid ? partNear(g, at) : undefined;
+    if (mid) g.build = {};
+    if (charm?.spec.family === 'charm') { g.build = { pick: charm }; g.message = ''; g.carry = { kind: 'turn', part: charm, from: at, moved: false }; return; }
+    if (g.charges <= 0) { g.message = OUT_OF_MOVES; return; }
+    const socket = g.table.board.attachmentPoints.filter(s => dist(at, spot(s)) < .06 && !(mid && g.parts.some(p => p.spec.family === 'charm' && p.socks.includes(s)))).sort((a, b) => dist(spot(a), at) - dist(spot(b), at))[0];
     if (socket) g.carry = { kind: 'socket', socket, from: spot(socket) };
   } else if (g.character === 'chester') {
     if (g.charges <= 0) return;
@@ -213,6 +217,13 @@ export function abilityMove(g: Game, at: Point): void {
   const c = g.carry;
   if (c?.kind === 'hex') { Object.assign(c.hex, at); if (c.part) { c.part.ox = at.x / 1.5 - c.part.socks[0].x; c.part.oy = at.y - c.part.socks[0].y; } }
   if (c?.kind === 'socket') { const to = { x: clamp(at.x, LEFT + .03, RIGHT - .03), y: clamp(at.y, TOP + .02, FLOOR) }; confine(g.shape, to, .03); c.socket.x = to.x / 1.5; c.socket.y = to.y; }
+  if (c?.kind === 'turn') {
+    if (!c.moved && dist(at, c.from) < .03) return;
+    if (c.part.spec.span !== 1 || !canTurn(c.part)) { g.message = 'That Charm does not turn. Right-click it to delete it'; return; }
+    if (g.charges <= 0) { g.message = OUT_OF_MOVES; return; }
+    const o = spot(c.part); g.message = ''; c.moved = true;
+    setHeading(c.part, Math.atan2(at.y - o.y, at.x - o.x) * 180 / Math.PI);
+  }
   if (c) syncParts(g);
   if (g.cue?.from) g.cue.power = clamp(dist(at, g.cue.from) / .3, 0, 1);
 }
@@ -228,7 +239,8 @@ export function abilityUp(g: Game, at: Point): void {
       const to = g.table.board.attachmentPoints.filter(s => isPermanent(s) && !taken(s)).sort((a, b) => dist(spot(a), at) - dist(spot(b), at))[0];
       if (c.part) { c.part.ox = c.part.oy = 0; if (to) c.part.socks = [to]; syncParts(g); } else if (to) Object.assign(c.hex, spot(to));
       g.hexCharges -= 1;
-    } else if (dist({ x: c.socket.x * 1.5, y: c.socket.y }, c.from) > .02) g.charges -= 1;
+    } else if (c.kind === 'turn') { if (c.moved) { g.charges -= 1; g.build = {}; } }
+    else if (dist({ x: c.socket.x * 1.5, y: c.socket.y }, c.from) > .02) g.charges -= 1;
   }
   if (g.cue?.from) {
     const power = g.cue.power, angle = g.cue.angle + (g.ballStatus.distracted > 0 ? Math.sin(g.time * 3) * .3 : 0);

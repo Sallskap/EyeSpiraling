@@ -12,7 +12,7 @@ export interface CharacterDef { name: string; ability: string; abilityHint: stri
 const w = (name: string, icon: string, type: RpdType, trigger: Trigger, cooldown: number, start = 0): WeaponDef => ({ name, icon, type, trigger, cooldown, start });
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
-  randall: { name: 'Randall', ability: 'DM', abilityHint: 'Right-drag a socket or Hex to move it', mains: [
+  randall: { name: 'Randall', ability: 'DM', abilityHint: 'Right-drag a socket or Hex to move it. Mid-round, right-drag a Charm to turn it, or right-click it to delete it', mains: [
     w('Pinball Flipper', '1F3D3', 'Kinetic', 'click', .35), w('Cabinet Wrench', '1F527', 'Arc', 'e', 1.1), w('Spring Plunger', '1F3AF', 'Void', 'flipper3', 2),
   ] },
   chester: { name: 'Chester', ability: 'Check it Mate', abilityHint: 'Right-click to place a piece, then click a highlighted square', mains: [
@@ -123,7 +123,7 @@ export const BALLS: readonly BallDef[] = [
   ballDef('Wildcard', '1F0CF', 'Mind', 'Chaos on a bounce. More of it, and luckier, every tier.'),
   ballDef('Ghost', '1F47B', 'Void', 'Slips through harm every 10s, hurting what it passes. Longer, sooner and harder every tier.'),
   ballDef('Dense', '2693', 'Frost', 'Heavy. Hits harder, hard to push, and fast slams leave craters. Heavier every tier.'),
-  ballDef('Ooze', '1F40C', 'Blight', 'Clings, then kicks off, and leaves puddles that slow and burn. Bigger puddles and a harder kick every tier.'),
+  ballDef('Ooze', '1F40C', 'Blight', 'Clings, then kicks off, and leaves puddles that slow and burn. A longer cling, bigger puddles and a harder kick every tier.'),
   ballDef('Slick', '1F9CA', 'Frost', 'Barely any friction: it keeps gathering speed and chills what it clips. Slicker and colder every tier.'),
   ballDef('Twin', '1FA9E', 'Void', 'An echo ball every 7 bounces. More, stronger and longer-lived echoes, sooner, every tier.'),
   ballDef('Volatile', '1F4A3', 'Blight', 'Blasts everything near it every 7 bounces. A bigger bang, sooner, every tier.'),

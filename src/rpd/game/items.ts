@@ -299,5 +299,8 @@ export function give(g: Game, l: Exclude<Loot, { kind: 'bundle' }>): string {
     if (held) { const tier = activeTier(held); if (tier >= 5) return 'Yours is already Ancient'; held.tier = tier + 1; held.wait = 0; return ''; }
     return giveActive(g, l.key) ? '' : 'All 3 active slots are full';
   }
-  return stash(g, l.key) ? '' : 'The Consumable Tab is full';
+  if (g.tab.some(s => s.key === l.key && s.n >= TAB_STACK)) return `You already hold ${TAB_STACK} of those`;
+  // No free slot: it waits, and you are asked what to throw away.
+  if (!stash(g, l.key)) (g.surplus ??= []).push(l.key);
+  return '';
 }

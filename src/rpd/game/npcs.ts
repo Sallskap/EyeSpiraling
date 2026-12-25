@@ -15,10 +15,11 @@ import { CHARMS, HEXES, socketsText } from './parts';
 import { alias, clues, ramble } from './clues';
 import { altarDialog } from './altars';
 import { ALTARS, ALTAR_NAMES, isAltar } from './altarTexts';
+import { bagFull, makeRoom, tabKey } from './fullbag';
 import { THEMES, generatedName, speak, startTalk, type Talk } from './words';
 
 export interface Choice { label: string; hint?: string; /** Why it cannot be picked. */ off?: string; run: (g: Game) => void; /** Always shown by name. */ plain?: boolean }
-export interface Dialog { who: string; icon: string; line: string; talk?: Talk; options: Choice[]; leave?: string; /** A line of text the player may type over. */ input?: { value: string; set: (v: string) => void }; /** Clue words for each option, from what it gives. */ clues?: boolean; /** Your own things, listed by name. */ plain?: boolean; /** What this really is. Shown while you point at an answer. */ secret?: { name: string; text: string } }
+export interface Dialog { who: string; icon: string; line: string; talk?: Talk; options: Choice[]; leave?: string; /** Runs when you walk away. */ onLeave?: (g: Game) => void; /** A line of text the player may type over. */ input?: { value: string; set: (v: string) => void }; /** Clue words for each option, from what it gives. */ clues?: boolean; /** Your own things, listed by name. */ plain?: boolean; /** What this really is. Shown while you point at an answer. */ secret?: { name: string; text: string } }
 export interface Ware extends Point { icon: string; name: string; text: string; price: number; coin?: 'heart' | 'spirit'; buy: (g: Game) => string; /** What is being sold, so a saved shop can sell it again. */ sale?: Sale; group?: number; tier: number; hidden?: boolean; at: number }
 export type Sale = { kind: 'loot'; loot: Exclude<Loot, { kind: 'bundle' }> } | { kind: 'part'; key: string } | { kind: 'rank'; main: boolean } | { kind: 'sockets' } | { kind: 'gear'; item: Gear } | { kind: 'potion'; bundle: Bundle };
 /** Hand over what was bought. Answers with a reason when it cannot. */
@@ -38,6 +39,8 @@ export interface Npc extends Point { who: string; icon: string; vx: number; vy: 
 export const PATRON: Record<string, string> = { Nyarlathotep: '1F576', Cthulhu: '1F991', GodMachine: '1F916', Dagon: '1F420', Hastur: '1F3AD', Lilith: '1F987' };
 export const NPC_ICONS = [...Object.values(PATRON), '1F512', '1FA9E', '1F3B2', '1F4E6', '1F9FF', '26A0', '1F464'];
 
+/** Walk away from whoever is talking. */
+export function walkAway(g: Game): void { const d = g.dialog; g.dialog = undefined; d?.onLeave?.(g); }
 /** Pick an option. A new dialog may replace this one; otherwise it closes. */
 export function pick(g: Game, c: Choice): void { const was = g.dialog; if (c.off) { g.message = c.off; return; } 
   // Some options start a fight with its own prize. Remember how things stood, so a saved run still knows what it was playing for.
@@ -408,7 +411,9 @@ export { priceTag };
 export function offer(g: Game, w: Ware): void {
   w.hidden = true; // touching it reveals a Blind Bargain
   const seed = `${g.level}-${g.here.id}-${w.name}`;
-  g.dialog = { who: alias(seed, w.text), icon: w.icon, line: clues(seed, w.text), secret: { name: w.name, text: `${TIERS[w.tier]}. ${w.text}` }, leave: 'No thanks', options: [{ plain: true, label: w.price ? `Buy for ${w.price} Souls` : 'Take it', hint: w.price ? `You have ${g.souls}` : w.group ? (g.here.takes ?? 1) > 1 ? 'You may take one more after this' : 'The others vanish' : '', off: afford(g, w.price), run: h => {
+  g.dialog = { who: alias(seed, w.text), icon: w.icon, line: clues(seed, w.text), secret: { name: w.name, text: `${TIERS[w.tier]}. ${w.text}` }, leave: 'No thanks', options: [{ plain: true, label: w.price ? `Buy for ${w.price} Souls` : 'Take it', hint: w.price ? `You have ${g.souls}` : w.group ? (g.here.takes ?? 1) > 1 ? 'You may take one more after this' : 'The others vanish' : '', off: afford(g, w.price), run: function buy(h) {
+    const key = tabKey(w.sale);
+    if (key && bagFull(h, key)) { makeRoom(h, key, buy, 'Keep everything'); return; }
     const no = w.buy(h);
     if (no) { h.message = no; return; }
     pay(h, w.price);

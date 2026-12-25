@@ -11,6 +11,7 @@ import { mostCharges, mostHexes, updatePieces } from './abilities';
 import { ballBounce, ballHurt, ballStart, ballTime, ballUpdate, grip, hitScale, phasing, lootPull, shove, steady } from './balls';
 import { releaseCatch, syncParts, updateParts } from './parts';
 import { catchDrain, itemSouls, pas, ranks, tickItems, up } from './items';
+import { askAboutSurplus } from './fullbag';
 import { enterCalm, finishRoom, launchTick, touchDoors, updateGoal, wellWarp } from './rooms';
 import { updateNpcs } from './npcs';
 import { dropPachinko, stepPachinko } from './pachinko';
@@ -560,6 +561,7 @@ export function step(g: Game, dt = STEP): void {
 function advance(g: Game, dt: number): void {
   // Warps and early exits wait until no step is half done.
   if (g.escape) { const go = g.escape; g.escape = undefined; go(g); return; }
+  if (g.surplus?.length) askAboutSurplus(g);
   if (g.phase === 'paths' && !g.dialog) { stepPachinko(g, dt); return; }
   if (['campfire', 'paths', 'won', 'lost'].includes(g.phase) || g.chess || g.dialog) return; // Check it Mate and conversations pause time.
   if (g.rescue) { g.rescue = false; reload(g); return; }
@@ -605,9 +607,11 @@ function advance(g: Game, dt: number): void {
   if (live(g)) {
     const b = ball(g);
     if (b.y > .68 && before.vy > 0 && b.vy < -.05) { if (g.heavy > 0) setBall(g, { vy: b.vy * .75 }); emit(g, 'flipper'); emit(g, 'bounce'); ballBounce(g, { x: b.x, y: b.y + .05 }, 'flipper'); }
-    const side = before.vx * b.vx < 0 && (b.x < LEFT + .05 || b.x > RIGHT - .05), top = before.vy < 0 && b.vy > 0 && b.y < TOP + .05;
+    // The shared table's walls soak up a head-on hit instead of turning it round, so going from fast to stopped counts as well.
+    const met = (was: number, now: number) => was * now < 0 || Math.abs(was) > .08 && Math.abs(now) < 1e-6;
+    const side = b.x < LEFT + .05 && before.vx < 0 && met(before.vx, b.vx) || b.x > RIGHT - .05 && before.vx > 0 && met(before.vx, b.vx), top = before.vy < 0 && met(before.vy, b.vy) && b.y < TOP + .05;
     if (slope) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, { x: b.x - slope.nx * .04, y: b.y - slope.ny * .04 }, 'wall'); }
-    else if (side || top) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, side ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall'); }
+    else if (side || top) { emit(g, 'wall'); emit(g, 'bounce'); ballBounce(g, side ? { x: b.x < .75 ? LEFT : RIGHT, y: b.y } : { x: b.x, y: TOP }, 'wall', side ? { x: Math.abs(b.vx) < 1e-6 ? -before.vx : 0, y: 0 } : { x: 0, y: Math.abs(b.vy) < 1e-6 ? -before.vy : 0 }); }
     ballHits(g);
     // Wildcard asked for a new enemy.
     if (g.ballState.spawn) { summon(g, rollEnemy(g), .75, .2); g.ballState.spawn = 0; }

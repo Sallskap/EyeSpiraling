@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { REPAIR_PRICE } from '../game/rooms';
 import { ALL_ICONS, BALLS, CHARACTERS, FX, SIDE_WEAPONS, TIERS, type CharacterId, type World } from '../game/data';
-import { CHARMS, HEXES, PART_ICONS, at, canTurn, partSpec, socketsText, buildDown, buildMove, buildUp, building, choosePart, dragging, removeSocket, ringAct, ringActions, stockOf, type RingAction } from '../game/parts';
+import { CHARMS, HEXES, PART_ICONS, at, canTurn, partSpec, socketsText, buildDown, buildMove, buildUp, building, choosePart, dragging, removeSocket, ringAct, ringNow, stockOf, type RingAction } from '../game/parts';
 import { LEVELS, STEP, bossesOf, campfire, choosePath, chooseReward, enterRoom, skipReward, fire, maxHearts, pressClock, shatterLimit, pressLaunch, slotDef, startGame, step, weaponSummary, type Game } from '../game/engine';
 import { DIRS, KIND, nodeOf } from '../game/dungeon';
 import { flavor } from '../game/flavor';
@@ -215,6 +215,16 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     // Point at something lying on the board to hear about it.
     const spot = g.pointer, ware = g.phase !== 'fight' ? g.wares.find(w => Math.hypot(w.x - spot.x, w.y - spot.y) < .045) : undefined, loot = g.pickups.find(p => p.loot && Math.hypot(p.x - spot.x, p.y - spot.y) < .05);
     const seen = loot ? dropInfo(loot.loot!, g) : undefined, gossip = seen ? `${seen.name}. ${seen.text}` : ware ? plainly(g) ? `${ware.name}. ${ware.text}` : `"${clues(`${g.level}-${g.here.id}-${ware.name}`, ware.text)}" Click for a closer look.` : undefined;
+    const showRing = () => {
+      // The option ring stays open around the chosen part until you click away.
+      const pick = g.build.pick, sock = g.build.sock, art: Record<RingAction, string> = { flip: '2194', size: '2195', third: '1F517', remove: '1F5D1' }, words: Record<RingAction, string> = { flip: 'Flip', size: 'Size', third: 'Link a third', remove: 'Remove' };
+      const ring: RingAction[] = pick ? ringNow(g) : sock ? ['remove'] : [];
+      if (!g.build.drag?.moved && !g.build.drag?.turn && !g.carry) ring.forEach((action, i) => {
+        const o = at((pick ?? sock)!), angle = -Math.PI / 2 + (i - (ring.length - 1) / 2) * .5, down = o.y < .28 ? -1 : 1;
+        const x = Math.max(76, Math.min(312, BOARD.x + (o.x + Math.cos(angle) * .19) * S - 7)), y = BOARD.y + (o.y + Math.sin(angle) * .19 * down) * S - 7;
+        add(x, y, 14, 14, '', { icon: art[action], kind: 'button', tint: '#cfd6dd', label: words[action], hint: words[action], onPress: act(() => { if (pick) ringAct(g, action); else { removeSocket(g, sock!); g.build = {}; } }) });
+      });
+    };
     if (canBuild) {
       // Build mode: every Charm, every Hex, and personal sockets.
       const help = items.current[hover.current]?.hint ?? (g.message || (g.build.pick ? `${g.build.pick.spec.name}, ${socketsText(g.build.pick.spec)}: ${g.build.pick.spec.hint}${!canTurn(g.build.pick) ? '' : g.build.pick.spec.span === 2 ? ' Drag either end to another socket. Your own square sockets come along.' : ' Drag the handle to turn it.'}` : g.build.key === 'socket' ? 'Click open board space to add a personal socket' : g.build.key ? `${partSpec(g.build.key).name}, ${socketsText(partSpec(g.build.key))}: click a glowing socket${partSpec(g.build.key).span === 2 ? ', then a second' : ''}` : g.pachinko ? 'Bend the way down: place Charms on open pegs, then drop the ball when it swings where you want it.' : g.phase === 'fight' ? 'Build: pick a part, then a socket. Then launch.' : 'Doors are open. Shoot the ball through one, or click it. You can build here too.'));
@@ -226,19 +236,13 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       if (!g.pachinko) add(2, 239, 96, 15, g.free ? 'Personal socket' : `Sockets: ${stockOf(g, 'socket')}`, { label: 'Personal socket', on: g.build.key === 'socket', hint: 'Personal socket: add your own square mounting point. You can move it any time you build.', onPress: act(() => choosePart(g, 'socket')) });
       add(101, 239, 196, 15, g.caught ? 'Fire (Space)' : g.pachinko ? 'Drop (Space)' : 'Launch (Space)', { onPress: act(() => pressLaunch(g)) });
       if (!g.pachinko) add(300, 239, 98, 15, who.ability, { on: abilityMode, hint: `${who.abilityHint}. This button swaps left-click to your ability.`, onPress: () => setAbilityMode(!abilityMode) });
-      // The option ring stays open around the chosen part until you click away.
-      const pick = g.build.pick, sock = g.build.sock, art: Record<RingAction, string> = { flip: '2194', size: '2195', third: '1F517', remove: '1F5D1' }, words: Record<RingAction, string> = { flip: 'Flip', size: 'Size', third: 'Link a third', remove: 'Remove' };
-      const ring: RingAction[] = pick ? ringActions(pick) : sock ? ['remove'] : [];
-      if (!g.build.drag?.moved && !g.build.drag?.turn) ring.forEach((action, i) => {
-        const o = at((pick ?? sock)!), angle = -Math.PI / 2 + (i - (ring.length - 1) / 2) * .5, down = o.y < .28 ? -1 : 1;
-        const x = Math.max(76, Math.min(312, BOARD.x + (o.x + Math.cos(angle) * .19) * S - 7)), y = BOARD.y + (o.y + Math.sin(angle) * .19 * down) * S - 7;
-        add(x, y, 14, 14, '', { icon: art[action], kind: 'button', tint: '#cfd6dd', label: words[action], hint: words[action], onPress: act(() => { if (pick) ringAct(g, action); else { removeSocket(g, sock!); g.build = {}; } }) });
-      });
+      showRing();
     } else if (g.pachinko) add(2, 215, 396, 14, g.pachinko.state === 'done' ? `Lane ${g.pachinko.lane + 1}. Down you go` : 'Falling...', { size: 9, color: '#ffe08a' });
     else {
       const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${who.abilityHint}` : who.abilityHint);
       // A boss introduces itself at length, so the message may take two lines.
       add(2, 197, 396, 14, wrap(tip.length > 118 && g.message ? g.message : tip, 118).slice(0, 2), { size: tip.length > 118 ? 5.2 : 6 });
+      showRing();
       add(2, 212, 96, 40, ['Left flipper', '(A)'], flip('left'));
       add(101, 212, 96, 40, [g.ready ? 'Launch' : 'Reset', '(Space)'], { label: g.ready ? 'Launch (Space)' : 'Reset (Space)', onPress: act(() => pressLaunch(g)) });
       add(202, 212, 96, 40, [who.ability, '(or right button)'], { label: who.ability, on: abilityMode, onPress: () => setAbilityMode(!abilityMode) });
