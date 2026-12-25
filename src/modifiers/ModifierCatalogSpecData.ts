@@ -676,7 +676,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 1,
-    "description": "Adds a second pinball floor with a mirrored pool of owned parts. Place at least half, rounded up, of its parts to continue. Score parts double and movement kicks gain 50%.",
+    "description": "Adds a second pinball floor with a mirrored pool of owned parts. Place at least half of its Hexes, rounded up, to continue. Score parts double and movement kicks gain 50%.",
     "cost": 15
   },
   {

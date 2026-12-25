@@ -212,7 +212,7 @@ export class PinballBoard {
       requiredBlights,
       requiredBlightsRemaining: Math.max(0, requiredBlights - placedBlights),
       placedBlights,
-      floorTwoPlaced: this.placedSecondFloorCount,
+      floorTwoPlaced: this.placedSecondFloorHexes,
       floorTwoRequired: this.secondFloorRequirement,
     };
   }
@@ -382,8 +382,10 @@ export class PinballBoard {
   get requiredBlightsPlaced(): number { return this.floors[1].filter(part => part.kind === 'BLIGHT').length; }
   get requiredBlightsRemaining(): number { return Math.max(0, this.requiredBlights - this.requiredBlightsPlaced); }
   toggleEditMode(): boolean { this.editing = !this.editing; return this.editing; }
-  get canContinue(): boolean { return this.blightsRemaining === 0 && this.requiredBlightsRemaining === 0 && (!this.secondFloor || this.placedSecondFloorCount >= this.secondFloorRequirement); }
-  get secondFloorRequirement(): number { return secondFloorPlacementRequirement(this.floors[2].length); }
+  get canContinue(): boolean { return this.blightsRemaining === 0 && this.requiredBlightsRemaining === 0 && (!this.secondFloor || this.placedSecondFloorHexes >= this.secondFloorRequirement); }
+  /** Half of Floor 2's Hexes, rounded up. Charms are never needed to continue. */
+  get secondFloorRequirement(): number { return secondFloorPlacementRequirement(this.floors[2].filter(part => part.kind === 'BLIGHT').length); }
+  get placedSecondFloorHexes(): number { return this.floors[2].filter(part => part.placed && part.kind === 'BLIGHT').length; }
   get placedSecondFloorCount(): number { return this.floors[2].filter(part => part.placed).length; }
   transform(id: number, action: 'rotate' | 'flipX' | 'flipY', floor: 1 | 2 = 1): boolean {
     const part = this.floors[floor].find(item => item.id === id);

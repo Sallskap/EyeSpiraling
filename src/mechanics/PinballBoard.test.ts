@@ -81,7 +81,7 @@ describe('Pinball board shop and editor', () => {
     expect(board.getEditorState(1).inventoryBlights).toBe(4);
     expect(board.canContinue).toBe(false);
     board.unlockSecondFloor();
-    expect(board.secondFloorRequirement).toBe(4);
+    expect(board.secondFloorRequirement).toBe(2);
     for (const type of hazards) expect(board.floors[2]).toContainEqual(expect.objectContaining({ type, kind: 'BLIGHT', floor: 2, placed: false }));
   });
 
@@ -353,12 +353,12 @@ describe('Pinball board shop and editor', () => {
     expect(pinballPartLinearSegment(rail)?.[3]).toBeGreaterThan(pinballPartLinearSegment({ ...rail, rotationDeg: 0 })![3]);
   });
 
-  it('mirrors the purchased/acquired part pool to floor two and enforces ceil(N/2) placement', () => {
+  it('mirrors the purchased/acquired part pool to floor two and asks only for half of its Hexes', () => {
     const board = new PinballBoard();
     board.addPart('BUMPER'); board.addPart('DRAIN'); board.addPart('BOOST_RAIL');
     board.unlockSecondFloor();
     expect(board.floors[2]).toHaveLength(7);
-    expect(board.secondFloorRequirement).toBe(4);
+    expect(board.secondFloorRequirement).toBe(1);
     board.restoreAttachmentPoint(1, .34, .25, 2);
     board.restoreAttachmentPoint(2, .66, .27, 2);
     board.restoreAttachmentPoint(3, .5, .43, 2);
@@ -368,9 +368,9 @@ describe('Pinball board shop and editor', () => {
     expect(board.canContinue).toBe(false);
     board.movePlacedPart(floorTwoPool[1]!.id, 2, .66, .27);
     board.movePlacedPart(floorTwoPool[2]!.id, 2, .5, .43);
-    board.movePlacedPart(floorTwoPool[3]!.id, 2, .27, .52);
-    expect(board.canContinue).toBe(false); // the Blight still needs floor-one placement
     board.place(board.inventory.find(part => part.type === 'DRAIN')!.id, 1, .78, .4);
+    expect(board.canContinue).toBe(false); // Charms on Floor 2 do not count towards it.
+    board.movePlacedPart(floorTwoPool.find(part => part.kind === 'BLIGHT')!.id, 2, .27, .52);
     expect(board.canContinue).toBe(true);
     expect(secondFloorPlacementRequirement(5)).toBe(3);
     expect(secondFloorPartValue(PINBALL_PARTS.find(part => part.type === 'BUMPER')!)).toEqual({ points: 1000, movementKick: 1.5 });
@@ -395,7 +395,8 @@ describe('Pinball board shop and editor', () => {
     expect(board.floors[2]).toHaveLength(4);
     expect(board.floors[2].every(part => !part.placed)).toBe(true);
     expect(board.floors[2].every(part => part.type === 'BUMPER')).toBe(true);
-    expect(board.secondFloorRequirement).toBe(2);
+    expect(board.secondFloorRequirement).toBe(0);
+    expect(board.canContinue).toBe(true); // No Hexes, so nothing to place.
     expect(board.placedSecondFloorCount).toBe(0);
   });
 
@@ -444,7 +445,7 @@ describe('Pinball board shop and editor', () => {
 
     board.unlockSecondFloor();
     const floorTwo = board.getEditorState(2);
-    expect(floorTwo).toMatchObject({ floor: 2, inventoryParts: expect.any(Array), inventoryBlights: 1, requiredBlights: 0, requiredBlightsRemaining: 0, placedParts: [], sockets: [], floorTwoPlaced: 0, floorTwoRequired: 3 });
+    expect(floorTwo).toMatchObject({ floor: 2, inventoryParts: expect.any(Array), inventoryBlights: 1, requiredBlights: 0, requiredBlightsRemaining: 0, placedParts: [], sockets: [], floorTwoPlaced: 0, floorTwoRequired: 1 });
     expect(floorTwo.inventoryParts).toHaveLength(6); // four preset bumpers plus the acquired Boon and Blight
     expect(floorTwo.inventoryParts.some(part => part.sourcePartId === blight.id && part.kind === 'BLIGHT')).toBe(true);
     const floorTwoBoon = floorTwo.inventoryParts.find(part => part.sourcePartId === boon.id)!;
@@ -458,7 +459,7 @@ describe('Pinball board shop and editor', () => {
     const placedFloorTwo = board.getEditorState(2);
     expect(placedFloorTwo.inventoryParts).toHaveLength(5);
     expect(placedFloorTwo.placedParts).toContainEqual(expect.objectContaining({ id: floorTwoBoon.id, placed: true, rotation: 90, flipY: true }));
-    expect(placedFloorTwo.floorTwoPlaced).toBe(1);
+    expect(placedFloorTwo.floorTwoPlaced).toBe(0); // A Charm does not count.
 
     expect(board.pickupPlacedPart(floorTwoBoon.id, 2)).toMatchObject({ placed: false });
     const removedFloorTwo = board.getEditorState(2);

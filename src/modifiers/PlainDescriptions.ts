@@ -123,7 +123,7 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   OPPONENT_WHITE_BLIGHT: 'Chester’s opponent plays White and makes the opening move. White still moves first; opponent-only piece rules follow the opponent’s side.',
   PINBALL_BLIGHT: 'Enables Randall’s Favorite Game (the Brotherhood pinball mini-game) for this ritual, independent of active cult selection.',
   PINBALL_PARTS_BOON: 'Circuitwright lets you open the Pinball parts shop and edit its board while a round is actively running. The shop and editor are available outside live rounds without this Boon.',
-  PINBALL_SECOND_FLOOR_BOON: 'Adds a second floor with a mirrored set of all purchased Charms and acquired Hexes. Place at least half, rounded up, of its parts before continuing. Scoring Charms double and movement kicks gain 50% on floor two.',
+  PINBALL_SECOND_FLOOR_BOON: 'Adds a second floor with a mirrored set of all purchased Charms and acquired Hexes. Place at least half of its Hexes, rounded up, before continuing. Charms are optional. Scoring Charms double and movement kicks gain 50% on floor two.',
   PAUL_S_FAVORITE_GAME: 'Play solo pool with a max(4, 10 − stacks) second shot timer. Scratches cost a Heart, object balls award their face values, and pocketing all object balls clears the ritual for 30 Souls per copy.',
   POOL_DRAG_REDUCTION: 'In Paul’s Favorite Game, reduces ball and table drag by 10% per stack, up to 50%.',
   POOL_BALL_BOUNCE: 'In Paul’s Favorite Game, increases ball-to-ball bounciness by 5% per stack, up to 25%.',
