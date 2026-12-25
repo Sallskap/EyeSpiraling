@@ -5,6 +5,7 @@ import { rate, tempo } from './mods';
 import { expire } from './balls';
 import { BALLS, CHARACTERS, FX, PIECE_ICONS, SIDE_DAMAGE, SIDE_WEAPONS, TRIGGER_LABEL, WEAPON_DAMAGE, type WeaponDef } from './data';
 import { LEFT, RIGHT, TOP, FLOOR, as, ball, blast, clamp, dist, fx, grown, hurt, knock, later, live, nearestFoe, placedParts, radius, scaled, scaledCount, segmentDistance, setBall, shoot, zone, type Equipped, type Foe, type Game, type Point, type Minion, type Shot, type Turret } from './core';
+import { inside } from './shape';
 
 export const slotDef = (g: Game, slot: number): WeaponDef | undefined => {
   if (slot === 0) return CHARACTERS[g.character].mains[g.main.id];
@@ -114,7 +115,9 @@ function fireNow(g: Game, slot: number, dir: number): boolean {
       break;
     }
     case 'Weighted King':
-      g.minions.push({ x: b.x, y: clamp(b.y, TOP + .05, FLOOR), icon: PIECE_ICONS.king, life: 4, timer: .35, kind: 'king', dir: b.y < .42 ? 1 : -1, swing: 0, age: 0 });
+      // Ancient: three Kings at most. A fourth takes the place of the one that has walked longest.
+      if (ancient) { const kings = g.minions.filter(m => m.kind === 'king'); for (const old of kings.slice(0, Math.max(0, kings.length - KINGS + 1))) { fx(g, old.x, old.y, FX.frost, .1); g.minions.splice(g.minions.indexOf(old), 1); } }
+      g.minions.push({ march: ancient, x: b.x, y: clamp(b.y, TOP + .05, FLOOR), icon: PIECE_ICONS.king, life: ancient ? FOREVER : 4, timer: .35, kind: 'king', dir: b.y < .42 ? 1 : -1, swing: 0, age: 0 });
       break;
     case 'Cue Stick Breaker': {
       // Point value is each ball's number, scaled by the weapon's damage.
@@ -357,8 +360,11 @@ function updateTurret(g: Game, t: Turret, dt: number): void {
       shoot(g.shots, { x: t.x, y: t.y, vx: 0, vy: 0, icon: FX.zap, home: target, damage: t.damage, type: t.type, life: 2 });
     }
 }
+const KINGS = 3, FOREVER = 1e9;
 function updateMinion(g: Game, m: Minion, dt: number): void {
-    m.life -= dt; m.timer -= dt; m.age += dt; m.swing = Math.max(0, m.swing - dt);
+    if (m.march && slotDef(g, 0)?.name !== 'Weighted King') { m.life = 0; return; }
+    if (!m.march) m.life -= dt;
+     m.timer -= dt; m.age += dt; m.swing = Math.max(0, m.swing - dt);
     if (m.kind === 'creature') {
       // Ancient Folding Chessboard: hunts the last enemy attacked until it is dead.
       m.target ??= g.lastFoe && g.foes.includes(g.lastFoe) ? g.lastFoe : nearestFoe(g, m);
@@ -368,8 +374,12 @@ function updateMinion(g: Game, m: Minion, dt: number): void {
       if (d > .11) { m.x += (m.target.x - m.x) / d * .55 * dt; m.y += (m.target.y - m.y) / d * .55 * dt; }
       else if (m.timer <= 0) { m.timer = scaled(.7, g.main.tier); m.swing = .3; blast(g, m.target, .07, WEAPON_DAMAGE[g.main.tier] * .7, 'Kinetic', FX.slash); }
     } else if (m.timer <= 0) {
-      m.timer = scaled(.6, g.main.tier); m.y += m.dir * .09;
-      if (m.y < TOP || m.y > FLOOR) m.life = 0; else kingStep(g, m.x, m.y, m.dir);
+      m.timer = scaled(.6, g.main.tier);
+      // At the end of the board an Ancient King turns round. Slanted walls count as an end too.
+      const open = (y: number) => y >= TOP && y <= FLOOR && inside(g.shape, { x: m.x, y }, .03);
+      if (m.march && !open(m.y + m.dir * .09) && open(m.y - m.dir * .09)) m.dir = -m.dir;
+      m.y += m.dir * .09;
+      if (m.y < TOP || m.y > FLOOR) { if (m.march) m.y = clamp(m.y, TOP, FLOOR); else m.life = 0; } else kingStep(g, m.x, m.y, m.dir);
     }
 }
 export function updateTurretsAndMinions(g: Game, dt: number): void {

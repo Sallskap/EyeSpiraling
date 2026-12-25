@@ -165,7 +165,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     if (t.kind === 'shock' && t.life > .3) icon(FX.zap, (t.a.x + t.b.x) / 2, (t.a.y + t.b.y) / 2, .045);
   }
   for (const t of g.turrets) { disc(t.x, t.y, .034, t.cardinal ? '#d8d2c4' : '#3b4658'); icon(t.icon, t.x, t.y, .065); ring(ctx, t.x * S, t.y * S, .042 * S, share(t, 'life', t.life), DRAINING); }
-  for (const m of g.minions) { if (m.kind === 'creature') creature(m); else { disc(m.x, m.y, .042, '#d8d2c4'); icon(m.icon, m.x, m.y, .085); } ring(ctx, m.x * S, m.y * S, (m.kind === 'creature' ? .1 : .052) * S, share(m, 'life', m.life), DRAINING); }
+  for (const m of g.minions) { if (m.kind === 'creature') creature(m); else { disc(m.x, m.y, .042, '#d8d2c4'); icon(m.icon, m.x, m.y, .085); } if (!m.march) ring(ctx, m.x * S, m.y * S, (m.kind === 'creature' ? .1 : .052) * S, share(m, 'life', m.life), DRAINING); }
 
   const bossFoes = g.foes.filter(f => f.boss && !f.decoy);
   for (const foe of g.foes) {

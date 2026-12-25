@@ -56,7 +56,7 @@ export interface Hex extends Point { life: number; owner?: Foe; icon: string; on
 export type PieceKind = 'pawn' | 'rook' | 'knight' | 'bishop' | 'queen' | 'king';
 export interface ChessPiece { kind: PieceKind; col: number; row: number; x: number; y: number; dir: number; invulnerable: number; taps: number; patrol?: { a: Point; b: Point; t: number; pulse?: boolean; carrying?: boolean }; loop?: Point[]; queue: Point[]; wait: number }
 export interface Turret { x: number; y: number; icon: string; life: number; timer: number; every: number; damage: number; type: RpdType; twin?: boolean; grid?: boolean; cardinal?: boolean; src?: number }
-export interface Minion { x: number; y: number; icon: string; life: number; timer: number; kind: 'king' | 'creature'; dir: number; target?: Foe; swing: number; age: number; src?: number }
+export interface Minion { x: number; y: number; icon: string; life: number; timer: number; kind: 'king' | 'creature'; dir: number; target?: Foe; swing: number; age: number; src?: number; /** An Ancient Weighted King: walks back and forth for as long as it is on the board. */ march?: boolean }
 export interface Echo { x: number; y: number; vx: number; vy: number; life: number; at: number; power: number }
 /** Souls and loot dropped by defeated enemies. */
 export interface Pickup extends Point { vx: number; vy: number; value: number; loot?: Drop; at?: number }
