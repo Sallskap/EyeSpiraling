@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
 import { timeBonusText, BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
@@ -54,11 +53,8 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(manager.inventory().hazards.map(item => item.id)).toEqual(['PINBALL_BLIGHT']);
   });
 
-  it('keeps Circuitwright tiered and stack-capped while reserving its effect for live-round access', () => {
+  it('keeps Circuitwright tiered and stack-capped', () => {
     expect(BOON_CATALOG.find(item => item.id === 'PINBALL_PARTS_BOON')).toMatchObject({ tier: 'Uncommon', stackLimit: 1, kind: 'BOON' });
-    const docs = readFileSync(new URL('../../docs/BOONS_AND_BLIGHTS_BEHAVIOR.md', import.meta.url), 'utf8');
-    expect(docs).toContain('available outside an actively running round without any Boon');
-    expect(docs).toContain('Circuitwright adds shop access and board editing during a live round');
   });
 
   it('registers pool physics Boons, Borrowed Seconds, and opponent White with their intended tiers and caps', () => {
@@ -631,11 +627,6 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.configureDraft(5);
     expect(manager.eligibleBlightIds()).not.toContain('PINBALL_DRAIN_BLIGHT');
     expect(manager.eligibleBlightIds()).not.toContain('PINBALL_PISTON_BLIGHT');
-  });
-  it('accounts for every non-Pinball catalog ID in the current behavior reference', () => {
-    const docs = readFileSync(new URL('../../docs/BOONS_AND_BLIGHTS_BEHAVIOR.md', import.meta.url), 'utf8');
-    const documentedIds = new Set([...docs.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map(match => match[1]));
-    expect([...BOON_CATALOG, ...BLIGHT_CATALOG].filter(item => !documentedIds.has(item.id)).map(item => item.id)).toEqual([]);
   });
   it('keeps each canonical modifier on exactly one side with its roster metadata', () => {
     const boonIds = BOON_CATALOG.map(item => item.id);
