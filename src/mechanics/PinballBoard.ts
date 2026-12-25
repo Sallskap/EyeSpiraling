@@ -7,7 +7,7 @@ export type { PinballPartKind, PinballPartSpec, PinballPartType } from '../data/
 /** How many sockets a part takes up. */
 export function pinballPartSockets(part: { type: string; sockets?: 2 }): string { return part.type === 'ATTACHMENT_POINT' ? 'Is a socket' : part.sockets === 2 ? '2 sockets' : '1 socket'; }
 export function pinballPartKindLabel(kind: 'BOON' | 'BLIGHT'): 'CHARM' | 'HEX' { return kind === 'BOON' ? 'CHARM' : 'HEX'; }
-export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; /** Lies on Randall's wide table, where x counts 1.5 times. */ wideTable?: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
+export interface PinballPart extends PinballPartSpec { id: number; floor: 1 | 2; x: number; y: number; /** Legacy save field; kept synchronized with rotationDeg. */ rotation: number; rotationDeg?: number; flipX: boolean; flipY: boolean; placed: boolean; /** Lies on Randall's wide table, where x counts 1.5 times. */ wideTable?: boolean; /** A course's own flipper, on no socket. */ station?: boolean; attachmentPointId?: number; generatedAttachmentPointId?: number; sourcePartId?: number; }
 export interface PinballAttachmentPoint { id: number; x: number; y: number; label: string; icon: string; color: string; }
 export interface PinballBoardEditorState {
   floor: 1 | 2;

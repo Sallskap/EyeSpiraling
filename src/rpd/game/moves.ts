@@ -4,7 +4,8 @@ import { healScale } from './status';
 import { FX, type FoeDef } from './data';
 import { LEFT, RIGHT, TOP, FLOOR, ball, clamp, dist, freeSockets, fx, later, live, radius, randomSocket, setBall, shoot, sockets, zone, type Dash, type Foe, type Game, type Hex, type Point, type Shot, type TetherKind, type Wall, type ZoneKind } from './core';
 import { levelEscalation } from '../runtime/rules';
-import { confine } from './shape';
+import { confine, decksOf, isTall } from './shape';
+import { deckAir, sameDeck } from './course';
 
 export interface Ctx { g: Game; f: Foe; damageBall: (g: Game) => void; spawn: (def: FoeDef, x: number, y: number) => Foe }
 export interface Brain {
@@ -17,7 +18,7 @@ export interface Brain {
 }
 
 export const speedOf = (g: Game) => levelEscalation(g.level, g.world - 1).projectileSpeed;
-export const randomAir = (g: Game): Point => ({ x: .3 + g.rng.next() * .9, y: .16 + g.rng.next() * .36 });
+export const randomAir = (g: Game): Point => isTall(g.shape) ? deckAir(g, Math.floor(g.rng.next() * decksOf(g.shape).length)) : ({ x: .3 + g.rng.next() * .9, y: .16 + g.rng.next() * .36 });
 export const pick = <T>(g: Game, list: readonly T[]): T => list[Math.floor(g.rng.next() * list.length)];
 
 /** How hard enemies can shove this ball. */
@@ -43,6 +44,7 @@ export function nudge({ g, f }: Ctx, push = .5): void {
 }
 
 export function dash({ g, f }: Ctx, to: Point, tele = 1.2, extra: Partial<Dash> = {}): void {
+  if (!extra.far) to = sameDeck(g.shape, f, to);
   const target = { x: clamp(to.x, LEFT + .08, RIGHT - .08), y: clamp(to.y, TOP + .08, FLOOR) };
   confine(g.shape, target, .07);
   f.dashes.push({ ...target, t: tele, ...extra });

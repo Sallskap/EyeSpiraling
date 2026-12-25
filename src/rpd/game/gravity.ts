@@ -1,7 +1,7 @@
 /** World 4's gravity sections: which way is down, here. Angles point the way things fall; a quarter turn is the usual down. */
 import { LEFT, RIGHT, TOP, ball, clamp, fx, live, setBall, type Game, type Point } from './core';
 import { FX } from './data';
-import { inside, type Shape } from './shape';
+import { bendsOf, deckOf, inside, isTall, type Shape } from './shape';
 
 export const DOWN = Math.PI / 2;
 /** A stretch of board with its own down. `swing` rocks it, `key` is the switch that rights it. */
@@ -42,7 +42,8 @@ export function bend(g: Game, dt: number): void {
   g.ballState.stall = Math.hypot(b.vx, b.vy) < .1 ? (g.ballState.stall ?? 0) + dt : 0;
   if (g.ballState.stall < .7) return;
   g.ballState.stall = 0;
-  const aim = Math.atan2(.72 - b.y, MID - b.x);
+  // On a course the way out is this floor's bend.
+  const out = isTall(g.shape) ? bendsOf(g.shape).find(o => o.deck === deckOf(g.shape, b)) : undefined, aim = Math.atan2((out?.y ?? .72) - b.y, (out?.x ?? MID) - b.x);
   setBall(g, { vx: Math.cos(aim) * .5, vy: Math.sin(aim) * .5 - .15 });
   fx(g, b.x, b.y, FX.trail, .07, .35);
 }
@@ -55,7 +56,7 @@ export function flowMarks(g: Game): { x: number; y: number; angle: number }[] {
 /** Columns of board, each leaning its own way. */
 export function columns(n: number, angle: (i: number) => number, extra: Partial<Section> = {}): Section[] {
   const w = (RIGHT - LEFT) / n;
-  return Array.from({ length: n }, (_, i) => ({ x: LEFT + i * w, y: 0, w, h: .62, angle: angle(i), ...extra, ...(extra.key === undefined ? {} : { key: i }) }));
+  return Array.from({ length: n }, (_, i) => ({ x: LEFT + i * w, y: Math.min(0, TOP - .1), w, h: Math.max(.62, .72 - TOP), angle: angle(i), ...extra, ...(extra.key === undefined ? {} : { key: i }) }));
 }
 export const sideways = (i: number, by = 1.05) => DOWN + (i % 2 ? 1 : -1) * by;
 export const safeAngle = (a: number) => clamp(a, -Math.PI, Math.PI * 1.5);

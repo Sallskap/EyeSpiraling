@@ -183,7 +183,7 @@ export function infoItems(add: Add, g: Game, act: (run: () => void) => () => voi
     if (g.vows.plain) rows.push({ name: 'Ticket stub', text: 'No riddles for the rest of this level', color: '#7ee0c8' });
     empty = 'No Blessings or Jinxes on this level. The path you pick after a boss brings them.';
   } else if (state.tab === 'room') {
-    if (g.goal) rows.push({ name: 'Objective', text: g.goal.text, color: '#ffe08a' });
+    if (g.goal) rows.push({ name: 'Objective', text: `${g.goal.text}${g.goal.also ? `. ${g.goal.also.text}` : ''}`, color: '#ffe08a' });
     if (g.trial) rows.push({ name: 'Trial', text: TRIAL_TEXT[g.trial], color: '#ffe08a' });
     const BUFF: Record<string, string> = { charms: 'Extra Charms to place', frostbite: 'Your ball starts Frostbitten', chip: 'Weapons 25% faster', coolant: 'Weapon cooldowns 25% shorter', warm: 'Shielded against the first crack', tonic: 'Bouncier everything', lantern: 'Ink and darkness cannot touch you', midas: 'Double Souls', token: 'Pick 2 rewards', flood: 'Charms lend Frost', sponge: 'Soaks up the next Hex hit', peek: 'One extra Hex', grease: 'Faster ball', weighty: 'You shove harder', haunt: 'Something keeps touching the ball', gift: 'Something was left for you' };
     for (const [set, when] of [[g.buff, 'This room'], [g.next, 'Next fight']] as const) for (const k of Object.keys(set)) if (k === 'hexes' && set[k]) rows.push({ name: when, text: `${Math.abs(set[k])} ${set[k] > 0 ? 'more' : 'fewer'} Hex${Math.abs(set[k]) > 1 ? 'es' : ''}`, color: set[k] > 0 ? '#ff9d8a' : '#7ee0c8' }); else if (BUFF[k]) rows.push({ name: when, text: BUFF[k], color: '#7ee0c8' });

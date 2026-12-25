@@ -5,7 +5,7 @@ import { pinballPartFlipperSegment } from '../../mechanics/PinballBoard';
 import { BALLS, FX, PIECE_ICONS, TYPE_COLORS } from '../game/data';
 import { partRest, at as spotOf, building, crusherOpen, canTurn, dropPegs, facing, fits, handleAt, heading, isPermanent, partSpec, span, type Part } from '../game/parts';
 import { pinballFlipperSegment, type Game, type Minion, type TetherKind, type ZoneKind } from '../game/engine';
-import { COLS, ROWS, CELL_W, CELL_H, cellCenter, pieceIcon } from '../game/abilities';
+import { COLS, rows, CELL_W, cellH, cellCenter, pieceIcon } from '../game/abilities';
 import { FEEL, ball, live } from '../game/core';
 import { DIRS, KIND, nodeOf } from '../game/dungeon';
 import { doorAt, doorState, exitAt } from '../game/rooms';
@@ -25,6 +25,9 @@ import { ballGauge, phasing } from '../game/balls';
 import { eachSpark, flash, lagging, watch } from './juice';
 import { DRAINING, FILLING, READY, ring, share } from './timers';
 import { riftLeft } from '../game/rooms';
+import { camera, scrolls } from './camera';
+import { ISLES, courseAt, courseLength, racing, topOf } from '../game/shape';
+import { LIFT_R, gateR, liftsOf, stationsOf } from '../game/course';
 
 const TIER = ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'];
 export const W = 255, H = 179, S = 170;
@@ -33,12 +36,13 @@ const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff
 const ZONE_RIM: Partial<Record<ZoneKind, string>> = { burn: '#ff6b5e', static: '#ff9d8a', slow: '#8fb4cc', chill: '#7ee0ff', void: '#8f6be0', gravity: '#8f6be0', ink: '#6b4bb0', haste: '#7ee07e', flip: '#e0d2ff', tilt: '#7ee0c8', acid: '#c5dc52', mist: '#8aa83a', pocket: '#4fa3ff', knot: '#b07bff', bloom: '#b07bff' };
 /** Felt, the shade under the rails, floor marks, rail and rail highlight. One set per world, plus boss rooms and safe rooms. */
 interface Felt { felt: string; shade: string; mark: string; rail: string; lit: string }
-const FELT: Record<'1' | '2' | '3' | '4' | 'boss' | 'safe', Felt> = {
+const FELT: Record<'1' | '2' | '3' | '4' | '5' | 'boss' | 'safe', Felt> = {
   1: { felt: '#14222d', shade: '#0d161e', mark: '#1a212c', rail: '#927346', lit: '#eed29b' }, 2: { felt: '#1f1833', shade: '#140f22', mark: '#221846', rail: '#6b4bb0', lit: '#b9a8ff' }, 3: { felt: '#11282c', shade: '#0a1a1d', mark: '#0f3b40', rail: '#1f6d6b', lit: '#7ee0c8' },
   4: { felt: '#1d1a33', shade: '#12101f', mark: '#272247', rail: '#3f6fa8', lit: '#a9d8f5' },
+  5: { felt: '#112a24', shade: '#0a1b17', mark: '#183a31', rail: '#a8683f', lit: '#ffc58a' },
   boss: { felt: '#2c151b', shade: '#1c0c11', mark: '#3a1216', rail: '#a32d32', lit: '#ff9d8a' }, safe: { felt: '#1f2618', shade: '#13180e', mark: '#17331f', rail: '#927346', lit: '#ffe08a' },
 };
-const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3' | '4'];
+const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3' | '4' | '5'];
 const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#5c6b7e', aim: '#ffb04a', leash: '#ff9d4a' };
 
 export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
@@ -56,28 +60,53 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   const disc = (x: number, y: number, r: number, fill: string) => pixelDisc(ctx, x * S, y * S, Math.max(0, r) * S, fill);
   const circle = (x: number, y: number, r: number, color: string, width = 1, from = 0, to = Math.PI * 2) => pixelRing(ctx, x * S, y * S, Math.max(0, r) * S, color, width, from, to);
   const text = (value: string, x: number, y: number, color = '#f5e8ca', size = 8) => say(ctx, value, x * S, y * S, size, color);
-  const square = (at: { x: number; y: number }, color: string) => { ctx.fillStyle = color; ctx.fillRect((at.x - CELL_W / 2) * S + 1, (at.y - CELL_H / 2) * S + 1, CELL_W * S - 2, CELL_H * S - 2); };
+  const square = (at: { x: number; y: number }, color: string) => { ctx.fillStyle = color; ctx.fillRect((at.x - CELL_W / 2) * S + 1, (at.y - cellH() / 2) * S + 1, CELL_W * S - 2, cellH() * S - 2); };
 
+  /** Lifts, the bends' own flippers, and gates. */
+  const course = (g: Game) => {
+    const t = g.time + g.charge, beat = Math.sin(t * 4) * .003;
+    for (const l of liftsOf(g.shape)) {
+      disc(l.x, l.y, LIFT_R, '#0a0e15'); circle(l.x, l.y, LIFT_R + beat, '#7ee0c8', 2);
+      for (const k of [0, .5]) { const slide = (t * .8 + k) % 1, y = l.y + .022 - slide * .044, tone = '#7ee0c8'; line(l.x - .016, y + .01, l.x, y - .006, tone, 1.5); line(l.x + .016, y + .01, l.x, y - .006, tone, 1.5); }
+    }
+    for (const p of stationsOf(g)) {
+      const held = !p.placed, s = pinballPartFlipperSegment(p, p.flipperSide === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress)!;
+      ctx.globalAlpha = held ? .35 : 1; table(s, '#0a0e15', 8); table(s, held ? '#6b7685' : '#ff9d4a', 5); table(s, held ? '#8f97a3' : '#ffe0b8', 1.5); ctx.globalAlpha = 1;
+      disc(s[0] * 1.5, s[1], .022, '#0a0e15'); disc(s[0] * 1.5, s[1], .016, felt.rail); disc(s[0] * 1.5, s[1], .008, felt.lit);
+    }
+    const hoop = gateR(g);
+    g.gates?.forEach((o, i) => {
+      const next = g.relay ? g.gates!.findIndex(x => !x.lit) === i : !o.lit, tone = o.shut ? '#6b3a3a' : o.lit ? '#7ee07e' : next ? '#ffd84a' : '#7a6a3a';
+      circle(o.x, o.y, hoop, '#0a0e15', 5); circle(o.x, o.y, hoop + (next && !o.shut ? beat * 1.5 : 0), tone, 2.5);
+      if (o.shut) { line(o.x - .035, o.y - .035, o.x + .035, o.y + .035, tone, 2.5); line(o.x + .035, o.y - .035, o.x - .035, o.y + .035, tone, 2.5); }
+      else if (o.lit) { line(o.x - .024, o.y, o.x - .006, o.y + .02, tone, 2.5); line(o.x - .006, o.y + .02, o.x + .028, o.y - .022, tone, 2.5); }
+      else text(String(i + 1), o.x, o.y + .002, tone, 9);
+    });
+  };
   watch(g);
   const felt = feltOf(g);
   ctx.fillStyle = '#0a0e15'; ctx.fillRect(0, 0, W, H);
   ctx.save();
   if (g.shake > 0) ctx.translate(Math.sin(g.time * 90) * g.shake * 14, Math.cos(g.time * 77) * g.shake * 14);
+  // A long course slides past behind the frame. Everything on the board moves with it; bars and captions stay put.
+  const cam = camera(g);
+  ctx.save(); ctx.translate(0, -cam * S);
   // The table: lit felt inside the rails, dark cabinet outside.
   const wall = G.leftWall * 1.5, east = G.rightWall * 1.5, roof = CORNERS[g.shape].length ? CORNERS[g.shape] : [{ x: wall, y: G.lowerWallY }, { x: wall, y: G.topWall }, { x: east, y: G.topWall }, { x: east, y: G.lowerWallY }];
   const rails = [{ x: G.leftGuide[1][0] * 1.5, y: G.leftGuide[1][1] }, ...roof, { x: G.rightGuide[1][0] * 1.5, y: G.rightGuide[1][1] }];
-  const tablePath = () => { ctx.beginPath(); rails.forEach((p, k) => { if (k) ctx.lineTo(p.x * S, p.y * S); else ctx.moveTo(p.x * S, p.y * S); }); ctx.lineTo(rails.at(-1)!.x * S - 5, .9 * S); ctx.lineTo(rails[0].x * S + 5, .9 * S); ctx.closePath(); };
-  tablePath(); ctx.fillStyle = felt.felt; ctx.fill();
-  ctx.save(); tablePath(); ctx.clip();
-  if (look.mode === 'pixel') floor(ctx, g, felt.mark);
-  for (let k = 1; k < rails.length; k++) line(rails[k - 1].x, rails[k - 1].y, rails[k].x, rails[k].y, felt.shade, 13);
+  const isles = g.pachinko ? [] : ISLES[g.shape] ?? [], runs = [rails, ...isles.map(o => [...o, o[0]])];
+  const tablePath = () => { ctx.beginPath(); rails.forEach((p, k) => { if (k) ctx.lineTo(p.x * S, p.y * S); else ctx.moveTo(p.x * S, p.y * S); }); ctx.lineTo(rails.at(-1)!.x * S - 5, .9 * S); ctx.lineTo(rails[0].x * S + 5, .9 * S); ctx.closePath(); for (const isle of isles) { isle.forEach((p, k) => { if (k) ctx.lineTo(p.x * S, p.y * S); else ctx.moveTo(p.x * S, p.y * S); }); ctx.closePath(); } };
+  tablePath(); ctx.fillStyle = felt.felt; ctx.fill('evenodd');
+  ctx.save(); tablePath(); ctx.clip('evenodd');
+  if (look.mode === 'pixel') floor(ctx, g, felt.mark, cam);
+  for (const run of runs) for (let k = 1; k < run.length; k++) line(run[k - 1].x, run[k - 1].y, run[k].x, run[k].y, felt.shade, 13);
   // The pit between the flippers.
   for (const [y, color] of [[.845, felt.shade], [.872, '#0a0e15']] as const) { ctx.fillStyle = color; ctx.fillRect(0, y * S, W, H); }
   ctx.restore();
-  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y, z.x, z.y, '#0a0e15', 6); }
-  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y, z.x, z.y, felt.rail, 3.6); }
-  for (let k = 1; k < rails.length; k++) { const a = rails[k - 1], z = rails[k]; line(a.x, a.y - .004, z.x, z.y - .004, felt.lit, 1); }
-  for (const p of rails) { disc(p.x, p.y, .017, '#0a0e15'); disc(p.x, p.y, .013, felt.rail); disc(p.x - .003, p.y - .003, .006, felt.lit); }
+  for (const run of runs) for (let k = 1; k < run.length; k++) { const a = run[k - 1], z = run[k]; line(a.x, a.y, z.x, z.y, '#0a0e15', 6); }
+  for (const run of runs) for (let k = 1; k < run.length; k++) { const a = run[k - 1], z = run[k]; line(a.x, a.y, z.x, z.y, felt.rail, 3.6); }
+  for (const run of runs) for (let k = 1; k < run.length; k++) { const a = run[k - 1], z = run[k]; line(a.x, a.y - .004, z.x, z.y - .004, felt.lit, 1); }
+  for (const p of runs.flat()) { disc(p.x, p.y, .017, '#0a0e15'); disc(p.x, p.y, .013, felt.rail); disc(p.x - .003, p.y - .003, .006, felt.lit); }
   // Exit holes in the middle of three walls: open, locked, or a wall that sounds hollow.
   for (const dir of DIRS) {
     const state = doorState(g, dir), p = doorAt(g, dir);
@@ -92,7 +121,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     else { line(a.x, a.y, z.x, z.y, state === 'cracked' ? '#8a6a44' : '#a98352', 5); if (state === 'cracked') for (const k of [-.03, 0, .03]) line(p.x + (flat ? k : -.012), p.y + (flat ? -.012 : k), p.x + (flat ? k + .012 : .012), p.y + (flat ? .012 : k + .014), '#0d121b', 1); else circle(p.x, p.y, .03, '#ffe08a88', 1); }
   }
   // The plunger lane, outside the right wall.
-  if (!g.pachinko) for (const x of [G.launcherLeft, G.launcherRight]) line(x * 1.5, G.topWall, x * 1.5, .9, '#46341f', 2);
+  if (!g.pachinko) for (const x of [G.launcherLeft, G.launcherRight]) line(x * 1.5, topOf(g.shape) - .03, x * 1.5, .9, '#46341f', 2);
   const build = building(g), hand = g.build.key && !['socket', 'mount'].includes(g.build.key) ? partSpec(g.build.key) : undefined;
   for (const s of g.table.board.attachmentPoints) {
     const o = spotOf(s), open = build && hand && (hand.span === 1 || g.build.first !== s) && fits(g, hand, s);
@@ -105,7 +134,8 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   }
 
   // Nothing on the floor spills past the rails.
-  ctx.save(); tablePath(); ctx.clip();
+  ctx.save(); tablePath(); ctx.clip('evenodd');
+  if (g.wave && g.phase === 'fight') wash(g, disc);
   // Drifting arrows show which way things fall wherever that is not straight down.
   if (g.world >= 4 || g.sections || g.tilt) for (const m of flowMarks(g)) {
     const slide = ((g.time + g.charge) * .5 + m.x * 3 + m.y * 2) % 1, x = m.x + Math.cos(m.angle) * (slide - .5) * .07, y = m.y + Math.sin(m.angle) * (slide - .5) * .07, wing = (k: number) => ({ x: x - Math.cos(m.angle + k) * .022, y: y - Math.sin(m.angle + k) * .022 }), tone = `#7ee0c8${Math.round(110 * Math.sin(slide * Math.PI) + 15).toString(16).padStart(2, '0')}`;
@@ -117,6 +147,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     // Suction reach: a dashed violet pull, never mistaken for a damaging telegraph.
     if (z.kind === 'suck') { ctx.setLineDash([2, 5]); circle(z.x, z.y, z.r, '#b9a8ff99'); circle(z.x, z.y, z.r * (.35 + z.life), '#b9a8ff66'); ctx.setLineDash([]); continue; }
     if (z.kind === 'slash') { circle(z.x, z.y, z.r * (1.2 - z.life), '#ffd27a', 3); for (let i = 0; i < 4; i++) icon(z.icon, z.x + Math.cos(i * 1.57 + .8) * z.r * .75, z.y + Math.sin(i * 1.57 + .8) * z.r * .75, .05); continue; }
+    if (z.kind === 'haste' && z.angle !== undefined) {
+      disc(z.x, z.y, z.r * .8, '#7ee07e22'); const a = z.angle;
+      for (const k of [0, .5]) { const slide = ((g.time + g.charge) * 1.4 + k) % 1, x = z.x + Math.cos(a) * (slide - .4) * z.r * 1.5, y = z.y + Math.sin(a) * (slide - .4) * z.r * 1.5; for (const w of [-.75, .75]) line(x, y, x - Math.cos(a + w) * .034, y - Math.sin(a + w) * .034, '#7ee07e', 1.6); }
+      continue;
+    }
     if (z.kind === 'swing') {
       // Twin flipper crescents.
       for (const side of [-1, 1]) { circle(z.x, z.y, z.r * .8, '#f5e8ca', 3, z.angle! + side * .15, z.angle! + side * 1.3 > z.angle! + side * .15 ? z.angle! + side * 1.3 : z.angle! + side * .15 + .01); icon(z.icon, z.x + Math.cos(z.angle! + side * .8) * z.r * .75, z.y + Math.sin(z.angle! + side * .8) * z.r * .75, .06, 1, z.angle! + side); }
@@ -152,6 +187,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   if (g.goal?.kind === 'pool') for (const p of POCKETS) { disc(p.x, p.y, .04, '#05060a'); circle(p.x, p.y, .04, '#c49a62', 2); }
   const PAINT = ['#f5e8ca', '#f4d35e', '#2f6fd6', '#d64545', '#7b4fc4', '#e8862e', '#2f9e62'];
   for (const o of g.billiards) { disc(o.x, o.y, .024, PAINT[o.n % 7]); disc(o.x, o.y, .013, '#ffffff'); text(String(o.n), o.x, o.y + .002, '#111111', 5.5); }
+  if (scrolls(g)) course(g);
   if (g.relic) {
     const r = g.relic, glow = .05 + Math.sin(g.time * 3) * .005;
     disc(r.pocket.x, r.pocket.y, glow, '#05060a'); circle(r.pocket.x, r.pocket.y, glow, '#ffd84a', 2); circle(r.pocket.x, r.pocket.y, glow + .015, '#ffd84a55', 1);
@@ -209,12 +245,14 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     }
   }
   if (bossFoes.length && g.ballStatus.forgotten <= 0) {
+    ctx.save(); ctx.translate(0, cam * S);
     // The boss's health, right across the top, in its own colour.
     const sum = (read: (f: typeof bossFoes[number]) => number) => bossFoes.reduce((n, f) => n + Math.max(0, read(f)), 0), most = sum(f => f.maxHp), x = 24, w = 202, now = w * sum(f => f.hp) / most, tone = TYPE_COLORS[bossFoes[0].def.type];
     ctx.fillStyle = '#0a0e15'; ctx.fillRect(x - 1.5, -1, w + 3, 9.6); ctx.fillStyle = '#eed29b'; ctx.fillRect(x - 1, -.5, w + 2, 8.6); ctx.fillStyle = '#1c0c11'; ctx.fillRect(x, .5, w, 6.6);
     ctx.fillStyle = '#ffd0c2'; ctx.fillRect(x, .5, w * sum(lagging) / most, 6.6); ctx.fillStyle = '#a32d32'; ctx.fillRect(x, .5, now, 6.6); ctx.fillStyle = tone; ctx.fillRect(x, .5, now, 1.2);
     ctx.fillStyle = '#0a0e15'; for (const k of [.25, .5, .75]) ctx.fillRect(x + w * k, 5.6, .8, 1.5);
     say(ctx, bossFoes[0].def.name, x + 3, 4, 6, '#ffffff', 'left'); say(ctx, `${sum(f => f.hp)}/${most}`, x + w - 3, 4, 6, '#ffffff', 'right');
+    ctx.restore();
   }
 
   // Where Rooks and Bishops run, and the loop a Knight keeps hopping.
@@ -246,7 +284,8 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     for (const side of ['left', 'right'] as const) flipper(pinballFlipperSegment(side, side === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress), side === 'left' ? g.table.leftFlipperProgress : g.table.rightFlipperProgress);
   }
   for (const o of g.ghosts) icon(FX.ghost, o.x, o.y, .05, o.life * .5);
-  const b = g.table.ball, at = ball(g), r = b.radius + .006;
+  // In the plunger lane the ball is shown beside whatever you are looking at.
+  const b = g.table.ball, at = ball(g), r = b.radius + .006; if (b && g.table.ballMode === 'LAUNCHER') at.y += cam;
   const glow = TYPE_COLORS[BALLS[g.ball].type], feel = FEEL[g.ballTier];
   if (g.ballTier > 0) for (const t of g.trail) disc(t.x, t.y, Math.min(.03, .008 + .008 * feel) * Math.min(1, t.life * 6), glow + (g.ballTier >= 2 ? '88' : '44'));
   if (g.ballTier >= 5) circle(at.x, at.y, r + .014 + Math.sin(g.time * 8) * .004, glow, 1.5);
@@ -293,22 +332,27 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
       if (!marked && up(g, 'protractor') && g.parts.some(p => p.spec.family === 'charm' && Math.hypot(spotOf(p).x - x, spotOf(p).y - y) < .05)) { marked = true; circle(x, y, .045, '#ffe08a', 1.5); }
     }
   }
+  ctx.translate(0, cam * S);
+  if (scrolls(g)) { if (!bossFoes.length) { ctx.fillStyle = '#080b10'; ctx.fillRect(0, 0, W, 4); } strip(ctx, g, cam); }
   if (g.phase === 'fight' && mod(g, 'mirror') && !g.ready) { const up = Math.floor(g.time / 10) % 2; disc(.2, .13, .032, '#d8dfe8'); icon('2B06', .2, .13, .06, .8, up ? 0 : Math.PI); text(String(Math.ceil(10 - g.time % 10)), .245, .13, '#eed29b', 7); }
 
   if (g.chess) {
     const { piece, moves, path } = g.chess;
-    for (let c = 0; c <= COLS; c++) { const x = cellCenter(c, 0).x - CELL_W / 2; line(x, cellCenter(0, 0).y - CELL_H / 2, x, cellCenter(0, ROWS - 1).y + CELL_H / 2, '#927346', 1); }
-    for (let row = 0; row <= ROWS; row++) { const y = cellCenter(0, row).y - CELL_H / 2; line(cellCenter(0, 0).x - CELL_W / 2, y, cellCenter(COLS - 1, 0).x + CELL_W / 2, y, '#927346', 1); }
+    ctx.save(); ctx.translate(0, -cam * S);
+    for (let c = 0; c <= COLS; c++) { const x = cellCenter(c, 0).x - CELL_W / 2; line(x, cellCenter(0, 0).y - cellH() / 2, x, cellCenter(0, rows() - 1).y + cellH() / 2, '#927346', 1); }
+    for (let row = 0; row <= rows(); row++) { const y = cellCenter(0, row).y - cellH() / 2; line(cellCenter(0, 0).x - CELL_W / 2, y, cellCenter(COLS - 1, 0).x + CELL_W / 2, y, '#927346', 1); }
     for (const p of path) square(p, '#7ee0ff99');
     for (const m of moves) square(m, '#eed29b55');
     icon(pieceIcon(piece), piece.x, piece.y, .09);
-    if (piece.kind === 'knight') [piece, ...path].forEach((p, i) => { disc(p.x + CELL_W * .26, p.y - CELL_H * .24, .025, '#0b0f16'); text(String(i + 1), p.x + CELL_W * .26, p.y - CELL_H * .24, '#7ee0ff', 7); });
+    if (piece.kind === 'knight') [piece, ...path].forEach((p, i) => { disc(p.x + CELL_W * .26, p.y - cellH() * .24, .025, '#0b0f16'); text(String(i + 1), p.x + CELL_W * .26, p.y - cellH() * .24, '#7ee0ff', 7); });
+    ctx.restore();
     ctx.fillStyle = '#0b0f16e0'; ctx.fillRect(10, .765 * S - 6, W - 20, 12);
     text(piece.kind === 'knight' ? 'Knight: hop, finish on 1. Click a number to redo' : `Click a square to move your ${piece.kind}`, .75, .765, '#eed29b', 7);
   } else if (g.ready && ['fight', 'calm', 'doors'].includes(g.phase)) {
     ctx.fillStyle = '#1b222d'; ctx.fillRect(4, H - 62, 5, 52);
     ctx.fillStyle = '#eed29b'; ctx.fillRect(4, H - 10 - 52 * g.power, 5, 52 * g.power);
   }
+  ctx.restore();
   ctx.restore();
 
   /** A flipper: thick at the hinge, thin at the tip, and it lights up as it swings. */
@@ -382,10 +426,33 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   }
 }
 /** Flagstones: a few chips and joints per room, always the same ones, too faint to mistake for anything. */
-function floor(ctx: CanvasRenderingContext2D, g: Game, mark: string): void {
+/** What the wave has already covered, and its bright front. */
+function wash(g: Game, disc: (x: number, y: number, r: number, fill: string) => void): void {
+  const w = g.wave!, { pts, at } = racing(g.shape);
+  if (w.s <= 0) return;
+  const from = Math.max(0, w.s - 1.4);
+  // The body fades out behind; only the front does the damage.
+  for (let s = from; s <= w.s; s += .07) {
+    let i = 1; while (i < at.length - 1 && at[i] < s) i++;
+    const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t, k = (s - from) / Math.max(.1, w.s - from), front = w.s - s < .08;
+    disc(x + Math.sin(s * 40 + g.time * 5) * .012, y - .05 + Math.cos(s * 31 + g.time * 4) * .03, front ? .11 + Math.sin(g.time * 12) * .008 : .15, front ? '#e0d2ffaa' : `#8f6be0${Math.round(20 + 60 * k).toString(16).padStart(2, '0')}`);
+  }
+}
+/** The whole course at a glance, down the left edge: you, what is left to beat, gates and the wave. */
+function strip(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
+  const top = topOf(g.shape) - .03, tall = 1 - top, x = 13, y0 = 12, h = 100, at = (y: number) => y0 + (y - top) / tall * h, dot = (y: number, dx: number, size: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x + dx - size / 2), Math.round(at(y) - size / 2), size, size); };
+  ctx.fillStyle = '#0a0e15'; ctx.fillRect(x - 5, y0 - 2, 10, h + 4); ctx.fillStyle = '#1b222d'; ctx.fillRect(x - 4, y0 - 1, 8, h + 2);
+  ctx.fillStyle = '#3b4658'; ctx.fillRect(x - 4, at(cam), 8, 1.053 / tall * h);
+  for (const f of g.foes) if (!f.decoy && !f.mite && f.hidden <= 0) dot(f.y, (f.x - .735) * 5, f.boss ? 4 : 2, '#ff6b5e');
+  for (const o of g.gates ?? []) if (!o.lit) dot(o.y, 0, 2, o.shut ? '#6b3a3a' : '#ffd84a');
+  if (g.goal?.kind === 'targets' || g.goal?.kind === 'purge') for (const t of g.goal.kind === 'purge' ? g.hexes.filter(o => o.soft) : g.targets) dot(t.y, (t.x - .735) * 5, 2, '#f5e8ca');
+  if (g.relic) { dot(g.relic.y, (g.relic.x - .735) * 5, 2, '#7ee0ff'); dot(g.relic.pocket.y, (g.relic.pocket.x - .735) * 5, 2, '#ffd84a'); }
+  if (!g.ready) { const b = ball(g); dot(Math.min(1, b.y), (Math.min(1.33, b.x) - .735) * 5, 3, '#ffffff'); if (g.wave && live(g)) { const lead = courseAt(g.shape, b) - g.wave.s, k = Math.max(0, Math.min(1, lead / courseLength(g.shape) * 2)); ctx.fillStyle = '#0a0e15'; ctx.fillRect(x + 5, y0 - 1, 2, h + 2); ctx.fillStyle = k < .2 ? '#ff6b5e' : '#b07bff'; ctx.fillRect(x + 5, y0 - 1, 2, h * (1 - k)); } }
+}
+function floor(ctx: CanvasRenderingContext2D, g: Game, mark: string, cam = 0): void {
   const tile = 17, seed = g.level * 131 + (g.here?.id ?? 0) * 17;
-  for (let row = 0; row * tile < H; row++) for (let col = -1; col * tile * 2 < W; col++) {
-    const x = (col * 2 + row % 2) * tile, y = row * tile, n = Math.abs(Math.sin(seed + row * 12.9898 + col * 78.233) * 43758.5453) % 1;
+  for (let row = Math.floor(cam * S / tile) & ~1; row * tile < H + cam * S; row++) for (let col = -1; col * tile * 2 < W; col++) {
+    const x = (col * 2 + (row & 1)) * tile, y = row * tile, n = Math.abs(Math.sin(seed + row * 12.9898 + col * 78.233) * 43758.5453) % 1;
     ctx.fillStyle = mark;
     if (n > .3) ctx.fillRect(x + 2, y, tile * 2 * (.35 + n * .5), .62);
     if (n < .75) ctx.fillRect(x, y + 2, .62, tile * (.3 + n * .7));

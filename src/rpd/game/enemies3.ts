@@ -1,6 +1,6 @@
 /** World 3 enemies, the Shattered Relay. Three or four archetypes each, as written in the World 3 addendum. */
 import { FX } from './data';
-import { LEFT, RIGHT, FLOOR, ball, clamp, dist, fx, knock, later, live, setBall, sockets, type Foe, type Game } from './core';
+import { LEFT, RIGHT, TOP, FLOOR, ball, clamp, dist, fx, knock, later, live, setBall, sockets, type Foe, type Game } from './core';
 import { ARMOR } from './armor';
 import { aimed, blink, dash, decoy, field, heal, laneEnd, mites, nudge, pick, plate, plates, ring, sling, suck, tether, trail, type Brain, type Ctx } from './moves';
 import { adds, alive, allies, around, beam, bond, flipped, leash, towards, ward } from './relay';
@@ -8,7 +8,7 @@ import { adds, alive, allies, around, beam, bond, flipped, leash, towards, ward 
 export const drift = ({ g, f }: Ctx, dt: number, w = .13, h = .05) => {
   if (f.dashes.length) return;
   f.mem.t = (f.mem.t ?? f.phase) + dt;
-  f.x = clamp(f.x + Math.cos(f.mem.t * 1.4) * w * 1.4 * dt, LEFT + .05, RIGHT - .05); f.y = clamp(f.y + Math.cos(f.mem.t * 2.8) * h * 2.8 * dt, .12, FLOOR);
+  f.x = clamp(f.x + Math.cos(f.mem.t * 1.4) * w * 1.4 * dt, LEFT + .05, RIGHT - .05); f.y = clamp(f.y + Math.cos(f.mem.t * 2.8) * h * 2.8 * dt, TOP + .035, FLOOR);
   if ((f.mem.dust = (f.mem.dust ?? 0) - dt) <= 0) { f.mem.dust = .3; fx(g, f.x, f.y, FX.hover, .03, .35); }
 };
 const farSocket = (g: Game, f: Foe) => { const far = sockets(g).filter(s => dist(s, f) > .3); return pick(g, far.length ? far : sockets(g)); };

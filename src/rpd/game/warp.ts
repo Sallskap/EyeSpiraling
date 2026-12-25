@@ -4,7 +4,9 @@ import { LEFT, RIGHT, TOP, FLOOR, ball, clamp, dist, dragBall, fx, later, live, 
 import { speedOf, type Ctx } from './moves';
 import { alive } from './relay';
 import { DOWN } from './gravity';
-import { alongWall, wallAt } from './shape';
+import { alongWall, isTall, wallAt } from './shape';
+/** A long course has about three times the wall, so anything running along it covers a smaller share at a time. */
+const share = (g: Game) => isTall(g.shape) ? .36 : 1;
 import { grip } from './balls';
 
 /* ------------------------------------------------------ Graviton */
@@ -14,7 +16,7 @@ export function tilt(g: Game, at: Point, r: number, angle: number, life = 2.5, f
 }
 /** The whole board leans, after a warning. */
 export function lean({ g, f }: Ctx, angle: number, life = 2.2, tele = .9): void {
-  for (let i = 0; i < 5; i++) fx(g, .3 + i * .22 + Math.cos(angle) * .03, .34 + Math.sin(angle) * .03, FX.arrow, .07, tele);
+  for (let i = 0; i < 5; i++) fx(g, .3 + i * .22 + Math.cos(angle) * .03, (isTall(g.shape) ? live(g) ? ball(g).y - .1 : f.y : .34) + Math.sin(angle) * .03, FX.arrow, .07, tele);
   fx(g, f.x, f.y, FX.suction, .14, tele);
   later(g, tele, () => { if (alive(g, f)) g.tilt = { angle, until: g.time + life }; });
 }
@@ -53,7 +55,7 @@ export function railSpark(c: Ctx, o: RailOpts = {}): void {
   for (const way of o.both ? [1, -1] : [o.way ?? 1]) {
     let k = start;
     const at = alongWall(g.shape, k);
-    shoot(g.bullets, { from: f, x: at.x, y: at.y, vx: 0, vy: 0, icon: o.icon ?? FX.zap, r: .02, life: o.life ?? 2.4, onTick: (s: Shot, dt: number) => { k += way * speed * dt * .5; if (k <= 0 || k >= 1) { s.life = 0; return; } const p = alongWall(g.shape, k); s.x = p.x; s.y = p.y; } });
+    shoot(g.bullets, { from: f, x: at.x, y: at.y, vx: 0, vy: 0, icon: o.icon ?? FX.zap, r: .02, life: o.life ?? 2.4, onTick: (s: Shot, dt: number) => { k += way * speed * dt * .5 * share(g); if (k <= 0 || k >= 1) { s.life = 0; return; } const p = alongWall(g.shape, k); s.x = p.x; s.y = p.y; } });
   }
 }
 /** A jagged arc to a spot: a thin warning line, then the zap. */
@@ -104,7 +106,7 @@ export function infect({ g, f }: Ctx, secs = 6, near?: Point): boolean {
 export function crawl({ g, f }: Ctx, dt: number, speed: number, pad = .06): void {
   if (f.dashes.length) return;
   f.mem.k ??= wallAt(g.shape, f); f.mem.way ??= f.phase > 3 ? 1 : -1;
-  f.mem.k += f.mem.way * speed * dt * .5;
+  f.mem.k += f.mem.way * speed * dt * .5 * share(g);
   if (f.mem.k < .04 || f.mem.k > .96) { f.mem.way *= -1; f.mem.k = clamp(f.mem.k, .04, .96); }
   const to = alongWall(g.shape, f.mem.k, pad);
   f.x += (to.x - f.x) * Math.min(1, dt * 6); f.y += (to.y - f.y) * Math.min(1, dt * 6); f.vx = f.vy = 0;

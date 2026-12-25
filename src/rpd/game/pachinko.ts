@@ -5,6 +5,7 @@ import { LEFT, RIGHT } from './data';
 import { ball, setBall, type Game } from './core';
 import { addPart, releaseCatch, syncParts, updateParts } from './parts';
 import { choosePath } from './rooms';
+import { fitRoom } from './course';
 
 export interface Pachinko { state: 'aim' | 'drop' | 'done'; x: number; t: number; lane: number; slow: number; age: number }
 /** Below this line the ball has picked its lane. */
@@ -16,6 +17,7 @@ export function openPachinko(g: Game): void {
   board.floors[1].splice(0);
   g.table = new PinballWidget(50_000, board, g.rng);
   Object.assign(g, { parts: [], build: {}, mounts: new Set(), ready: true, caught: undefined, pieces: [], cue: undefined, carry: undefined, chess: undefined, supply: {}, foes: [], bullets: [], shots: [], zones: [] });
+  g.shape = 'square'; g.sections = g.tilt = undefined; fitRoom(g);
   g.pachinko = { state: 'aim', x: .735, t: g.rng.next() * 6, lane: 0, slow: 0, age: 0 };
   // Staggered rows. Every peg is a permanent socket; about half are filled with stoppers.
   const pegs: { x: number; y: number }[] = [];

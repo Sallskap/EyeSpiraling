@@ -17,13 +17,14 @@ import { FX, type CharacterId, type FoeDef, type World } from './data';
 import type { Shape } from './shape';
 import type { Section } from './gravity';
 import type { Cache, Relic } from './goals';
+import type { Gate, Wave } from './course';
 
 export { LEFT, RIGHT, TOP, FLOOR } from './data';
 export { ARMOR, type Armor } from './armor';
 export const MAX_HEARTS = 3, SHATTER_HITS = 3, LEVELS = 8;
 
 export type Point = { x: number; y: number };
-export interface Dash { x: number; y: number; t: number; speed?: number; trail?: 'slow' | 'burn' | 'static'; wire?: Point; graze?: boolean; done?: () => void }
+export interface Dash { x: number; y: number; t: number; speed?: number; trail?: 'slow' | 'burn' | 'static'; wire?: Point; graze?: boolean; /** May leave the floor it is on. */ far?: boolean; done?: () => void }
 export interface Foe {
   def: FoeDef; x: number; y: number; vx: number; vy: number; hp: number; maxHp: number; boss: boolean; decoy?: boolean; mite?: boolean; splits: number;
   timer: number; turn: number; hitAt: number; lastHit: number; dashes: Dash[]; pull: number; sling?: () => void; hidden: number; frozen: number; stunned: number; vulnerable: number; tacks: number; phase: number;
@@ -85,7 +86,7 @@ export interface Game {
   /** The map, where you are on it, and which doors are open. */
   dungeon: Dungeon; here: Node; /** The map side that is up on screen: the way you last walked. */ facing: Way; depth: number; open: Dir[]; portal?: Point; wallAt: number;
   /** What this room asks for. */
-  goal?: Goal; /** Stretches of board that lean their own way, a lean over all of it, and what World 4's rooms leave lying about. */ sections?: Section[]; tilt?: { angle: number; until: number }; relic?: Relic; caches?: Cache[]; waves: number; trial?: TrialRule; clockLeft: number; failed: boolean; targets: Point[]; respawn: number; rush: number; rushed: number; onWin?: (g: Game) => void; billiards: Billiard[];
+  goal?: Goal; /** Stretches of board that lean their own way, a lean over all of it, and what World 4's rooms leave lying about. */ sections?: Section[]; tilt?: { angle: number; until: number }; relic?: Relic; caches?: Cache[]; /** World 5's courses: hoops, the wave behind you, whether gates are checkpoints, and until when the small flippers are held down. */ gates?: Gate[]; wave?: Wave; relay?: boolean; jammed?: number; waves: number; trial?: TrialRule; clockLeft: number; failed: boolean; targets: Point[]; respawn: number; rush: number; rushed: number; onWin?: (g: Game) => void; billiards: Billiard[];
   rewards: Reward[]; picks: number; reroll?: (g: Game) => void; /** A wager taken in this room: the run just before it, and what was picked. */ challenge?: { before: string; label: string };
   dialog?: Dialog; wares: Ware[]; npcs: Npc[]; rerolls: number; gear: Gear[]; pot: number; forged: number;
   /** Permanent marks: Dagon's core, and Hearts traded away. */

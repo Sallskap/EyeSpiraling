@@ -12,10 +12,12 @@ export const MAX_CHARGES = { randall: 3, chester: 2, paul: 2 } as const;
 export const moreMoves = (g: Game) => g.character === 'randall' ? { sockets: Math.ceil(g.ballTier / 2), hexes: Math.floor(g.ballTier / 2) } : { sockets: 0, hexes: 0 };
 export const mostCharges = (g: Game) => MAX_CHARGES[g.character] + skill(g, 'charge') + moreMoves(g).sockets;
 export const mostHexes = (g: Game) => 3 + skill(g, 'hands') + moreMoves(g).hexes;
-export const COLS = 8, ROWS = 6;
-export const CELL_W = (RIGHT - LEFT) / COLS, CELL_H = (.68 - TOP) / ROWS;
-export const cellCenter = (col: number, row: number): Point => ({ x: LEFT + (col + .5) * CELL_W, y: TOP + (row + .5) * CELL_H });
-const cellAt = (p: Point) => ({ col: clamp(Math.floor((p.x - LEFT) / CELL_W), 0, COLS - 1), row: clamp(Math.floor((p.y - TOP) / CELL_H), 0, ROWS - 1) });
+export const COLS = 8;
+/** Six rows on a normal board, more on a long course. */
+export const rows = () => Math.max(6, Math.round((.68 - TOP) / .0992));
+export const CELL_W = (RIGHT - LEFT) / COLS, cellH = () => (.68 - TOP) / rows();
+export const cellCenter = (col: number, row: number): Point => ({ x: LEFT + (col + .5) * CELL_W, y: TOP + (row + .5) * cellH() });
+const cellAt = (p: Point) => ({ col: clamp(Math.floor((p.x - LEFT) / CELL_W), 0, COLS - 1), row: clamp(Math.floor((p.y - TOP) / cellH()), 0, rows() - 1) });
 const damage = (g: Game) => ABILITY_DAMAGE[Math.min(5, g.ballTier)] * (1 + .15 * skill(g, 'gambit') + .25 * skill(g, 'spirit'));
 
 export const PIECE_ODDS: readonly [PieceKind, number][] = [['rook', 26], ['bishop', 26], ['pawn', 20.5], ['knight', 17], ['queen', 8], ['king', 2.5]];
@@ -28,15 +30,15 @@ export function randomPiece(g: Game): PieceKind {
 }
 
 const pawnCaptures = (g: Game, p: ChessPiece): Point[] => [-1, 1].map(dx => ({ x: p.col + dx, y: p.row + p.dir }))
-  .filter(c => c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS)
+  .filter(c => c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < rows())
   .map(c => cellCenter(c.x, c.y)).filter(at => inside(g.shape, at))
   .filter(at => hazards(g).some(h => dist(h, at) < CELL_W / 2) || g.pieces.some(o => o !== p && dist(o, at) < CELL_W / 2) || placedParts(g).some(q => dist({ x: q.x * 1.5, y: q.y }, at) < CELL_W / 2));
 
 /** Legal destination squares, as cell centres. */
 export function chessMoves(g: Game, p: ChessPiece, from: { col: number; row: number } = p): Point[] {
   const out: Point[] = [];
-  const add = (col: number, row: number) => { if (col >= 0 && col < COLS && row >= 0 && row < ROWS && (col !== from.col || row !== from.row) && inside(g.shape, cellCenter(col, row))) out.push(cellCenter(col, row)); };
-  const ray = (dx: number, dy: number) => { for (let i = 1; i < 8; i++) add(from.col + dx * i, from.row + dy * i); };
+  const add = (col: number, row: number) => { if (col >= 0 && col < COLS && row >= 0 && row < rows() && (col !== from.col || row !== from.row) && inside(g.shape, cellCenter(col, row))) out.push(cellCenter(col, row)); };
+  const ray = (dx: number, dy: number) => { for (let i = 1; i < 24; i++) add(from.col + dx * i, from.row + dy * i); };
   if (p.kind === 'rook' || p.kind === 'queen') { ray(1, 0); ray(-1, 0); ray(0, 1); ray(0, -1); }
   if (p.kind === 'bishop' || p.kind === 'queen') { ray(1, 1); ray(-1, 1); ray(1, -1); ray(-1, -1); }
   if (p.kind === 'knight') for (const [dx, dy] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) add(from.col + dx, from.row + dy);
@@ -105,7 +107,7 @@ function moveNow(g: Game, p: ChessPiece, to: Point, path: Point[]): void {
     const diagonal = Math.abs(dx) > .01;
     burst(g, to, .08, .5, .35);
     if (diagonal) captures(g, p, to);
-    else if (p.row === (p.dir < 0 ? 0 : ROWS - 1)) { const kinds: PieceKind[] = ['rook', 'bishop', 'knight', 'queen']; p.kind = kinds[Math.floor(g.rng.next() * 4)]; fx(g, p.x, p.y, FX.flash, .16); }
+    else if (p.row === (p.dir < 0 ? 0 : rows() - 1)) { const kinds: PieceKind[] = ['rook', 'bishop', 'knight', 'queen']; p.kind = kinds[Math.floor(g.rng.next() * 4)]; fx(g, p.x, p.y, FX.flash, .16); }
   }
 }
 
@@ -196,8 +198,8 @@ export function abilityDown(g: Game, at: Point): void {
     const cell = cellAt(at), kind = randomPiece(g);
     let dir = 0;
     if (kind === 'pawn') {
-      const bottom = cell.row >= ROWS / 2;
-      cell.row = bottom ? Math.max(cell.row, ROWS - 2) : Math.min(cell.row, 1);
+      const bottom = cell.row >= rows() / 2;
+      cell.row = bottom ? Math.max(cell.row, rows() - 2) : Math.min(cell.row, 1);
       dir = bottom ? -1 : 1;
     }
     const piece: ChessPiece = { kind, ...cell, ...cellCenter(cell.col, cell.row), dir, invulnerable: guard(g), taps: 0, queue: [], wait: 0 };

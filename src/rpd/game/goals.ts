@@ -3,7 +3,7 @@ import { FX } from './data';
 import { LEFT, RIGHT, TOP, ball, clamp, dist, fx, live, setBall, type Game, type Point } from './core';
 import { DOWN, columns, sideways } from './gravity';
 import { rollDrop, spill } from './drops';
-import { confine, inside, rebound } from './shape';
+import { bendsOf, confine, deckOf, decksOf, inside, isTall, rebound } from './shape';
 
 /** A fragile orb to herd home. */
 export interface Relic extends Point { vx: number; vy: number; hits: number; home: Point; pocket: Point; at: number }
@@ -15,8 +15,8 @@ export const RELIC_HITS = 3;
 export function spread(g: Game, n: number, gap = .18, ok: (p: Point) => boolean = () => true): Point[] {
   const out: Point[] = [];
   for (let near = gap; out.length < n && near > .08; near -= .015) for (let i = 0; i < 120 && out.length < n; i++) {
-    const p = { x: .24 + g.rng.next() * .99, y: .14 + g.rng.next() * .44 };
-    if (inside(g.shape, p, .055) && ok(p) && out.every(o => dist(o, p) > near) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .065)) out.push(p);
+    const p = { x: .24 + g.rng.next() * .99, y: TOP + .055 + g.rng.next() * (.525 - TOP) };
+    if (inside(g.shape, p, .055) && bendsOf(g.shape).every(b => dist(b, p) > .17) && ok(p) && out.every(o => dist(o, p) > near) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .065)) out.push(p);
   }
   return out;
 }
@@ -30,8 +30,10 @@ export function switches(g: Game): Point[] {
   return at.filter(Boolean);
 }
 export function relic(g: Game): void {
-  const [home] = spread(g, 1, .2, p => p.y < .3), far = spread(g, 12, .1, p => dist(p, home ?? { x: .7, y: .2 }) > .4).sort((a, b) => dist(b, home) - dist(a, home));
-  const from = home ?? { x: .735, y: .2 }, pocket = far[0] ?? { x: from.x < .735 ? 1.1 : .37, y: .4 };
+  // On a course it starts at the top, and its pocket is at the very bottom.
+  const tall = isTall(g.shape), low = decksOf(g.shape).length - 1;
+  const [home] = spread(g, 1, .2, p => tall ? deckOf(g.shape, p) === 0 : p.y < .3), far = spread(g, 12, .1, p => (!tall || deckOf(g.shape, p) === low && p.y < .42) && dist(p, home ?? { x: .7, y: .2 }) > .4).sort((a, b) => dist(b, home) - dist(a, home));
+  const from = home ?? { x: .735, y: decksOf(g.shape)[0].y }, pocket = far[0] ?? { x: from.x < .735 ? 1.1 : .37, y: .4 };
   g.relic = { ...from, vx: 0, vy: 0, hits: RELIC_HITS, home: { ...from }, pocket, at: 0 };
 }
 export function corrupt(g: Game, n: number): number {
@@ -43,6 +45,12 @@ export function corrupt(g: Game, n: number): number {
 }
 /** A wall down the middle with something waiting on each side. */
 export function split(g: Game): void {
+  if (isTall(g.shape)) {
+    // Twin bends: one cache waits down each side of the middle floor.
+    const y = decksOf(g.shape)[1].y - .02, first = g.rng.next() < .5;
+    g.caches = [{ x: .23, y, kind: first ? 'souls' : 'loot' }, { x: 1.24, y, kind: first ? 'loot' : 'souls' }];
+    return;
+  }
   for (const y of [.2, .36, .5]) g.walls.push({ x1: .735, y1: y - .07, x2: .735, y2: y + .07, hits: 99, life: 1e9, at: 0, ox: .735, oy: y, len: .14, angle: DOWN, spin: 0, tag: 'rail', icon: FX.plate });
   g.walls = g.walls.filter(w => inside(g.shape, { x: w.ox, y: w.oy }, .02));
   const side = (left: boolean) => spread(g, 1, .2, p => p.y < .34 && (left ? p.x < .55 : p.x > .92))[0];

@@ -60,6 +60,8 @@ export class PinballWidget implements IMinigameDrain {
   private soulRemainder = 0;
   private cooldownMs = 0;
   private heartLosses = 0;
+  /** Randall's long courses reach far above the usual ceiling, and look after stuck balls themselves. */
+  topWall?: number;
   ball: PinballBall = { x: PINBALL_GEOMETRY.launcherX, y: PINBALL_GEOMETRY.launcherStartY, vx: 0, vy: -LAUNCHER_RISE_SPEED, radius: BALL_RADIUS, angle: 0, spin: 0, ax: 0, ay: 1.05 };
   leftFlipper = false;
   rightFlipper = false;
@@ -216,7 +218,7 @@ export class PinballWidget implements IMinigameDrain {
   }
 
   private updateStuckBallWatchdog(deltaMs: number, before: { x: number; y: number }): void {
-    if (this.ballMode !== 'PLAYFIELD' || this.cooldownMs > 0 || !this.isActive) {
+    if (this.ballMode !== 'PLAYFIELD' || this.cooldownMs > 0 || !this.isActive || this.topWall !== undefined) {
       this.resetStuckTracking();
       return;
     }
@@ -345,7 +347,7 @@ export class PinballWidget implements IMinigameDrain {
 
   private resolveOuterWalls(): void {
     const left = PINBALL_GEOMETRY.leftWall, right = PINBALL_GEOMETRY.rightWall;
-    const top = PINBALL_GEOMETRY.topWall, lower = PINBALL_GEOMETRY.lowerWallY;
+    const top = this.topWall ?? PINBALL_GEOMETRY.topWall, lower = PINBALL_GEOMETRY.lowerWallY;
     if (this.ball.y < lower) {
       resolveStaticSegment(this.ball, left, top, right, top);
       resolveStaticSegment(this.ball, left, top, left, lower);

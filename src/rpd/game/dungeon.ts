@@ -12,7 +12,7 @@ export const turn = (way: Way, quarters: number): Way => WAYS[(WAYS.indexOf(way)
 export const opposite = (way: Way) => turn(way, 2);
 /** Whichever way you walked in is up. So a wall on screen is this side of the map. */
 export const wayOf = (facing: Way, dir: Dir): Way => turn(facing, dir === 'left' ? -1 : dir === 'right' ? 1 : 0);
-export type RoomKind = 'calm' | 'objective' | 'trial' | 'gauntlet' | 'trap' | 'treasure' | 'shop' | 'forge' | 'alchemy' | 'game' | 'event' | 'campfire' | 'boss' | 'hidden' | 'greedy' | 'drift' | 'split' | 'overload';
+export type RoomKind = 'calm' | 'objective' | 'trial' | 'gauntlet' | 'trap' | 'treasure' | 'shop' | 'forge' | 'alchemy' | 'game' | 'event' | 'campfire' | 'boss' | 'hidden' | 'greedy' | 'drift' | 'split' | 'overload' | 'relay' | 'chase';
 export const KIND: Record<RoomKind, { name: string; icon: string; safe: boolean }> = {
   calm: { name: 'Calm Room', icon: '1F3E0', safe: true }, objective: { name: 'Objective Room', icon: '2694', safe: false }, trial: { name: 'Trial Room', icon: '2696', safe: false },
   gauntlet: { name: 'Gauntlet', icon: '1F30A', safe: false }, trap: { name: 'Trap Room', icon: '1FAA4', safe: false }, treasure: { name: 'Treasure Room', icon: '1F381', safe: true },
@@ -20,6 +20,7 @@ export const KIND: Record<RoomKind, { name: string; icon: string; safe: boolean 
   game: { name: 'Game Room', icon: '1F3B1', safe: false }, event: { name: 'Event Room', icon: '2753', safe: true }, campfire: { name: 'Campfire', icon: '1F525', safe: true },
   boss: { name: 'Boss Room', icon: '1F480', safe: false }, hidden: { name: 'Hidden Room', icon: '1F5DD', safe: true }, greedy: { name: 'Greedy Path', icon: '1F7E1', safe: true },
   drift: { name: 'Drift Room', icon: '1F9ED', safe: false }, split: { name: 'Split-Path Room', icon: '1F500', safe: false }, overload: { name: 'Overload Room', icon: '1F50B', safe: false },
+  relay: { name: 'Relay Course', icon: '1F3C1', safe: false }, chase: { name: 'Chase Room', icon: '1F30A', safe: false },
 };
 export const HIDDEN = ['Vault', 'Rush Room', 'Infini Forge', 'Time Capsule', 'Black Market', 'Mirror Gallery', 'Sanctum of the Dice'] as const;
 export type HiddenRoom = typeof HIDDEN[number];
@@ -47,7 +48,7 @@ const shuffle = <T>(rng: ISeededRng, list: T[]): T[] => { for (let i = list.leng
 /** Every map has one of each of these; the rest are drawn by weight. */
 const SURE: RoomKind[] = ['shop', 'forge', 'alchemy', 'campfire', 'treasure', 'event'];
 const DRAW: [RoomKind, number][] = [['objective', 44], ['trial', 8], ['gauntlet', 8], ['trap', 9], ['event', 9], ['campfire', 6], ['treasure', 5], ['game', 6], ['shop', 5]];
-const SPECIAL: Record<number, RoomKind[] | undefined> = { 4: ['drift', 'split', 'overload'] };
+const SPECIAL: Record<number, RoomKind[] | undefined> = { 4: ['drift', 'split', 'overload'], 5: ['relay', 'chase', 'split', 'overload'] };
 function dealKinds(rng: ISeededRng, n: number): RoomKind[] {
   const total = DRAW.reduce((s, d) => s + d[1], 0), list: RoomKind[] = [...SURE];
   // At least a third of a map is plain fights.

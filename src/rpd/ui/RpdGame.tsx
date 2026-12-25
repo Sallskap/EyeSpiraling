@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { REPAIR_PRICE } from '../game/rooms';
+import { REPAIR_PRICE, type Goal } from '../game/rooms';
 import { ALL_ICONS, BALLS, CHARACTERS, FX, SIDE_WEAPONS, TIERS, type CharacterId, type World } from '../game/data';
 import { CHARMS, HEXES, PART_ICONS, at, canTurn, partSpec, socketsText, buildDown, buildMove, buildUp, building, choosePart, dragging, removeSocket, ringAct, ringNow, stockOf, type RingAction } from '../game/parts';
 import { LEVELS, STEP, bossesOf, campfire, choosePath, chooseReward, enterRoom, skipReward, fire, maxHearts, pressClock, shatterLimit, pressLaunch, slotDef, startGame, step, weaponSummary, type Game } from '../game/engine';
@@ -8,7 +8,7 @@ import { flavor } from '../game/flavor';
 import { ACTIVES, CONSUMABLES, PASSIVES, activeText, activeTier, readiness, useActive } from '../game/items';
 import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
 import { saveRun, takeRun } from '../game/resume';
-import { doorAt, doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
+import { doorAt, doorState, exitAt, pokeDoor, travel, type CampPick } from '../game/rooms';
 import { CHESS_ICONS } from '../game/gamerooms';
 import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, plainly, rewardLabel, speech, told, type InfoTab } from './overlays';
 import { skillItems, quitItems, settingItems } from './menus';
@@ -16,6 +16,7 @@ import { SKILLS, loadProfile, payThreshold, saveProfile, type Profile } from '..
 import { abilityDown, abilityMove, abilityUp } from '../game/abilities';
 import { ballHud } from '../game/balls';
 import { drawBoard, W, H, S } from './draw';
+import { camera, canScroll, follow, pointAt, scroll, scrolls } from './camera';
 import { BOARD, VW, VH, paint, wrap, type Item } from './screens';
 import { crush, look, pixelSize, say } from './pixel';
 import { chips, drawAbility, drawActive, drawBallGauge, drawChip, drawWeapon, weaponGauge } from './timers';
@@ -74,7 +75,8 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     for (const code of [...ALL_ICONS, ...PART_ICONS, ...STATUS_ICONS, ...EXTRA_ICONS]) { const image = new Image(); image.src = src(code); images.current.set(code, image); }
     let frame = 0, last = performance.now(), owed = 0, hud = 0;
     const loop = (now: number) => {
-      owed += Math.min(.1, (now - last) / 1000);
+      const passed = Math.min(.1, (now - last) / 1000);
+      owed += passed;
       last = now;
       const g = game.current;
       // Paul's cue aim slows time by 65% while he drags.
@@ -87,6 +89,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
         if (paid) { b.paid = 1; saveProfile(p); g.note = `${paid.goal} Souls in one run: +${paid.spirits} Spirits`; g.message = g.note; }
       }
       while (owed >= STEP) { if (g && !labOpen.current) step(g, g.cue ? STEP * .35 : STEP); owed -= STEP; }
+      if (g && !labOpen.current) follow(g, passed);
       const ctx = canvas.current?.getContext('2d', { willReadFrequently: true });
       if (ctx) {
         // Fit the backing canvas to whole blocks of the real screen.
@@ -106,10 +109,11 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       const g = game.current, k = event.key.toLowerCase(), down = event.type === 'keydown';
       if (g && down && !event.repeat && (k === 'm' || k === 'b' || k === 'i' || k === 'escape') && !g.dialog) { event.preventDefault(); setPanel(open => k === 'escape' || open ? undefined : k === 'm' ? 'map' : k === 'i' ? 'info' : 'bag'); return; }
       if (g && down && !labOpen.current && !g.dialog && ['1', '2', '3'].includes(k)) { useActive(g, Number(k) - 1); return; }
-      if (!g || labOpen.current || g.dialog || !['a', 'd', 'arrowleft', 'arrowright', ' ', 'e', 'q', 'f'].includes(k)) return;
+      if (!g || labOpen.current || g.dialog || !['a', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 's', ' ', 'e', 'q', 'f'].includes(k)) return;
       event.preventDefault(); event.stopPropagation();
       const side = k === 'a' || k === 'arrowleft' ? 'left' : k === 'd' || k === 'arrowright' ? 'right' : null;
       if (side) { if (down) g.table.pressFlipper(side); else g.table.releaseFlipper(side); return; }
+      if (['arrowup', 'arrowdown', 'w', 's'].includes(k)) { if (down) scroll(g, k === 'w' || k === 'arrowup' ? -.12 : .12); return; }
       if (!down || event.repeat || g.chess || g.carry) return;
       if (k === ' ') pressLaunch(g);
       if (g.caught) return;
@@ -149,7 +153,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     };
     const bosses = bossesOf(setup.world);
     const cycle = (v: number, d: number, n: number) => (v + d + n) % n;
-    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 4)) as World, boss: 0 }));
+    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 5)) as World, boss: 0 }));
     stepper(103, 'Level', String(setup.level), d => change({ level: 1 + cycle(setup.level - 1, d, LEVELS) }));
     stepper(202, 'Tier', setup.tier < 0 ? 'Earned' : TIERS[setup.tier], d => change({ tier: cycle(setup.tier + 1, d, TIERS.length + 1) - 1 }));
     stepper(301, 'Boss', bosses[setup.boss].name, d => change({ boss: cycle(setup.boss, d, bosses.length) }));
@@ -163,9 +167,12 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const who = CHARACTERS[g.character];
     add(73, 2, 255, 12, `World ${g.world}  Level ${g.level}/${LEVELS}  ${g.phase === 'paths' ? 'The way down' : g.here.hidden ?? KIND[g.here.kind].name}`, { size: 8 });
     if (g.goal && g.phase === 'fight' && !g.foes.some(f => f.boss)) {
-      const o = g.goal, count = o.heat !== undefined ? `Overload ${Math.round((o.full ?? 0) * 100)}%` : o.kind === 'relic' ? `${g.relic?.hits ?? 0} knocks left` : o.kind === 'kill' ? o.waves ? `Wave ${o.waves - g.waves} of ${o.waves}` : '' : o.kind === 'king' ? '' : o.kind === 'score' ? `${o.done}00 of ${o.need}00` : `${Math.floor(o.done)} of ${o.need}`;
-      add(73, 11.5, 255, 8, `${o.text}${count ? `: ${count}` : ''}${g.clockLeft > 0 ? `  ${Math.ceil(g.clockLeft)}s left` : ''}${g.failed ? '  (bonus lost)' : ''}`, { size: 6.5, color: g.failed ? '#ff9d8a' : '#ffe08a' });
+      const count = (o: Goal) => o.met ? 'done' : o.heat !== undefined ? `Overload ${Math.round((o.full ?? 0) * 100)}%` : o.kind === 'relic' ? `${g.relic?.hits ?? 0} knocks left` : o.kind === 'kill' ? o.waves ? `Wave ${o.waves - g.waves} of ${o.waves}` : '' : o.kind === 'king' ? '' : o.kind === 'score' ? `${o.done ? `${o.done}00` : 0} of ${o.need}00` : `${Math.floor(o.done)} of ${o.need}`, line = (o: Goal) => `${o.text}${count(o) ? `: ${count(o)}` : ''}`, also = g.goal.also;
+      if (also) [g.goal, also].forEach((o, i) => add(73 + i * 128, 11.5, 127, 8, line(o), { size: 5.5, color: o.met ? '#7ee07e' : '#ffe08a' }));
+      else add(73, 11.5, 255, 8, `${line(g.goal)}${g.clockLeft > 0 ? `  ${Math.ceil(g.clockLeft)}s left` : ''}${g.failed ? '  (bonus lost)' : ''}`, { size: 6.5, color: g.failed ? '#ff9d8a' : '#ffe08a' });
     }
+    // A long course can be looked over while the ball waits: wheel, W and S, or these.
+    for (const way of [-1, 1] as const) if (canScroll(g, way) && !g.dialog) add(BOARD.x + 236, way < 0 ? BOARD.y + 4 : BOARD.y + H - 20, 15, 15, '', { kind: 'button', label: way < 0 ? 'Look up' : 'Look down', hint: way < 0 ? 'Look up the course (W)' : 'Look down the course (S)', onPress: act(() => scroll(g, way * .5)), draw: (ctx, it) => { ctx.fillStyle = '#eed29b'; for (let r = 0; r < 4; r++) ctx.fillRect(it.x + it.w / 2 - 1 - r, it.y + it.h / 2 + (way < 0 ? r - 2 : 1 - r), 2 + r * 2, 1); } });
     // Left column: your condition.
     add(2, 16, 68, 9, 'Hearts');
     const hearts = Math.max(maxHearts(g), g.hearts), gap = Math.min(19, 60 / hearts);
@@ -220,8 +227,8 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       const pick = g.build.pick, sock = g.build.sock, art: Record<RingAction, string> = { flip: '2194', size: '2195', third: '1F517', remove: '1F5D1' }, words: Record<RingAction, string> = { flip: 'Flip', size: 'Size', third: 'Link a third', remove: 'Remove' };
       const ring: RingAction[] = pick ? ringNow(g) : sock ? ['remove'] : [];
       if (!g.build.drag?.moved && !g.build.drag?.turn && !g.carry) ring.forEach((action, i) => {
-        const o = at((pick ?? sock)!), angle = -Math.PI / 2 + (i - (ring.length - 1) / 2) * .5, down = o.y < .28 ? -1 : 1;
-        const x = Math.max(76, Math.min(312, BOARD.x + (o.x + Math.cos(angle) * .19) * S - 7)), y = BOARD.y + (o.y + Math.sin(angle) * .19 * down) * S - 7;
+        const o = at((pick ?? sock)!), angle = -Math.PI / 2 + (i - (ring.length - 1) / 2) * .5, cam = camera(g), down = o.y - cam < .28 ? -1 : 1;
+        const x = Math.max(76, Math.min(312, BOARD.x + (o.x + Math.cos(angle) * .19) * S - 7)), y = BOARD.y + (o.y - cam + Math.sin(angle) * .19 * down) * S - 7;
         add(x, y, 14, 14, '', { icon: art[action], kind: 'button', tint: '#cfd6dd', label: words[action], hint: words[action], onPress: act(() => { if (pick) ringAct(g, action); else { removeSocket(g, sock!); g.build = {}; } }) });
       });
     };
@@ -270,7 +277,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     if (g.phase === 'campfire') popup('Campfire: pick 2', ([['patch', 'Patch', 'Free. Mends 1 crack'], ['mend', `Full repair: ${REPAIR_PRICE} Souls`, g.souls < REPAIR_PRICE ? `You have ${g.souls} Souls` : 'Mends every crack'], ['rest', 'Rest and warm up', 'Next fight starts with a shield'], ['polish', 'Polish', 'Weapons 25% faster next fight'], ['burn', 'Burn', 'Newest consumable becomes Souls and mends 1 crack'], ['brew', 'Brew', 'Drink a random potion']] as const).map(([id, label, sub]) =>
       [[label, sub], () => { if (id === 'mend' && g.souls < REPAIR_PRICE) return; const next = camp.includes(id) ? camp.filter(c => c !== id) : [...camp, id]; if (next.length === 2) { campfire(g, next); setCamp([]); } else setCamp(next); }, camp.includes(id)]), true);
     // Doors double as buttons, so nobody is stuck behind a hard shot.
-    if (['calm', 'doors'].includes(g.phase)) DIRS.filter(d => doorState(g, d) === 'open').forEach(d => { const to = nodeOf(g.dungeon, exitAt(g, d)!), name = to.known ? KIND[to.kind].name : 'Unknown room'; const p = doorAt(g, d); add(g.shape === 'square' ? d === 'left' ? 103 : d === 'right' ? 266 : 178 : BOARD.x + p.x * S - (d === 'up' ? 20 : 12), g.shape === 'square' ? d === 'up' ? 38 : 86 : BOARD.y + p.y * S + (d === 'up' ? 8 : 9), d === 'up' ? 40 : 24, 7, name.replace(' Room', ''), { size: 5, color: '#7ee0c8', kind: 'text' }); });
+    if (['calm', 'doors'].includes(g.phase)) DIRS.filter(d => doorState(g, d) === 'open').forEach(d => { const to = nodeOf(g.dungeon, exitAt(g, d)!), name = to.known ? KIND[to.kind].name : 'Unknown room'; const p = doorAt(g, d); if (scrolls(g) && d === 'up' && camera(g) > p.y + .02) { add(BOARD.x + 95, BOARD.y + 5, 62, 11, `Up: ${name.replace(' Room', '')}`, { size: 5.5, color: '#7ee0c8', kind: 'button', hint: 'This door is up at the top of the course', onPress: act(() => travel(g, d)) }); return; } add(g.shape === 'square' ? d === 'left' ? 103 : d === 'right' ? 266 : 178 : BOARD.x + p.x * S - (d === 'up' ? 20 : 12), g.shape === 'square' ? d === 'up' ? 38 : 86 : Math.max(BOARD.y + 3, Math.min(BOARD.y + H - 12, BOARD.y + (p.y - camera(g)) * S + (d === 'up' ? 8 : 9))), d === 'up' ? 40 : 24, 7, name.replace(' Room', ''), { size: 5, color: '#7ee0c8', kind: 'text' }); });
     if (g.dialog) { list.length = 0; dialogItems(add, g, act, items.current[hover.current]?.label); }
     if (g.phase === 'won' || g.phase === 'lost') { if (!g.note) g.note = clue(`${g.level}-${g.room}-${g.score}`, g.phase === 'won' ? 'points and Souls' : 'crack in a Heart'); popup(g.phase === 'won' ? `World ${g.world} cleared` : 'Out of Hearts', [['New run', () => { game.current = null; }]]); }
   }
@@ -292,7 +299,9 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
 
   const point = (event: MouseEvent) => {
     const box = canvas.current!.getBoundingClientRect(), scale = box.width / VW;
-    return { x: ((event.clientX - box.left) / scale - BOARD.x) / S, y: ((event.clientY - box.top) / scale - BOARD.y) / S };
+    const at3 = { x: ((event.clientX - box.left) / scale - BOARD.x) / S, y: ((event.clientY - box.top) / scale - BOARD.y) / S };
+    pointAt(at3);
+    return { x: at3.x, y: at3.y + (g ? camera(g) : 0) };
   };
   const pointerDown = (e: PointerEvent) => {
     if (!g || panel || g.dialog) return;
@@ -315,7 +324,8 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   return <section class="rpd-screen" aria-label={g ? 'Dungeon run' : 'Character select'}>
     <div class="rpd-view">
       <canvas ref={canvas} width={VW} height={VH} aria-label="Pinball dungeon board"
-        onPointerDown={pointerDown} onPointerMove={e => { if (g) { abilityMove(g, point(e)); if (dragging(g)) buildMove(g, point(e), e.shiftKey); } }} onPointerUp={pointerUp} onPointerCancel={pointerUp} />
+        onPointerDown={pointerDown} onPointerMove={e => { if (g) { abilityMove(g, point(e)); if (dragging(g)) buildMove(g, point(e), e.shiftKey); } }} onPointerUp={pointerUp} onPointerCancel={pointerUp}
+        onWheel={e => { if (g && scrolls(g)) { e.preventDefault(); scroll(g, Math.sign(e.deltaY) * .16); } }} />
       {list.map((item, index) => (item.onPress || item.onDown) && <button type="button" key={index} class="rpd-hit"
         aria-label={item.label ?? item.lines[0]} aria-pressed={item.on}
         style={{ left: pct(item.x, VW), top: pct(item.y, VH), width: pct(item.w, VW), height: pct(item.h, VH) }}
