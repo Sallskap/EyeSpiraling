@@ -2,7 +2,7 @@
 import { SIDE_WEAPONS, BALLS, BALL_DAMAGE, TIERS } from '../game/data';
 import { KIND, WAYS, nodeOf, type Node } from '../game/dungeon';
 import { slotDef, weaponSummary, type Game, type Reward } from '../game/engine';
-import { ACTIVES, PASSIVES, consumable, lootInfo, pas, passiveCounts, passiveTier, tabInfo, take, up, useConsumable } from '../game/items';
+import { ACTIVES, PASSIVES, consumable, lootInfo, pas, passiveCounts, passiveTier, tabInfo, take, ranks, toNext, up, useConsumable } from '../game/items';
 import { RUN_MODS, mod, activeMods, tagDef, type Bundle, type Path } from '../game/mods';
 import { STATUSES } from '../game/status';
 import { TRIAL_TEXT, riftLeft } from '../game/rooms';
@@ -130,6 +130,11 @@ export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void
     add(64, 152 - h, 272, 9, `${bundle.name}, ${TIERS[bundle.tier]}`, { size: 7, kind: 'text', color: '#ffe08a' });
     add(64, 162 - h, 272, enchants.length * 7.5, enchants, { size: 6, kind: 'text', color: '#9fd6a8' });
     add(64, 162 - h + enchants.length * 7.5, 272, verse.length * 7.5, verse, { size: 6, kind: 'text', color: '#b9a8ff', wash: true });
+  } else if (hint && hint.length > 72) {
+    // Long tooltips get their own panel, so the letters never shrink.
+    const lines = wrap(hint, 72), h = 6 + lines.length * 7.6;
+    add(60, 150 - h, 280, h, '', { kind: 'panel' });
+    add(64, 153 - h, 272, lines.length * 7.6, lines, { size: 6, kind: 'text' });
   } else add(60, 141, 280, 9, hint ?? (chosen ? `${tabInfo(chosen.key).name}. ${tabInfo(chosen.key).text}` : g.tab.length ? 'Click something to use it' : 'Empty. Clear rooms, open treasure or visit a shop'), { size: 6 });
   add(60, 151, 280, 8, g.gear.length ? `Equipment Tab ${g.gear.length}/10` : 'Equipment Tab empty. Weapons, balls and bundles you find wait here', { size: 5.5, kind: 'text' });
   g.gear.forEach((it, i) => { const d = dropInfo(it, g); add(92 + i * 21.5, 160, 20, 13, '', { icon: d.icon, tint: '#c9b9a0', kind: 'button', label: `${gearName(it)}, slot ${i + 1}`, hint: `${gearName(it)}. ${TIERS[d.tier]}. ${d.text}`, onPress: () => undefined }); });
@@ -138,7 +143,7 @@ export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void
   const own = PASSIVES.filter(p => pas(g, p.key)), counts = passiveCounts(g);
   const counting = (key: string) => { const c = counts.find(o => o.key === key); return !c ? '' : c.of > 1 ? ` ${c.done} of ${c.of} ${c.text}` : ` ${c.text[0].toUpperCase()}${c.text.slice(1)}`; };
   add(60, 175, 280, 8, own.length ? 'Passive items' : 'No passive items yet', { size: 6 });
-  own.slice(0, 26).forEach((p, i) => { add(60 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 20, 17, '', { icon: p.icon, tint: '#a9bccb', kind: 'button', label: p.name, hint: `${p.name} x${pas(g, p.key)}, ${TIERS[passiveTier(g, p.key)]}. ${p.text}${up(g, p.key) && p.up ? `. ${p.up}` : ''}. "${flavor(p.key)}"${counting(p.key)}`, draw: (ctx, it) => { const c = counts.find(o => o.key === p.key); if (c) bar(ctx, it.x + 1, it.y + it.h - 4.4, it.w - 2, 3.4, c.done / c.of, { steps: c.of }); }, onPress: () => undefined }); add(70 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 12, 7, String(pas(g, p.key)), { size: 6, color: '#0d121b', kind: 'text' }); });
+  own.slice(0, 26).forEach((p, i) => { add(60 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 20, 17, '', { icon: p.icon, tint: '#a9bccb', kind: 'button', label: p.name, hint: `${p.name} x${pas(g, p.key)}, ${TIERS[passiveTier(g, p.key)]}. ${p.text}${up(g, p.key) && p.up ? `. Perk${ranks(g, p.key) > 1 ? `, grown ${ranks(g, p.key)} tiers` : ''}: ${p.up}` : ''}.${toNext(g, p.key) ? ` ${toNext(g, p.key)} more to reach ${TIERS[passiveTier(g, p.key) + 1]}.` : ''} "${flavor(p.key)}"${counting(p.key)}`, draw: (ctx, it) => { const c = counts.find(o => o.key === p.key); if (c) bar(ctx, it.x + 1, it.y + it.h - 4.4, it.w - 2, 3.4, c.done / c.of, { steps: c.of }); }, onPress: () => undefined }); add(70 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 12, 7, String(pas(g, p.key)), { size: 6, color: '#0d121b', kind: 'text' }); });
   add(150, 230, 100, 17, 'Close', { kind: 'button', onPress: close });
 }
 

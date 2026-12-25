@@ -2,7 +2,7 @@
 import type { ISeededRng } from '../../core/Rng';
 import { RPD_TYPES, type RpdType } from '../data/registry';
 import type { Dungeon, Size } from './dungeon';
-import { itemBlock, itemRate, itemScore, pas, up } from './items';
+import { itemBlock, itemRate, itemScore, pas, ranks } from './items';
 import { bossSpiritPayout } from '../runtime/rules';
 import { BALLS, FX, WEAPON_DAMAGE } from './data';
 import { ball, blast, dist, fx, hurt, later, live, nearestFoe, setBall, type Foe, type Game, type Point, type Shot } from './core';
@@ -228,7 +228,7 @@ export const abilityRate = (g: Game) => 1 / Math.max(.3, 1 - .2 * mod(g, 'swift'
 export const chargeCap = (g: Game, base: number) => Math.max(1, base + net(g, 'reserves', 'drained'));
 export const heartCap = (g: Game, base: number) => mod(g, 'mercy') ? 1 : Math.max(1, base + net(g, 'heart', 'fracturedHeart'));
 export const shatterCap = (g: Game, base: number) => mod(g, 'glass') ? 1 : Math.max(1, base + net(g, 'tempered', 'brittle'));
-export const socketCap = (g: Game, base: number) => Math.max(1, base + (pas(g, 'rung') >= 3 ? 1 : 0) + (up(g, 'rung') ? 1 : 0) + skill(g, 'rack') + net(g, 'open', 'cramped') + 3 * mod(g, 'architect'));
+export const socketCap = (g: Game, base: number) => Math.max(1, base + (pas(g, 'rung') >= 3 ? 1 : 0) + ranks(g, 'rung') + skill(g, 'rack') + net(g, 'open', 'cramped') + 3 * mod(g, 'architect'));
 export const debuffTime = (g: Game) => Math.max(.2, 1 - .3 * mod(g, 'reach') + .4 * mod(g, 'fuse'));
 export const barSpeed = (g: Game) => Math.max(.3, 1 - .15 * mod(g, 'steady') + .2 * mod(g, 'jittery'));
 

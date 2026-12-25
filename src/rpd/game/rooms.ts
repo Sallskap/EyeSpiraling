@@ -13,7 +13,7 @@ import { GEAR_SLOTS, furnish, type Dialog } from './npcs';
 import { openPachinko } from './pachinko';
 import { rollDrop, spill, sweep } from './drops';
 import { skill } from './skills';
-import { give, itemSouls, lootInfo, pas, randomLoot, roomStart, roomWon, stash, up, type Loot } from './items';
+import { give, itemSouls, lootInfo, pas, randomLoot, ranks, roomStart, roomWon, stash, up, type Loot } from './items';
 import { phasing } from './balls';
 import { rackPool, setupChess } from './gamerooms';
 
@@ -245,7 +245,7 @@ function nextRush(g: Game): void {
 /* ------------------------------------------------------------ Payoff */
 export type Reward = { kind: 'ball' } | { kind: 'main' } | { kind: 'repair' } | { kind: 'side'; slot: number; id: number } | { kind: 'swap'; id: number } | { kind: 'bundle' } | { kind: 'loot'; loot: Exclude<Loot, { kind: 'bundle' }> };
 export function rollRewards(g: Game): void {
-  const rich = ['trial', 'gauntlet', 'boss'].includes(g.here.kind) && !g.failed, tier = Math.min(5, Math.floor(g.level / 3) + (rich ? 2 : 1) + (up(g, 'crate') ? 1 : 0)), list: Reward[] = [];
+  const rich = ['trial', 'gauntlet', 'boss'].includes(g.here.kind) && !g.failed, tier = Math.min(5, Math.floor(g.level / 3) + (rich ? 2 : 1) + ranks(g, 'crate')), list: Reward[] = [];
   const add = (r: Reward) => { if (!list.some(o => JSON.stringify(o) === JSON.stringify(r))) list.push(r); };
   if (rich || g.rng.next() < .3) add(g.rng.next() < .5 ? { kind: 'ball' } : { kind: 'main' });
   if (g.here.kind === 'boss') { add({ kind: 'ball' }); add({ kind: 'main' }); }

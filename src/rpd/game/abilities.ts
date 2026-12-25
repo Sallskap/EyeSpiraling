@@ -8,6 +8,10 @@ import { skill } from './skills';
 import { confine, inside } from './shape';
 
 export const MAX_CHARGES = { randall: 3, chester: 2, paul: 2 } as const;
+/** Chester's pieces and Paul's shots hit harder with the ball's tier. DM hits nothing, so each tier gives it one more move instead. */
+export const moreMoves = (g: Game) => g.character === 'randall' ? { sockets: Math.ceil(g.ballTier / 2), hexes: Math.floor(g.ballTier / 2) } : { sockets: 0, hexes: 0 };
+export const mostCharges = (g: Game) => MAX_CHARGES[g.character] + skill(g, 'charge') + moreMoves(g).sockets;
+export const mostHexes = (g: Game) => 3 + skill(g, 'hands') + moreMoves(g).hexes;
 export const COLS = 8, ROWS = 6;
 export const CELL_W = (RIGHT - LEFT) / COLS, CELL_H = (.68 - TOP) / ROWS;
 export const cellCenter = (col: number, row: number): Point => ({ x: LEFT + (col + .5) * CELL_W, y: TOP + (row + .5) * CELL_H });

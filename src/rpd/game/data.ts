@@ -117,7 +117,7 @@ export const BALLS: readonly BallDef[] = [
   ballDef('Attraction', '1F60D', 'Mind', 'Drifts toward Charms and loot, and Charms it reaches ring out into enemies. Longer reach and a harder ring every tier.'),
   ballDef('Repulsion', '1F92E', 'Blight', 'Steers clear of Hexes and bullets, and every bounce shoves enemies and shots back. A bigger shove every tier.'),
   ballDef('Magnet', '1F9F2', 'Arc', 'Pulls in loose Souls and loot, pushes loose Hexes and shots away, harder every tier. Ancient: Charms lean in, set Hexes lean out.'),
-  ballDef('Zippy', '26A1', 'Arc', 'FAST, SNAPPY AND HARD TO SLOW. EVERY TIER IT LIVES A LITTLE FURTHER AHEAD OF EVERYONE ELSE.'),
+  ballDef('Zippy', '26A1', 'Arc', 'Fast, snappy and hard to slow. Every tier it lives a little further ahead of everyone else.'),
   ballDef('Floaty', '1F388', 'Mind', 'Low gravity, long hang time, and it hits harder the longer it has been up. Lighter every tier.'),
   ballDef('Elastic', '1F3C0', 'Kinetic', 'Bouncier off everything, and never leaves a bounce tired. Livelier every tier.'),
   ballDef('Wildcard', '1F0CF', 'Mind', 'Chaos on a bounce. More of it, and luckier, every tier.'),

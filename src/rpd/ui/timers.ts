@@ -3,9 +3,8 @@ import { pixelRing, say } from './pixel';
 import { ACTIVES, CONSUMABLES, PASSIVES, passiveCounts, waiting } from '../game/items';
 import { hitsNeeded } from '../game/weapons';
 import { slotDef, type Game } from '../game/engine';
-import { MAX_CHARGES } from '../game/abilities';
+import { mostCharges, mostHexes } from '../game/abilities';
 import { RUN_MODS, chargeCap } from '../game/mods';
-import { skill } from '../game/skills';
 import { scaled } from '../game/core';
 import { ballGauge } from '../game/balls';
 
@@ -64,7 +63,7 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, g: Game, slot: number,
 
 /** The character ability: one square per charge, and the next one filling up when time brings it back. */
 export function drawAbility(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number, w: number, h: number): void {
-  const cap = chargeCap(g, MAX_CHARGES[g.character] + skill(g, 'charge')), next = g.character === 'paul' && g.charges < cap ? Math.min(1, g.recharge / scaled(10, g.ballTier)) : 0;
+  const cap = chargeCap(g, mostCharges(g)), next = g.character === 'paul' && g.charges < cap ? Math.min(1, g.recharge / scaled(10, g.ballTier)) : 0;
   const row = (name: string, have: number, most: number, at: number, part = 0) => {
     const step = Math.min(8, 34 / Math.max(most, have));
     say(ctx, name, x + 4, at + 2.5, 5, '#f5e8ca', 'left');
@@ -76,12 +75,12 @@ export function drawAbility(ctx: CanvasRenderingContext2D, g: Game, x: number, y
     }
   };
   const rest = g.abilityCooldown > 0 ? 1 - share(g, 'ability', g.abilityCooldown) : (share(g, 'ability', 0), 1);
-  if (g.character === 'randall') { row('Sockets', g.charges, cap, y + 12); row('Hexes', g.hexCharges, 3 + skill(g, 'hands'), y + 19); }
+  if (g.character === 'randall') { row('Sockets', g.charges, cap, y + 12); row('Hexes', g.hexCharges, mostHexes(g), y + 19); }
   else {
     row(g.character === 'paul' ? 'Shots' : 'Pieces', g.charges, cap, y + 12, next);
     if (next) say(ctx, `next in ${Math.max(1, Math.ceil(scaled(10, g.ballTier) * (1 - next)))}s`, x + w / 2, y + 23, 5, FILLING);
   }
-  if (g.character === 'randall' || !next) say(ctx, g.charges + (g.character === 'randall' ? g.hexCharges : 0) < cap + (g.character === 'randall' ? 3 + skill(g, 'hands') : 0) ? 'refills with a new ball' : 'full', x + w / 2, y + (g.character === 'randall' ? 29.5 : 23), 5, '#9a927f', 'center', w - 4);
+  if (g.character === 'randall' || !next) say(ctx, g.charges + (g.character === 'randall' ? g.hexCharges : 0) < cap + (g.character === 'randall' ? mostHexes(g) : 0) ? 'refills with a new ball' : 'full', x + w / 2, y + (g.character === 'randall' ? 29.5 : 23), 5, '#9a927f', 'center', w - 4);
   if (g.character !== 'randall') bar(ctx, x + 2, y + h - 5, w - 4, 3.4, rest, { name: 'ability' });
 }
 export function drawBallGauge(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number, w: number, h: number): void {

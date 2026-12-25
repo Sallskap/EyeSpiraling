@@ -13,20 +13,20 @@ interface Base { key: string; name: string; icon: string; tier: number; text: st
 
 /* ------------------------------------------------------------ Actives */
 export type Charge = 'time' | 'bounce' | 'flipper' | 'hit';
-export interface ActiveDef extends Base { charge: Charge; need: number; use: (g: Game) => string | false }
+export interface ActiveDef extends Base { charge: Charge; need: number; /** `k` is how many tiers it has gone up. */ use: (g: Game, k: number) => string | false }
 const A = (key: string, name: string, icon: string, tier: number, charge: Charge, need: number, text: string, use: ActiveDef['use']): ActiveDef => ({ key, name, icon, tier, charge, need, text, use });
 export const ACTIVES: readonly ActiveDef[] = [
-  A('wrench', 'Pocket Wrench', '1F527', 0, 'time', 12, 'Repairs 1 crack', g => { if (!g.cracks) return false; g.cracks--; return 'Mended a crack'; }),
-  A('gutter', 'Gutter Magnet', '1F9F2', 0, 'bounce', 6, 'Pulls loose Souls straight to the ball', g => { g.buff.vacuum = .8; return 'Pulling'; }),
-  A('brake', 'Panic Brake', '1F6D1', 0, 'time', 8, 'Freezes the ball 0.6s, then launches it up', g => { if (!live(g)) return false; g.buff.brake = .6; return 'Braking'; }),
-  A('surge', 'Flipper Surge', '1F504', 1, 'flipper', 5, '3s of 1.35x flipper hits that clear bullets', g => { g.buff.surge = 3; return 'Flippers surging'; }),
-  A('barrier', 'Bumper Barrier', '1F9F1', 1, 'time', 14, 'Guards the drain for 4s or 2 hits', g => { g.buff.barrier = 4; g.guard = 2; return 'Drain guarded'; }),
-  A('shotclock', 'Shot Clock', '1F3AF', 1, 'hit', 8, 'Enemy shots and hazards at half speed for 3s', g => { g.buff.slowmo = 3; return 'Shots slowed'; }),
-  A('pop', 'Socket Pop', '1F9E8', 2, 'bounce', 10, 'Shockwave that shoves enemies and sets off nearby Charms', g => { const b = ball(g); blast(g, b, .3, 14, 'Kinetic', FX.ring, .9); for (const p of g.parts.filter(q => q.spec.family === 'charm' && dist(at(q), b) < .3)) proc(g, p); g.shake = .2; return 'Pop'; }),
-  A('tape', 'Emergency Tape', '1F9EA', 2, 'time', 25, 'Repairs every crack, 1.5s of immunity', g => { g.cracks = 0; g.invulnerable = Math.max(g.invulnerable, 1.5); return 'Taped up'; }),
-  A('pocketwarp', 'Pocket Warp', '1F300', 2, 'bounce', 12, 'Teleports to the nearest Charm at full speed', g => { if (!live(g)) return false; const b = ball(g), to = g.parts.filter(p => p.spec.family === 'charm').map(at).filter(p => dist(p, b) > .12).sort((x, y) => dist(x, b) - dist(y, b))[0] ?? { x: .735, y: .35 }; fx(g, b.x, b.y, FX.suction, .12); setBall(g, { x: to.x, y: Math.max(TOP + .03, to.y - .06) }); return 'Warped'; }),
-  A('coil', 'Overclock Coil', '26A1', 3, 'time', 20, 'Resets every weapon cooldown', g => { g.cooldowns = [0, 0, 0]; return 'Weapons ready'; }),
-  A('scorevault', 'Score Vault', '1F48E', 4, 'hit', 15, 'Banks 20% of your score; break the orb next room for 1.5x', g => { const cut = Math.floor(g.score * .2); if (!cut) return false; g.score -= cut; g.banked += Math.floor(cut * 1.5); return `Banked ${cut}00`; }),
+  A('wrench', 'Pocket Wrench', '1F527', 0, 'time', 12, 'Repairs 1 crack', (g, k) => { if (!g.cracks) return false; const n = Math.min(g.cracks, 1 + Math.floor((k + 1) / 2)); g.cracks -= n; return n > 1 ? `Mended ${n} cracks` : 'Mended a crack'; }),
+  A('gutter', 'Gutter Magnet', '1F9F2', 0, 'bounce', 6, 'Pulls loose Souls straight to the ball', (g, k) => { g.buff.vacuum = .8 + .3 * k; return 'Pulling'; }),
+  A('brake', 'Panic Brake', '1F6D1', 0, 'time', 8, 'Freezes the ball 0.6s, then launches it up', (g, k) => { if (!live(g)) return false; g.buff.brake = .6; if (k) g.invulnerable = Math.max(g.invulnerable, .6 + .25 * k); return 'Braking'; }),
+  A('surge', 'Flipper Surge', '1F504', 1, 'flipper', 5, '3s of 1.35x flipper hits that clear bullets', (g, k) => { g.buff.surge = 3 + .7 * k; return 'Flippers surging'; }),
+  A('barrier', 'Bumper Barrier', '1F9F1', 1, 'time', 14, 'Guards the drain for 4s or 2 hits', (g, k) => { g.buff.barrier = 4 + k; g.guard = 2 + k; return 'Drain guarded'; }),
+  A('shotclock', 'Shot Clock', '1F3AF', 1, 'hit', 8, 'Enemy shots and hazards at half speed for 3s', (g, k) => { g.buff.slowmo = 3 + .8 * k; return 'Shots slowed'; }),
+  A('pop', 'Socket Pop', '1F9E8', 2, 'bounce', 10, 'Shockwave that shoves enemies and sets off nearby Charms', (g, k) => { const b = ball(g), r = .3 + .04 * k; blast(g, b, r, Math.round(14 * 1.35 ** k), 'Kinetic', FX.ring, .9 + .15 * k); for (const p of g.parts.filter(q => q.spec.family === 'charm' && dist(at(q), b) < r)) proc(g, p); g.shake = .2; return 'Pop'; }),
+  A('tape', 'Emergency Tape', '1F9EA', 2, 'time', 25, 'Repairs every crack, 1.5s of immunity', (g, k) => { g.cracks = 0; g.invulnerable = Math.max(g.invulnerable, 1.5 + .7 * k); return 'Taped up'; }),
+  A('pocketwarp', 'Pocket Warp', '1F300', 2, 'bounce', 12, 'Teleports to the nearest Charm at full speed', (g, k) => { if (!live(g)) return false; const b = ball(g), to = g.parts.filter(p => p.spec.family === 'charm').map(at).filter(p => dist(p, b) > .12).sort((x, y) => dist(x, b) - dist(y, b))[0] ?? { x: .735, y: .35 }; fx(g, b.x, b.y, FX.suction, .12); setBall(g, { x: to.x, y: Math.max(TOP + .03, to.y - .06) }); if (k) blast(g, to, .12 + .03 * k, 12 * k, 'Void', FX.suction, .4); return 'Warped'; }),
+  A('coil', 'Overclock Coil', '26A1', 3, 'time', 20, 'Resets every weapon cooldown', (g, k) => { g.cooldowns = [0, 0, 0]; if (k) g.buff.chip = Math.max(g.buff.chip ?? 0, 3 * k); return 'Weapons ready'; }),
+  A('scorevault', 'Score Vault', '1F48E', 4, 'hit', 15, 'Banks 20% of your score; break the orb next room for 1.5x', (g, k) => { const cut = Math.floor(g.score * .2); if (!cut) return false; g.score -= cut; g.banked += Math.floor(cut * (1.5 + .5 * k)); return `Banked ${cut}00`; }),
   A('rewind', 'Last-Second Plunger', '23F3', 5, 'time', 45, 'Rewinds ball and cracks 3s', g => { const then = g.history[0]; if (!then || !live(g)) return false; g.table.ball.x = then.x; g.table.ball.y = then.y; g.table.ball.vx = then.vx; g.table.ball.vy = then.vy; g.cracks = Math.min(g.cracks, then.cracks); g.clockLeft += 3; g.history = []; return 'Rewound'; }),
 ];
 
@@ -65,6 +65,10 @@ export const passive = (key: string): PassiveDef => PASSIVES.find(p => p.key ===
 /** Total stacks held, and whether it has levelled up a tier. */
 export const pas = (g: Game, key: string): number => g.passives[key] ?? 0;
 export const up = (g: Game, key: string): boolean => pas(g, key) > passive(key).cap;
+/** Tiers gained since you found it. Every perk below the first line of a passive scales with this. */
+export const ranks = (g: Game, key: string) => passiveTier(g, key) - passive(key).tier;
+/** Copies still needed for the next tier, or 0 at the top. */
+export const toNext = (g: Game, key: string) => passiveTier(g, key) >= 5 ? 0 : passive(key).cap * (ranks(g, key) + 1) + 1 - pas(g, key);
 export const passiveTier = (g: Game, key: string) => Math.min(5, passive(key).tier + Math.floor(Math.max(0, pas(g, key) - 1) / passive(key).cap));
 export function givePassive(g: Game, key: string): void {
   const d = passive(key), most = d.cap * (6 - d.tier);
@@ -154,18 +158,25 @@ export function useConsumable(g: Game, key: string): void {
 }
 
 /* ------------------------------------------------------------- Timing */
-const need = (g: Game, d: ActiveDef) => d.charge === 'time' ? d.need * Math.max(.4, 1 - .07 * pas(g, 'cell')) : d.need;
+type Held = { key: string; tier?: number };
+const activeDef = (a: Held) => ACTIVES.find(d => d.key === a.key)!;
+export const activeTier = (a: Held) => a.tier ?? activeDef(a).tier;
+const activeRanks = (a: Held) => activeTier(a) - activeDef(a).tier;
+/** Each tier charges 8% faster and does more. */
+const need = (g: Game, a: Held) => { const d = activeDef(a), n = d.need * .92 ** activeRanks(a); return d.charge === 'time' ? n * Math.max(.4, 1 - .07 * pas(g, 'cell')) : Math.max(1, Math.round(n)); };
+/** What a carried active item says about itself. */
+export const activeText = (a: Held): string => { const k = activeRanks(a); return `${activeDef(a).text}${k ? `. Up ${k} tier${k > 1 ? 's' : ''}: stronger, and ${Math.round((1 - .92 ** k) * 100)}% quicker to charge` : ''}${activeTier(a) < 5 ? '. Another copy ranks it up' : ''}`; };
 /** Ready fraction, 0 to 1. */
-export const readiness = (g: Game, i: number) => { const a = g.actives[i]; return a ? 1 - Math.max(0, a.wait) / need(g, ACTIVES.find(d => d.key === a.key)!) : 0; };
+export const readiness = (g: Game, i: number) => { const a = g.actives[i]; return a ? 1 - Math.max(0, a.wait) / need(g, a) : 0; };
 /** What an active item still waits for: seconds, or hits of its own kind. */
-export const waiting = (g: Game, i: number) => { const a = g.actives[i], d = a && ACTIVES.find(x => x.key === a.key)!; return a && d ? { left: Math.max(0, Math.ceil(a.wait)), by: d.charge, of: need(g, d) } : undefined; };
+export const waiting = (g: Game, i: number) => { const a = g.actives[i], d = a && ACTIVES.find(x => x.key === a.key)!; return a && d ? { left: Math.max(0, Math.ceil(a.wait)), by: d.charge, of: need(g, a) } : undefined; };
 export function useActive(g: Game, i: number): void {
   const a = g.actives[i], d = a && ACTIVES.find(x => x.key === a.key)!;
   if (!a || !d || a.wait > 0 || g.phase === 'lost' || g.phase === 'won') return;
   const toll = g.bundles.flat().reduce((n, b) => n + (b.tags.booth ?? 0), 0);
-  const said = d.use(g);
+  const said = d.use(g, activeRanks(a));
   if (said === false) { g.message = `${d.name} would do nothing now`; return; }
-  a.wait = need(g, d);
+  a.wait = need(g, a);
   // Toll Booth: pay up, or wait longer.
   if (toll) { if (g.souls >= 3 * toll) g.souls -= 3 * toll; else a.wait *= 1.3; }
   if (up(g, 'cell')) for (const o of g.actives) if (o && o !== a && ACTIVES.find(x => x.key === o.key)!.charge === 'time') o.wait = Math.max(0, o.wait - .3 * pas(g, 'cell'));
@@ -186,7 +197,7 @@ export function tickItems(g: Game, dt: number): void {
   const glide = .05 * pas(g, 'rag') + .12 * pas(g, 'frame') + (g.buff.grease ? .35 : 0);
   if (glide && v > .1 && v < 1.5) scale(1 + glide * dt);
   // Light Frame, levelled: hold a flipper key to lean the ball in the air.
-  if (up(g, 'frame') && b.y < .66) setBall(g, { vx: ball(g).vx + ((g.table.rightFlipper ? 1 : 0) - (g.table.leftFlipper ? 1 : 0)) * .7 * dt });
+  if (up(g, 'frame') && b.y < .66) setBall(g, { vx: ball(g).vx + ((g.table.rightFlipper ? 1 : 0) - (g.table.leftFlipper ? 1 : 0)) * (.5 + .2 * ranks(g, 'frame')) * dt });
   if (pas(g, 'perpetual') && v < .4 && v > .001 && !g.buff.brake) scale(Math.min(1.1, .4 / v));
   // The drain guard.
   if (g.buff.barrier && b.y > .845 && b.vy > 0) { setBall(g, { y: .84, vy: -Math.max(.9, b.vy) }); fx(g, b.x, .86, FX.plate, .1); if (--g.guard <= 0) delete g.buff.barrier; }
@@ -194,6 +205,7 @@ export function tickItems(g: Game, dt: number): void {
   // Three seconds of memory for the Last-Second Plunger.
   if ((g.sampleAt -= dt) <= 0) { g.sampleAt = .1; const r = g.table.ball; g.history.push({ x: r.x, y: r.y, vx: r.vx, vy: r.vy, cracks: g.cracks }); if (g.history.length > 30) g.history.shift(); }
 }
+const ratchetEvery = (g: Game) => [10, 7, 6, 5, 4][ranks(g, 'ratchet')], echoEvery = (g: Game) => [8, 6, 5][ranks(g, 'echoglass')];
 /** Item reactions to a bounce of the real ball. */
 export function itemBounce(g: Game, kind: string): void {
   const b = ball(g), push = (k: number) => setBall(g, { vx: ball(g).vx * k, vy: ball(g).vy * k });
@@ -202,24 +214,24 @@ export function itemBounce(g: Game, kind: string): void {
     chargeActives(g, 'flipper');
     if (g.buff.surge) { push(1.35); g.bullets = g.bullets.filter(s => dist(s, b) > .3); fx(g, b.x, b.y, FX.ring, .3, .25); }
     if (pas(g, 'frame')) push(1 + .06 * pas(g, 'frame'));
-    if (pas(g, 'tapspring') && g.flips < (up(g, 'tapspring') ? 3 : 1)) push(1 + .1 * pas(g, 'tapspring'));
+    if (pas(g, 'tapspring') && g.flips < 1 + 2 * ranks(g, 'tapspring')) push(1 + .1 * pas(g, 'tapspring'));
     g.flips++;
   }
   if (kind === 'enemy' || kind === 'charm') chargeActives(g, 'hit');
-  if (kind === 'wall') { if (pas(g, 'washers')) { g.score += 10 * pas(g, 'washers'); if (up(g, 'washers')) push(1.04); } if (g.buff.kick) { delete g.buff.kick; push(1.7); fx(g, b.x, b.y, FX.ring, .16); } }
+  if (kind === 'wall') { if (pas(g, 'washers')) { g.score += 10 * pas(g, 'washers'); if (up(g, 'washers')) push(1.02 + .02 * ranks(g, 'washers')); } if (g.buff.kick) { delete g.buff.kick; push(1.7); fx(g, b.x, b.y, FX.ring, .16); } }
   if (g.buff.tonic) push(1.06);
-  const every = up(g, 'ratchet') ? 7 : 10;
-  if (pas(g, 'ratchet') && ++g.ratchet % every === 0) { for (const k of ['bounce', 'flipper', 'hit'] as const) chargeActives(g, k, pas(g, 'ratchet')); if (up(g, 'ratchet')) g.score += 50; }
+  const every = ratchetEvery(g);
+  if (pas(g, 'ratchet') && ++g.ratchet % every === 0) { for (const k of ['bounce', 'flipper', 'hit'] as const) chargeActives(g, k, pas(g, 'ratchet')); if (up(g, 'ratchet')) g.score += 50 * ranks(g, 'ratchet'); }
   if (kind === 'charm') {
     g.hot++;
-    const beat = up(g, 'echoglass') ? 6 : 8;
-    if (pas(g, 'echoglass') && ++g.pings % beat === 0) { const near = g.parts.filter(p => p.spec.family === 'charm').sort((x, y) => dist(at(x), b) - dist(at(y), b)); near.slice(0, up(g, 'echoglass') ? 2 : 1).forEach(p => proc(g, p)); }
+    const beat = echoEvery(g);
+    if (pas(g, 'echoglass') && ++g.pings % beat === 0) { const near = g.parts.filter(p => p.spec.family === 'charm').sort((x, y) => dist(at(x), b) - dist(at(y), b)); near.slice(0, 1 + ranks(g, 'echoglass')).forEach(p => proc(g, p)); }
   }
 }
 /** Passives that count toward something, for the gauges. */
 export function passiveCounts(g: Game): { key: string; done: number; of: number; text: string }[] {
   const list: { key: string; done: number; of: number; text: string }[] = [], add = (key: string, done: number, of: number, text: string) => { if (pas(g, key)) list.push({ key, done, of, text }); };
-  const ring = up(g, 'ratchet') ? 7 : 10, beat = up(g, 'echoglass') ? 6 : 8, core = up(g, 'goldcore') ? 2 : 3;
+  const ring = ratchetEvery(g), beat = echoEvery(g), core = up(g, 'goldcore') ? 2 : 3;
   add('ratchet', g.ratchet % ring, ring, 'bounces');
   add('echoglass', g.pings % beat, beat, 'Charm hits');
   add('goldcore', g.cored % core, core, 'fights');
@@ -228,7 +240,7 @@ export function passiveCounts(g: Game): { key: string; done: number; of: number;
   return list;
 }
 /** Score from passives. `wide` marks a two-socket Charm. */
-export const itemScore = (g: Game, wide = false) => (1 + .06 * pas(g, 'washers')) * (1 + (pas(g, 'streak') ? Math.min(1.5, .04 * pas(g, 'streak') * g.hot) : 0)) * (wide ? 1 + .15 * pas(g, 'kit') * (up(g, 'kit') ? 1.5 : 1) : 1);
+export const itemScore = (g: Game, wide = false) => (1 + .06 * pas(g, 'washers')) * (1 + (pas(g, 'streak') ? Math.min(1.5, .04 * pas(g, 'streak') * g.hot) : 0)) * (wide ? 1 + .15 * pas(g, 'kit') * (1 + .5 * ranks(g, 'kit')) : 1);
 export const itemSouls = (g: Game) => (1 + .08 * pas(g, 'penny')) * (g.buff.midas ? 2 : 1);
 export const itemRate = (g: Game) => (1 + .14 * pas(g, 'trigger')) * (g.buff.coolant ? 1.33 : 1) * (g.buff.chip ? 1.25 : 1);
 export const itemSteady = (g: Game) => Math.max(.2, 1 - .08 * pas(g, 'feet') + (up(g, 'frame') ? 0 : .06 * pas(g, 'frame')));
@@ -237,14 +249,14 @@ export function itemBlock(g: Game): boolean {
   const b = ball(g), slow = Math.hypot(b.vx, b.vy) < .5;
   const lacquer = pas(g, 'lacquer');
   if (lacquer >= 2 && !g.lacquered) { g.lacquered = true; fx(g, b.x, b.y, FX.shield, .1, .5); return true; }
-  return g.rng.next() < .1 * lacquer + (up(g, 'rag') && slow ? .35 : 0);
+  return g.rng.next() < .1 * lacquer + (up(g, 'rag') && slow ? .25 + .1 * ranks(g, 'rag') : 0);
 }
 /** The ball is about to drain. True when something catches it. */
 export function catchDrain(g: Game): boolean {
   const n = pas(g, 'cushion');
-  if (!n || g.rng.next() >= Math.min(.75, .25 * n)) return false;
+  if (!n || g.rng.next() >= Math.min(.92, .25 * Math.min(n, 3) + .06 * Math.max(0, n - 3))) return false;
   setBall(g, { x: clamp(ball(g).x, .4, 1.05), y: .8, vx: (g.rng.next() - .5) * .4, vy: -1.2 });
-  if (up(g, 'cushion')) g.invulnerable = 1.5;
+  if (up(g, 'cushion')) g.invulnerable = 1 + .5 * ranks(g, 'cushion');
   fx(g, ball(g).x, .82, FX.ring, .16);
   return true;
 }
@@ -260,8 +272,8 @@ export function roomStart(g: Game, active: boolean): void {
   if (g.banked && active) g.orb = { x: .4 + g.rng.next() * .65, y: .2 + g.rng.next() * .25 };
 }
 export function roomWon(g: Game): void {
-  if (up(g, 'bandaid')) g.cracks = Math.max(0, g.cracks - 1);
-  if (pas(g, 'finish') && !g.cracked) { g.score = Math.round(g.score * (1 + .1 * pas(g, 'finish'))); if (up(g, 'finish')) g.souls += 5; }
+  g.cracks = Math.max(0, g.cracks - ranks(g, 'bandaid'));
+  if (pas(g, 'finish') && !g.cracked) { g.score = Math.round(g.score * (1 + .1 * pas(g, 'finish'))); g.souls += 5 * ranks(g, 'finish'); }
 }
 
 /* --------------------------------------------------------------- Loot */
@@ -281,6 +293,11 @@ export function randomLoot(g: Game, tier: number, kind?: 'consumable' | 'passive
 /** Hand an item over. Returns why not, or ''. */
 export function give(g: Game, l: Exclude<Loot, { kind: 'bundle' }>): string {
   if (l.kind === 'passive') { givePassive(g, l.key); return ''; }
-  if (l.kind === 'active') return g.actives.some(a => a?.key === l.key) ? 'You already carry one' : giveActive(g, l.key) ? '' : 'All 3 active slots are full';
+  if (l.kind === 'active') {
+    // A second copy ranks up the one you carry.
+    const held = g.actives.find(a => a?.key === l.key);
+    if (held) { const tier = activeTier(held); if (tier >= 5) return 'Yours is already Ancient'; held.tier = tier + 1; held.wait = 0; return ''; }
+    return giveActive(g, l.key) ? '' : 'All 3 active slots are full';
+  }
   return stash(g, l.key) ? '' : 'The Consumable Tab is full';
 }

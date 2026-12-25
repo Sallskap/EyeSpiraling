@@ -4,7 +4,7 @@ import { up } from './items';
 import { rate, tempo } from './mods';
 import { expire } from './balls';
 import { BALLS, CHARACTERS, FX, PIECE_ICONS, SIDE_DAMAGE, SIDE_WEAPONS, TRIGGER_LABEL, WEAPON_DAMAGE, type WeaponDef } from './data';
-import { LEFT, RIGHT, TOP, FLOOR, as, ball, blast, clamp, dist, fx, hurt, knock, later, live, nearestFoe, placedParts, radius, scaled, scaledCount, segmentDistance, setBall, shoot, zone, type Equipped, type Foe, type Game, type Point, type Minion, type Shot, type Turret } from './core';
+import { LEFT, RIGHT, TOP, FLOOR, as, ball, blast, clamp, dist, fx, grown, hurt, knock, later, live, nearestFoe, placedParts, radius, scaled, scaledCount, segmentDistance, setBall, shoot, zone, type Equipped, type Foe, type Game, type Point, type Minion, type Shot, type Turret } from './core';
 
 export const slotDef = (g: Game, slot: number): WeaponDef | undefined => {
   if (slot === 0) return CHARACTERS[g.character].mains[g.main.id];
@@ -184,7 +184,7 @@ function fireNow(g: Game, slot: number, dir: number): boolean {
     case 'Glitch Dagger': {
       const blade = (delay: number, off: number) => later(g, delay, () => {
         const x = clamp(b.x + Math.cos(a + off) * .18, LEFT, RIGHT), y = clamp(b.y + Math.sin(a + off) * .18, TOP, .9);
-        blast(g, { x, y }, .09, damage, type, def.icon);
+        blast(g, { x, y }, .09 * grown(tier), damage, type, def.icon);
         if (ancient) later(g, .6, () => blast(g, { x, y }, .09, damage * .7, type, '1F7EA'));
       });
       (rare ? [-.3, 0, .3] : [0]).forEach((off, i) => blade(i * .12, off));
@@ -264,9 +264,10 @@ function fireNow(g: Game, slot: number, dir: number): boolean {
     case 'Bandage Dispenser':
       at(a + Math.PI / 2, .25, { icon: def.icon, damage: 0, home: 'ball', pierce: true, life: 6, onEnd: s => {
         if (dist(s, ball(g)) > .08) return;
-        if (g.cracks > 0) g.cracks--; else if (ancient) g.shield = 1;
+        // Higher tiers sometimes stick two on.
+        if (g.cracks > 0) g.cracks = Math.max(0, g.cracks - (g.rng.next() < .15 * tier ? 2 : 1)); else if (ancient) g.shield = 1;
         fx(g, s.x, s.y, FX.heal, .09);
-        if (rare) g.bullets.forEach(bullet => { if (dist(bullet, s) < .25) { bullet.vx *= .4; bullet.vy *= .4; } });
+        if (rare) g.bullets.forEach(bullet => { if (dist(bullet, s) < .25 * grown(tier)) { bullet.vx *= .4; bullet.vy *= .4; } });
       } });
       break;
   }
@@ -285,7 +286,7 @@ export function updateDisc(g: Game, dt: number): void {
   }
   const d = g.disc, rate = 1 + .1 * tier;
   d.x += d.vx * rate * dt; d.y += d.vy * rate * dt;
-  if (rare) d.r = .085;
+  d.r = (rare ? .085 : .065) * grown(tier);
   if (d.x < LEFT || d.x > RIGHT) { if (ancient) d.x = d.x < LEFT ? RIGHT : LEFT; else { d.vx *= -1; d.x = clamp(d.x, LEFT, RIGHT); } }
   if (d.y < TOP || d.y > FLOOR) { d.vy *= -1; d.y = clamp(d.y, TOP, FLOOR); }
   for (const foe of g.foes) if (dist(d, foe) < d.r + radius(foe) && (foe.mem.disc ?? 0) <= g.time) { foe.mem.disc = g.time + scaled(.8, tier); as(g, slot, () => hurt(g, foe, damage, 'Void', false, d)); }
@@ -324,9 +325,9 @@ export function emit(g: Game, event: GameEvent): void {
 /** The Weighted King's step: fire, then capture like the King in Check it Mate. */
 function kingStep(g: Game, x: number, y: number, dir: number): void {
   const tier = g.main.tier, damage = WEAPON_DAMAGE[tier], at = { x, y }, rare = tier >= 2;
-  blast(g, at, rare ? .16 : .12, damage * .5, 'Frost', FX.frost);
+  blast(g, at, (rare ? .16 : .12) * grown(tier), damage * .5, 'Frost', FX.frost);
   if (rare) for (const [dx, dy] of [[-.14, 0], [.14, 0], [0, dir * .1]]) blast(g, { x: x + dx, y: y + dy }, .06, damage * .35, 'Frost', FX.frost);
-  const reach = rare ? .16 : .08;
+  const reach = (rare ? .16 : .08) * grown(tier);
   breakHexes(g, at, reach);
   for (const part of placedParts(g)) if (dist({ x: part.x * 1.5, y: part.y }, at) < reach) proc(g, part, 2);
   for (const foe of [...g.foes]) {

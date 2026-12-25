@@ -7,10 +7,10 @@ import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_EN
 import { ARMOR } from './armor';
 import { FEEL, FLOOR, LEFT, RIGHT, TOP, as, ball, blast, clamp, dist, dragBall, freeSockets, fx, foeTypes, freshFoe, hurt, knock, live, maxHearts, nearestFoe, placedParts, radius, scaled, segmentDistance, setBall, shatterLimit, type Config, type Foe, type Game, type Shot } from './core';
 import { emit, updateDisc, updateTurretsAndMinions } from './weapons';
-import { MAX_CHARGES, updatePieces } from './abilities';
+import { mostCharges, mostHexes, updatePieces } from './abilities';
 import { ballBounce, ballHurt, ballStart, ballTime, ballUpdate, grip, hitScale, phasing, lootPull, shove, steady } from './balls';
 import { releaseCatch, syncParts, updateParts } from './parts';
-import { catchDrain, itemSouls, pas, tickItems, up } from './items';
+import { catchDrain, itemSouls, pas, ranks, tickItems, up } from './items';
 import { enterCalm, finishRoom, launchTick, touchDoors, updateGoal, warpRandom } from './rooms';
 import { updateNpcs } from './npcs';
 import { dropPachinko, stepPachinko } from './pachinko';
@@ -59,8 +59,8 @@ function refresh(g: Game): void {
   for (const p of g.parts) { p.t = 0; p.down = [false, false, false]; if (p.spec.key !== 'oneway') p.armed = false; }
   g.cooldowns = [0, 0, 0];
   g.counts = [0, 0, 0];
-  g.charges = chargeCap(g, MAX_CHARGES[g.character] + skill(g, 'charge'));
-  g.hexCharges = 3 + skill(g, 'hands');
+  g.charges = chargeCap(g, mostCharges(g));
+  g.hexCharges = mostHexes(g);
   g.recharge = g.abilityCooldown = 0;
   g.carry = g.chess = g.cue = undefined;
   g.clock = 0;
@@ -99,7 +99,7 @@ function driftSockets(g: Game): void {
 }
 
 export function loseHeart(g: Game, why: string): void {
-  g.hot = up(g, 'streak') && why === 'Ball reset' ? Math.floor(g.hot / 2) : 0;
+  g.hot = up(g, 'streak') && why === 'Ball reset' ? Math.floor(g.hot * Math.min(.9, .35 + .15 * ranks(g, 'streak'))) : 0;
   // A drain just ends the Pool table.
   if (g.phase === 'fight' && g.goal?.kind === 'pool') { reload(g); finishRoom(g); return; }
   if (g.phase === 'fight') {
@@ -117,7 +117,7 @@ export function loseHeart(g: Game, why: string): void {
 /** The ball takes a hit. `types` are the attacker's, and may leave a status on it. */
 export function damageBall(g: Game, types: readonly RpdType[] = []): void {
   if (g.invulnerable > 0 || g.frenzy > 0 || phasing(g)) return;
-  g.invulnerable = up(g, 'feet') ? 1.5 : 1;
+  g.invulnerable = 1 + (up(g, 'feet') ? .35 + .15 * ranks(g, 'feet') : 0);
   threatenBall(g, types);
   if (g.shield > 0) { g.shield = 0; fx(g, ball(g).x, ball(g).y, FX.shield, .1); return; }
   const cost = crackCost(g);
@@ -526,7 +526,7 @@ function updateZones(g: Game, dt: number): void {
 function updatePickups(g: Game, dt: number): void {
   for (const p of g.pickups) {
     p.vx *= 1 - 1.5 * dt; p.vy = p.vy * (1 - 1.5 * dt) + .1 * dt;
-    if (live(g)) { const b = ball(g), d = dist(p, b) || 1, base = lootPull(g), pull = g.buff.vacuum ? { reach: 9, force: 9 } : up(g, 'siderail') ? { reach: Math.max(.35, base.reach), force: base.force + .5 } : { reach: base.reach * (1 + .15 * pas(g, 'siderail')), force: base.force }; if (d < pull.reach) { p.vx += (b.x - p.x) / d * pull.force * dt; p.vy += (b.y - p.y) / d * pull.force * dt; } if (p.loot) { if (d < .05 && g.time - (p.at ?? -9) > 1) { p.at = g.time; const said = collect(g, p.loot); p.value = 0; g.message = said; fx(g, p.x, p.y, dropInfo(p.loot).icon, .12, .8, dropInfo(p.loot).name); } } else if (d < .045) { g.souls += Math.max(1, Math.round(p.value * soulScale(g) * itemSouls(g) * (up(g, 'penny') && g.rng.next() < .15 ? 2 : 1))); p.value = 0; fx(g, p.x, p.y, FX.flash, .05, .3); } }
+    if (live(g)) { const b = ball(g), d = dist(p, b) || 1, base = lootPull(g), pull = g.buff.vacuum ? { reach: 9, force: 9 } : up(g, 'siderail') ? { reach: Math.max(.25 + .1 * ranks(g, 'siderail'), base.reach), force: base.force + .5 * ranks(g, 'siderail') } : { reach: base.reach * (1 + .15 * pas(g, 'siderail')), force: base.force }; if (d < pull.reach) { p.vx += (b.x - p.x) / d * pull.force * dt; p.vy += (b.y - p.y) / d * pull.force * dt; } if (p.loot) { if (d < .05 && g.time - (p.at ?? -9) > 1) { p.at = g.time; const said = collect(g, p.loot); p.value = 0; g.message = said; fx(g, p.x, p.y, dropInfo(p.loot).icon, .12, .8, dropInfo(p.loot).name); } } else if (d < .045) { g.souls += Math.max(1, Math.round(p.value * soulScale(g) * itemSouls(g) * (up(g, 'penny') && g.rng.next() < .15 * ranks(g, 'penny') ? 2 : 1))); p.value = 0; fx(g, p.x, p.y, FX.flash, .05, .3); } }
     p.x = clamp(p.x + p.vx * dt, LEFT, RIGHT); p.y = clamp(p.y + p.vy * dt, TOP, .74);
     confine(g.shape, p, .02);
   }
@@ -557,7 +557,7 @@ function advance(g: Game, dt: number): void {
   g.frenzy = Math.max(0, g.frenzy - dt);
   g.abilityCooldown = Math.max(0, g.abilityCooldown - dt * abilityRate(g));
   g.cooldowns = g.cooldowns.map(c => Math.max(0, c - dt * tempo(g)));
-  if (g.character === 'paul' && g.charges < chargeCap(g, MAX_CHARGES.paul + skill(g, 'charge')) && (g.recharge += dt * abilityRate(g) * (1 + .2 * skill(g, 'chalked'))) >= scaled(10, g.ballTier)) { g.recharge = 0; g.charges++; }
+  if (g.character === 'paul' && g.charges < chargeCap(g, mostCharges(g)) && (g.recharge += dt * abilityRate(g) * (1 + .2 * skill(g, 'chalked'))) >= scaled(10, g.ballTier)) { g.recharge = 0; g.charges++; }
 
   const before = ball(g), mode = g.table.ballMode;
   ballUpdate(g, dt);
@@ -578,7 +578,7 @@ function advance(g: Game, dt: number): void {
     if (slope) { const fast = b.vx * slope.nx + b.vy * slope.ny < -.08; rebound(slope, b, .55); setBall(g, b); if (!fast) slope = undefined; }
   }
   if (g.table.consumeHeartLosses() > 0) { loseHeart(g, 'Drained'); return; }
-  if (mode === 'LAUNCHER' && g.table.ballMode === 'PLAYFIELD') setBall(g, { vx: -(.2 + .9 * g.launchPower) * (up(g, 'chalk') && g.launchPower > .97 ? 1.35 : 1) });
+  if (mode === 'LAUNCHER' && g.table.ballMode === 'PLAYFIELD') setBall(g, { vx: -(.2 + .9 * g.launchPower) * (up(g, 'chalk') && g.launchPower > .97 ? 1.25 + .1 * ranks(g, 'chalk') : 1) });
 
   // A Hex Sponge soaks up one hit.
   updateParts(g, dt, h => { if (h.buff.sponge) { delete h.buff.sponge; h.message = 'The sponge soaked it up'; } else damageBall(h); });

@@ -92,9 +92,9 @@ describe('Saving a run', () => {
 });
 
 describe('Tooltips', () => {
-  it('start every sentence with a capital, and Zippy shouts', () => {
+  it('start every sentence with a capital, and only the quote on Zippy shouts', () => {
     for (const key of [...BALLS.map(b => `${b.name} ball`), ...SIDE_WEAPONS.map(w => w.name), 'skeleton', 'coil']) { expect(flavor(key), key).not.toBe(''); expect(flavor(key), key).not.toMatch(/(^|[.?!]\s+)[a-z]/); }
-    const zippy = BALLS.find(b => b.name === 'Zippy')!; expect([flavor('Zippy ball'), zippy.hint]).toEqual([flavor('Zippy ball').toUpperCase(), zippy.hint.toUpperCase()]);
+    const zippy = BALLS.find(b => b.name === 'Zippy')!; expect(flavor('Zippy ball')).toBe(flavor('Zippy ball').toUpperCase()); expect(zippy.hint).not.toBe(zippy.hint.toUpperCase());
     for (const w of SIDE_WEAPONS) expect(weaponSummary(w, 0)[0]).toBe(weaponSummary(w, 0)[0].toUpperCase());
   });
 });

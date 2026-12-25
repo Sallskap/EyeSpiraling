@@ -4,7 +4,7 @@ import { BALLS, BOSSES, CHARACTERS, FX, SIDE_WEAPONS, TIERS, type CharacterId } 
 import { LEFT, RIGHT, TOP, ball, clamp, dist, live, maxHearts, type Game, type Point } from './core';
 import { spawnFoe, summon } from './engine';
 import { CLASPS, TAGS, addBundle, slotsOn, makeBundle, mod, randomBundle, tagDef, type Bundle, type Slot } from './mods';
-import { ACTIVES, PRICE, give, givePassive, lootInfo, pas, randomLoot, rollLoot, stash, tabInfo, take, up, type Loot } from './items';
+import { ACTIVES, PRICE, activeTier, give, givePassive, lootInfo, pas, randomLoot, ranks, rollLoot, stash, tabInfo, take, type Loot } from './items';
 import { begin, endEvent, equipSide, rollRewards, startRush } from './rooms';
 import type { Node } from './dungeon';
 import { snapshot } from './save';
@@ -112,7 +112,7 @@ function stockShop(g: Game): void {
   // No doubles on the shelf.
   lay(g, list.filter((w, i) => list.findIndex(o => o.name === w.name) === i));
 }
-export const rerollCost = (g: Game): number => up(g, 'sticker') && !g.rerolls ? 0 : Math.max(1, Math.round(5 * (mod(g, 'reroll') ? 3 : mod(g, 'wheel') ? 1.5 : 2) ** g.rerolls * (1 - .1 * pas(g, 'sticker'))));
+export const rerollCost = (g: Game): number => g.rerolls < ranks(g, 'sticker') ? 0 : Math.max(1, Math.round(5 * (mod(g, 'reroll') ? 3 : mod(g, 'wheel') ? 1.5 : 2) ** g.rerolls * (1 - .1 * pas(g, 'sticker'))));
 export const sellShare = (g: Game) => (mod(g, 'abyss') ? .4 : .8) + .1 * pas(g, 'sticker');
 function shop(g: Game): void {
   g.rerolls = 0;
@@ -128,7 +128,7 @@ function sellMenu(g: Game): Dialog {
   const share = sellShare(g), worth = (tier: number, k: number) => Math.max(1, Math.floor(PRICE[tier] * k * share));
   const goods: Choice[] = [
     ...g.tab.map((s): Choice => { const i = tabInfo(s.key), n = worth(i.tier, .8); return { label: `${i.name}: ${n} Souls`, hint: `You hold ${s.n}`, run: h => { take(h, s.key); h.souls += n; h.dialog = sellMenu(h); } }; }),
-    ...g.actives.flatMap((a, i): Choice[] => a ? [{ label: `${ACTIVES.find(d => d.key === a.key)!.name}: ${worth(ACTIVES.find(d => d.key === a.key)!.tier, 1.3)} Souls`, run: h => { h.souls += worth(ACTIVES.find(d => d.key === a.key)!.tier, 1.3); h.actives[i] = null; h.dialog = sellMenu(h); } }] : []),
+    ...g.actives.flatMap((a, i): Choice[] => a ? [{ label: `${ACTIVES.find(d => d.key === a.key)!.name}: ${worth(activeTier(a), 1.3)} Souls`, run: h => { h.souls += worth(activeTier(a), 1.3); h.actives[i] = null; h.dialog = sellMenu(h); } }] : []),
   ];
   // Weapons, balls and bundles waiting in the Equipment Tab sell too.
   const gearWorth = (it: Gear) => Math.max(1, Math.floor(share * (it.kind === 'bundle' ? bundlePrice(it.bundle) : it.kind === 'ball' ? 16 : 12 + 8 * (it.tier ?? 1))));

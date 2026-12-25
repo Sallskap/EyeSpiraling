@@ -5,7 +5,7 @@ import { CHARMS, HEXES, PART_ICONS, at, canTurn, partSpec, socketsText, buildDow
 import { LEVELS, STEP, bossesOf, campfire, choosePath, chooseReward, enterRoom, skipReward, fire, maxHearts, pressClock, shatterLimit, pressLaunch, slotDef, startGame, step, weaponSummary, type Game } from '../game/engine';
 import { DIRS, KIND, nodeOf } from '../game/dungeon';
 import { flavor } from '../game/flavor';
-import { ACTIVES, CONSUMABLES, PASSIVES, readiness, useActive } from '../game/items';
+import { ACTIVES, CONSUMABLES, PASSIVES, activeText, activeTier, readiness, useActive } from '../game/items';
 import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
 import { saveRun, takeRun } from '../game/resume';
 import { doorAt, doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
@@ -201,7 +201,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     // Active items, the bag and the map sit under the flippers.
     if (g.phase !== 'paths') g.actives.forEach((a, i) => {
       const def = a && ACTIVES.find(d => d.key === a.key)!, full = readiness(g, i);
-      add(84 + i * 25, 173, 23, 19, '', { icon: def?.icon, tint: def ? full >= 1 ? '#cfe8d2' : '#5b6876' : undefined, kind: 'button', label: def ? def.name : `Active slot ${i + 1}`, hint: def ? `${i + 1}: ${def.name}. ${def.text}` : `Active slot ${i + 1}, empty`, onPress: act(() => useActive(g, i)),
+      add(84 + i * 25, 173, 23, 19, '', { icon: def?.icon, tint: def ? full >= 1 ? '#cfe8d2' : '#5b6876' : undefined, kind: 'button', label: def ? def.name : `Active slot ${i + 1}`, hint: def ? `${i + 1}: ${def.name}, ${TIERS[activeTier(a!)]}. ${activeText(a!)}` : `Active slot ${i + 1}, empty`, onPress: act(() => useActive(g, i)),
         draw: (ctx, it) => { drawActive(ctx, g, i, it.x, it.y, it.w, it.h); say(ctx, String(i + 1), it.x + it.w - 6, it.y + 5, 5, def ? '#0d121b' : '#927346', 'left'); } });
     });
     // What is running out, or counting up, right now.

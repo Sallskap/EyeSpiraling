@@ -87,7 +87,7 @@ export interface Game {
   /** Permanent marks: Dagon's core, and Hearts traded away. */
   core: number; scars: number; pachinko?: Pachinko; skills: Skills; /** Souls earned this run, spent or not. */ earned: number; purse: number; lastCharm?: Point;
   /** Items. `buff` runs now, `next` waits for the next active room. */
-  actives: ({ key: string; wait: number } | null)[]; passives: Record<string, number>; tab: { key: string; n: number }[]; buff: Record<string, number>; next: Record<string, number>;
+  actives: ({ key: string; wait: number; /** Its rank, once it has gone up. */ tier?: number } | null)[]; passives: Record<string, number>; tab: { key: string; n: number }[]; buff: Record<string, number>; next: Record<string, number>;
   guard: number; banked: number; orb?: Point; history: { x: number; y: number; vx: number; vy: number; cracks: number }[]; sampleAt: number;
   flips: number; hot: number; pings: number; ratchet: number; cored: number; lacquered: boolean; beatUsed: boolean; saving: boolean;
   supply: Record<string, number>; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
@@ -133,8 +133,16 @@ export function segmentDistance(p: Point, a: Point, b: Point): number {
 }
 
 
+/** Every weapon tier reaches a little wider and lasts a little longer, on top of its damage and speed. */
+export const grown = (tier: number) => 1 + .06 * tier;
 /** Give everything just made to the item that made it. */
 function claim(g: Game, src: number): void {
+  const size = src >= 0 && src < 3 ? grown(src === 0 ? g.main.tier : g.sides[src - 1]?.tier ?? 0) : 1;
+  if (size > 1) {
+    for (const s of g.shots) if (s.src === undefined) { s.r *= size; s.life *= size; }
+    for (const z of g.zones) if (z.src === undefined && !['lane', 'ring'].includes(z.kind)) { z.r *= size; if (z.kind !== 'swing' && z.kind !== 'wave') z.life *= size; }
+    for (const t of g.turrets) if (t.src === undefined) t.life *= size;
+  }
   for (const s of g.shots) if (s.src === undefined) { s.src = src; if (src >= 0 && src < 4) tuneShot(g, s, src); }
   for (const list of [g.zones, g.turrets, g.minions]) for (const item of list) item.src ??= src;
 }

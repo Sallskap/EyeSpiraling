@@ -345,4 +345,4 @@ export function ballGauge(g: Game): BallGauge | undefined {
   if (name === 'Zippy' && ancient(g)) return { fill: s.charged ? 1 : 0, text: s.charged ? 'charged' : 'speed charges it' };
   return undefined;
 }
-export const ballHud = (g: Game): string => { const line = ballGauge(g)?.text ?? ''; return id(g) === 'Zippy' ? line.toUpperCase() : line.slice(0, 1).toUpperCase() + line.slice(1); };
+export const ballHud = (g: Game): string => { const line = ballGauge(g)?.text ?? ''; return line.slice(0, 1).toUpperCase() + line.slice(1); };
