@@ -184,7 +184,7 @@ function setGoal(g: Game, node: Node, force?: GoalKind): void {
 }
 /** Start an objective in the current room. Vendors and Hidden Rooms use this for their own challenges. */
 export function begin(g: Game, kind: GoalKind, wave: number, onWin?: (g: Game) => void): void {
-  g.onWin = onWin; g.phase = 'fight'; g.open = []; g.targets = []; g.trial = undefined; g.failed = false; g.clockLeft = 0; g.waves = 0;
+  g.onWin = onWin; g.challenge = undefined; g.phase = 'fight'; g.open = []; g.targets = []; g.trial = undefined; g.failed = false; g.clockLeft = 0; g.waves = 0;
   const L = g.level;
   if (kind === 'kill') { g.goal = { kind, need: wave, done: 0, text: 'Defeat every enemy' }; spawnWave(g, wave); }
   if (kind === 'score') { const need = Math.round(2500 * (1 + .3 * (L - 1)) * (1 + .2 * mod(g, 'tithe'))); g.goal = { kind, need, done: 0, text: `Score ${need}00` }; spawnWave(g, Math.max(1, wave - 2)); }
@@ -269,7 +269,7 @@ export function finishRoom(g: Game): void {
   const bonus = g.here.kind === 'trap' ? 8 + 2 * g.level : g.here.kind === 'gauntlet' ? 10 + 2 * g.level : g.here.kind === 'game' ? 12 : 0;
   g.souls += loose + cash + bonus;
   g.note = [...(cash + bonus ? [`Paid ${cash + bonus} Souls`] : []), ...found.slice(0, 2)].join('. ');
-  Object.assign(g, { foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
+  Object.assign(g, { foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, challenge: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
   g.reroll = undefined;
   if (won) { g.phase = 'calm'; won(g); return; }
   if (mod(g, 'clean') && !g.cracked) g.bonusHeart = 1;

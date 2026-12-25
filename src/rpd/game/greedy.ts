@@ -62,6 +62,7 @@ const LINES = ['A yellow room with one small prize on a plate. The plate is on a
 export function greedyDialog(g: Game): Dialog {
   const node = g.here, state = node.greed ??= { rank: 0, stage: 0 }, now = prizeAt(g, state.rank), next = (n: number) => prizeText(prizeAt(g, state.rank + n));
   const go = (how: Push) => (h: Game) => escalate(h, how, state.stage, (w, lost, late) => {
+    const state = w.here.greed!;
     state.stage++;
     if (how === 'trial') state.rank = late ? 0 : Math.min(TOP_RANK, state.rank + 2);
     else state.rank = Math.max(0, Math.min(TOP_RANK, state.rank + 1) - (how === 'trap' ? lost : 0));

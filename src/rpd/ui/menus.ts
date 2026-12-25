@@ -1,6 +1,8 @@
 /** The Skill Tree and Settings screens, painted from plain items like everything else. */
 import { CHARACTERS, type CharacterId } from '../game/data';
 import { SKILLS, buySkill, newProfile, saveProfile, skillCost, skillId, soulGoal, type Profile } from '../game/skills';
+import { costsHeart, lastHeart } from '../game/resume';
+import type { Game } from '../game/engine';
 import { mapStyle, speech, type Add } from './overlays';
 import { look, type Look } from './pixel';
 
@@ -32,4 +34,15 @@ export function settingItems(add: Add, p: Profile, state: { sure: boolean; text:
   add(60, 131, 280, 12, state.text, { size: 7, color: '#7ee0c8' });
   ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: active items', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 146 + i * 11, 280, 10, t, { size: 7 }));
   add(150, 226, 100, 18, 'Back to menu', { kind: 'button', onPress: back });
+}
+
+/** Leaving mid-run: keep it for later, or let it go. */
+export function quitItems(add: Add, g: Game, note: string, on: { save: () => void; drop: () => void; keep: () => void }): void {
+  const cost = lastHeart(g) ? 'The ball is in play and this is your last Heart: coming back ends the run' : costsHeart(g) ? 'Play brings you back to this room. The ball is in play, so it costs 1 Heart' : 'Play brings you back to this room, just as it is';
+  add(60, 60, 280, 134, '', { kind: 'panel' });
+  add(60, 66, 280, 14, 'Leave the dungeon?', { size: 9, color: '#eed29b' });
+  add(72, 86, 256, 28, ['Save progress', cost], { kind: 'button', size: 6.5, color: '#9fd6a8', label: 'Save progress', onPress: on.save });
+  add(72, 118, 256, 28, ['Quit the run', `This makes ${CHARACTERS[g.character].name} sad ):`], { kind: 'button', size: 6.5, color: '#ff9d8a', label: 'Quit the run', onPress: on.drop });
+  add(72, 150, 256, 18, 'Keep playing', { kind: 'button', size: 7, onPress: on.keep });
+  add(66, 174, 268, 14, note, { size: 6, color: '#ff9d8a' });
 }

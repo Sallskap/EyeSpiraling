@@ -7,10 +7,11 @@ import { DIRS, KIND, nodeOf } from '../game/dungeon';
 import { flavor } from '../game/flavor';
 import { ACTIVES, CONSUMABLES, PASSIVES, readiness, useActive } from '../game/items';
 import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
+import { saveRun, takeRun } from '../game/resume';
 import { doorAt, doorState, exitAt, pokeDoor, type CampPick } from '../game/rooms';
 import { CHESS_ICONS } from '../game/gamerooms';
 import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, rewardLabel, speech, told, type InfoTab } from './overlays';
-import { skillItems, settingItems } from './menus';
+import { skillItems, quitItems, settingItems } from './menus';
 import { SKILLS, loadProfile, payThreshold, saveProfile, type Profile } from '../game/skills';
 import { abilityDown, abilityMove, abilityUp } from '../game/abilities';
 import { ballHud } from '../game/balls';
@@ -28,7 +29,7 @@ import './rpdGame.css';
 
 const src = (code: string) => `/assets/openmoji/${code}.svg`;
 const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F392', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
-type Panel = 'lab' | 'map' | 'bag' | 'info';
+type Panel = 'lab' | 'map' | 'bag' | 'info' | 'quit';
 interface Setup { character: CharacterId; main: number; sides: number[]; ball: number; world: World; level: number; tier: number; boss: number; note: string }
 
 export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; screen?: 'play' | 'skills' | 'settings' }) {
@@ -53,6 +54,13 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   mapStyle.upright = !!saved.current.upright;
   speech.plain = !!saved.current.plain;
   look.mode = saved.current.look ?? 'pixel';
+  // Play picks up a saved run right where it was left.
+  const looked = useRef(false);
+  if (!looked.current) {
+    looked.current = true;
+    const kept = screen === 'play' ? takeRun() : undefined;
+    if (kept) { game.current = kept.g; banked.current = { spirits: kept.g.spirits, paid: kept.paid }; lab.current = { ...lab.current, mods: kept.g.lab, free: kept.g.free }; }
+  }
   const redraw = () => setFrame(n => n + 1);
   const change = (next: Partial<Setup>) => setSetup(old => ({ ...old, ...next }));
   const start = (testBoss = false) => {
@@ -185,7 +193,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     // What is on the ball and the run right now.
     const now = STATUSES.filter(s => g.ballStatus[s.key] > 0).map(s => `${s.name} ${Math.ceil(g.ballStatus[s.key])}s`), run = activeMods(g).map(m => `${m.mod.name}${m.n > 1 ? ` x${m.n}` : ''}${m.cancelled ? ' (out)' : ''}`), lines = [...now.map(n => ({ n, c: '#ff9d8a' })), ...run.map(n => ({ n, c: '#9fd6a8' }))];
     lines.slice(0, 3).forEach((l, i) => add(2, 174 + i * 7, 68, 7, i === 2 && lines.length > 3 ? `+${lines.length - 2} more` : l.n, { size: 5.5, kind: 'text', color: l.c }));
-    add(330, 155, 33, 13, 'Quit', { size: 6, label: 'Quit run', onPress: act(() => { game.current = null; setPanel(undefined); }) });
+    add(330, 155, 33, 13, 'Quit', { size: 6, label: 'Quit run', hint: 'Leave this run, saved or not', onPress: act(() => { if (g.phase === 'won' || g.phase === 'lost') { game.current = null; setPanel(undefined); return; } menu.current.text = ''; setPanel('quit'); }) });
     add(365, 155, 33, 13, 'Lab', { size: 6, label: 'Modifiers', onPress: () => setShowLab(true) });
     add(330, 170, 68, 26, '', { kind: 'button', label: 'Map', hint: 'Open the full map (M)', draw: (ctx, i) => drawMap(ctx, g, images.current, i.x, i.y, i.w, i.h, false), onPress: () => setPanel('map') });
     // Whatever is acting on you, spelled out. The list on the left opens it too.
@@ -263,6 +271,11 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   if (g && panel === 'map') { list.length = 0; mapItems(add, g, images.current, () => setPanel(undefined)); }
   if (g && panel === 'bag') { list.length = 0; bagItems(add, g, act, bag.current, items.current[hover.current]?.hint, () => setPanel(undefined)); }
   if (g && panel === 'info') { list.length = 0; infoItems(add, g, act, info.current, () => setPanel(undefined)); }
+  if (g && panel === 'quit') {
+    list.length = 0;
+    quitItems(add, g, menu.current.text, { keep: () => setPanel(undefined), drop: act(() => { game.current = null; setPanel(undefined); }),
+      save: act(() => { if (saveRun(g, banked.current.paid)) { game.current = null; setPanel(undefined); onQuit(); } else menu.current.text = 'This browser would not let the game save. Nothing was lost.'; }) });
+  }
   if (showLab) {
     // The Lab covers everything; the run waits.
     list.length = 0;

@@ -82,7 +82,7 @@ export interface Game {
   dungeon: Dungeon; here: Node; /** The map side that is up on screen: the way you last walked. */ facing: Way; depth: number; open: Dir[]; portal?: Point; wallAt: number;
   /** What this room asks for. */
   goal?: Goal; waves: number; trial?: TrialRule; clockLeft: number; failed: boolean; targets: Point[]; respawn: number; rush: number; rushed: number; onWin?: (g: Game) => void; billiards: Billiard[];
-  rewards: Reward[]; picks: number; reroll?: (g: Game) => void;
+  rewards: Reward[]; picks: number; reroll?: (g: Game) => void; /** A wager taken in this room: the run just before it, and what was picked. */ challenge?: { before: string; label: string };
   dialog?: Dialog; wares: Ware[]; npcs: Npc[]; rerolls: number; gear: Gear[]; pot: number; forged: number;
   /** Permanent marks: Dagon's core, and Hearts traded away. */
   core: number; scars: number; pachinko?: Pachinko; skills: Skills; /** Souls earned this run, spent or not. */ earned: number; purse: number; lastCharm?: Point;

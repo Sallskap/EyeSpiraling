@@ -18,7 +18,8 @@ const AUTO: Partial<Record<WeaponDef['trigger'], [GameEvent, number]>> = {
 };
 export const PERSISTENT = 'Event Horizon Disc';
 /** HUD text with the numbers this tier actually uses. */
-export function weaponSummary(def: WeaponDef, tier: number): string {
+export const weaponSummary = (def: WeaponDef, tier: number): string => { const line = summary(def, tier); return line[0].toUpperCase() + line.slice(1); };
+function summary(def: WeaponDef, tier: number): string {
   if (def.name === PERSISTENT) return 'circles the whole room';
   const auto = AUTO[def.trigger], cd = `${scaled(def.cooldown, tier).toFixed(2)}s`;
   if (!auto || auto[1] === 1) return `${TRIGGER_LABEL[def.trigger]}, ${cd}`;
