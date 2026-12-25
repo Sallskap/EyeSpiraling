@@ -1,0 +1,101 @@
+/** What a save keeps between runs: which patrons are open, their XP, Draevilth, and the Codex. Kept apart from the run itself. */
+import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
+import type { CultId } from '../core/RoundEngine';
+
+export const META_KEY = 'eyespiraling.meta.v1', SETTINGS_KEY = 'eyespiraling.settings.v1';
+/** A run that ends without its good ending still pays this share of the leftover Souls. */
+export const ENDED_RUN_XP_RATIO = .35;
+export const XP_PER_SIN = .15;
+export type PatronKey = Exclude<CultId, 'TEST'>;
+export type CultKey = PatronKey | 'HOMECOMING';
+export const PATRONS: readonly PatronKey[] = ['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP'];
+export const CULT_ORDER: readonly CultKey[] = [...PATRONS, 'HOMECOMING'];
+export const CULT_NAMES: Readonly<Record<CultKey, string>> = { LILITH: 'Lilith', CTHULHU: 'Cthulhu', TECH: 'The God-Machine', HASTUR: 'Hastur', BROTHERHOOD: 'The Brotherhood', NYARLATHOTEP: 'Nyarlathotep', HOMECOMING: 'Homecoming' };
+
+export interface Draevil { readonly maxCleared: number; readonly selected: number; /** Sins switched off by hand, once all seven are cleared. */ readonly off: readonly number[] }
+export interface CultMeta { readonly unlocked: boolean; readonly goodEndingCleared: boolean; readonly xp: number; readonly level: number; readonly draevil: Draevil }
+export interface CodexMeta { readonly seenBoons: readonly string[]; readonly seenBlights: readonly string[]; readonly completedTutorials: readonly string[] }
+export interface DailyMeta { readonly dateKey: string | null; readonly attempts: number; readonly bestRound: number; readonly cleared: boolean }
+/** The run being played, as far as progress is concerned. It pays XP once. */
+export interface RunMeta { readonly cult: CultKey; /** Souls it started with that were earned elsewhere. */ readonly baseline: number; readonly played: boolean; readonly paid: boolean; readonly sins: readonly number[]; /** The date of a Daily Run. */ readonly daily: string | null }
+export interface MetaSave { readonly schemaVersion: 1; readonly unlockAllUsed: boolean; readonly cults: Readonly<Record<CultKey, CultMeta>>; readonly codex: CodexMeta; readonly daily: DailyMeta; readonly run: RunMeta | null }
+export interface Settings { readonly tutorialsEnabled_eyespiraling: boolean; readonly tutorialsEnabled_rpd: boolean }
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+const freshCult = (key: CultKey): CultMeta => ({ unlocked: key === 'LILITH', goodEndingCleared: false, xp: 0, level: 1, draevil: { maxCleared: 0, selected: 0, off: [] } });
+const each = (make: (key: CultKey) => CultMeta) => Object.fromEntries(CULT_ORDER.map(key => [key, make(key)])) as Record<CultKey, CultMeta>;
+export const freshMeta = (): MetaSave => ({ schemaVersion: 1, unlockAllUsed: false, cults: each(freshCult), codex: { seenBoons: [], seenBlights: [], completedTutorials: [] }, daily: { dateKey: null, attempts: 0, bestRound: 0, cleared: false }, run: null });
+
+/** Which patron a Boon or Blight belongs to. `null` is shared, open from the start. The side games are the Brotherhood's. */
+const BROTHERHOOD_SET = new Set(['CHESTER_S_FAVORITE_GAME', 'PAUL_S_FAVORITE_GAME', 'EIGHT_BALL_BLIGHT', 'OPPONENT_WHITE_BLIGHT', 'MINIGAME_TIME_DILATION']);
+const ROSTER: Readonly<Record<string, PatronKey>> = { Lilith: 'LILITH', Cthulhu: 'CTHULHU', 'The God-Machine': 'TECH', Hastur: 'HASTUR', Nyarlathotep: 'NYARLATHOTEP' };
+const HOMES = new Map<string, PatronKey | null>([...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => [item.id, BROTHERHOOD_SET.has(item.id) || /^(CHESTER|PINBALL|POOL)_/.test(item.id) ? 'BROTHERHOOD' : ROSTER[item.roster ?? ''] ?? null]));
+export const homeOf = (id: string): PatronKey | null => HOMES.get(id) ?? null;
+export const belongings = (key: CultKey) => ({ boons: BOON_CATALOG.filter(item => homeOf(item.id) === key), blights: BLIGHT_CATALOG.filter(item => homeOf(item.id) === key) });
+export const isOpen = (meta: MetaSave, id: string): boolean => { const home = homeOf(id); return home === null || meta.cults[home].unlocked; };
+/** Everything a run may not roll yet. A run already under way with a patron keeps that patron's own things. */
+export const lockedIds = (meta: MetaSave, playing?: CultKey): ReadonlySet<string> => playing === 'HOMECOMING' ? new Set() : new Set([...HOMES.keys()].filter(id => homeOf(id) !== playing && !isOpen(meta, id)));
+
+export const xpRequiredForLevel = (level: number): number => 100 + (Math.max(1, level) - 1) * 75;
+export interface XpGain { readonly cult: CultKey; readonly gained: number; readonly before: { readonly level: number; readonly xp: number }; readonly after: { readonly level: number; readonly xp: number } }
+/** What the leftover Souls are worth. */
+export function runXp(leftoverSouls: number, won: boolean, sins = 0): number {
+  const souls = Number.isFinite(leftoverSouls) ? Math.max(0, leftoverSouls) : 0;
+  return Math.floor(Math.floor(souls * (won ? 1 : ENDED_RUN_XP_RATIO) + 1e-9) * (1 + XP_PER_SIN * Math.max(0, Math.min(7, sins))) + 1e-9);
+}
+/** Levels give nothing yet. What they will give goes here. */
+export function onCultLevelUp(_cult: CultKey, _level: number): void { /* Reserved. */ }
+export function gainXp(meta: MetaSave, cult: CultKey, gained: number): { meta: MetaSave; gain: XpGain } {
+  const was = meta.cults[cult];
+  let { level } = was, xp = was.xp + Math.max(0, Math.floor(gained));
+  while (xp >= xpRequiredForLevel(level)) { xp -= xpRequiredForLevel(level); level += 1; onCultLevelUp(cult, level); }
+  return { meta: withCult(meta, cult, { xp, level }), gain: { cult, gained: Math.max(0, Math.floor(gained)), before: { level: was.level, xp: was.xp }, after: { level, xp } } };
+}
+export const newRun = (cult: CultKey, extra: Partial<RunMeta> = {}): RunMeta => ({ cult, baseline: 0, played: false, paid: false, sins: [], daily: null, ...extra });
+/** The run is over, or was left. Only the first call pays, and only once a round has been played. */
+export function settleRun(meta: MetaSave, souls: number, end: { readonly won: boolean; readonly clears?: boolean; readonly share?: number }): { meta: MetaSave; gain: XpGain | null; opened: CultKey | null } {
+  const { run } = meta;
+  if (!run || run.paid || !run.played) return { meta, gain: null, opened: null };
+  const paid = gainXp({ ...meta, run: { ...run, paid: true } }, run.cult, Math.floor(runXp(souls - run.baseline, end.won, run.sins.length) * (end.share ?? 1)));
+  return end.won && end.clears !== false ? { ...clearCult(paid.meta, run.cult), gain: paid.gain } : { ...paid, opened: null };
+}
+export const withCult = (meta: MetaSave, cult: CultKey, patch: Partial<CultMeta>): MetaSave => ({ ...meta, cults: { ...meta.cults, [cult]: { ...meta.cults[cult], ...patch } } });
+
+/** A good ending: marks the patron, then opens the next one, or Homecoming after all six. */
+export function clearCult(meta: MetaSave, cult: CultKey): { meta: MetaSave; opened: CultKey | null } {
+  let next = withCult(meta, cult, { goodEndingCleared: true, unlocked: true }), opened: CultKey | null = null;
+  if (cult !== 'HOMECOMING') {
+    const waiting = meta.cults[cult].goodEndingCleared ? undefined : PATRONS.find(key => !next.cults[key].unlocked);
+    if (waiting) opened = waiting;
+    else if (!next.cults.HOMECOMING.unlocked && PATRONS.every(key => next.cults[key].goodEndingCleared)) opened = 'HOMECOMING';
+  }
+  if (opened) next = withCult(next, opened, { unlocked: true });
+  return { meta: next, opened };
+}
+export const unlockEverything = (meta: MetaSave): MetaSave => ({ ...meta, unlockAllUsed: true, cults: each(key => ({ ...meta.cults[key], unlocked: true, goodEndingCleared: true })) });
+
+const obj = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const whole = (value: unknown, low: number, high = Number.MAX_SAFE_INTEGER) => typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, Math.floor(value))) : low;
+const strings = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : [];
+/** Anything missing or broken falls back to a new save's value. */
+export function parseMeta(value: unknown): MetaSave {
+  const from = obj(value), run = obj(from.run), cults = obj(from.cults), codex = obj(from.codex), daily = obj(from.daily);
+  return {
+    schemaVersion: 1, unlockAllUsed: from.unlockAllUsed === true,
+    cults: each(key => { const cult = obj(cults[key]), draevil = obj(cult.draevil); return {
+      unlocked: key === 'LILITH' || cult.unlocked === true, goodEndingCleared: cult.goodEndingCleared === true, xp: whole(cult.xp, 0), level: whole(cult.level, 1),
+      draevil: { maxCleared: whole(draevil.maxCleared, 0, 7), selected: whole(draevil.selected, 0, 7), off: Array.isArray(draevil.off) ? draevil.off.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [] },
+    }; }),
+    codex: { seenBoons: strings(codex.seenBoons), seenBlights: strings(codex.seenBlights), completedTutorials: strings(codex.completedTutorials) },
+    daily: { dateKey: typeof daily.dateKey === 'string' ? daily.dateKey : null, attempts: whole(daily.attempts, 0), bestRound: whole(daily.bestRound, 0), cleared: daily.cleared === true },
+    run: CULT_ORDER.includes(run.cult as CultKey) ? { cult: run.cult as CultKey, baseline: whole(run.baseline, 0), played: run.played === true, paid: run.paid === true, sins: Array.isArray(run.sins) ? run.sins.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [], daily: typeof run.daily === 'string' ? run.daily : null } : null,
+  };
+}
+const browser = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+const readJson = (store: Store | null, key: string): Record<string, unknown> => { try { return obj(JSON.parse(store?.getItem(key) ?? '{}')); } catch { return {}; } };
+const writeJson = (store: Store | null, key: string, value: unknown) => { try { store?.setItem(key, JSON.stringify(value)); } catch { /* Storage can be disabled or full. */ } };
+export const loadMeta = (saveId: string | null, store = browser()): MetaSave => saveId ? parseMeta(readJson(store, META_KEY)[saveId]) : freshMeta();
+export function storeMeta(saveId: string | null, meta: MetaSave, store = browser()): void { if (saveId) writeJson(store, META_KEY, { ...readJson(store, META_KEY), [saveId]: meta }); }
+export function dropMeta(saveId: string, store = browser()): void { const { [saveId]: _gone, ...rest } = readJson(store, META_KEY); writeJson(store, META_KEY, rest); }
+export function loadSettings(store = browser()): Settings { const from = readJson(store, SETTINGS_KEY); return { tutorialsEnabled_eyespiraling: from.tutorialsEnabled_eyespiraling !== false, tutorialsEnabled_rpd: from.tutorialsEnabled_rpd !== false }; }
+export const storeSettings = (settings: Settings, store = browser()): void => writeJson(store, SETTINGS_KEY, settings);

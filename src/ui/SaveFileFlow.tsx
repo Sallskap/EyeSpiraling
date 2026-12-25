@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { confirmSaveIdentity, createSaveFile, deleteSaveFile, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
+import { dropMeta } from '../meta/progress';
 
 export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
   const [slots, setSlots] = useState<SaveFileSlots>(() => loadSaveSlots());
@@ -65,7 +66,7 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
     <header><h2 id="save-slots-title">SAVE FILES</h2><p>Choose a file or create a new ritual record.</p></header>
     <div class="save-slot-list">{slots.map((slot, index) => <article class="save-slot" key={slot?.id ?? `empty-${index}`}>
       {slot ? <><button type="button" class="save-slot-open" onClick={() => openSlot(slot)} disabled={!!namingId}><span>{slot.name}</span><small>{slot.progress.ritualsStarted ? `Rituals ${slot.progress.ritualsStarted} · ${slot.progress.lastCult ?? 'No patron'} · Round ${slot.progress.lastRound}` : 'New save'}</small></button>
-        {namingId === slot.id ? <form class="save-name-form" onSubmit={submitName}><input ref={nameInput} aria-label={`Name save slot ${index + 1}`} value={nameDraft} onInput={event => setNameDraft((event.currentTarget as HTMLInputElement).value)} maxLength={32} /><button type="submit" disabled={!nameDraft.trim()}>Save name</button></form> : <div class="save-slot-actions"><button type="button" onClick={() => { setNameDraft(slot.name); setNamingId(slot.id); setNamingPurpose('RENAME'); }}>Rename</button><button type="button" onClick={() => update(deleteSaveFile(slots, slot.id))}>Delete</button></div>}
+        {namingId === slot.id ? <form class="save-name-form" onSubmit={submitName}><input ref={nameInput} aria-label={`Name save slot ${index + 1}`} value={nameDraft} onInput={event => setNameDraft((event.currentTarget as HTMLInputElement).value)} maxLength={32} /><button type="submit" disabled={!nameDraft.trim()}>Save name</button></form> : <div class="save-slot-actions"><button type="button" onClick={() => { setNameDraft(slot.name); setNamingId(slot.id); setNamingPurpose('RENAME'); }}>Rename</button><button type="button" onClick={() => { dropMeta(slot.id); update(deleteSaveFile(slots, slot.id)); }}>Delete</button></div>}
       </> : <div class="save-slot-empty"><strong>EMPTY SLOT {index + 1}</strong><span>Ready for a new save.</span></div>}
     </article>)}</div>
     <div class="save-flow-footer"><button type="button" class="save-back" onClick={onClose}>Back</button><button type="button" class="save-create" disabled={slots.every(Boolean) || !!namingId} onClick={create}>Create new save</button></div>

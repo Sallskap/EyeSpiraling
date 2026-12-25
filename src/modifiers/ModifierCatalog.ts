@@ -213,7 +213,8 @@ export function unlockedModifierTiers(round: number, homecoming = false): readon
   const count = Math.max(1, Math.min(6, homecoming ? round : round + 1));
   return tiers.slice(0, count);
 }
-export function isModifierEligible(modifier: IModifierDefinition, context: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] }): boolean {
+export function isModifierEligible(modifier: IModifierDefinition, context: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[]; /** Not open in this save yet. */ locked?: ReadonlySet<string> }): boolean {
+  if (context.locked?.has(modifier.id)) return false;
   if (modifier.id === 'COURT_CRIER') {
     const nativeTimedClueCult = ['TECH', 'HASTUR', 'NYARLATHOTEP'].includes(context.cult ?? '')
       || ['The God-Machine', 'Hastur', 'Nyarlathotep'].includes(context.boss ?? '');

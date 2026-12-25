@@ -62,6 +62,9 @@ export class DraftManager implements IShopDraftStub {
   private allowedHazardTiers: readonly ModifierTier[] = ['Common', 'Uncommon'];
   private eligibilityContext: { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } = {};
   private testCult = false;
+  /** Boons and Blights of patrons this save has not opened. Nothing in a run may roll them. */
+  private locked: ReadonlySet<string> = new Set();
+  setLocked(ids: ReadonlySet<string>): void { this.locked = ids; }
   private slots: ShopOfferSlots = { boons: 3, blights: 3 };
   private nyaSlots: ShopOfferSlots = { boons: 3, blights: 0 };
   private nyaRcolepticShopOpen = false;
@@ -443,7 +446,7 @@ export class DraftManager implements IShopDraftStub {
     }
   }
   addTemporarySynergies(count: number, roundId: string, tripleVolatileDeck = false): readonly string[] {
-    const candidates = [...SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT')];
+    const candidates = [...SYNERGY_CATALOG.filter(item => item.kind === 'BLIGHT' && !item.members.some(id => this.locked.has(id)))];
     const picked: string[] = [];
     for (let index = 0; index < Math.max(0, Math.floor(count)) && candidates.length; index += 1) {
       const synergy = this.rng.pick(candidates);
@@ -538,7 +541,7 @@ export class DraftManager implements IShopDraftStub {
     const candidates = this.hazardInventory.map((modifier, index) => ({ modifier, index })).filter(entry => scannerIds.has(entry.modifier.id));
     if (!candidates.length) return false;
     const chosen = candidates[this.rng.int(0, candidates.length)]!;
-    const pool = BLIGHT_CATALOG.filter(item => scannerIds.has(item.id) && item.id !== chosen.modifier.id);
+    const pool = BLIGHT_CATALOG.filter(item => scannerIds.has(item.id) && item.id !== chosen.modifier.id && !this.locked.has(item.id));
     if (!pool.length) return false;
     this.hazardInventory[chosen.index] = this.rng.pick(pool);
     this.refreshOffersForEligibilityChange();
@@ -860,7 +863,7 @@ export class DraftManager implements IShopDraftStub {
   private hazardUnlocksOffers(id: string): boolean {
     return SCANNER_DISRUPTION_BLIGHT_IDS.has(id) || id === 'PINBALL_BLIGHT' || id in FAVORITE_GAME_BLIGHT_BY_BLIGHT || BOON_CATALOG.some(item => item.prerequisites?.hazard === id);
   }
-  private modifierEligibilityContext(): { homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } {
+  private modifierEligibilityContext(): { locked?: ReadonlySet<string>; homecoming?: boolean; cult?: string; boss?: string; mechanics?: readonly string[]; minigames?: readonly string[]; hazards?: readonly string[] } {
     const inventory = [...this.boonInventory, ...this.hazardInventory, ...this.temporaryBoonInventory.map(entry => entry.modifier), ...this.temporaryHazardInventory.map(entry => entry.modifier)];
     const ownedMechanics = inventory
       .map(modifier => modifier.activatesMechanic).filter((mechanic): mechanic is string => !!mechanic);
@@ -872,7 +875,7 @@ export class DraftManager implements IShopDraftStub {
       ...(activeHazards.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []),
       ...(activeHazards.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : []),
     ];
-    return { ...this.eligibilityContext, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])], minigames: [...new Set([...(this.eligibilityContext.minigames ?? []), ...cultMinigames, ...inventoryMinigames])], hazards: activeHazards };
+    return { ...this.eligibilityContext, locked: this.locked, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])], minigames: [...new Set([...(this.eligibilityContext.minigames ?? []), ...cultMinigames, ...inventoryMinigames])], hazards: activeHazards };
   }
   private syncOfferSlots(): void {
     if (this.nyaRcolepticShopOpen) return;
@@ -968,7 +971,7 @@ export class DraftManager implements IShopDraftStub {
     if (!this.boonInventory.length) return false;
     const index = this.rng.int(0, this.boonInventory.length);
     const original = this.boonInventory[index]!;
-    const pool = BOON_CATALOG.filter(item => item.tier === original.tier && item.id !== original.id && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
+    const pool = BOON_CATALOG.filter(item => !this.locked.has(item.id) && item.tier === original.tier && item.id !== original.id && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
     if (!pool.length) return false;
     const replacement = this.rng.pick(pool);
     const oldOrdinal = this.boonInventory.slice(0, index).filter(item => item.id === original.id).length;
@@ -989,7 +992,7 @@ export class DraftManager implements IShopDraftStub {
     if (!this.hazardInventory.length) return false;
     const index = this.rng.int(0, this.hazardInventory.length);
     const original = this.hazardInventory[index]!;
-    const pool = BLIGHT_CATALOG.filter(item => item.tier === original.tier && item.id !== original.id && this.hazardInventory.filter(active => active.id === item.id).length < item.stackLimit);
+    const pool = BLIGHT_CATALOG.filter(item => !this.locked.has(item.id) && item.tier === original.tier && item.id !== original.id && this.hazardInventory.filter(active => active.id === item.id).length < item.stackLimit);
     if (!pool.length) return false;
     const replacement = this.rng.pick(pool);
     this.hazardInventory[index] = replacement;
@@ -1000,7 +1003,7 @@ export class DraftManager implements IShopDraftStub {
     if (!this.boonInventory.length) return false;
     const index = this.rng.int(0, this.boonInventory.length);
     const original = this.boonInventory[index]!;
-    const candidates = BLIGHT_CATALOG.filter(item => item.tier === original.tier && this.hazardInventory.filter(current => current.id === item.id).length < item.stackLimit);
+    const candidates = BLIGHT_CATALOG.filter(item => !this.locked.has(item.id) && item.tier === original.tier && this.hazardInventory.filter(current => current.id === item.id).length < item.stackLimit);
     if (!candidates.length) return false;
     const replacement = this.rng.pick(candidates);
     this.boonInventory.splice(index, 1);
@@ -1016,7 +1019,7 @@ export class DraftManager implements IShopDraftStub {
     if (!this.hazardInventory.length) return false;
     const index = this.rng.int(0, this.hazardInventory.length);
     const original = this.hazardInventory[index]!;
-    const candidates = BOON_CATALOG.filter(item => item.tier === original.tier && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
+    const candidates = BOON_CATALOG.filter(item => !this.locked.has(item.id) && item.tier === original.tier && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit);
     if (!candidates.length) return false;
     const replacement = this.rng.pick(candidates);
     this.hazardInventory.splice(index, 1);

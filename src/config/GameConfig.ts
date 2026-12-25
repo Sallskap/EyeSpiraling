@@ -6,7 +6,7 @@ export const GAME_CONFIG = {
   standardRound: { count: 5, durationMs: 48_000, intruderShrinkMs: 10_000 },
   bossRound: { durationMs: 100_000, intruderShrinkMs: 7_000, phase2RemainingMs: 50_000 },
   hazardCurve: { totalActiveAfterRound: [0, 1, 3, 6, 10], draftsPerVisit: [1, 2, 3, 4, 5] },
-  campaign: { heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: true, finalStageUnlocked: true },
+  campaign: { heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: false, finalStageUnlocked: false },
   input: { graceBufferMs: 200 },
   simulation: { fixedStepMs: 16 },
   spawn: { activeTargetsAtStart: 1, initialAmbientCount: 15, ambientCount: 30, ambientSpawnMinMs: 350, ambientSpawnMaxMs: 1_600, ambientLifetimeMinMs: 6_000, ambientLifetimeMaxMs: 8_000, targetSizePx: 36, targetSizeVariancePx: 4, ambientSizePx: 36, ambientSizeVariancePx: 5, maxEmojiScale: 2, targetZIndex: 100, ambientZIndex: 0, nextTargetOn: ['excise', 'expire'], untiedAmbientPerTargetChance: 0.35 },

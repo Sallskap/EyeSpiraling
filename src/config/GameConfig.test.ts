@@ -35,7 +35,7 @@ describe('GameConfig', () => {
     expect(GAME_CONFIG.audio.implementation).toBe('stub');
     expect(GAME_CONFIG.modifiers.shrinkExpiryMitigationUsesRegistryHook).toBe(true);
     expect(GAME_CONFIG.endingCompositions).toEqual({ useOpenMojiLayers: true, allowPositionedTextAsciiAndSvg: true });
-    expect(GAME_CONFIG.campaign).toEqual({ heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: true, finalStageUnlocked: true });
+    expect(GAME_CONFIG.campaign).toEqual({ heartsResetAtRoundStart: true, soulsPersistBetweenRounds: true, allCultsUnlocked: false, finalStageUnlocked: false });
     expect(GAME_CONFIG.gauntlet).toEqual({ roundCount: 6, durationMs: 100_000, intruderShrinkMs: 5_000, overdriveMs: 50_000, allCultsUnlocked: true, finalStageUnlocked: true, shopRequiresBoonDuringGauntlet: true, hazardPicksPerShop: [1, 2, 3, 4, 5, 6, 0], shopAccessDuringAzathoth: true });
     expect(GAME_CONFIG.azathoth.phaseBoundariesRemainingMs).toEqual([120_000, 60_000]);
     expect(GAME_CONFIG.azathoth.phase3UsesBossOverdrives).toBe(true);
