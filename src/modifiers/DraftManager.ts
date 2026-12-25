@@ -30,6 +30,21 @@ export function isFavoriteGameBoonUnlocked(id: string, heldBlights: readonly str
   return true;
 }
 
+/** A shop as the player left it, so coming back to a save is not a fresh roll, a second gift or a second bill. */
+export interface SavedShop {
+  /** False when the round is over but its shop has not been opened yet. */
+  readonly opened: boolean;
+  readonly boons: readonly string[]; readonly blights: readonly string[];
+  readonly picksLeft: number; readonly rerollPrice: number; readonly freeRerolls: number; readonly freePicks: number;
+  readonly empty: readonly number[]; readonly emptyPriced: readonly number[];
+  readonly prices: readonly (readonly [number, number])[]; readonly frozenPrices: readonly (readonly [number, number])[];
+  readonly frozen: readonly (readonly [number, string])[];
+  readonly priced: readonly SavedBundle[]; readonly frozenPriced: readonly (readonly [number, SavedBundle])[];
+  readonly paid: readonly (readonly [string, readonly number[]])[];
+  readonly perks: ShopPerks; readonly cheap: number; readonly midnightReady: boolean;
+}
+interface SavedBundle { readonly id: string; readonly stacks: number; readonly price: number }
+
 export class DraftManager implements IShopDraftStub {
   offeredBoons: IBoonModifier[] = [];
   offeredHazards: IHazardModifier[] = [];
@@ -707,6 +722,43 @@ export class DraftManager implements IShopDraftStub {
     const blights = this.hazardInventory.map(item => item.id);
     return list.filter(item => item.tier === tier && item.id !== not && !item.opensShopMidRound && item.id !== 'VOLATILE_DECK' && !item.id.includes('FAVORITE_GAME') && !item.id.startsWith('PINBALL_') && isModifierEligible(item, context)
       && (kind === 'boon' ? isFavoriteGameBoonUnlocked(item.id, blights) && (this.boonCounts.get(item.id) ?? 0) < item.stackLimit : !(item.id in FAVORITE_GAME_BLIGHT_BY_BLIGHT) && blights.filter(id => id === item.id).length < this.hazardStackLimit(item.id)));
+  }
+  /** The regular shop, ready to be saved. After it closes, unused discounts have already moved on to the next one. */
+  saveShop(opened: boolean, closed = false): SavedShop {
+    const bundle = (offer: PricedBoonOffer): SavedBundle => ({ id: offer.boon.id, stacks: offer.stacks, price: offer.price });
+    return {
+      opened, boons: this.offeredBoons.map(item => item.id), blights: this.offeredHazards.map(item => item.id),
+      picksLeft: this.forcedHazardPicksRemaining, rerollPrice: this.boonRerollPrice, freeRerolls: this.freeBoonRerolls, freePicks: this.freeBoonPicksRemaining,
+      empty: [...this.emptyBoonSlots], emptyPriced: [...this.emptyPricedBoonSlots], prices: [...this.regularBoonPrices], frozenPrices: [...this.frozenBoonPrices],
+      frozen: [...this.frozenBoonSlots].map(([slot, item]) => [slot, item.id] as const),
+      priced: this.pricedBoonOffers.map(bundle), frozenPriced: [...this.frozenPricedBoonSlots].map(([slot, offer]) => [slot, bundle(offer)] as const),
+      paid: [...this.boonPayments].map(([id, costs]) => [id, [...costs]] as const),
+      perks: closed ? { ...this.eventPerks, half: undefined, minus: undefined } : this.eventPerks, cheap: this.eventCheap, midnightReady: this.midnightReady,
+    };
+  }
+  /** Put a saved shop back. Restore the inventory and configure the draft first. False leaves the fresh shop alone. */
+  loadShop(raw: unknown): boolean {
+    const saved = raw as SavedShop | null;
+    try {
+      if (!saved || typeof saved !== 'object') return false;
+      const boon = (id: string) => { const item = this.registry.getBoon(id); if (!item) throw new Error(id); return item; };
+      const blight = (id: string) => { const item = this.registry.getHazard(id); if (!item) throw new Error(id); return item; };
+      const bundle = (offer: SavedBundle): PricedBoonOffer => ({ boon: boon(offer.id), stacks: offer.stacks, price: offer.price });
+      const boons = saved.boons.map(boon), blights = saved.blights.map(blight), priced = saved.priced.map(bundle);
+      const frozen = saved.frozen.map(([slot, id]) => [slot, boon(id)] as const), frozenPriced = saved.frozenPriced.map(([slot, offer]) => [slot, bundle(offer)] as const);
+      const numbers = [saved.picksLeft, saved.rerollPrice, saved.freeRerolls, saved.freePicks, saved.cheap, ...saved.empty, ...saved.emptyPriced, ...saved.prices.flat(), ...saved.frozenPrices.flat(), ...saved.paid.flatMap(([, costs]) => costs)];
+      if (!numbers.every(value => Number.isFinite(value) && value >= 0)) return false;
+      this.eventPerks = { ...saved.perks }; this.eventCheap = saved.cheap; this.midnightReady = saved.midnightReady === true;
+      this.recomputeOfferSlots();
+      this.offeredBoons = boons; this.offeredHazards = blights; this.pricedBoonOffers = priced;
+      this.forcedHazardPicksRemaining = saved.picksLeft; this.boonRerollPrice = saved.rerollPrice; this.freeBoonRerolls = saved.freeRerolls; this.freeBoonPicksRemaining = saved.freePicks;
+      const refill = <K, V>(map: Map<K, V>, entries: readonly (readonly [K, V])[]) => { map.clear(); for (const [key, value] of entries) map.set(key, value); };
+      this.emptyBoonSlots.clear(); saved.empty.forEach(slot => this.emptyBoonSlots.add(slot));
+      this.emptyPricedBoonSlots.clear(); saved.emptyPriced.forEach(slot => this.emptyPricedBoonSlots.add(slot));
+      refill(this.regularBoonPrices, saved.prices); refill(this.frozenBoonPrices, saved.frozenPrices); refill(this.frozenBoonSlots, frozen); refill(this.frozenPricedBoonSlots, frozenPriced);
+      for (const [id, costs] of saved.paid) if (costs.length === this.boonCounts.get(id)) this.boonPayments.set(id, [...costs]);
+      return true;
+    } catch { return false; }
   }
   /** What is owned for good, without anything lent. */
   permanent(): { boons: readonly string[]; blights: readonly string[] } { return { boons: this.boonInventory.map(item => item.id), blights: this.hazardInventory.map(item => item.id) }; }

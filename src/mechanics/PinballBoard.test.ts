@@ -276,7 +276,7 @@ describe('Pinball board shop and editor', () => {
     const resumed = new PinballBoard(); resumed.restore(board.serialize());
     expect(resumed.seedBlightsForRound('campaign:LILITH:1', 1)).toHaveLength(0);
     const app = readFileSync(new URL('../ui/App.tsx', import.meta.url), 'utf8');
-    expect(app).toContain('setPinballShopOffers(rollPinballBoonOffers())');
+    expect(app).toContain('setPinballShopOffers(savedPartOffersRef.current ?? rollPinballBoonOffers())');
     expect(app).toContain('pinballShopOffers.map(part =>');
     expect(app).toContain('pinball-inventory-blight');
     expect(app).toContain('pinball-inventory-socket');

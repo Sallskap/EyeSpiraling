@@ -12,7 +12,7 @@ This is a maintained source map and regression index, not a release-status log. 
 - `LINE_NOISE` now feeds its additive blur delta through the RoundSnapshot to `RitualCanvas`; a CSS custom property composes it with existing shop and boss-phase blur instead of replacing either effect.
 - New-save identity selection omits the Yahir/Nahia caption while retaining the Y/N mark, Flip, question, and checkmark. Confirmation persists the identity once per save; an expanding circle interpolates to `#ffffff`, and its `animationend` event enters ritual at the fill animation endpoint.
 - A click on non-button title-screen space completes all title/menu opacity transitions and persists the `impatient_patient` achievement flag; button clicks do not trigger the skip.
-- Campaigns begin at Shop 1 for Round 1. Every shop saves a resumable state and shop-start Soul snapshot; dismissing a mid-round shop restores that snapshot, and starting a fresh run resets Souls to the configured starting balance.
+- Campaigns begin at Shop 1 for Round 1. Every shop is saved as it was left, with its current Souls; closing a mid-round shop refunds nothing; quitting mid-round goes back to what was owned when the round began, and starting a fresh run resets Souls to the configured starting balance.
 - Directional Indication x1 shows category and direction clues; x2 activates split-side Spot the Difference and shows direction only.
 - OddOut ambient emojis match all three scanner categories. Each decoy independently overlaps two randomized category axes, or one with x1 Narrowed Decoy Tuning.
 

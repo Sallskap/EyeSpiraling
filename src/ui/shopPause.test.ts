@@ -38,7 +38,7 @@ describe('shop pause presentation and simulation', () => {
     expect(shopCanvasClass(false)).toBe('');
     expect(canPinballAdvance(false, 3, 'ACTIVE', 'ROUND_ACTIVE')).toBe(true);
   });
-  it('captures and restores the Soul balance at shop entry on a mid-round close', () => {
+  it('keeps what a mid-round shop cost when it closes', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     const startBalance = snapshotShopSouls(27);
     const afterLiveRoundSpending = 4;
@@ -47,7 +47,7 @@ describe('shop pause presentation and simulation', () => {
     expect(rollbackShopSouls(startBalance)).toBe(27);
     expect(snapshotShopSouls(Number.NaN)).toBe(0);
     expect(app).toContain('shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance)');
-    expect(app).toContain('soulWalletRef.current.set(restoredSouls)');
+    expect(app).not.toContain('soulWalletRef.current.set(restoredSouls)');
     expect(app).toContain('shopSoulsSnapshot: shopSoulsSnapshotRef.current');
     expect(app).toContain('campaign?.shopRound');
   });

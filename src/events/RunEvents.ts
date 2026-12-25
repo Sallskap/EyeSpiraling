@@ -92,8 +92,10 @@ export class RunEvents {
   }
 
   /** The shop is open: hand over what was promised to it. */
-  openShop(shop: DraftManager, round: number): void {
+  /** Coming back to a shop that was already open keeps the omens, but its gifts were handed out the first time. */
+  openShop(shop: DraftManager, round: number, reopened = false): void {
     shop.midnight = this.has(59); shop.soulsPerBlight = this.has(60) ? 2 : 0;
+    if (reopened) return;
     shop.applyEventPerks(this.state.shopNow, this.has(55) && round % 2 === 0 ? 2 : 0);
   }
   leaveShop(shop: DraftManager): void { this.state = { ...this.state, shopNow: {}, shopNext: addPerks<ShopPerks>(this.state.shopNext, shop.unusedDiscounts) }; }

@@ -22,6 +22,8 @@ export interface SaveProgress {
   vesselWardSpent: boolean;
   /** Omens, and what events have promised. */
   events: unknown | null;
+  /** The shop as it was left: its offers, frozen slots and the Blights still owed. */
+  shop: unknown | null;
 }
 export interface SaveFile {
   id: string;
@@ -37,7 +39,7 @@ export interface SaveStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, runCultId: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, homecomingRound: null, homecomingTimePercent: null, vesselWardSpent: false, events: null });
+const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, runCultId: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, homecomingRound: null, homecomingTimePercent: null, vesselWardSpent: false, events: null, shop: null });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
@@ -83,6 +85,7 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
           homecomingTimePercent: Number.isFinite(progress?.homecomingTimePercent) ? Math.min(100, Math.max(0, Number(progress?.homecomingTimePercent))) : null,
           vesselWardSpent: progress?.vesselWardSpent === true,
           events: progress?.events && typeof progress.events === 'object' ? progress.events : null,
+          shop: progress?.shop && typeof progress.shop === 'object' ? progress.shop : null,
         },
       };
     });

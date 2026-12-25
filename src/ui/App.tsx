@@ -9,7 +9,7 @@ import type { GameState } from '../core/GameStateMachine';
 import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager, type CampaignSnapshot } from '../core/CampaignManager';
 import { RoundEngine, type CultId, type RoundSnapshot } from '../core/RoundEngine';
-import { DraftManager } from '../modifiers/DraftManager';
+import { DraftManager, type SavedShop } from '../modifiers/DraftManager';
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import { BLIGHT_CATALOG, BOON_CATALOG, MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { formatComponentSynergies } from '../modifiers/SynergyReveal';
@@ -107,6 +107,8 @@ export function App() {
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
   const [pinballView, setPinballView] = useState({ score: 0, active: false, cooldownMs: 0 });
+  /** The part offers of a shop being reopened from a save. */
+  const savedPartOffersRef = useRef<PinballPartSpec[] | null>(null);
   const [pinballShopOffers, setPinballShopOffers] = useState(() => rollPinballBoonOffers());
   const [inventory, setInventory] = useState<{ boons: readonly string[]; hazards: readonly string[] }>({ boons: [], hazards: [] });
   const [temporaryHazardIds, setTemporaryHazardIds] = useState<readonly string[]>([]);
@@ -148,6 +150,8 @@ export function App() {
   const homecomingOpeningShopRef = useRef(false);
   const homecomingOpeningPercentRef = useRef(0);
   const homecomingOpeningCheckpointRef = useRef<HomecomingOpeningShop | null>(null);
+  /** What was owned when the Homecoming opening shop opened, for backing out of it. */
+  const homecomingOpeningItemsRef = useRef<{ boons: readonly string[]; blights: readonly string[]; board: PinballBoardSave | null } | null>(null);
   const bossRef = useRef<BossEngine | null>(null);
   const bossModalGateRef = useRef(new ModalPauseGate());
   const gauntletRef = useRef<GauntletManager | null>(null);
@@ -557,16 +561,27 @@ export function App() {
   };
   const transitionTo = (next: GameState) => {
     if (machineRef.current.state !== next) machineRef.current.transition(next);
-    if (next === 'SHOP') setPinballShopOffers(rollPinballBoonOffers());
+    if (next === 'SHOP') { setPinballShopOffers(savedPartOffersRef.current ?? rollPinballBoonOffers()); savedPartOffersRef.current = null; }
     setGamePhase(next);
     const freeze = next === 'SHOP' || next === 'DRAFT' || next === 'RESET' || next === 'ROUND_ENDING' || next === 'GAUNTLET_TRANSITION';
     if (!shopOverlayOpen) { pausedRef.current = freeze; setPaused(freeze); }
   };
 
+  /** Everything owned for good, and the shop it came from. Souls are saved next to it, so the two always match. */
+  const ownedProgress = (closed = false) => {
+    const shop = shopRef.current, owned = shop?.permanent();
+    return {
+      boons: [...(owned?.boons ?? inventory.boons)], blights: [...(owned?.blights ?? inventory.hazards)],
+      pinballBoard: (pinballRef.current?.board ?? pinballBoardRef.current)?.serialize() ?? null,
+      shop: shop ? { ...shop.saveShop(closed || machineRef.current.state === 'SHOP', closed), parts: pinballShopOffers.map(part => part.type) } : null,
+    };
+  };
   const launchRound = (chosen: CultId, roundNumber: number, souls: number, isBoss: boolean, isGauntlet = false, isAzathoth = false, homecomingPercentElapsed = 0, initialHearts?: number, selectedTestCults: readonly CultId[] = [], deferInitialSpawns = false) => {
     if (chosen === 'TEST' && (isGauntlet || isAzathoth || isBoss)) throw new Error('TEST mode is isolated from patron and Homecoming encounters');
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, runCultId: runCultId ?? (chosen === 'TEST' ? null : chosen), lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent } });
+    // A round that is quit starts again from here, so this is the last thing saved about what you own until it ends.
+    // Azathoth resumes at the sixth round instead, so that round's save stays.
+    if (activeSaveId && !isAzathoth) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, runCultId: runCultId ?? (chosen === 'TEST' ? null : chosen), lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent, ...(chosen === 'TEST' ? {} : ownedProgress(true)) } });
     firstTriggerGateRef.current.reset();
     bossPhaseTriggerResetPendingRef.current = false;
     const mechanicByCult: Readonly<Record<CultId, string>> = { LILITH: 'Fecundity', CTHULHU: 'Girly-Pop', TECH: 'Spot the Difference', HASTUR: 'OddOut', BROTHERHOOD: 'Pinball', NYARLATHOTEP: 'EyeSpy', TEST: '' };
@@ -925,8 +940,8 @@ export function App() {
     setMessage(isBoss ? 'Final cult boss encounter. Survive the boss timer.' : 'Find the intruder shown by the scanner. Avoid ambient spirits.');
   };
 
-  const startRound = (chosen: CultId) => {
-    if (gamePhase !== 'CULT_SELECT' || runCultId !== null || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
+  const startRound = (chosen: CultId, restarting = false) => {
+    if (!restarting && (gamePhase !== 'CULT_SELECT' || runCultId !== null) || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
     const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
     const savedProgress = savedFile?.progress;
     vesselWardStateRef.current = { spent: false };
@@ -1028,7 +1043,7 @@ export function App() {
       shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
       transitionTo('SHOP');
     }
-    else if (['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state)) { shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance); setShopOverlayOpen(true); pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); }
+    else if (['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND'].includes(machineRef.current.state)) { setShopOverlayOpen(true); pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); }
   };
   const openHomecomingShop = () => {
     const done = gauntletRef.current?.snapshot().round ?? 1;
@@ -1039,24 +1054,10 @@ export function App() {
   };
   const closeShopOverlay = () => {
     if (pinballRef.current && !pinballRef.current.board.canContinue) return;
-    const restoredSouls = rollbackShopSouls(shopSoulsSnapshotRef.current);
-    soulWalletRef.current.set(restoredSouls);
-    setRound(current => ({ ...current, souls: restoredSouls }));
+    setRound(current => ({ ...current, souls: soulWalletRef.current.balance })); // What was bought was paid for.
     setReselectionBoonsRemaining(0); // Buying Boons back is a choice: a player who cannot afford one must still be able to play.
     shopRef.current?.closeNyaRcolepticShop(); setShopOverlayOpen(false); setModifierPreview(null); pausedRef.current = false; setPaused(false);
   };
-  useEffect(() => {
-    if (!shopOverlayOpen || !activeSaveId) return;
-    const checkpointRound = Math.max(1, round.roundNumber);
-    updateStoredSaveFile(activeSaveId, { progress: {
-      lastCult: cult,
-      lastRound: checkpointRound,
-      round: checkpointRound,
-      souls: shopSoulsSnapshotRef.current,
-      shopSoulsSnapshot: shopSoulsSnapshotRef.current,
-      runActive: true,
-    } });
-  }, [shopOverlayOpen, activeSaveId, cult, round.roundNumber]);
   const confirmVaultProtection = () => {
     shopRef.current?.setProtectedBoons(vaultProtectionSelection, shopRef.current.protectedBoonCapacity());
     setVaultProtectionOpen(false);
@@ -1144,6 +1145,7 @@ export function App() {
 
   const toggleBoonFreeze = (index: number, priced = false) => {
     const nowFrozen = shopRef.current?.toggleBoonSlotFreeze(index, priced) ?? false;
+    setMinigameVersion(version => version + 1);
     setMessage(nowFrozen ? 'Boon held through rerolls and the next round shop.' : 'Boon unfrozen.');
   };
 
@@ -1212,6 +1214,7 @@ export function App() {
     setRunCultId(startCult);
     setCult(startCult);
     if (!shopRef.current) shopRef.current = new DraftManager(crypto.randomUUID(), soulWalletRef.current);
+    homecomingOpeningItemsRef.current = { ...shopRef.current.permanent(), board: (pinballRef.current?.board ?? pinballBoardRef.current)?.serialize() ?? null };
     const mechanics = [
       'Fecundity', 'Girly-Pop', 'Spot the Difference', 'OddOut', 'Pinball', 'EyeSpy',
     ].slice(0, selectedRound);
@@ -1288,6 +1291,17 @@ export function App() {
     homecomingOpeningShopRef.current = false;
     homecomingOpeningCheckpointRef.current = null;
     gauntletRef.current = null;
+    // The Souls go back, so whatever they bought goes back too.
+    const opening = homecomingOpeningItemsRef.current;
+    if (opening) {
+      shopRef.current?.restoreInventory({ boons: opening.boons, hazards: opening.blights });
+      const board = opening.board ? new PinballBoard() : null;
+      if (board && opening.board) board.restore(opening.board);
+      pinballBoardRef.current = board; pinballRef.current = null;
+      pinballPartPurchasesRef.current.clear();
+      for (const part of board?.acquiredParts ?? []) pinballPartPurchasesRef.current.set(part.type, (pinballPartPurchasesRef.current.get(part.type) ?? 0) + 1);
+      homecomingOpeningItemsRef.current = null;
+    }
     shopRef.current?.setForcedHazardPicks(0);
     setInventory({ boons: shopRef.current?.inventory().boons.map(item => item.id) ?? [], hazards: shopRef.current?.inventory().hazards.map(item => item.id) ?? [] });
     setRunCultId(null);
@@ -1423,7 +1437,7 @@ export function App() {
   };
 
   const startAgain = (destination: GameState = 'TITLE') => {
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { runActive: false, runCultId: null, events: null } });
+    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { runActive: false, runCultId: null, events: null, boons: [], blights: [], pinballBoard: null, shop: null } });
     eventsRef.current.reset(); setLiveEvent(null);
     engineRef.current = null;
     bossRef.current = null;
@@ -1477,7 +1491,7 @@ export function App() {
   const restartRun = () => {
     const chosen = cult;
     startAgain();
-    startRound(chosen);
+    startRound(chosen, true);
   };
   const restartCurrentRound = (heartsOverride?: number) => {
     const setup = runSetupRef.current;
@@ -1641,10 +1655,18 @@ export function App() {
   useEffect(() => {
     if (activeSaveId && round.status !== 'READY') {
       const targetRound = campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber;
-      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, runActive: homecomingRunLive || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase), vesselWardSpent: vesselWardStateRef.current.spent } });
+      updateStoredSaveFile(activeSaveId, { progress: { lastCult: round.cult, lastRound: targetRound, round: targetRound, runActive: homecomingRunLive || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase), vesselWardSpent: vesselWardStateRef.current.spent } });
     }
-  }, [activeSaveId, campaign?.step, campaign?.round, campaign?.shopRound, gamePhase, round.status, round.cult, round.roundNumber, round.souls]);
+  }, [activeSaveId, campaign?.step, campaign?.round, campaign?.shopRound, gamePhase, round.status, round.cult, round.roundNumber]);
 
+  /** The shop as it was left. One that had not opened yet still gets this round's Blights and gifts. */
+  const reopenShop = (shop: DraftManager, saved: unknown, shopRound: number) => {
+    const owed = shop.hazardsRemainingToTake, reopened = shop.loadShop(saved) && (saved as SavedShop).opened;
+    if (!reopened) shop.setForcedHazardPicks(owed);
+    const parts = reopened ? (saved as { parts?: unknown }).parts : null;
+    if (Array.isArray(parts)) savedPartOffersRef.current = PINBALL_PARTS.filter(part => parts.includes(part.type));
+    eventsRef.current.openShop(shop, shopRound, reopened);
+  };
   const enterSave = (slot: SaveFile) => {
     setActiveSaveId(slot.id);
     setShowSaveFiles(false);
@@ -1720,7 +1742,8 @@ export function App() {
       homecomingShop.configureDraft(openingShop.round, true, { cult: homecomingCult, mechanics: ['Fecundity', 'Girly-Pop', 'Spot the Difference', 'OddOut', 'Pinball', 'EyeSpy'].slice(0, openingShop.round) });
       homecomingShop.setForcedHazardPicks(GAME_CONFIG.gauntlet.hazardPicksPerShop[openingShop.round - 1] ?? 0);
       shopRef.current = homecomingShop;
-      eventsRef.current.reset(progress.events ?? undefined); eventsRef.current.schedule(openingShop.round, true); eventsRef.current.openShop(homecomingShop, openingShop.round);
+      eventsRef.current.reset(progress.events ?? undefined); eventsRef.current.schedule(openingShop.round, true); reopenShop(homecomingShop, progress.shop, openingShop.round);
+      homecomingOpeningItemsRef.current = { ...homecomingShop.permanent(), board: pinballBoardRef.current?.serialize() ?? null };
       setInventory(validModifierInventory(progress.boons ?? [], progress.blights ?? []));
       setRound({ ...emptyRound, status: 'READY', cult: homecomingCult, roundNumber: openingShop.round, souls: resumedSouls });
       if (machineRef.current.state === 'TITLE') transitionTo('CULT_SELECT');
@@ -1748,7 +1771,7 @@ export function App() {
     } else shop.restoreInventory({ boons: progress.boons ?? [], hazards: progress.blights ?? [] });
     shop.configureDraft(Math.max(1, savedRound - 1), false, { cult: chosen });
     shop.setForcedHazardPicks(resumedCampaign.draftPicks);
-    eventsRef.current.reset(progress.events ?? undefined); eventsRef.current.schedule(resumedCampaign.shopRound, true); eventsRef.current.openShop(shop, resumedCampaign.shopRound);
+    eventsRef.current.reset(progress.events ?? undefined); eventsRef.current.schedule(resumedCampaign.shopRound, true); reopenShop(shop, progress.shop, resumedCampaign.shopRound);
     shopRef.current = shop;
     setInventory(validModifierInventory(chosen === 'TEST' ? savedTestSetup?.boons ?? [] : progress.boons ?? [], chosen === 'TEST' ? savedTestSetup?.hazards ?? [] : progress.blights ?? []));
     setTemporaryHazardIds([]);
@@ -1764,25 +1787,22 @@ export function App() {
 
   useEffect(() => {
     if (!activeSaveId) return;
-    const board = pinballRef.current?.board ?? pinballBoardRef.current;
+    // Mid-round, what you own and your Souls stay as they were when the round began: that is where it restarts.
+    const midRound = cult !== 'TEST' && ['ROUND_ACTIVE', 'BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH'].includes(gamePhase);
+    if (!midRound) shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
     updateStoredSaveFile(activeSaveId, { progress: {
       lastCult: cult,
       runCultId: runCultId ?? (cult === 'TEST' ? null : cult),
       lastRound: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
       round: campaign?.step === 'SHOP' ? campaign.shopRound : round.roundNumber,
-      souls: soulWalletRef.current.balance,
-      shopSoulsSnapshot: shopSoulsSnapshotRef.current,
+      ...(midRound ? {} : { souls: soulWalletRef.current.balance, shopSoulsSnapshot: shopSoulsSnapshotRef.current, ...ownedProgress() }),
       homecomingRound: homecomingOpeningShopRef.current ? round.roundNumber : homecomingRunLive ? homecomingCheckpoint : null,
       homecomingTimePercent: homecomingOpeningShopRef.current ? homecomingOpeningPercentRef.current : null,
       runActive: cult === 'TEST' || homecomingRunLive || !!campaign && !['GOOD_END', 'BAD_END'].includes(campaign.step) && !['GOOD_END', 'BAD_END', 'TRUE_GOOD_END', 'TRUE_BAD_END'].includes(gamePhase),
       vesselWardSpent: vesselWardStateRef.current.spent,
-      // Only what is owned for good: anything lent for the round must not be saved.
-      boons: [...(shopRef.current?.permanent().boons ?? inventory.boons)],
-      blights: [...(shopRef.current?.permanent().blights ?? inventory.hazards)],
-      pinballBoard: board?.serialize() ?? null,
       pinballFloor: pinballRef.current?.floor ?? savedPinballFloorRef.current,
     } });
-  }, [activeSaveId, cult, runCultId, campaign?.step, campaign?.round, round.status, round.roundNumber, round.souls, inventory.boons, inventory.hazards, pinballView, pinballEditMode, minigameVersion]);
+  }, [activeSaveId, cult, runCultId, gamePhase, message, liveEvent, campaign?.step, campaign?.round, round.status, round.roundNumber, round.souls, inventory.boons, inventory.hazards, pinballView, pinballEditMode, minigameVersion]);
 
   return (
   <main class={`game-shell${roundLive ? ' round-live' : ''}`} data-patron={arenaTheme}>
