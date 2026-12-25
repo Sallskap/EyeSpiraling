@@ -14,7 +14,7 @@ export const CULT_NAMES: Readonly<Record<CultKey, string>> = { LILITH: 'Lilith',
 
 export interface Draevil { readonly maxCleared: number; readonly selected: number; /** Sins switched off by hand, once all seven are cleared. */ readonly off: readonly number[] }
 export interface CultMeta { readonly unlocked: boolean; readonly goodEndingCleared: boolean; readonly xp: number; readonly level: number; readonly draevil: Draevil }
-export interface CodexMeta { readonly seenBoons: readonly string[]; readonly seenBlights: readonly string[]; readonly completedTutorials: readonly string[] }
+export interface CodexMeta { readonly seenBoons: readonly string[]; readonly seenBlights: readonly string[]; readonly completedTutorials: readonly string[]; readonly seenSynergies: readonly string[] }
 export interface DailyMeta { readonly dateKey: string | null; readonly attempts: number; readonly bestRound: number; readonly cleared: boolean }
 /** What the sins remember from one round or shop to the next. */
 export interface RunCarry { readonly ambient?: number; readonly corrupt?: number; readonly purse?: number; readonly hexes?: number; readonly blights?: number; readonly skippedBoon?: boolean; readonly sated?: boolean; readonly borrowed?: { readonly round: number; readonly key: string } }
@@ -26,7 +26,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 const freshCult = (key: CultKey): CultMeta => ({ unlocked: key === 'LILITH', goodEndingCleared: false, xp: 0, level: 1, draevil: { maxCleared: 0, selected: 0, off: [] } });
 const each = (make: (key: CultKey) => CultMeta) => Object.fromEntries(CULT_ORDER.map(key => [key, make(key)])) as Record<CultKey, CultMeta>;
-export const freshMeta = (): MetaSave => ({ schemaVersion: 1, unlockAllUsed: false, cults: each(freshCult), codex: { seenBoons: [], seenBlights: [], completedTutorials: [] }, daily: { dateKey: null, attempts: 0, bestRound: 0, cleared: false }, run: null });
+export const freshMeta = (): MetaSave => ({ schemaVersion: 1, unlockAllUsed: false, cults: each(freshCult), codex: { seenBoons: [], seenBlights: [], completedTutorials: [], seenSynergies: [] }, daily: { dateKey: null, attempts: 0, bestRound: 0, cleared: false }, run: null });
 
 /** Which patron a Boon or Blight belongs to. `null` is shared, open from the start. The side games are the Brotherhood's. */
 const BROTHERHOOD_SET = new Set(['CHESTER_S_FAVORITE_GAME', 'PAUL_S_FAVORITE_GAME', 'EIGHT_BALL_BLIGHT', 'OPPONENT_WHITE_BLIGHT', 'MINIGAME_TIME_DILATION']);
@@ -89,10 +89,10 @@ export function clearCult(meta: MetaSave, cult: CultKey): { meta: MetaSave; open
   return { meta: next, opened };
 }
 /** First sight of a Boon or Blight, and a practice scene played through. */
-export function noteCodex(meta: MetaSave, seen: { readonly boons?: readonly string[]; readonly blights?: readonly string[]; readonly practiced?: string }): MetaSave {
+export function noteCodex(meta: MetaSave, seen: { readonly boons?: readonly string[]; readonly blights?: readonly string[]; readonly practiced?: string; readonly synergies?: readonly string[] }): MetaSave {
   const add = (list: readonly string[], more: readonly string[] = []) => more.every(id => list.includes(id)) ? list : [...new Set([...list, ...more])], { codex } = meta;
-  const next = { seenBoons: add(codex.seenBoons, seen.boons), seenBlights: add(codex.seenBlights, seen.blights), completedTutorials: add(codex.completedTutorials, seen.practiced ? [seen.practiced] : []) };
-  return next.seenBoons === codex.seenBoons && next.seenBlights === codex.seenBlights && next.completedTutorials === codex.completedTutorials ? meta : { ...meta, codex: next };
+  const next = { seenBoons: add(codex.seenBoons, seen.boons), seenBlights: add(codex.seenBlights, seen.blights), completedTutorials: add(codex.completedTutorials, seen.practiced ? [seen.practiced] : []), seenSynergies: add(codex.seenSynergies, seen.synergies) };
+  return next.seenBoons === codex.seenBoons && next.seenBlights === codex.seenBlights && next.completedTutorials === codex.completedTutorials && next.seenSynergies === codex.seenSynergies ? meta : { ...meta, codex: next };
 }
 export const unlockEverything = (meta: MetaSave): MetaSave => ({ ...meta, unlockAllUsed: true, cults: each(key => ({ ...meta.cults[key], unlocked: true, goodEndingCleared: true })) });
 
@@ -108,7 +108,7 @@ export function parseMeta(value: unknown): MetaSave {
       unlocked: key === 'LILITH' || cult.unlocked === true, goodEndingCleared: cult.goodEndingCleared === true, xp: whole(cult.xp, 0), level: whole(cult.level, 1),
       draevil: { maxCleared: whole(draevil.maxCleared, 0, 7), selected: whole(draevil.selected, 0, 7), off: Array.isArray(draevil.off) ? draevil.off.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [] },
     }; }),
-    codex: { seenBoons: strings(codex.seenBoons), seenBlights: strings(codex.seenBlights), completedTutorials: strings(codex.completedTutorials) },
+    codex: { seenBoons: strings(codex.seenBoons), seenBlights: strings(codex.seenBlights), completedTutorials: strings(codex.completedTutorials), seenSynergies: strings(codex.seenSynergies) },
     daily: { dateKey: typeof daily.dateKey === 'string' ? daily.dateKey : null, attempts: whole(daily.attempts, 0), bestRound: whole(daily.bestRound, 0), cleared: daily.cleared === true },
     run: CULT_ORDER.includes(run.cult as CultKey) ? { cult: run.cult as CultKey, baseline: whole(run.baseline, 0), played: run.played === true, paid: run.paid === true, sins: Array.isArray(run.sins) ? run.sins.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [], daily: typeof run.daily === 'string' ? run.daily : null, carry: obj(run.carry) as RunCarry } : null,
   };

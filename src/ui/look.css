@@ -271,3 +271,9 @@
 .new-offer .quiet{text-decoration:underline;color:#ddd6fe!important}.new-offer .quiet span{display:block;margin-top:4px;color:#a8a2b3;font-size:11px;line-height:1.4}
 @media(max-width:900px){.index-find{grid-template-columns:repeat(3,minmax(0,1fr))}.index-text{grid-column:1/-1}.codex-body.index-body{display:flex;flex-direction:column;gap:14px}.index-list{overflow:visible;flex:none}.codex-body>article.index-card{order:-1;flex:none;align-self:stretch;max-height:none;padding:14px}}
 @media(max-width:560px){.codex-tabs button{flex:1;padding:9px 6px}.menu-panel.codex{padding:14px}}
+/* Synergies */
+.codex-lists button.unknown{color:#a8a2b3}.synergy-parts{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.synergy-parts li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border:1px solid #3b3645;border-radius:6px;font-size:15px;color:#f4f4f5}.synergy-parts .boon{border-color:#166534;background:#0b1d16}.synergy-parts .blight{border-color:#7f1d1d;background:#1f0d12}.synergy-parts .unknown{border-style:dashed;color:#a8a2b3}.codex article .synergy-note{margin:0;font-size:13px!important;color:#a8a2b3}
+.new-synergy{border-color:#fbbf24}.new-synergy>small{color:#fde68a}.new-synergy>span{font-size:13px;color:#c6c1d0}.new-synergy.hands-off{pointer-events:none}.new-synergy.above-offers{left:340px}
+@media(max-width:700px){.new-synergy.above-offers{left:24px;bottom:auto;top:16px}}
+.fortune-readout button{min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#17151e;color:#f4f4f5;font:500 12px var(--mono);cursor:pointer}.fortune-readout button:hover:not(:disabled){border-color:var(--accent)}
+@media(max-width:900px){.codex-body{display:flex;flex-direction:column;gap:14px}.codex-lists{flex:none}.codex-body>article{order:-1;flex:none;align-self:stretch;max-height:none!important;padding:14px}}

@@ -9,7 +9,7 @@ describe('Vital Signs modifier hover previews', () => {
   it('shows full Boon and Blight descriptions on hover or focus with the menu either open or closed', () => {
     expect(appSource).toContain('onMouseEnter={() => previewModifier(item.modifier)}');
     expect(appSource).toContain('onFocus={() => previewModifier(item.modifier)}');
-    expect(appSource).toContain('<BottomScanner modifierPreview={modifierPreview}');
+    expect(appSource).toContain(' modifierPreview={modifierPreview} previewPinned');
     expect(appSource).not.toContain('setVitalSignsPreview');
     expect(appSource).not.toMatch(/if\s*\(showMenu\)[^\n]*(?:previewModifier|ModifierPreview)/);
   });

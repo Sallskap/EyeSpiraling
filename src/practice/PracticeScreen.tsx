@@ -9,18 +9,21 @@ import { fieldBackground } from '../ui/fieldBackground';
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
-import { PracticeWorld } from './world';
+import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
+import { SYNERGY_TEXT } from '../meta/synergyText';
+import { PracticeWorld, taught } from './world';
 
 const STEP = 16, label = (id: string) => MODIFIER_REGISTRY.getBoon(id)?.name ?? MODIFIER_REGISTRY.getHazard(id)?.name ?? id;
-const Chips = ({ title, ids, temporary = [], me }: { title: string; ids: readonly string[]; temporary?: readonly string[]; me: string }) => {
+const Chips = ({ title, ids, temporary = [], me }: { title: string; ids: readonly string[]; temporary?: readonly string[]; me: readonly string[] }) => {
   const kept = [...ids]; for (const id of temporary) kept.splice(kept.indexOf(id), 1);
-  const names = (list: readonly string[], open: string, shut: string) => [...new Set(list)].map(id => { const n = list.filter(other => other === id).length; return <span key={open + id} class={id === me ? 'me' : ''}>{open}{label(id)}{n > 1 ? ` x${n}` : ''}{shut}</span>; });
+  const names = (list: readonly string[], open: string, shut: string) => [...new Set(list)].map(id => { const n = list.filter(other => other === id).length; return <span key={open + id} class={me.includes(id) ? 'me' : ''}>{open}{label(id)}{n > 1 ? ` x${n}` : ''}{shut}</span>; });
   return <p class="practice-chips"><b>{title}</b> {ids.length ? <>{names(kept, '[', ']')}{names(temporary, '(', ')')}</> : '—'}</p>;
 };
 
-/** One Boon or Blight, alone with what it needs. Nothing here counts for the run or the save. */
+/** One Boon, Blight or synergy, alone with what it needs. Nothing here counts for the run or the save. */
 export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; catalog: readonly EmojiEntity[]; onDone: (id: string) => void; onClose: () => void }) {
-  const item = MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id)!, isBoon = !!MODIFIER_REGISTRY.getBoon(id);
+  const synergy = SYNERGY_CATALOG.find(one => one.id === id), parts = taught(id), known = parts.map(part => (MODIFIER_REGISTRY.getBoon(part) ?? MODIFIER_REGISTRY.getHazard(part))!);
+  const item = synergy ? { name: synergy.name, description: SYNERGY_TEXT[id]!, stackLimit: Math.max(...known.map(part => part.stackLimit)) } : known[0]!, kind = synergy ? 'SYNERGY' : `${MODIFIER_REGISTRY.getBoon(id) ? 'BOON' : 'BLIGHT'} · ${known[0]!.tier.toUpperCase()}`;
   const world = useRef<PracticeWorld | null>(null), [, redraw] = useState(0), [floor, setFloor] = useState<1 | 2>(1), told = useRef(false);
   const none = useRef<HTMLElement>(null);
   world.current ??= new PracticeWorld(id, catalog);
@@ -39,6 +42,7 @@ export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; c
       const down = event.type === 'keydown', pinball = world.current!.pinball, k = event.key.toLowerCase();
       if (k === 'escape') { if (down) { event.preventDefault(); event.stopPropagation(); onClose(); } return; }
       if (pinball && (k === 'a' || k === 'd')) { event.preventDefault(); const side = k === 'a' ? 'left' : 'right'; if (down) pinball.pressFlipper(side); else pinball.releaseFlipper(side); }
+      if (down && !event.repeat && (k === '1' || k === '2') && world.current!.spend(k)) event.preventDefault();
       event.stopPropagation(); // The run behind this must not hear any of it.
     };
     window.addEventListener('keydown', key, true); window.addEventListener('keyup', key, true);
@@ -51,7 +55,7 @@ export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; c
   const shop = now.shop, nap = shop.isNyaRcolepticShopOpen, heart = assetRegistry.resolve('UI_HEART_FULL')?.src, limit = item.stackLimit;
   const board = now.pinball?.board;
   return <div class="practice" role="dialog" aria-modal="true" aria-labelledby="practice-title" data-patron={theme}>
-    <header><div><small>PRACTICE · {isBoon ? 'BOON' : 'BLIGHT'} · {item.tier.toUpperCase()}</small><h2 id="practice-title">{item.name}</h2></div>
+    <header><div><small>PRACTICE · {kind}</small><h2 id="practice-title">{item.name}</h2></div>
       {limit > 1 && <div class="practice-copies" aria-label="Copies"><button type="button" aria-label="One copy fewer" disabled={now.copies <= 1} onClick={() => restart(now.copies - 1)}>−</button><b>x{now.copies}</b><button type="button" aria-label="One copy more" disabled={now.copies >= limit} onClick={() => restart(now.copies + 1)}>+</button></div>}
       <button type="button" class="practice-close" onClick={onClose}>LEAVE</button></header>
     <div class="practice-body">
@@ -74,13 +78,14 @@ export function PracticeScreen({ id, catalog, onDone, onClose }: { id: string; c
         <ol>{now.scene.steps.map((step, index) => <li key={index} class={index < now.at ? 'done' : index === now.at ? 'now' : ''}>{step.say}{index === now.at && <small>{step.task === 'watch' ? `${Math.ceil(step.n - now.count)}s` : step.n > 1 ? `${now.count} of ${step.n}` : ''}</small>}</li>)}</ol>
         {now.done ? <div class="practice-end" role="status"><strong>That is {item.name}.</strong><div class="event-pair"><button type="button" onClick={() => restart()}>AGAIN</button><button type="button" class="event-go" onClick={onClose}>DONE</button></div></div>
           : now.step?.task === 'finish' ? <button type="button" class="practice-next" onClick={() => now.endRound()}>END THE ROUND</button> : null}
+        {id === 'FORTUNE_OF_VAULT' && <div class="event-pair"><button type="button" disabled={!!round?.fortuneCooldowns?.healMs} onClick={() => { now.spend('1'); show(); }}>1 · HEAL</button><button type="button" disabled={!!round?.fortuneCooldowns?.freezeMs} onClick={() => { now.spend('2'); show(); }}>2 · FREEZE</button></div>}
         {many('MINIGAME_TIME_DILATION') > 0 && <button type="button" class="practice-next" disabled={now.ability.active} onClick={() => now.slowTime()}>{now.ability.active ? 'TIME IS SLOW' : 'SLOW TIME'}</button>}
         {now.chess && <ChessWidget game={now.chess} panelRef={none} handleRef={none} secondaryHandleRef={none} onChange={() => { now.chessMoved(true); show(); }} />}
         {now.pool && <PoolWidget game={now.pool} panelRef={none} handleRef={none} secondaryHandleRef={none} onChange={show} />}
-        {round && <p class="practice-vitals"><span aria-label={`${round.hearts} Hearts`} onClick={() => { const engine = now.engine; if (round.leakingLife) return; engine?.clearHeartTentacle(); }}>{Array.from({ length: round.maximumHearts }, (_, index) => { const last = index === round.hearts - 1; return <img key={index} src={heart} alt="" class={index >= round.hearts ? 'lost' : last && round.heartTentacled ? 'held' : round.leakingLife?.heartIndex === index ? 'leaking' : ''} style={last && round.corruption ? { filter: `brightness(${1 - round.corruption})` } : undefined} onClick={() => { if (round.leakingLife) now.engine?.clickHeart(index); }} />; })}</span>{round.leakingLife && <em>{round.leakingLife.count} of {round.leakingLife.maximum} ghosts on Heart {round.leakingLife.heartIndex + 1}</em>}{round.heartTentacled && <em>Caught. Click it.</em>}{round.corruption > 0 && <em>{Math.round(round.corruption * 3)}/3 corrupted</em>}<b>{round.souls} Souls</b></p>}
+        {round && <p class="practice-vitals"><span aria-label={`${round.hearts} Hearts`} onClick={() => { const engine = now.engine; if (round.leakingLife) return; engine?.clearHeartTentacle(); }}>{Array.from({ length: round.maximumHearts }, (_, index) => { const last = index === round.hearts - 1; return <img key={index} src={heart} alt="" class={index >= round.hearts ? 'lost' : last && round.heartTentacled ? 'held' : round.leakingLife?.heartIndex === index ? 'leaking' : ''} style={last && round.corruption ? { filter: `brightness(${1 - round.corruption})` } : undefined} onClick={() => { if (round.leakingLife) now.engine?.clickHeart(index); }} />; })}</span>{!!round.blueHeartShields && <span aria-label={`${round.blueHeartShields} blue Hearts`}>{'💙'.repeat(round.blueHeartShields)}</span>}{round.leakingLife && <em>{round.leakingLife.count} of {round.leakingLife.maximum} ghosts on Heart {round.leakingLife.heartIndex + 1}</em>}{round.heartTentacled && <em>Caught. Click it.</em>}{round.corruption > 0 && <em>{Math.round(round.corruption * 3)}/3 corrupted</em>}<b>{round.souls} Souls</b></p>}
         {round && <p class="practice-said">{round.lastOutcome}</p>}
-        {round && <div class="practice-scanners"><BottomScanner docked={false} modeComposition={round.modeComposition} synergyIds={[]} ownedModifierIds={[]} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={(round.scannerVisible || round.scannerOpacity >= 1 || crisp) && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={category} forceCategoryMode={category} showAllCategories={has('SCRAMBLED_FREQUENCIES')} scrambledFrequencies={has('SCRAMBLED_FREQUENCIES')} maskedBadges={[...masks, ...round.synergyMaskedBadges]} subTagScrambleStacks={many('SUB_TAG_SCRAMBLE')} subTagTetherStacks={many('SUB_TAG_TETHER')} scannerDisabled={!immune && !crisp && has('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={modeCompositionHas(round.modeComposition, 'StD') && has('DIRECTIONAL_INDICATION') ? round.target?.side : undefined} blindspotStacks={immune ? 0 : blind} attributeLock={has('ATTRIBUTE_LOCK')} sealBreakerStacks={immune ? 0 : many('SEAL_BREAKER')} crispTelemetry={crisp} emojiCatalog={catalog} arenaBackground={background} /></div>}
-        <Chips title="BOONS" ids={boons} temporary={temporary.filter(one => MODIFIER_REGISTRY.getBoon(one))} me={id} /><Chips title="BLIGHTS" ids={blights} temporary={temporary.filter(one => MODIFIER_REGISTRY.getHazard(one))} me={id} />
+        {round && <div class="practice-scanners"><BottomScanner docked={false} crispCopies={many('CRISP_TELEMETRY')} comboVisualFlip={round.comboScannerFlip} modeComposition={round.modeComposition} synergyIds={[]} ownedModifierIds={[]} target={round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={(round.scannerVisible || round.scannerOpacity >= 1) && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} oddOutVisible={round.scannerOddOutVisible} hint={round.scannerHint} showTaxonomy={category} forceCategoryMode={category} showAllCategories={has('SCRAMBLED_FREQUENCIES')} scrambledFrequencies={has('SCRAMBLED_FREQUENCIES')} maskedBadges={[...masks, ...round.synergyMaskedBadges]} subTagScrambleStacks={many('SUB_TAG_SCRAMBLE')} subTagTetherStacks={many('SUB_TAG_TETHER')} scannerDisabled={!immune && !crisp && has('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={modeCompositionHas(round.modeComposition, 'StD') && has('DIRECTIONAL_INDICATION') ? round.target?.side : undefined} blindspotStacks={immune ? 0 : blind} attributeLock={has('ATTRIBUTE_LOCK')} sealBreakerStacks={immune ? 0 : many('SEAL_BREAKER')} crispTelemetry={crisp} emojiCatalog={catalog} arenaBackground={background} /></div>}
+        <Chips title="BOONS" ids={boons} temporary={temporary.filter(one => MODIFIER_REGISTRY.getBoon(one))} me={parts} /><Chips title="BLIGHTS" ids={blights} temporary={temporary.filter(one => MODIFIER_REGISTRY.getHazard(one))} me={parts} />
       </aside>
     </div>
   </div>;

@@ -2862,4 +2862,19 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().hearts).toBe(2);
     expect(engine.snapshot().roundRemainingMs).toBe(before + 10_000);
   });
+  it('gives synergies what they promise: a hint for the next target, blue Hearts, and the picture on a tag scanner', () => {
+    const play = (ids: string[], copies: number, cult: 'CTHULHU' | 'NYARLATHOTEP' | 'TEST', clears: number) => {
+      const engine = new RoundEngine(catalog, `promise-${ids[0]}`, { cultStack: [cult], shrinkDurationMs: 60_000, modifiers: ids.flatMap(id => { const modifier = (MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id))!; return Array.from({ length: Math.min(copies, modifier.stackLimit) }, () => ({ modifier })); }) });
+      engine.startRound(900, 600, cult); const seen = { hintForNext: false, blue: 0, picture: false };
+      for (let step = 0, cleared = 0; step < 900 && cleared < clears; step += 1) {
+        engine.tick(16); const shot = engine.snapshot(), target = shot.targets[0]; seen.blue = Math.max(seen.blue, shot.blueHeartShields ?? 0); seen.picture ||= !!shot.comboScannerFlip;
+        if (shot.scannerHint && target?.emoji.primaryCategories[0] === shot.scannerHint) seen.hintForNext = true;
+        if (step % 20 === 0 && target) { engine.clickAt(target.x, target.y); if (engine.snapshot().targets[0]?.id !== target.id) cleared += 1; }
+      }
+      return seen;
+    };
+    expect(play(['EARLY_WARNING_RING', 'THESPIAN_S_GRACE'], 3, 'TEST', 6).hintForNext).toBe(true);
+    expect(play(['LUCID_ANCHOR', 'SOAP_NEEDLE', 'UNBLINKING_EYE', 'VESSEL_WARD', 'NYA_RCOLEPTIC_SHOP', 'DOUBLE_BUBBLE'], 3, 'CTHULHU', 8).blue).toBeGreaterThan(0);
+    expect(play(['CALIBRATION_FLASH', 'CRISP_TELEMETRY', 'SUB_TAG_TETHER', 'ATTRIBUTE_LOCK'], 3, 'NYARLATHOTEP', 99).picture).toBe(true);
+  });
 });

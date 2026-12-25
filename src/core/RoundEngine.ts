@@ -189,6 +189,7 @@ export interface RoundSnapshot {
   readonly activeSynergies: readonly { readonly id: string; readonly name: string; readonly groupStack: number }[];
   readonly fortuneCooldowns?: { readonly healMs: number; readonly freezeMs: number; readonly freezeCost: number };
   readonly comboWhiteout?: number;
+  /** Omniscient Sightline: a scanner that shows tags shows the picture instead, for a second. */
   readonly comboScannerFlip?: boolean;
   readonly comboMonochrome?: boolean;
   readonly blueHeartShields?: number;
@@ -475,6 +476,9 @@ export class RoundEngine {
   private comboVisualFlip = false;
   private comboMonochromeRemainingMs = 0;
   private blueHeartShields = 0;
+  /** Thirds healed with nothing to heal. Three make a blue Heart in Anchored Sanctuary. */
+  private spareThirds = 0;
+  private counterPulseDueG = 0;
   private mirageNextRoundIntruders = 0;
   private comboManualClicks = 0;
   private comboWhiteoutRemainingMs = 0;
@@ -661,7 +665,7 @@ export class RoundEngine {
       activeSynergies: this.modifierRuntime.activeSynergies(),
       fortuneCooldowns: { healMs: this.fortuneHealCooldownMs, freezeMs: this.fortuneFreezeCooldownMs, freezeCost: this.fortuneFreezeCost },
       comboWhiteout: this.comboWhiteoutRemainingMs,
-      comboScannerFlip: this.comboVisualFlip,
+      comboScannerFlip: this.comboVisualFlip && this.modifierRuntime.synergyActive('OMNISCIENT_SIGHTLINE'),
       comboMonochrome: this.comboMonochromeRemainingMs > 0,
       blueHeartShields: this.blueHeartShields,
       boss: this.bossRules.view(),
@@ -888,6 +892,11 @@ export class RoundEngine {
     this.comboMonochromeRemainingMs = Math.max(0, this.comboMonochromeRemainingMs - deltaMs);
     this.ashVeilRemainingMs = Math.max(0, this.ashVeilRemainingMs - deltaMs);
     this.scannerHintRemainingMs = Math.max(0, this.scannerHintRemainingMs - deltaMs);
+    const pulsed = this.counterPulseDueG ? this.activeTargetEntities()[0] : undefined;
+    if (pulsed) {
+      this.warningPulseIds.set(pulsed.id, { color: 'yellow', until: this.simulationTimeMs + 500 * this.counterPulseDueG });
+      this.scannerHint = pulsed.emoji.primaryCategories[0] ?? 'Target'; this.scannerHintRemainingMs = 500 * this.counterPulseDueG; this.counterPulseDueG = 0;
+    }
     this.blindCompassMaskRemainingMs = Math.max(0, this.blindCompassMaskRemainingMs - deltaMs);
     if (!this.blindCompassMaskRemainingMs) this.blindCompassMask = null;
     if (this.vesselWardStabilizeMs > 0) {
@@ -1095,7 +1104,8 @@ export class RoundEngine {
     if (hitEntity && ((hitEntity.telegraphUntilMs ?? 0) > this.simulationTimeMs || hitEntity.tentacleTelegraphing)) { this.notify(); return; }
     const edgeHit = isChamberEdgeClick(x, y, this.fieldWidth, this.fieldHeight);
     const learningClick = machineLearningClickKind(hit.kind, edgeHit);
-    if (!automatic && learningClick && this.modifierRuntime.active('RA_NYA_OMIZER_RUN')) this.onPlayerClick?.();
+    // Finishing a hold is the player's click too.
+    if (!this.automaticClick && learningClick && this.modifierRuntime.active('RA_NYA_OMIZER_RUN')) this.onPlayerClick?.();
     const targetsAtClick = this.resolvingEchoClicks ? [] : this.activeTargetEntities().slice();
     if (hit.kind === 'AMBIENT') {
       const arrow = this.ambientEntities.find(entity => entity.id === hit.entityId
@@ -2403,6 +2413,8 @@ export class RoundEngine {
       this.hearts += 1;
       this.modifierCorruptionThirds = 2;
       this.events.emit('HEART_RESTORED', { remaining: this.hearts, amount: 1 });
+    } else if (this.hearts >= this.maximumHearts && this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY')) {
+      this.spareThirds += 1; if (this.spareThirds >= 3) { this.spareThirds = 0; this.restoreHeart(); }
     }
   }
 
@@ -3714,7 +3726,8 @@ export class RoundEngine {
     this.modifierRuntime.executeComboHooks(hook, combo => {
       const { id, g } = combo;
       if (id === 'OMNISCIENT_SIGHTLINE' && hook === 'tick') {
-        if (this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs && this.rng.next() < 1 / Math.max(1, 8 - g)) this.comboVisualFlip = !this.comboVisualFlip;
+        // Once a second it rolls to show the picture for that second. Against a group with an outlier, only near the end.
+        if (this.simulationTimeMs % 1_000 < GAME_CONFIG.simulation.fixedStepMs) { const late = !this.oddOutSharedCategories || (this.timers.getChannel('target-shrink')?.remainingMs ?? Infinity) <= g * 1_000; this.comboVisualFlip = late && (!!this.oddOutSharedCategories || this.rng.next() < 1 / Math.max(1, 8 - g)); }
       }
       if (id === 'OMNISCIENT_SIGHTLINE' && hook === 'target-near-expiry' && entityId) {
         const target = this.activeTargetEntities().find(item => item.id === entityId);
@@ -3880,12 +3893,8 @@ export class RoundEngine {
         this.counterPulseClicks += 1;
         if (this.counterPulseClicks >= Math.max(1, 5 - g)) {
           this.counterPulseClicks = 0;
-          const nearest = this.activeTargetEntities()[0];
-          if (nearest) {
-            this.warningPulseIds.set(nearest.id, { color: 'yellow', until: this.simulationTimeMs + 500 * g });
-            this.scannerHint = nearest.emoji.primaryCategories[0] ?? 'Target';
-            this.scannerHintRemainingMs = 500 * g;
-          }
+          // The clicked target is on its way out. The wave is for whatever is there after it.
+          this.counterPulseDueG = g;
         }
       }
       if (active.synergy.id === 'HARPOON_RIPPLE' && hook === 'target-clear') {

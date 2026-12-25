@@ -1,5 +1,7 @@
+import { SYNERGY_TEXT } from './synergyText';
+import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { describe, expect, it } from 'vitest';
-import { PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
+import { PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
 import { DraftManager } from '../modifiers/DraftManager';
 import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager } from '../core/CampaignManager';
@@ -80,4 +82,9 @@ describe('locked patrons in a run', () => {
     }
   });
   it('lets a run already under way keep its own patron’s things', () => { expect([...lockedIds(freshMeta(), 'HASTUR')].some(id => homeOf(id) === 'HASTUR')).toBe(false); expect(lockedIds(freshMeta(), 'HOMECOMING').size).toBe(0); expect(lockedIds(freshMeta()).size).toBeLessThan(BOON_CATALOG.length + BLIGHT_CATALOG.length); });
+  it('remembers each synergy once, and reads older saves that never had any', () => {
+    const { seenSynergies: _, ...old } = freshMeta().codex, meta = parseMeta({ ...freshMeta(), codex: old }); expect(meta.codex.seenSynergies).toEqual([]);
+    const found = noteCodex(meta, { synergies: ['EYE_LOCK'] }); expect(noteCodex(found, { synergies: ['EYE_LOCK'] })).toBe(found); expect(parseMeta(JSON.parse(JSON.stringify(found))).codex.seenSynergies).toEqual(['EYE_LOCK']);
+    expect(Object.keys(SYNERGY_TEXT).sort()).toEqual(SYNERGY_CATALOG.map(one => one.id).sort()); for (const text of Object.values(SYNERGY_TEXT)) expect(text).not.toMatch(/\bG\b|×|max\(/);
+  });
 });

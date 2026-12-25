@@ -2,9 +2,9 @@
 import type { CultId } from '../core/RoundEngine';
 
 /** clear a target · let one escape · click a wrong emoji · click empty space · move the pointer over targets · just watch · end the round · use the shop · play a board */
-export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build';
+export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune';
 export interface Step { readonly task: Task; /** Times, or seconds for `watch`. */ readonly n: number; readonly say: string }
-export interface Scene { readonly cults: readonly CultId[]; readonly steps: readonly Step[]; /** Others that have to be on for this one to show. */ readonly with?: readonly string[]; /** Copies it starts with. */ readonly copies?: number; readonly place: 'field' | 'shop' | 'pinball' }
+export interface Scene { readonly cults: readonly CultId[]; readonly steps: readonly Step[]; /** Others that have to be on for this one to show. */ readonly with?: readonly string[]; /** Copies it starts with. */ readonly copies?: number; readonly place: 'field' | 'shop' | 'pinball'; /** Souls to start with. */ readonly purse?: number }
 
 const L: CultId[] = ['LILITH'], C: CultId[] = ['CTHULHU'], T: CultId[] = ['TECH'], H: CultId[] = ['HASTUR'], N: CultId[] = ['NYARLATHOTEP'], O: CultId[] = [];
 const step = (task: Task, n: number, say: string): Step => ({ task, n, say });
@@ -151,3 +151,48 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   PINBALL_PARTS_BOON: { cults: O, place: 'pinball', steps: [step('build', 1, 'You can edit the board in the middle of a round. Drag a part somewhere else while the ball is moving.'), step('pinball', 1, 'Now hit something. Use A and D to flip.')] },
   PINBALL_SECOND_FLOOR_BOON: { cults: O, place: 'pinball', steps: [step('pinball', 2, 'The table has a floor above this one, with copies of your parts. Switch floors to look, then hit 2 parts.')] },
 };
+
+/** One for every synergy. All of its parts are on, as many copies of each as the scene (or the player) asks for. */
+export const SYNERGY_SCENES: Readonly<Record<string, Scene>> = {
+  TITHE_LEDGER: field(O, [step('clear', 8, 'Clear 8 targets and watch the Souls. Some clears are denied theirs, and the denied ones come back as a bonus.')], { copies: 3 }),
+  BARGAIN_RACK: shop([step('blight', 1, 'Take a Blight. That improves your odds.'), step('reroll', 1, 'Now reroll the Boons and look for lower prices.')]),
+  FADED_CROWD: field(H, [step('clear', 3, 'The rest of the crowd fades a little. Clear 3 targets.'), step('watch', 7, 'Wait until the timer is nearly out: the decoys fade even more.')], { copies: 3 }),
+  SECTOR_BEACON: field(T, [step('watch', 5, 'The active part is tinted. Watch for the target’s pulse.'), step('clear', 3, 'Clear 3 targets by following it.')], { copies: 2 }),
+  SPOTLIGHT_SHIFT: field(H, [step('clear', 4, 'The light jumps to a new emoji with every clear, and decoys wear away.')], { copies: 3 }),
+  PROLIFERATING_TWIN: field(L, [step('clear', 8, 'Keep clearing. When extra copies arrive, the timer holds still for a moment.')], { copies: 3 }),
+  SHALLOW_MEMBRANE_NEEDLE: field(C, [step('clear', 5, 'Pop bubble after bubble. Watch the Hearts and Souls for the extras.')], { copies: 3, with: ['DOUBLE_BUBBLE', 'DOUBLE_BUBBLE'] }),
+  FLASH_CRIER: field(T, [step('clear', 4, 'The scanner’s flash stays up longer. Boss clues do as well. Clear 4 targets.')], { copies: 2 }),
+  BUBBLE_BENEDICT: field(C, [step('hover', 2, 'Move over a bubbled target. On a phone, slide a finger near it. Everything around it slows.'), step('clear', 2, 'Clear 2 targets while they drift slowly.')], { copies: 2, with: ['BUBBLE_DRIFT', 'BUBBLE_DRIFT', 'DOUBLE_BUBBLE'] }),
+  GRID_ANCHOR: field(L, [step('clear', 4, 'Nothing overlaps now: every emoji sits on a grid, and both copies are close together.')], { copies: 3 }),
+  HARPOON_RIPPLE: field(C, [step('clear', 4, 'Pop targets to ready the harpoon faster.'), step('watch', 8, 'Watch for the flag sweeping across the field.')], { copies: 3, with: ['DOUBLE_BUBBLE'] }),
+  SIGIL_SEVER: field(O, [step('watch', 3, 'Halia’s Hazy Blights tried to add 3 temporary Blights. Count how many are left.'), step('clear', 4, 'Clear 4 targets. The temporary Boon in ( ) is what sharpens the odds.')], { with: ['HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS'] }),
+  COUNTER_PULSE: field(O, [step('clear', 6, 'Keep clicking targets. Every few of them, a wave names the next target’s main category.')], { copies: 3 }),
+  EYE_LOCK: field(O, [step('wrong', 1, 'Click a wrong emoji of the same kind as the target. That one slip charges the bonus.'), step('clear', 3, 'Now clear 3 targets. The first pays extra Souls.')], { copies: 3 }),
+  LEDGER_LOCK: field(O, [step('wrong', 3, 'Click 3 wrong emojis. Machine Learning still strikes, but it costs less than it used to.'), step('clear', 2, 'Clear 2 targets.')]),
+  OMNISCIENT_SIGHTLINE: field(N, [step('watch', 8, 'This scanner uses tags. Every so often it shows the picture instead.'), step('clear', 2, 'Clear 2 targets.')], { copies: 3 }),
+  ANCHORED_SANCTUARY: field(C, [step('clear', 6, 'You are at full health, so healing from popped bubbles saves up. Watch for a blue Heart.'), step('wrong', 1, 'Click a wrong emoji. A blue Heart takes the hit.')], { copies: 3, with: ['DOUBLE_BUBBLE', 'DOUBLE_BUBBLE'] }),
+  FORTUNE_OF_VAULT: field(O, [step('wrong', 1, 'Lose some health: click a wrong emoji.'), step('fortune', 2, 'You have 5,000 Souls. Press 1 or HEAL for a Heart, and 2 or FREEZE to stop the clock.'), step('clear', 1, 'Clear a target.')], { copies: 3, purse: 5_000 }),
+  ARCING_BARRAGE: field(O, [step('watch', 8, 'Hands off. Harpoons, yarn, lightning and helpers clear targets for you.')], { copies: 2 }),
+  RETICLE_LOCK: field(O, [step('watch', 10, 'Arrows and rings are bigger. Wait for the screen to whiten.'), step('clear', 2, 'Clear 2 targets.')], { copies: 2 }),
+  SWARM_SHIFT: field(L, [step('clear', 8, 'Extra copies come in, and they do not stay where they appear.')], { copies: 3 }),
+  SHELL_LOCK: field(C, [step('clear', 4, 'A hit near the center can bounce off. Click closer to the edge of the bubble.')], { copies: 2 }),
+  RAZOR_CLUE: field(O, [step('clear', 3, 'Clues and targets both hurry. Clear 3 targets.'), step('escape', 1, 'Let one run out and watch it strobe at the end.')], { copies: 2 }),
+  FRACTURE_ECHO: field(O, [step('watch', 3, 'The Blights in ( ) came with this round.'), step('escape', 2, 'Let 2 targets run out. One new Blight comes each time, and those in ( ) can turn into ones in [ ].')], { copies: 3 }),
+  HALL_OF_MIRRORS: field(O, [step('watch', 7, 'Follow the see-through copies: every few seconds they trade places.'), step('clear', 2, 'Click the solid ones.')], { copies: 2 }),
+  BLIND_COMPASS: field(T, [step('clear', 4, 'The arrow says which side to look at, and hides one category while it does. Clear 4 targets.')]),
+  HAIR_TRIGGER: field(H, [step('wrong', 1, 'Click a wrong emoji and watch the target timer jump.'), step('clear', 3, 'Clear 3 targets, double agents included.')]),
+  TIDE_SNARE: field(C, [step('watch', 9, 'Watch emojis bump into each other, and speed up when they cross the coral.'), step('clear', 2, 'Clear 2 targets.')], { copies: 2 }),
+  PINCH_LOCK: field(O, [step('watch', 14, 'Your clicks lock, then the bar appears. Drag its handle to the far end, and get ready for the next lock.'), step('clear', 1, 'Clear a target in between.')], { copies: 2 }),
+  CINDER_DRIFT: field(O, [step('watch', 10, 'Watch the sizes: each sweep of the tendril turns growing around.'), step('clear', 2, 'Clear 2 targets.')], { copies: 2 }),
+  FREQUENCY_POINT: field(H, [step('watch', 6, 'The scanner scrambles, and each time the arrows point somewhere new.'), step('clear', 3, 'Clear 3 targets. Clear arrows by clicking their line.')]),
+  ASH_VEIL: field(O, [step('watch', 3, 'The round starts blurred. Wait for it to pass.'), step('clear', 3, 'Clear 3 targets. The dark after a clear can come back.')], { copies: 2 }),
+  MIRROR_SNARE: field(O, [step('watch', 8, 'Emojis jump, and jump again when coral touches them.'), step('clear', 2, 'Clear 2 targets.')], { copies: 2 }),
+  RIFT_SWARM: field(H, [step('clear', 4, 'Some outliers are fakes, and see-through. Clear 4 targets by clicking the solid ones.')], { copies: 2 }),
+  AMBIENCE_INTRUSION: field(O, [step('escape', 1, 'Let a target run out. The crowd grows, and so do the intruders.'), step('clear', 4, 'Clear 4 of them.')], { copies: 2 }),
+  STATIC_SPOTTER: field(O, [step('watch', 8, 'The scanner is dark, and the field loses its color for moments at a time.'), step('clear', 1, 'Find a target anyway.')], { copies: 3 }),
+  PROLIFERATING_SWARM: field(H, [step('clear', 8, 'Targets everywhere. Clear 8 before they start to escape.')]),
+  GIRLY_POP_GALVANIC: field(C, [step('watch', 9, 'Watch bubbles spiral, and turn when coral or the tendril meets them.'), step('clear', 2, 'Clear 2 targets.')], { copies: 2 }),
+  MIRAGE_FLOCK: field(H, [step('clear', 3, 'Every added emoji has a mirror copy. Clear 3 targets in the crowd.')], { copies: 2 }),
+  CHAOTIC_DECAY: field(O, [step('clear', 4, 'Press and hold until the ring fills. Every click shuffles both lists, and extra Blights in ( ) joined in for a while.')], { with: ['STEADY_HAND'] }),
+};
+export const sceneOf = (id: string): Scene | undefined => SCENES[id] ?? SYNERGY_SCENES[id];

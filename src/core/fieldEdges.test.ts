@@ -4,7 +4,7 @@ import { BLIGHT_CATALOG, BOON_CATALOG } from '../modifiers/ModifierCatalog';
 import { RoundEngine } from './RoundEngine';
 import { SoulWallet } from './SoulWallet';
 import { PracticeWorld } from '../practice/world';
-import { SCENES } from '../practice/scenes';
+import { SCENES, SYNERGY_SCENES } from '../practice/scenes';
 
 const catalog = JSON.parse(readFileSync(new URL('../../public/data/emoji_catalog.json', import.meta.url), 'utf8'));
 /** How many pixels of an emoji are drawn past the edge of the field. */
@@ -31,7 +31,7 @@ describe('the edges of the field', () => {
     expect(found).toEqual({});
   }, 240_000);
   it('are kept when a practice room starts over in a small window', () => {
-    for (const id of Object.keys(SCENES)) {
+    for (const id of [...Object.keys(SCENES), ...Object.keys(SYNERGY_SCENES)]) {
       const world = new PracticeWorld(id, catalog, undefined, { width: 640, height: 340 });
       for (let step = 0; step < 40 && world.engine; step += 1) { world.tick(100); if (world.engine) expect(past(world.engine, 640, 340), id).toEqual([]); }
     }

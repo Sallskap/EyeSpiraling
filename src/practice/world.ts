@@ -11,15 +11,19 @@ import { PinballBoard } from '../mechanics/PinballBoard';
 import { PinballWidget } from '../minigames/PinballWidget';
 import { DraftManager } from '../modifiers/DraftManager';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
-import { SCENES, type Scene, type Step, type Task } from './scenes';
+import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
+import { sceneOf, type Scene, type Step, type Task } from './scenes';
 
 const PURSE = 60, ROUND_MS = 600_000, AGAIN_MS = 1_400;
 let sceneSeed = 0;
+const stackOf = (id: string): number => (MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id))?.stackLimit ?? 1;
+/** What a scene is about: one Boon or Blight, or every part of a synergy. */
+export const taught = (id: string): readonly string[] => SYNERGY_CATALOG.find(one => one.id === id)?.members ?? [id];
 export class PracticeWorld {
   readonly scene: Scene; readonly ability = new ActiveMinigameAbility();
   wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; pinball: PinballWidget | null = null;
   at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
-  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = SCENES[id]?.copies ?? 1, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }) { this.scene = SCENES[id]!; this.build(); }
+  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = sceneOf(id)?.copies ?? 1, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }) { this.scene = sceneOf(id)!; this.build(); }
 
   get step(): Step | undefined { return this.scene.steps[this.at]; }
   get done(): boolean { return this.at >= this.scene.steps.length; }
@@ -38,8 +42,8 @@ export class PracticeWorld {
   build(): void {
     const { scene, id } = this, seed = `practice-${id}-${sceneSeed += 1}`;
     this.over = null; this.overFor = 0; this.engine = this.chess = this.pool = this.pinball = null;
-    this.wallet = new SoulWallet(PURSE); this.shop = new DraftManager(seed, this.wallet);
-    for (const other of [...(scene.with ?? []), ...Array<string>(this.copies).fill(id)]) this.shop.returnOne(MODIFIER_REGISTRY.getBoon(other) ? 'boon' : 'blight', other);
+    this.wallet = new SoulWallet(scene.purse ?? PURSE); this.shop = new DraftManager(seed, this.wallet);
+    for (const other of [...(scene.with ?? []), ...taught(id).flatMap(part => Array<string>(Math.min(this.copies, stackOf(part))).fill(part))]) this.shop.returnOne(MODIFIER_REGISTRY.getBoon(other) ? 'boon' : 'blight', other);
     if (scene.place === 'shop') { this.openShop(); return; }
     this.shop.configureDraft(6, false, { cult: scene.cults[0], mechanics: scene.cults.map(cult => MECHANIC_OF[cult as PatronKey]) }); this.shop.setForcedHazardPicks(0);
     if (scene.place === 'pinball') { this.buildTable(); return; }
@@ -56,6 +60,7 @@ export class PracticeWorld {
       onPermanentBlightGenerated: count => temp(() => this.shop.addRandomPermanentHazards(count))(), onTemporaryBlightsConverted: count => temp(() => this.shop.convertTemporaryHazardsToPermanent(count))(),
       onTemporaryBlightsLocked: count => this.shop.lockTemporaryHazardsForRound(count), onScannerRefresh: temp(() => this.shop.randomizeActiveScannerBlight()),
       onOneShotBoonResolved: (boon, refund, used = 1) => temp(() => this.shop.resolveOneShotBoon(boon, refund, used))(),
+      onTemporaryBlightSynergies: (count, deck) => temp(() => this.shop.addTemporarySynergies(count, 'practice-chaos', deck))(), onTemporaryBlightSynergiesExpire: temp(() => this.shop.removeTemporaryHazardForIntruder('practice-chaos')),
       onPlayerClick: () => { const rolls = this.own('RA_NYA_OMIZER_RUN'); if (rolls && this.shop.randomizeActiveModifierOnClick(rolls) > 0) this.sync(); },
       onTargetExcised: () => { if (this.chess) { this.chess.validTargetCleared(this.pace); if (this.chess.outcome !== 'PLAYING') this.chess.reset(); } },
       onEnding: ending => { this.over = ending === 'BAD_END' ? 'BAD_END' : 'COMPLETE'; },
@@ -98,6 +103,8 @@ export class PracticeWorld {
   }
   built(): void { this.mark('build'); }
   chessMoved(wasPlayers: boolean): void { if (wasPlayers && this.chess && !this.chess.playerTurn) this.mark('chess'); }
+  /** Fortune of Vault's two spends. */
+  spend(key: '1' | '2'): boolean { const spent = this.engine?.castFortuneHotkey(key) ?? false; if (spent) this.mark('fortune'); return spent; }
   slowTime(): void { this.ability.activate(this.own('MINIGAME_TIME_DILATION'), GAME_CONFIG.standardRound.intruderShrinkMs); }
   endRound(): void { this.engine?.completeMinigame(0); }
   buy(index: number): boolean {
