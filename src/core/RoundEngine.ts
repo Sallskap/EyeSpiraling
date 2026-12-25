@@ -59,13 +59,12 @@ export function isChamberEdgeClick(x: number, y: number, width: number, height: 
   if (x < 0 || y < 0 || x > width || y > height) return false;
   return x <= tolerance || y <= tolerance || x >= width - tolerance || y >= height - tolerance;
 }
-export function scannerClueDisplayDurationMs(targetDurationMs: number, baseTargetDurationMs: number, fleetingStacks: number, fractionalStacks: number): number {
+export function scannerClueDisplayDurationMs(targetDurationMs: number, baseTargetDurationMs: number, fleetingStacks: number): number {
   const safe = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
   const targetDuration = safe(targetDurationMs), baseDuration = safe(baseTargetDurationMs);
-  const fleeting = safe(fleetingStacks), fractional = safe(fractionalStacks);
-  const fractionDuration = targetDuration / (1 + fractional);
+  const fleeting = safe(fleetingStacks);
   const fleetingCap = fleeting > 0 ? baseDuration / (fleeting + 1) : Number.POSITIVE_INFINITY;
-  return Math.max(500, Math.min(fractionDuration, fleetingCap));
+  return Math.max(500, Math.min(targetDuration, fleetingCap));
 }
 export function machineLearningClickKind(hitKind: 'TARGET' | 'AMBIENT' | 'ABSORBED' | 'MISS', edgeHit: boolean): LearningClickKind {
   if (hitKind === 'TARGET') return 'CLICK';
@@ -124,6 +123,8 @@ export interface FieldEntity {
 
 export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
 
+/** Scorched Ground: how far a burning patch reaches, and how long one lasts at one copy and for each after it. */
+const SCORCH_RADIUS = 40, SCORCH_MS = 2_000, SCORCH_EXTRA_MS = 1_000;
 /** How long the field stays red after a laser hit. */
 const LASER_BURN_MS = 700;
 export interface RoundSnapshot {
@@ -165,6 +166,8 @@ export interface RoundSnapshot {
   readonly fingerMark?: { readonly x: number; readonly y: number; readonly danger: boolean } | null;
   readonly laserX: number | null;
   readonly laserTelegraphing: boolean;
+  /** Scorched Ground: patches still burning. `left` runs from 1 to 0. */
+  readonly scorches?: readonly { readonly x: number; readonly y: number; readonly radius: number; readonly left: number }[];
   /** 1 the moment a laser burns you, fading to 0. The field flashes red with it. */
   readonly laserBurn?: number;
   readonly laserHalf: 'UPPER' | 'LOWER';
@@ -346,6 +349,7 @@ export class RoundEngine {
   private machineLaserUpperHalf = false;
   private mousePosition: { x: number; y: number } | null = null;
   private laserBurnAtMs = -Infinity;
+  private scorches: { nx: number; ny: number; until: number; lasts: number }[] = [];
   /** The button went down to hold a target, so letting go is not a click. */
   private pressIsHold = false;
   private graceAbsorbed = false;
@@ -688,6 +692,7 @@ export class RoundEngine {
       cursorLocked: this.simulationTimeMs < this.cursorPinLockUntilMs,
       cursorMatters: this.cursorMatters, fingerMark: this.touching && this.cursorMatters && this.mousePosition ? { ...this.mousePosition, danger: this.machineLaserX() !== null && this.mousePosition.y <= this.fieldHeight / 2 === this.machineLaserUpperHalf } : null,
       laserX: this.machineLaserX(),
+      scorches: this.liveScorches().map(one => ({ x: one.nx * this.fieldWidth, y: one.ny * this.fieldHeight, radius: SCORCH_RADIUS, left: (one.until - this.simulationTimeMs) / one.lasts })),
       laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
       laserHalf: this.machineLaserUpperHalf ? 'UPPER' : 'LOWER',
       laserBurn: Math.max(0, 1 - (this.simulationTimeMs - Math.max(this.laserBurnAtMs, this.bossRules.sunBurnAt)) / LASER_BURN_MS),
@@ -1075,6 +1080,19 @@ export class RoundEngine {
     if (heldMs < this.clickGraceMs) return true;
     this.graceAbsorbed = false; this.clickAt(x, y); return this.graceAbsorbed;
   }
+  private liveScorches(): typeof this.scorches { return this.modifierRuntime.active('SCORCHED_GROUND') ? this.scorches.filter(one => one.until > this.simulationTimeMs) : []; }
+  private scorch(entity: MutableFieldEntity): void {
+    const copies = this.modifierRuntime.count('SCORCHED_GROUND'); if (!copies) { this.scorches = []; return; }
+    const lasts = SCORCH_MS + SCORCH_EXTRA_MS * (copies - 1);
+    this.scorches = [...this.liveScorches(), { nx: entity.x / this.fieldWidth, ny: entity.y / this.fieldHeight, until: this.simulationTimeMs + lasts, lasts }].slice(-12);
+  }
+  /** One counted click inside a patch burns once and puts it out. What was clicked still happens. */
+  private stepOnScorch(x: number, y: number): void {
+    const on = this.liveScorches().find(one => Math.hypot(one.nx * this.fieldWidth - x, one.ny * this.fieldHeight - y) <= SCORCH_RADIUS);
+    if (!on) return;
+    this.scorches = this.scorches.filter(one => one !== on);
+    this.addModifierCorruption(1); this.lastOutcome = 'Scorched Ground · +1/3 corruption';
+  }
   /** How long after a click the next one is ignored. */
   get clickGraceMs(): number {
     const broodBonus = 20 * this.modifierRuntime.count('BROOD_VITALITY');
@@ -1103,6 +1121,8 @@ export class RoundEngine {
     let hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
     const initialHit = hit;
     if (hit.kind === 'ABSORBED') this.graceAbsorbed = true;
+    else if (!automatic) this.stepOnScorch(x, y);
+    if (this.status !== 'ACTIVE') { this.notify(); return; }
     if (initialHit.kind === 'TARGET' && this.modifierRuntime.synergyActive('SHELL_LOCK')) {
       const target = this.activeTargetEntities().find(entity => entity.id === initialHit.entityId);
       const groupStack = this.modifierRuntime.synergyG('SHELL_LOCK');
@@ -1966,8 +1986,7 @@ export class RoundEngine {
       + (this.activeCultIds.includes('LILITH') ? this.modifierRuntime.value('duplicateExpirySeconds') * extraCopyCount * 1_000 : 0);
     const fleetingStacks = this.modifierRuntime.count('FLEETING_OMEN');
     const targetDurationMs = targetDurationUncappedMs;
-    const clueWindowStacks = Math.max(0, this.modifierRuntime.count('CLUE_WINDOW_FRACTION'));
-    this.clueVisibleUntilMs = this.simulationTimeMs + scannerClueDisplayDurationMs(targetDurationMs, this.baseShrinkDurationMs, fleetingStacks, clueWindowStacks) + this.courtCrierMs;
+    this.clueVisibleUntilMs = this.simulationTimeMs + scannerClueDisplayDurationMs(targetDurationMs, this.baseShrinkDurationMs, fleetingStacks) + this.courtCrierMs;
     this.invokeSynergyHooks('clue-handoff', target.id);
     if (volatileStacks > 0) {
       for (const [index, entity] of this.activeTargetEntities().entries()) {
@@ -3266,6 +3285,7 @@ export class RoundEngine {
     const isIntruding = this.intrudingTargets.some(entity => entity.id === entityId);
     if (!isPrimary && !isCopy && !isIntruding) return;
     this.events.emit('TARGET_EXCISED', { entityId });
+    const cleared = this.activeTargetEntities().find(entity => entity.id === entityId); if (cleared) this.scorch(cleared);
     this.holdElapsedMs.delete(entityId);
     if (this.heldTargetId === entityId) { this.heldTargetId = null; this.heldEchoTargetIds = []; }
     this.invokeSynergyHooks('target-clear', entityId);

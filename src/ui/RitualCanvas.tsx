@@ -46,6 +46,7 @@ export interface RitualCanvasProps {
   readonly laserX?: number | null;
   readonly laserTelegraphing?: boolean;
   readonly laserBurn?: number;
+  readonly scorches?: readonly { readonly x: number; readonly y: number; readonly radius: number; readonly left: number }[];
   readonly laserHalf?: 'UPPER' | 'LOWER';
   readonly coralReachPx?: number;
   readonly unlockDirection?: UnlockDirection | null;
@@ -185,7 +186,7 @@ function fieldPoint(canvas: HTMLCanvasElement, event: { clientX: number; clientY
   const x = (event.clientX - bounds.left) / (bounds.width || 1) * width, y = (event.clientY - bounds.top) / (bounds.height || 1) * height;
   return flipped ? [width - x, height - y] : [x, y];
 }
-export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, cursorMatters = false, fingerMark = null, laserX = null, laserTelegraphing = false, laserBurn = 0, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, cursorMatters = false, fingerMark = null, laserX = null, laserTelegraphing = false, laserBurn = 0, scorches, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
@@ -214,8 +215,8 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
   const cursorLockedRef = useRef(cursorLocked), fingerRef = useRef(fingerMark), pressRef = useRef<{ x: number; y: number; at: number; slid: boolean; grabbed: boolean } | null>(null);
   const laserXRef = useRef(laserX);
   const laserTelegraphRef = useRef(laserTelegraphing);
-  const laserHalfRef = useRef(laserHalf), laserBurnRef = useRef(laserBurn), calm = useRef(!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  laserHalfRef.current = laserHalf; laserBurnRef.current = laserBurn;
+  const laserHalfRef = useRef(laserHalf), laserBurnRef = useRef(laserBurn), scorchRef = useRef(scorches), calm = useRef(!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  laserHalfRef.current = laserHalf; laserBurnRef.current = laserBurn; scorchRef.current = scorches;
   const coralReachRef = useRef(coralReachPx);
   coralReachRef.current = coralReachPx;
   const unlockDirectionRef = useRef(unlockDirection);
@@ -261,6 +262,17 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       const { color, light } = backgroundRef.current;
       drawFieldBackdrop(context, bounds.width, bounds.height, ratio, { color, light, theme: themeRef.current, pattern: bossPatternIndex });
       const active = entitiesRef.current;
+      for (const { x, y, radius, left } of scorchRef.current ?? []) {
+        context.save(); context.translate(x, y);
+        const glow = context.createRadialGradient(0, 0, radius * .15, 0, 0, radius); glow.addColorStop(0, '#fff3b0'); glow.addColorStop(.35, '#ff9a1f'); glow.addColorStop(.75, '#c2300c'); glow.addColorStop(1, '#2a0a04');
+        context.globalAlpha = .45 + .4 * left; context.fillStyle = glow; context.beginPath();
+        const flicker = calm.current ? 0 : performance.now() / 160;
+        for (let point = 0; point <= 28; point += 1) { const turn = point / 28 * Math.PI * 2, reach = radius * (.9 + .1 * Math.sin(point * 2.7 + flicker)); context[point ? 'lineTo' : 'moveTo'](Math.cos(turn) * reach, Math.sin(turn) * reach); }
+        context.closePath(); context.fill();
+        // The ring is exactly as far as it burns, and runs out with it.
+        context.globalAlpha = 1; for (const [stroke, width] of [['#1a0502', 5], ['#ffd166', 2.5]] as const) { context.strokeStyle = stroke; context.lineWidth = width; context.beginPath(); context.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); context.stroke(); }
+        context.restore();
+      }
       const yarn = yarnballRef.current;
       if (yarn) {
         context.save(); context.strokeStyle = 'rgba(244, 114, 182, .8)'; context.lineWidth = 2;

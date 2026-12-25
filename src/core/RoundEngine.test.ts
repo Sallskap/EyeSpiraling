@@ -327,11 +327,11 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().ambient.filter(entity => entity.modifierMarker === 'DOUBLE_AGENT_TARGET')).toHaveLength(1);
   });
   it('caps Fleeting Omen clue visibility using stack plus one without shortening target expiry', () => {
-    expect(scannerClueDisplayDurationMs(6_000, 6_000, 1, 0)).toBe(3_000);
-    expect(scannerClueDisplayDurationMs(6_000, 6_000, 3, 0)).toBe(1_500);
-    expect(scannerClueDisplayDurationMs(6_000, 6_000, 1, 1)).toBe(3_000);
-    expect(scannerClueDisplayDurationMs(Number.NaN, Number.NaN, Number.NaN, -1)).toBe(500);
-    expect(scannerClueDisplayDurationMs(500, 6_000, 3, 0)).toBe(500);
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 1)).toBe(3_000);
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 3)).toBe(1_500);
+    expect(scannerClueDisplayDurationMs(6_000, 6_000, 0)).toBe(6_000);
+    expect(scannerClueDisplayDurationMs(Number.NaN, Number.NaN, Number.NaN)).toBe(500);
+    expect(scannerClueDisplayDurationMs(500, 6_000, 3)).toBe(500);
 
     const fleeting = MODIFIER_REGISTRY.getHazard('FLEETING_OMEN')!;
     const engine = new RoundEngine(catalog, 'fleeting-is-clue-only', { shrinkDurationMs: 6_000, modifiers: [{ modifier: fleeting, stacks: 1 }] });

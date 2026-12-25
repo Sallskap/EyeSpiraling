@@ -52,6 +52,8 @@ export interface SavedShop {
 }
 interface SavedBundle { readonly id: string; readonly stacks: number; readonly price: number }
 
+/** Gone from the catalog. A run saved with one carries on with its twin, which does the same. */
+const RETIRED: Readonly<Record<string, string>> = { CLUE_WINDOW_FRACTION: 'FLEETING_OMEN' };
 export class DraftManager implements IShopDraftStub {
   offeredBoons: IBoonModifier[] = [];
   offeredHazards: IHazardModifier[] = [];
@@ -447,7 +449,7 @@ export class DraftManager implements IShopDraftStub {
   }
   restoreInventory(inventory: { readonly boons: readonly string[]; readonly hazards: readonly string[] }): void {
     this.clearInventory();
-    for (const id of inventory.hazards) { const item = this.registry.getHazard(id); if (item) this.hazardInventory.push(item); }
+    for (const id of inventory.hazards) { const item = this.registry.getHazard(RETIRED[id] ?? id); if (item) this.hazardInventory.push(item); }
     for (const id of inventory.boons) {
       const item = this.registry.getBoon(id); if (!item) continue;
       this.boonInventory.push(item); this.boonCounts.set(id, (this.boonCounts.get(id) ?? 0) + 1);

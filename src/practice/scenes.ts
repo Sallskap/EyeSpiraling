@@ -115,7 +115,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   OMNISCIENT_LENS: field(O, [step('clear', 2, 'Every emoji wears its labels. Use them to tell lookalikes apart.')], { copies: 3 }),
   QUANTUM_RETICLE: field(O, [step('clear', 3, 'There is much less in the way. Clear 3 targets.')], { copies: 3 }),
   TRUE_SIGHT_MATRIX: field(O, [step('clear', 2, 'The Blight Complete Eclipse put tags on the scanner and should black them out. This Boon stops it.')], { with: ['COMPLETE_ECLIPSE'] }),
-  CLUE_WINDOW_FRACTION: field(O, [step('watch', 6, 'The clue leaves halfway through the target’s time.'), step('clear', 2, 'Clear 2 targets.')]),
+  SCORCHED_GROUND: field(O, [step('clear', 5, 'Clear 5 targets with quick clicks. Each one leaves a burning patch: wait for it to go out, or click around it.')], { copies: 2 }),
   BRISK_DECAY: field(O, [step('clear', 3, 'Targets leave sooner. Clear 3 in time.')], { copies: 5 }),
   HEAVY_HAND: field(O, [step('clear', 3, 'Letting go counts as a second click almost at once. Push down on a target, slide away, and let go. Clear 3 like that.')], { copies: 3 }),
   SOUL_TITHE_DEBT: field(O, [step('clear', 6, 'Clear 6 targets and watch the Souls. One of them pays nothing.')]),

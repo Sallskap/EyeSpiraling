@@ -21,4 +21,11 @@ describe('both ends of a click', () => {
     const hearts = engine.snapshot().hearts; expect(engine.snapshot().target?.id).not.toBe(id); expect(engine.releaseAt(x, y, 700)).toBe(false); expect(engine.snapshot().hearts).toBe(hearts);
   });
   it('show grace in its own color', () => { const same = { souls: 1, hearts: 3, corruption: 0 }; expect(clickEffect(same, same, true).kind).toBe('grace'); expect(clickEffect(same, same).kind).toBe('plain'); });
+  it('burn on Scorched Ground when they count, not under grace, and only once', () => {
+    const scorched = (copies = 1) => { const engine = new RoundEngine(catalog, 'scorch', { shrinkDurationMs: 60_000, modifiers: Array.from({ length: copies }, () => ({ modifier: MODIFIER_REGISTRY.getHazard('SCORCHED_GROUND')! })) }); engine.startRound(900, 600, 'TEST'); const { x, y } = engine.snapshot().target!; engine.pressAt(x, y); return { engine, x, y }; };
+    const quick = scorched(); expect(quick.engine.releaseAt(quick.x, quick.y, 90)).toBe(true); expect(quick.engine.snapshot()).toMatchObject({ corruption: 0, scorches: [{ left: 1 }] });
+    const wait = (engine: RoundEngine, ms: number) => { for (let left = ms; left > 0; left -= 16) engine.tick(16); };
+    const slow = scorched(); wait(slow.engine, 260); slow.engine.releaseAt(slow.x, slow.y, 260); expect(slow.engine.snapshot().corruption).toBeCloseTo(1 / 3); expect(slow.engine.snapshot().scorches).toEqual([]);
+    const later = scorched(); wait(later.engine, 2_050); expect(later.engine.snapshot().scorches).toEqual([]); const more = scorched(3); wait(more.engine, 3_900); expect(more.engine.snapshot().scorches).toHaveLength(1);
+  });
 });

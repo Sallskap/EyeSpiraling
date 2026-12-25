@@ -24,7 +24,7 @@ Whenever any pair or all three are active, `ModifierRuntime.resolveActiveModeCom
 - **Mirage Flock** — Mirror Mirage, Added Ambience, and Expanded Flock. Added ambients and decoys receive a Mirage and the ambient cap is removed. Misses spawn G intruders and 7G ambients next round; ambient and decoy counts rise by ceil(10G%).
 - **Chaotic Decay** — Ra-nya-omizer Run, The Lazing Chaos, Please Hold, and Fevered Whispers. Ra-nya-omizer rolls Boon and Blight simultaneously with 10%/5% conversion odds and individual stack rolls; Lazing Chaos disables generated Boons for its stack-count seconds. Fevered Whispers doubles effects, including round-start corruption, without tripling damage. Please Hold shares timers and keeps remaining timers accurate. Inflicts G temporary Blight synergies; at G=3, grants temporary x3 Volatile Deck.
 
-`CLUE_WINDOW_FRACTION` (Fading Clue) is a scanner Blight: clues remain visible for the first `1 / (1 + effective stacks)` of each target expiry window. Effective stack counts include Volatile Deck numeric scaling; non-finite/negative stack inputs are bounded by ModifierRuntime.
+`SCORCHED_GROUND` (Scorched Ground) replaced Fading Clue, which did the same as Fleeting Omen. Every cleared target leaves a patch of 40 px that burns for 2 seconds plus 1 per further copy; the first counted click inside it corrupts one third of a Heart and puts it out. Grace clicks and automatic clicks do not burn.
 
 Tent-So-Cruel x2 with Fecundity creates coral rope hazards at any phase. Cthulhu Boss Phase 2 creates them automatically, independently of Tent-So-Cruel. The two conditions share one rope scheduler so simultaneous activation does not duplicate hazards.
 
