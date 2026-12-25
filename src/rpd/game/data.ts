@@ -38,15 +38,15 @@ export const TRIGGER_LABEL: Record<Trigger, string> = {
   bounce4: 'every 4 bounces', bounce10: 'every 10 bounces', wall3: 'every 3 wall hits', wall6: 'every 6 wall hits', hex: 'on Hex hit', charm: 'on Charm hit', charm5: 'every 5 Charm hits', charm8: 'every 8 Charm hits',
 };
 
-export type Move = 'ring' | 'field' | 'zap' | 'hex' | 'shoot' | 'suction' | 'armor' | 'swarm' | 'heal' | 'dash' | 'decoy' | 'tether' | 'flight' | 'spawn' | 'sling';
+export type Move = 'ring' | 'field' | 'zap' | 'hex' | 'shoot' | 'suction' | 'armor' | 'swarm' | 'heal' | 'dash' | 'decoy' | 'tether' | 'flight' | 'spawn' | 'sling' | 'gravity' | 'phase' | 'conduct' | 'parasite';
 /** Second types for dual-type bosses. */
 export const ALSO: Record<string, RpdType> = { 'Cinder Kiln': 'Blight', 'Chalk Phantom': 'Kinetic', 'Rime Pendulum': 'Arc', 'Ink Kraken': 'Blight', 'Prism Weaver': 'Frost', 'Hollow Plunger': 'Kinetic', 'Socket Wyrm': 'Kinetic', 'Prism Cathedral': 'Mind', 'Blight Furnace': 'Kinetic', 'Rime Conductor': 'Arc', 'Iron Centipede': 'Arc', 'Hollow Belltower': 'Void', 'Mire Engine': 'Frost', 'Static Matriarch': 'Blight', 'Mirror Golem': 'Kinetic', 'Frost Maw': 'Void', 'Spore Relay': 'Mind', 'Vault Pendulum': 'Kinetic',
   'Ratchet Cog': 'Arc', 'Vault Tumbler': 'Kinetic', 'Chime Acolyte': 'Frost', 'Kaleido-Moth': 'Blight', 'Stained Sentinel': 'Kinetic', 'Lens Seeker': 'Mind', 'CRT Gremlin': 'Mind', 'Heat-Sink Brute': 'Kinetic', 'Packet Drone': 'Arc', 'Orbit Bumper': 'Mind', 'Satellite Pod': 'Arc', 'Token Mimic': 'Mind',
   'The Grand Escapement': 'Arc', 'Master Vault-Keeper': 'Mind', 'Chrono-Spider': 'Blight', 'The Brass Carillon': 'Kinetic', 'Prism Sovereign': 'Frost', 'The Kaleido-Queen': 'Blight', 'Shattered Rose Window': 'Kinetic', 'Mirage Weaver': 'Void',
   'The Mainframe Leviathan': 'Kinetic', 'Bus-Wire Hydra': 'Void', 'Dead-Pixel Warden': 'Arc', 'Capacitor Overlord': 'Kinetic', 'Eclipse Pinball': 'Kinetic', 'Constellation Mothership': 'Arc', 'Singularity Core': 'Mind', 'High-Score Seraph': 'Mind' };
-export type World = 1 | 2 | 3;
+export type World = 1 | 2 | 3 | 4;
 
-export interface FoeDef { name: string; icon: string; type: RpdType; also?: RpdType; hp: number; moves: readonly Move[]; anchored?: boolean; flies?: boolean }
+export interface FoeDef { name: string; icon: string; type: RpdType; also?: RpdType; third?: RpdType; hp: number; moves: readonly Move[]; anchored?: boolean; flies?: boolean }
 
 const foe = (name: string, icon: string, type: RpdType, hp: number, moves: Move[], extra: Partial<FoeDef> = {}): FoeDef => ({ name, icon, type, also: ALSO[name], hp, moves, ...extra });
 const pin = { anchored: true }, fly = { flies: true };
@@ -109,6 +109,52 @@ export const W3_BOSSES: readonly FoeDef[] = [
   foe('Singularity Core', '1F573', 'Void', 400, ['field', 'tether', 'armor', 'sling', 'decoy', 'spawn', 'shoot'], pin), foe('High-Score Seraph', '1F3C6', 'Arc', 370, ['flight', 'dash', 'ring', 'heal', 'decoy', 'shoot'], fly),
 ];
 
+/** World 4, warped gravity: four archetypes and two types per enemy, five to seven and two or three per boss. */
+export const W4_ENEMIES: readonly FoeDef[] = [
+  foe('Star-Skipper', '2B50', 'Kinetic', 38, ['dash', 'gravity', 'flight', 'decoy'], { also: 'Arc', flies: true }),
+  foe('Ventricle Guard', '1FAC0', 'Kinetic', 62, ['armor', 'ring', 'gravity', 'field'], { also: 'Frost', anchored: true }),
+  foe('Bend-Crawler', '1F4D0', 'Blight', 46, ['tether', 'parasite', 'armor', 'dash'], { also: 'Kinetic' }),
+  foe('Gyro-Wisp', '1F300', 'Frost', 34, ['flight', 'phase', 'gravity', 'sling'], { also: 'Arc', flies: true }),
+  foe('Arc-Nail', '1F4CC', 'Arc', 46, ['conduct', 'ring', 'tether', 'shoot'], { also: 'Frost', anchored: true }),
+  foe('Hollow Prism', '1F537', 'Mind', 40, ['phase', 'decoy', 'field', 'sling'], { also: 'Frost' }),
+  foe('Siphon Slug', '1F40C', 'Blight', 58, ['parasite', 'field', 'armor', 'heal'], { also: 'Void' }),
+  foe('Plumb-Bob', '2696', 'Kinetic', 56, ['gravity', 'ring', 'shoot', 'armor'], { also: 'Void', anchored: true }),
+  foe('Static Leech', '1F9A0', 'Arc', 24, ['parasite', 'conduct', 'swarm', 'dash'], { also: 'Blight' }),
+  foe('Ghost-Gear', '2699', 'Void', 42, ['phase', 'ring', 'decoy', 'flight'], { also: 'Kinetic', flies: true }),
+  foe('Pulse Heart', '1FA75', 'Frost', 44, ['heal', 'gravity', 'field', 'spawn'], { also: 'Mind', anchored: true }),
+  foe('Rail Spark', '26A1', 'Arc', 34, ['conduct', 'dash', 'sling', 'swarm'], { also: 'Frost' }),
+  foe('Corner Mite', '1FAB2', 'Blight', 26, ['swarm', 'parasite', 'tether', 'dash'], { also: 'Kinetic' }),
+  foe('Eclipse Disc', '1F4BF', 'Void', 46, ['phase', 'gravity', 'flight', 'field'], { also: 'Frost', flies: true }),
+  foe('Fuse-Moth', '1F98B', 'Mind', 32, ['conduct', 'flight', 'decoy', 'sling'], { also: 'Arc', flies: true }),
+  foe('Anchor Clam', '1F9AA', 'Kinetic', 66, ['armor', 'tether', 'gravity', 'shoot'], { also: 'Void', anchored: true }),
+  foe('Mirage Knot', '1FAA2', 'Mind', 40, ['decoy', 'phase', 'tether', 'heal'], { also: 'Void' }),
+  foe('Coil-Tick', '1FAB0', 'Arc', 24, ['parasite', 'conduct', 'flight', 'swarm'], { also: 'Kinetic', flies: true }),
+  foe('Tilt Totem', '1F5FF', 'Kinetic', 66, ['gravity', 'armor', 'field', 'sling'], { also: 'Frost', anchored: true }),
+  foe('Phase Beetle', '1FAB3', 'Void', 50, ['phase', 'armor', 'dash', 'ring'], { also: 'Kinetic' }),
+  foe('Voltaic Bloom', '1F33C', 'Arc', 50, ['conduct', 'spawn', 'heal', 'field'], { also: 'Blight', anchored: true }),
+  foe('Loop Hound', '1F415', 'Frost', 42, ['dash', 'gravity', 'sling', 'tether'], { also: 'Kinetic' }),
+  foe('Clot Bubble', '1FAE7', 'Blight', 40, ['parasite', 'swarm', 'spawn', 'field'], { also: 'Frost' }),
+  foe('Drift Lantern', '1F3EE', 'Frost', 38, ['flight', 'phase', 'heal', 'gravity'], { also: 'Void', flies: true }),
+];
+export const W4_BOSSES: readonly FoeDef[] = [
+  foe('The Compass Heart', '1F499', 'Frost', 420, ['gravity', 'armor', 'ring', 'tether', 'field'], { also: 'Void', third: 'Kinetic', anchored: true }),
+  foe('Cardinal L-Lock', '1F512', 'Kinetic', 440, ['armor', 'gravity', 'conduct', 'shoot', 'sling', 'tether'], { also: 'Arc', third: 'Frost' }),
+  foe('Astral Pentagram', '1F31F', 'Void', 400, ['gravity', 'phase', 'flight', 'sling', 'field', 'decoy'], { also: 'Frost', third: 'Arc', flies: true }),
+  foe('Ring-Vault Colossus', '2B55', 'Kinetic', 450, ['armor', 'ring', 'conduct', 'spawn', 'field', 'gravity'], { also: 'Arc', third: 'Frost', anchored: true }),
+  foe('The Parasite Sovereign', '1FAB1', 'Blight', 420, ['parasite', 'spawn', 'tether', 'field', 'heal', 'decoy'], { also: 'Void', third: 'Frost' }),
+  foe('Phase-Glass Seraph', '1F54A', 'Frost', 390, ['phase', 'flight', 'decoy', 'sling', 'shoot', 'gravity'], { also: 'Void', third: 'Arc', flies: true }),
+  foe('Tesla Pendulum', '1F50C', 'Arc', 410, ['conduct', 'gravity', 'ring', 'dash', 'tether', 'shoot'], { also: 'Kinetic', third: 'Frost' }),
+  foe('Myocardium Engine', '1FAC0', 'Frost', 450, ['armor', 'gravity', 'parasite', 'field', 'spawn', 'heal', 'shoot'], { also: 'Blight', third: 'Kinetic', anchored: true }),
+  foe('Orbiting Chime-Crown', '1F514', 'Arc', 400, ['flight', 'gravity', 'conduct', 'heal', 'ring', 'field'], { also: 'Frost', third: 'Void', flies: true }),
+  foe('The Seam-Warden', '1F9F5', 'Void', 420, ['tether', 'phase', 'gravity', 'armor', 'sling', 'decoy'], { also: 'Kinetic', third: 'Blight' }),
+  foe('Star-Eater Mimic', '1F320', 'Mind', 400, ['decoy', 'phase', 'parasite', 'dash', 'shoot', 'field', 'gravity'], { also: 'Void', third: 'Arc' }),
+  foe('Dynamo Snail', '1F41A', 'Arc', 450, ['armor', 'conduct', 'parasite', 'field', 'sling', 'ring'], { also: 'Blight', third: 'Kinetic' }),
+  foe('Polarity Twins', '1F9F2', 'Frost', 400, ['gravity', 'tether', 'dash', 'phase', 'sling', 'heal'], { also: 'Arc' }),
+  foe('The Blind-Spot Eye', '1F441', 'Mind', 400, ['phase', 'decoy', 'field', 'shoot', 'gravity', 'conduct'], { also: 'Void', third: 'Arc' }),
+  foe('Corrupt Cryo-Foundry', '1F3ED', 'Frost', 440, ['spawn', 'conduct', 'parasite', 'armor', 'ring', 'field', 'shoot'], { also: 'Arc', third: 'Blight', anchored: true }),
+  foe('Event-Horizon Jester', '1F0CF', 'Mind', 410, ['decoy', 'gravity', 'phase', 'parasite', 'dash', 'sling', 'heal'], { also: 'Void', third: 'Blight' }),
+];
+
 /** The 14 pinballs. */
 export interface BallDef { name: string; icon: string; type: RpdType; hint: string }
 const ballDef = (name: string, icon: string, type: RpdType, hint: string): BallDef => ({ name, icon, type, hint });
@@ -138,5 +184,5 @@ export const SIDE_DAMAGE = [5, 8, 11, 16, 22, 30] as const;
 export const ABILITY_DAMAGE = [14, 20, 28, 39, 54, 75] as const;
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'] as const;
 export const TYPE_COLORS: Record<RpdType, string> = { Kinetic: '#e8b04a', Void: '#8a6bd1', Arc: '#4fd0f0', Frost: '#a9d8f5', Blight: '#8bc34a', Mind: '#ee7fc0' };
-export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES].map(f => f.icon)
+export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES, ...W4_ENEMIES, ...W4_BOSSES].map(f => f.icon)
   .concat(BALLS.map(b => b.icon), Object.values(FX), Object.values(PIECE_ICONS), SIDE_WEAPONS.map(s => s.icon), Object.values(CHARACTERS).flatMap(c => c.mains.map(m => m.icon))))];

@@ -3,7 +3,7 @@ import type { RpdType } from '../data/registry';
 import { levelEscalation } from '../runtime/rules';
 import { FX, TYPE_COLORS } from './data';
 import { ARMOR } from './armor';
-import { LEFT, RIGHT, TOP, FLOOR, ball, blast, clamp, dist, fx, hurt, knock, live, radius, setBall, shoot, sockets, zone, type Foe, type Game, type Point } from './core';
+import { LEFT, RIGHT, TOP, FLOOR, ball, blast, clamp, dist, foeTypes, fx, hurt, knock, later, live, radius, setBall, shoot, sockets, zone, type Foe, type Game, type Point } from './core';
 import { luck, quietly } from './mods';
 
 export type StatusKey = 'braced' | 'hollowed' | 'charged' | 'brittle' | 'tainted' | 'distracted' | 'frostbitten' | 'fractured' | 'stiffened' | 'polarized' | 'forgotten' | 'paranoid' | 'hypnotized' | 'overloaded' | 'haunted' | 'decaying' | 'outOfSync';
@@ -123,6 +123,13 @@ export function strikeFoe(g: Game, foe: Foe, types: readonly RpdType[], dealt: n
     g.seen[r.name] = (g.seen[r.name] ?? 0) + 1;
     quietly(g, () => r.run(g, foe, dealt, from));
     if (r.types.length > 1) { fx(g, foe.x, foe.y - radius(foe) - .02 - .045 * row++, '', .02, .9, r.name); g.effects.at(-1)!.color = TYPE_COLORS[r.types[0]]; }
+  }
+  // From World 4, an enemy made of two types feeds a second reaction of its own.
+  const own = foeTypes(foe), next = g.world >= 4 && own.length > 1 && set.some(r => r.types.length > 1) ? SYNERGIES.find(r => !set.includes(r) && r.types.every(t => own.includes(t))) : undefined;
+  if (next && (foe.mem.chain ?? -9) < g.time) {
+    foe.mem.chain = g.time + 2.5; g.seen[next.name] = (g.seen[next.name] ?? 0) + 1;
+    later(g, .18, () => { if (g.foes.includes(foe)) quietly(g, () => next.run(g, foe, dealt * .5, from)); });
+    fx(g, foe.x, foe.y - radius(foe) - .02 - .045 * row++, '', .02, .9, `+ ${next.name}`); g.effects.at(-1)!.color = TYPE_COLORS[next.types[0]];
   }
   // A reaction with partners spends the marks it used.
   const spent = new Set(set.filter(r => r.types.length > 1).flatMap(r => r.types));

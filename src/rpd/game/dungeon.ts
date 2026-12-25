@@ -12,13 +12,14 @@ export const turn = (way: Way, quarters: number): Way => WAYS[(WAYS.indexOf(way)
 export const opposite = (way: Way) => turn(way, 2);
 /** Whichever way you walked in is up. So a wall on screen is this side of the map. */
 export const wayOf = (facing: Way, dir: Dir): Way => turn(facing, dir === 'left' ? -1 : dir === 'right' ? 1 : 0);
-export type RoomKind = 'calm' | 'objective' | 'trial' | 'gauntlet' | 'trap' | 'treasure' | 'shop' | 'forge' | 'alchemy' | 'game' | 'event' | 'campfire' | 'boss' | 'hidden' | 'greedy';
+export type RoomKind = 'calm' | 'objective' | 'trial' | 'gauntlet' | 'trap' | 'treasure' | 'shop' | 'forge' | 'alchemy' | 'game' | 'event' | 'campfire' | 'boss' | 'hidden' | 'greedy' | 'drift' | 'split' | 'overload';
 export const KIND: Record<RoomKind, { name: string; icon: string; safe: boolean }> = {
   calm: { name: 'Calm Room', icon: '1F3E0', safe: true }, objective: { name: 'Objective Room', icon: '2694', safe: false }, trial: { name: 'Trial Room', icon: '2696', safe: false },
   gauntlet: { name: 'Gauntlet', icon: '1F30A', safe: false }, trap: { name: 'Trap Room', icon: '1FAA4', safe: false }, treasure: { name: 'Treasure Room', icon: '1F381', safe: true },
   shop: { name: 'Shop', icon: '1F6D2', safe: true }, forge: { name: 'Forge', icon: '2692', safe: true }, alchemy: { name: 'Alchemy Room', icon: '2697', safe: true },
   game: { name: 'Game Room', icon: '1F3B1', safe: false }, event: { name: 'Event Room', icon: '2753', safe: true }, campfire: { name: 'Campfire', icon: '1F525', safe: true },
   boss: { name: 'Boss Room', icon: '1F480', safe: false }, hidden: { name: 'Hidden Room', icon: '1F5DD', safe: true }, greedy: { name: 'Greedy Path', icon: '1F7E1', safe: true },
+  drift: { name: 'Drift Room', icon: '1F9ED', safe: false }, split: { name: 'Split-Path Room', icon: '1F500', safe: false }, overload: { name: 'Overload Room', icon: '1F50B', safe: false },
 };
 export const HIDDEN = ['Vault', 'Rush Room', 'Infini Forge', 'Time Capsule', 'Black Market', 'Mirror Gallery', 'Sanctum of the Dice'] as const;
 export type HiddenRoom = typeof HIDDEN[number];
@@ -39,13 +40,14 @@ export interface Node {
   saved?: unknown;
 }
 export interface Dungeon { size: Size; nodes: Node[]; start: number; boss: number }
-export interface Plan { hidden?: number; hits?: number; rifts?: number; revealed?: boolean; bSide?: boolean }
+export interface Plan { hidden?: number; hits?: number; rifts?: number; revealed?: boolean; bSide?: boolean; world?: number }
 
 const int = (rng: ISeededRng, lo: number, hi: number) => lo + Math.floor(rng.next() * (hi - lo + 1));
 const shuffle = <T>(rng: ISeededRng, list: T[]): T[] => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
 /** Every map has one of each of these; the rest are drawn by weight. */
 const SURE: RoomKind[] = ['shop', 'forge', 'alchemy', 'campfire', 'treasure', 'event'];
 const DRAW: [RoomKind, number][] = [['objective', 44], ['trial', 8], ['gauntlet', 8], ['trap', 9], ['event', 9], ['campfire', 6], ['treasure', 5], ['game', 6], ['shop', 5]];
+const SPECIAL: Record<number, RoomKind[] | undefined> = { 4: ['drift', 'split', 'overload'] };
 function dealKinds(rng: ISeededRng, n: number): RoomKind[] {
   const total = DRAW.reduce((s, d) => s + d[1], 0), list: RoomKind[] = [...SURE];
   // At least a third of a map is plain fights.
@@ -110,6 +112,9 @@ export function deal(rng: ISeededRng, d: Dungeon, plan: Plan = {}): void {
     for (const w of WAYS) if (n.exits[w] !== undefined && !ids.has(n.exits[w]!)) delete n.exits[w];
   }
   rooms.forEach((n, i) => { n.kind = kinds[i]; });
+  // From World 4 some plain fights turn into something stranger. Two stay plain, and two always turn.
+  const odd = SPECIAL[plan.world ?? 0];
+  if (odd) rooms.filter(n => n.kind === 'objective').slice(2).forEach((n, i) => { if (i < 2 || rng.next() < .3) n.kind = odd[(i + Math.floor(rng.next() * odd.length)) % odd.length]; });
   // Events need a bare wall for the yellow door that may follow them.
   const full = (n: Node) => Object.keys(n.exits).length > 3;
   for (const n of rooms) if (n.kind === 'event' && full(n)) { const other = rooms.find(o => o.kind !== 'event' && !full(o)); if (other) [n.kind, other.kind] = [other.kind, n.kind]; }

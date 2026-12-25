@@ -28,7 +28,7 @@ import { labItems, newLab, slotNames, type Lab } from './lab';
 import './rpdGame.css';
 
 const src = (code: string) => `/assets/openmoji/${code}.svg`;
-const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F392', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
+const EXTRA_ICONS = [...NPC_ICONS, ...EVENT_ICONS, ...CHESS_ICONS, ...Object.values(KIND).map(k => k.icon), ...[...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.icon), '1F392', '1F52E', '1F4B0', '1F4A1', '1F5FA', '1F9EA', '1F4DC', '2139', '1F381', '1F3B0', ...SKILLS.map(s => s.icon)];
 type Panel = 'lab' | 'map' | 'bag' | 'info' | 'quit';
 interface Setup { character: CharacterId; main: number; sides: number[]; ball: number; world: World; level: number; tier: number; boss: number; note: string }
 
@@ -149,7 +149,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     };
     const bosses = bossesOf(setup.world);
     const cycle = (v: number, d: number, n: number) => (v + d + n) % n;
-    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 3)) as World, boss: 0 }));
+    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 4)) as World, boss: 0 }));
     stepper(103, 'Level', String(setup.level), d => change({ level: 1 + cycle(setup.level - 1, d, LEVELS) }));
     stepper(202, 'Tier', setup.tier < 0 ? 'Earned' : TIERS[setup.tier], d => change({ tier: cycle(setup.tier + 1, d, TIERS.length + 1) - 1 }));
     stepper(301, 'Boss', bosses[setup.boss].name, d => change({ boss: cycle(setup.boss, d, bosses.length) }));
@@ -163,7 +163,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const who = CHARACTERS[g.character];
     add(73, 2, 255, 12, `World ${g.world}  Level ${g.level}/${LEVELS}  ${g.phase === 'paths' ? 'The way down' : g.here.hidden ?? KIND[g.here.kind].name}`, { size: 8 });
     if (g.goal && g.phase === 'fight' && !g.foes.some(f => f.boss)) {
-      const o = g.goal, count = o.kind === 'kill' ? o.waves ? `Wave ${o.waves - g.waves} of ${o.waves}` : '' : o.kind === 'king' ? '' : o.kind === 'score' ? `${o.done}00 of ${o.need}00` : `${Math.floor(o.done)} of ${o.need}`;
+      const o = g.goal, count = o.heat !== undefined ? `Overload ${Math.round((o.full ?? 0) * 100)}%` : o.kind === 'relic' ? `${g.relic?.hits ?? 0} knocks left` : o.kind === 'kill' ? o.waves ? `Wave ${o.waves - g.waves} of ${o.waves}` : '' : o.kind === 'king' ? '' : o.kind === 'score' ? `${o.done}00 of ${o.need}00` : `${Math.floor(o.done)} of ${o.need}`;
       add(73, 11.5, 255, 8, `${o.text}${count ? `: ${count}` : ''}${g.clockLeft > 0 ? `  ${Math.ceil(g.clockLeft)}s left` : ''}${g.failed ? '  (bonus lost)' : ''}`, { size: 6.5, color: g.failed ? '#ff9d8a' : '#ffe08a' });
     }
     // Left column: your condition.

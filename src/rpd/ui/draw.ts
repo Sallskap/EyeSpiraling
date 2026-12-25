@@ -13,6 +13,7 @@ import { dropInfo } from '../game/drops';
 import { LANE_Y } from '../game/pachinko';
 import { LEFT, RIGHT } from '../game/data';
 import { CORNERS, confine, entry, rebound } from '../game/shape';
+import { flowMarks } from '../game/gravity';
 import { POCKETS } from '../game/gamerooms';
 import { priceTag } from '../game/npcs';
 import { alias } from '../game/clues';
@@ -27,16 +28,17 @@ import { riftLeft } from '../game/rooms';
 
 const TIER = ['#9aa4b1', '#7ee07e', '#4fa3ff', '#b07bff', '#ffb04a', '#ff6b5e'];
 export const W = 255, H = 179, S = 170;
-const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#d6454555', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', haste: '#ffd84a44', flip: '#e0b0ff44', slash: '#ffd27a66' };
+const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff44', burn: '#c2571f66', static: '#d6454555', gravity: '#6b4bb055', void: '#3a2b6b77', swing: '#f5e8ca33', pocket: '#3a5bd066', ink: '#14141c99', mist: '#7d9a4d55', acid: '#8bd13f66', knot: '#8b3fd166', rack: '#7d9a4d33', lane: '#8a6bd155', wave: '#7ee0ff44', ring: '#ff6b5e22', suck: '#00000000', bloom: '#7a3bb066', haste: '#ffd84a44', flip: '#e0b0ff44', tilt: '#5fd0c433', slash: '#ffd27a66' };
 /** The rim says what a circle on the floor does: red and orange hurt, green helps, blues and violets only slow or pull. */
-const ZONE_RIM: Partial<Record<ZoneKind, string>> = { burn: '#ff6b5e', static: '#ff9d8a', slow: '#8fb4cc', chill: '#7ee0ff', void: '#8f6be0', gravity: '#8f6be0', ink: '#6b4bb0', haste: '#7ee07e', flip: '#e0d2ff', acid: '#c5dc52', mist: '#8aa83a', pocket: '#4fa3ff', knot: '#b07bff', bloom: '#b07bff' };
+const ZONE_RIM: Partial<Record<ZoneKind, string>> = { burn: '#ff6b5e', static: '#ff9d8a', slow: '#8fb4cc', chill: '#7ee0ff', void: '#8f6be0', gravity: '#8f6be0', ink: '#6b4bb0', haste: '#7ee07e', flip: '#e0d2ff', tilt: '#7ee0c8', acid: '#c5dc52', mist: '#8aa83a', pocket: '#4fa3ff', knot: '#b07bff', bloom: '#b07bff' };
 /** Felt, the shade under the rails, floor marks, rail and rail highlight. One set per world, plus boss rooms and safe rooms. */
 interface Felt { felt: string; shade: string; mark: string; rail: string; lit: string }
-const FELT: Record<'1' | '2' | '3' | 'boss' | 'safe', Felt> = {
+const FELT: Record<'1' | '2' | '3' | '4' | 'boss' | 'safe', Felt> = {
   1: { felt: '#14222d', shade: '#0d161e', mark: '#1a212c', rail: '#927346', lit: '#eed29b' }, 2: { felt: '#1f1833', shade: '#140f22', mark: '#221846', rail: '#6b4bb0', lit: '#b9a8ff' }, 3: { felt: '#11282c', shade: '#0a1a1d', mark: '#0f3b40', rail: '#1f6d6b', lit: '#7ee0c8' },
+  4: { felt: '#1d1a33', shade: '#12101f', mark: '#272247', rail: '#3f6fa8', lit: '#a9d8f5' },
   boss: { felt: '#2c151b', shade: '#1c0c11', mark: '#3a1216', rail: '#a32d32', lit: '#ff9d8a' }, safe: { felt: '#1f2618', shade: '#13180e', mark: '#17331f', rail: '#927346', lit: '#ffe08a' },
 };
-const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3'];
+const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3' | '4'];
 const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#5c6b7e', aim: '#ffb04a', leash: '#ff9d4a' };
 
 export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
@@ -104,7 +106,13 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
 
   // Nothing on the floor spills past the rails.
   ctx.save(); tablePath(); ctx.clip();
+  // Drifting arrows show which way things fall wherever that is not straight down.
+  if (g.world >= 4 || g.sections || g.tilt) for (const m of flowMarks(g)) {
+    const slide = ((g.time + g.charge) * .5 + m.x * 3 + m.y * 2) % 1, x = m.x + Math.cos(m.angle) * (slide - .5) * .07, y = m.y + Math.sin(m.angle) * (slide - .5) * .07, wing = (k: number) => ({ x: x - Math.cos(m.angle + k) * .022, y: y - Math.sin(m.angle + k) * .022 }), tone = `#7ee0c8${Math.round(110 * Math.sin(slide * Math.PI) + 15).toString(16).padStart(2, '0')}`;
+    for (const k of [-.7, .7]) { const w = wing(k); line(x, y, w.x, w.y, tone, 1); }
+  }
   for (const z of g.zones) {
+    if (z.kind === 'tilt') { disc(z.x, z.y, z.r, ZONE_FILL.tilt); ctx.setLineDash([3, 3]); circle(z.x, z.y, z.r, ZONE_RIM.tilt!, 1); ctx.setLineDash([]); continue; }
     if (z.kind === 'ring') { circle(z.x, z.y, z.r, '#ff6b5e88'); disc(z.x, z.y, z.r, ZONE_FILL.ring); circle(z.x, z.y, z.r * Math.min(1, z.age / Math.max(.1, z.age + z.life)), '#ff6b5e', 1); continue; }
     // Suction reach: a dashed violet pull, never mistaken for a damaging telegraph.
     if (z.kind === 'suck') { ctx.setLineDash([2, 5]); circle(z.x, z.y, z.r, '#b9a8ff99'); circle(z.x, z.y, z.r * (.35 + z.life), '#b9a8ff66'); ctx.setLineDash([]); continue; }
@@ -144,7 +152,15 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   if (g.goal?.kind === 'pool') for (const p of POCKETS) { disc(p.x, p.y, .04, '#05060a'); circle(p.x, p.y, .04, '#c49a62', 2); }
   const PAINT = ['#f5e8ca', '#f4d35e', '#2f6fd6', '#d64545', '#7b4fc4', '#e8862e', '#2f9e62'];
   for (const o of g.billiards) { disc(o.x, o.y, .024, PAINT[o.n % 7]); disc(o.x, o.y, .013, '#ffffff'); text(String(o.n), o.x, o.y + .002, '#111111', 5.5); }
-  for (const t of g.targets) { const k = .036 + Math.sin(g.time * 4 + t.x * 9) * .003; disc(t.x, t.y, k, '#f5e8ca'); disc(t.x, t.y, k * .68, '#d64545'); disc(t.x, t.y, k * .34, '#f5e8ca'); }
+  if (g.relic) {
+    const r = g.relic, glow = .05 + Math.sin(g.time * 3) * .005;
+    disc(r.pocket.x, r.pocket.y, glow, '#05060a'); circle(r.pocket.x, r.pocket.y, glow, '#ffd84a', 2); circle(r.pocket.x, r.pocket.y, glow + .015, '#ffd84a55', 1);
+    disc(r.x, r.y, .031, '#0a0e15'); disc(r.x, r.y, .027, ['#d64545', '#e8862e', '#a9d8f5', '#d9f0ff'][r.hits]); icon('1F52E', r.x, r.y, .05);
+  }
+  for (const c of g.caches ?? []) { const shut = c.shut ? Math.max(0, (c.shut - g.time) / 6) : 1; disc(c.x, c.y, .042, '#0a0e15'); circle(c.x, c.y, .042, '#ffd84a', 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shut); icon(c.kind === 'souls' ? '1F4B0' : '1F381', c.x, c.y, .06); }
+  if (g.goal?.kind === 'link') g.targets.forEach((t, i) => { const lit = g.goal!.lit?.includes(i); disc(t.x, t.y, .034, '#0a0e15'); circle(t.x, t.y, .034, lit ? '#7ee0ff' : '#4b5a6b', 2); icon('1F4A1', t.x, t.y, .05, lit ? 1 : .35); if (lit) circle(t.x, t.y, .042 + Math.sin(g.time * 6) * .004, '#7ee0ff88', 1); });
+  else if (g.goal?.kind === 'switches') for (const t of g.targets) { const s = g.sections?.find(o => t.x >= o.x && t.x <= o.x + o.w); disc(t.x, t.y, .036, '#0a0e15'); circle(t.x, t.y, .036, '#7ee0c8', 2); icon(FX.arrow, t.x, t.y, .05, 1, s?.angle ?? 0); }
+  else for (const t of g.targets) { const k = .036 + Math.sin(g.time * 4 + t.x * 9) * .003; disc(t.x, t.y, k, '#f5e8ca'); disc(t.x, t.y, k * .68, '#d64545'); disc(t.x, t.y, k * .34, '#f5e8ca'); }
   if (g.portal && g.phase !== 'fight') { for (let i = 0; i < 3; i++) circle(g.portal.x, g.portal.y, .055 - i * .014, ['#b07bff', '#7ee0ff', '#ffffff'][i], 1.5, g.charge * 2 + g.time * 2 + i * 2, g.charge * 2 + g.time * 2 + i * 2 + 4.4); if (g.here.rift) { ring(ctx, g.portal.x * S, g.portal.y * S, .07 * S, g.here.rift / g.here.riftMax!, '#b07bff', 2); text(riftLeft(g.here), g.portal.x, g.portal.y + .098, '#d8c4ff', 6); } }
   if (g.orb) { disc(g.orb.x, g.orb.y, .03, '#ffd84a'); icon(FX.gleam, g.orb.x, g.orb.y, .045); }
   if (g.buff.barrier) line(.6, .87, .87, .87, '#ffe08a', 4);

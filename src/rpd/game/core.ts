@@ -15,6 +15,8 @@ import type { Skills } from './skills';
 import { damageScale, heartCap, shatterCap, tagHit, tuneShot, typesOf, type Bundle, type Path, type Stacks } from './mods';
 import { FX, type CharacterId, type FoeDef, type World } from './data';
 import type { Shape } from './shape';
+import type { Section } from './gravity';
+import type { Cache, Relic } from './goals';
 
 export { LEFT, RIGHT, TOP, FLOOR } from './data';
 export { ARMOR, type Armor } from './armor';
@@ -40,7 +42,7 @@ export interface Shot {
   label?: string; color?: string; spin?: boolean; soft?: boolean;
   onHit?: (foe: Foe) => void; onWall?: (s: Shot) => void; onEnd?: (s: Shot) => void; onTick?: (s: Shot, dt: number) => void;
 }
-export type ZoneKind = 'slow' | 'chill' | 'burn' | 'static' | 'gravity' | 'void' | 'swing' | 'pocket' | 'ink' | 'mist' | 'acid' | 'knot' | 'rack' | 'lane' | 'wave' | 'ring' | 'suck' | 'slash' | 'bloom' | 'haste' | 'flip';
+export type ZoneKind = 'slow' | 'chill' | 'burn' | 'static' | 'gravity' | 'void' | 'swing' | 'pocket' | 'ink' | 'mist' | 'acid' | 'knot' | 'rack' | 'lane' | 'wave' | 'ring' | 'suck' | 'slash' | 'bloom' | 'haste' | 'flip' | 'tilt';
 export interface Zone {
   x: number; y: number; r: number; life: number; age: number; icon: string; kind: ZoneKind; damage: number; type: RpdType; tick: number; rare?: boolean; ancient?: boolean; onEnd?: () => void;
   angle?: number; x2?: number; y2?: number; follow?: Foe; pulse?: number; hit?: Set<unknown>; src?: number;
@@ -52,7 +54,7 @@ export interface Wall {
 export type TetherKind = 'shock' | 'ink' | 'repair' | 'frost' | 'mirror' | 'leech' | 'web' | 'leash' | 'aim';
 export interface Tether { a: Point; b: Point; life: number; kind: TetherKind; at: number; owner?: Foe; follow?: boolean; onPass?: () => void }
 export interface Effect { x: number; y: number; icon: string; life: number; size: number; text?: string; color?: string }
-export interface Hex extends Point { life: number; owner?: Foe; icon: string; onPop?: () => void }
+export interface Hex extends Point { /** Corrupt sockets break without cracking the ball. */ soft?: boolean; life: number; owner?: Foe; icon: string; onPop?: () => void }
 export type PieceKind = 'pawn' | 'rook' | 'knight' | 'bishop' | 'queen' | 'king';
 export interface ChessPiece { kind: PieceKind; col: number; row: number; x: number; y: number; dir: number; invulnerable: number; taps: number; patrol?: { a: Point; b: Point; t: number; pulse?: boolean; carrying?: boolean }; loop?: Point[]; queue: Point[]; wait: number }
 export interface Turret { x: number; y: number; icon: string; life: number; timer: number; every: number; damage: number; type: RpdType; twin?: boolean; grid?: boolean; cardinal?: boolean; src?: number }
@@ -83,7 +85,7 @@ export interface Game {
   /** The map, where you are on it, and which doors are open. */
   dungeon: Dungeon; here: Node; /** The map side that is up on screen: the way you last walked. */ facing: Way; depth: number; open: Dir[]; portal?: Point; wallAt: number;
   /** What this room asks for. */
-  goal?: Goal; waves: number; trial?: TrialRule; clockLeft: number; failed: boolean; targets: Point[]; respawn: number; rush: number; rushed: number; onWin?: (g: Game) => void; billiards: Billiard[];
+  goal?: Goal; /** Stretches of board that lean their own way, a lean over all of it, and what World 4's rooms leave lying about. */ sections?: Section[]; tilt?: { angle: number; until: number }; relic?: Relic; caches?: Cache[]; waves: number; trial?: TrialRule; clockLeft: number; failed: boolean; targets: Point[]; respawn: number; rush: number; rushed: number; onWin?: (g: Game) => void; billiards: Billiard[];
   rewards: Reward[]; picks: number; reroll?: (g: Game) => void; /** A wager taken in this room: the run just before it, and what was picked. */ challenge?: { before: string; label: string };
   dialog?: Dialog; wares: Ware[]; npcs: Npc[]; rerolls: number; gear: Gear[]; pot: number; forged: number;
   /** Permanent marks: Dagon's core, and Hearts traded away. */
@@ -158,8 +160,8 @@ export function as(g: Game, src: number | undefined, run: () => void): void {
   g.src = was;
 }
 /** The best multiplier for a strike with several types. */
-const edgeOf = (types: readonly RpdType[], foe: Foe): number => types.length ? Math.max(...types.map(t => Math.max(.65, Math.min(1.5, typeMultiplier(t, foe.def.type) * (foe.def.also ? typeMultiplier(t, foe.def.also) : 1))))) : 1;
-export const foeTypes = (foe: Foe): RpdType[] => foe.def.also ? [foe.def.type, foe.def.also] : [foe.def.type];
+const edgeOf = (types: readonly RpdType[], foe: Foe): number => types.length ? Math.max(...types.map(t => Math.max(.65, Math.min(1.5, typeMultiplier(t, foe.def.type) * (foe.def.also ? typeMultiplier(t, foe.def.also) : 1) * (foe.def.third ? typeMultiplier(t, foe.def.third) : 1))))) : 1;
+export const foeTypes = (foe: Foe): RpdType[] => [foe.def.type, foe.def.also, foe.def.third].filter(t => t !== undefined);
 
 export function hurt(g: Game, foe: Foe, amount: number, type: RpdType, quiet = false, from?: Point): void {
   if (foe.hidden > .3 && !from) return;

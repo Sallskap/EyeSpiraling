@@ -8,21 +8,21 @@ import { aimed, blink, dash, decoy, decoysOf, field, heal, hex, keepPlates, mite
 import { adds, alive, around, beam, glide, leash, orbiters, pod, scan, sweep, throughGap, towards, ward, weakSpot, wedge } from './relay';
 
 const MID = .735;
-function pair(p: number, turn: number, first: () => void, second: () => void): void {
+export function pair(p: number, turn: number, first: () => void, second: () => void): void {
   if (p === 1) first();
   else if (p === 2) (turn % 2 ? second : first)();
   else { first(); second(); }
 }
-const tempo = (base: number, fast = base * .82) => (p: number) => p >= 6 ? fast : base;
+export const tempo = (base: number, fast = base * .82) => (p: number) => p >= 6 ? fast : base;
 /** Later, if the boss is still standing. */
 const soon = ({ g, f }: Ctx, t: number, run: () => void) => later(g, t, () => { if (alive(g, f)) run(); });
 const every = ({ g, f }: Ctx, key: string, secs: number): boolean => { if ((f.mem[key] ?? g.time + secs * .5) > g.time) { f.mem[key] ??= g.time + secs * .5; return false; } f.mem[key] = g.time + secs; return true; };
-const farSocket = (g: Game, from: Point) => { const far = sockets(g).filter(s => dist(s, from) > .3); return pick(g, far.length ? far : sockets(g)); };
+export const farSocket = (g: Game, from: Point) => { const far = sockets(g).filter(s => dist(s, from) > .3); return pick(g, far.length ? far : sockets(g)); };
 /** Two shots down two lanes. */
-const lanes = (c: Ctx, icon: string, speed = .36, apart = .2, from?: Point) => { const b = ball(c.g); for (const dx of [-apart, apart]) aimed(c, { icon, speed, from, at: { x: b.x + dx, y: b.y } }); };
-const sideOf = (turn: number) => turn % 2 ? 1 : -1;
+export const lanes = (c: Ctx, icon: string, speed = .36, apart = .2, from?: Point) => { const b = ball(c.g); for (const dx of [-apart, apart]) aimed(c, { icon, speed, from, at: { x: b.x + dx, y: b.y } }); };
+export const sideOf = (turn: number) => turn % 2 ? 1 : -1;
 /** A short-lived rail that forces a bank shot. */
-const rail = (c: Ctx, x: number, y: number, angle: number, len = .17, life = 4, icon: string = FX.plate) => plate(c, { free: true, dx: x, dy: y, angle, len, hits: 4, life, tag: 'rail', icon });
+export const rail = (c: Ctx, x: number, y: number, angle: number, len = .17, life = 4, icon: string = FX.plate) => plate(c, { free: true, dx: x, dy: y, angle, len, hits: 4, life, tag: 'rail', icon });
 const mirrored = (at: Point): Point => ({ x: 2 * MID - at.x, y: at.y });
 
 export const BOSS3_BRAINS: Record<string, Brain> = {

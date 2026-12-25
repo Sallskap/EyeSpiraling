@@ -80,7 +80,7 @@ export const PART_ICONS = PARTS.map(p => p.icon).concat('1F536', '1F5D1', '2195'
 export interface Part {
   id: number; spec: PartSpec; x: number; y: number; socks: PinballAttachmentPoint[]; rot: number; flip: boolean; small: boolean;
   /** Placed by the player, so the player may also turn or remove it. */
-  mine: boolean; shared?: PinballPart; at: number; hits: number; armed: boolean; inside: boolean; t: number; ox: number; oy: number; down: boolean[]; flash: number; muted: boolean;
+  mine: boolean; shared?: PinballPart; at: number; hits: number; armed: boolean; inside: boolean; t: number; ox: number; oy: number; down: boolean[]; flash: number; muted: boolean; /** Turned bad by a Parasite until then, or until the Hex on it breaks. */ sick?: number;
   /** Type painted on by Coated Bumper, for one strike. */
   coat?: { type: RpdType; until: number };
 }
@@ -331,7 +331,8 @@ export function updateParts(g: Game, dt: number, hurtBall: (g: Game) => void): v
 
   // Null Zones mute the Charms around them while the ball is inside.
   const nulls = g.parts.filter(p => p.spec.key === 'null' && dist(at(p), ball(g)) < .17 && !phasing(g));
-  for (const p of g.parts) p.muted = p.spec.family === 'charm' && nulls.some(n => dist(at(n), at(p)) < .24);
+  for (const p of g.parts) p.muted = p.spec.family === 'charm' && (nulls.some(n => dist(at(n), at(p)) < .24) || !!p.sick);
+  for (const p of g.parts) if (p.sick && (p.sick < g.time || !g.hexes.some(h => dist(h, at(p)) < .03))) p.sick = undefined;
   nulls.forEach(n => { n.flash = .2; });
 
   for (const p of [...g.parts]) {
