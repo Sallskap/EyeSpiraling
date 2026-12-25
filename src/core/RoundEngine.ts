@@ -5,6 +5,7 @@ import { HitboxManager, type HitboxRole, type ISpawnHitbox } from './HitboxManag
 import { SeededRng, type ISeededRng } from './Rng';
 import { TimerManager } from './TimerManager';
 import { CultMechanicRuntime } from '../mechanics/CultMechanics';
+import { scannerFlashWindowMs } from '../mechanics/CultMechanics';
 import { buildOddOutCluster, pickOddOutDecoy, type OddOutCategories } from '../mechanics/CultMechanics';
 import { SoulWallet, type ISoulWallet } from './SoulWallet';
 import { BLIGHT_CATALOG, BOON_CATALOG, chainLightningCandidates, chainLightningProfile, MODIFIER_REGISTRY, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
@@ -12,6 +13,7 @@ import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 import { ModifierRuntime, NyaRnballRuntime, resolveActiveModeComposition, type ActiveModeComposition, type ModifierLoadoutEntry, type YarnballSnapshot } from '../modifiers/ModifierRuntime';
 import { BossRules, type BossBoardAction, type BossInventoryAction, type BossRulesState, type BossView, type EntityFx } from '../mechanics/BossRules';
 import { EventRules, type EventRulesOptions, type EventView } from '../events/EventRules';
+import { SinRules, type SinOptions, type SinView } from '../events/SinRules';
 import type { Clue } from '../events/perks';
 import { blindCompassMaskedCategory } from '../modifiers/SynergyCatalog';
 
@@ -109,6 +111,8 @@ export interface FieldEntity {
   readonly helpingRing?: boolean;
   readonly chainLightningGroup?: string;
   readonly highlightUntilMs?: number;
+  /** A mark a Draevilth sin leaves on it. */
+  readonly sin?: 'firstborn' | 'phantom';
   readonly warningPulse?: 'yellow' | 'blue';
   /** Scanner-only mechanics assigned to this target card. */
   readonly scannerMechanics?: readonly ScannerMechanicId[];
@@ -181,6 +185,7 @@ export interface RoundSnapshot {
   readonly blueHeartShields?: number;
   readonly boss?: BossView;
   /** What events and omens put on screen. */
+  readonly sins?: SinView;
   readonly events?: EventView & { readonly guarded?: string; readonly clueHidden: boolean };
 }
 
@@ -226,6 +231,8 @@ export interface RoundEngineOptions {
   readonly deferInitialSpawns?: boolean;
   /** What this run's events and omens change about the round. */
   readonly events?: EventRulesOptions;
+  /** Draevilth's sins for this round. */
+  readonly sins?: SinOptions;
 }
 
 export interface MutableFieldEntity {
@@ -258,6 +265,7 @@ export interface MutableFieldEntity {
   chainLightningGroup?: string;
   highlightUntilMs?: number;
   wobbleUntilMs?: number;
+  sin?: 'firstborn' | 'phantom'; falseBubble?: boolean; badgeUntilMs?: number;
   mirrorId?: string;
   mirrorIds?: string[];
   scannerMechanics?: ScannerMechanicId[];
@@ -338,6 +346,9 @@ export class RoundEngine {
   private dagonPoolPaused = false;
   private readonly bossRules: BossRules;
   private readonly eventRules: EventRules;
+  private readonly sinRules: SinRules;
+  private settling = false;
+  private oddOutGroupIds: readonly string[] = [];
   private ownedModifiers: readonly ModifierLoadoutEntry[] = [];
   private baseCultIds: readonly CultId[] = [];
   private automaticClick = false;
@@ -492,6 +503,7 @@ export class RoundEngine {
     this.modifierRuntime = new ModifierRuntime(options.modifiers);
     this.bossRules = this.createBossRules(options);
     this.eventRules = this.createEventRules(options.events ?? { perks: {}, omens: [] });
+    this.sinRules = this.createSinRules(options.sins ?? { active: [] });
     this.syncArcingBarrageGrants();
     this.vesselWardState = options.vesselWardState ?? { spent: false };
     this.baseRoundDurationMs = options.roundDurationMs ?? this.config.standardRound.durationMs;
@@ -499,7 +511,7 @@ export class RoundEngine {
     this.initialRemainingMs = options.initialRemainingMs;
     this.baseShrinkDurationMs = options.shrinkDurationMs ?? this.config.standardRound.intruderShrinkMs;
     const usualShrinkMs = this.modifierRuntime.targetShrinkDurationMs(this.baseShrinkDurationMs);
-    this.shrinkDurationMs = Math.max(Math.min(1_000, usualShrinkMs), usualShrinkMs + this.eventRules.targetMs);
+    this.shrinkDurationMs = this.sinRules.targetMs(Math.max(Math.min(1_000, usualShrinkMs), usualShrinkMs + this.eventRules.targetMs));
     this.graceBufferMs = this.modifierRuntime.add(this.config.input.graceBufferMs, 'graceBufferMs', 0);
     this.cthulhuTentaclesActive = options.cthulhuTentaclesActive;
     this.bossPhase = options.bossPhase;
@@ -509,7 +521,7 @@ export class RoundEngine {
     this.homecoming = options.homecoming ?? false;
     this.hearts = Math.max(0, Math.min(this.config.hearts.max + this.modifierRuntime.value('maxHearts'), options.initialHearts ?? this.config.hearts.max + this.modifierRuntime.value('maxHearts')));
     // A round picked up again partway keeps the Hearts it had.
-    if (options.initialHearts === undefined) { this.temporaryWhiteHearts += this.eventRules.whiteHearts; this.hearts = Math.max(1, this.hearts + this.eventRules.hearts + this.eventRules.whiteHearts); }
+    if (options.initialHearts === undefined) { const gifts = this.sinRules.eventHearts, white = gifts ? this.eventRules.whiteHearts : 0; this.temporaryWhiteHearts += white; this.hearts = Math.max(1, this.hearts + (gifts ? this.eventRules.hearts : Math.min(0, this.eventRules.hearts)) + white); }
     this.homeWardBelowHalf = this.hearts < Math.ceil(this.maximumHearts / 2);
     this.homeWardTriggersUsed = 0;
     this.soulWallet = options.soulWallet ?? new SoulWallet(options.initialSouls ?? this.config.shop.initialSouls);
@@ -589,31 +601,32 @@ export class RoundEngine {
   snapshot(): RoundSnapshot {
     const remaining = this.timers.getChannel('round')?.remainingMs ?? 0;
     const targetRemaining = this.timers.getChannel('target-shrink')?.remainingMs ?? 0;
+    const sins = this.sinRules.view(), { noHints } = sins;
     const makeSnapshot = (entity: MutableFieldEntity | null): FieldEntity | null => entity ? ({
       id: entity.id, emoji: entity.emoji, role: entity.role,
-      x: entity.x + ((entity.wobbleUntilMs ?? 0) > this.simulationTimeMs ? Math.sin(this.simulationTimeMs / 35) * 4 : 0), y: entity.y, size: entity.size, visualScale: entity.visualScale * (entity.fx?.bloom ?? 1),
-      bubble: entity.bubble, bubbleOpacity: entity.bubbleOpacity, modifierMarker: entity.modifierMarker, side: entity.side, tentacled: entity.tentacled,
+      x: entity.x + ((entity.wobbleUntilMs ?? 0) > this.simulationTimeMs ? Math.sin(this.simulationTimeMs / 35) * 4 : 0), y: entity.y, size: entity.size, visualScale: (sins.jerky && entity.role === 'TARGET' ? Math.floor(entity.visualScale * 5) / 5 : entity.visualScale) * (entity.fx?.bloom ?? 1),
+      bubble: entity.bubble || entity.falseBubble, bubbleOpacity: entity.falseBubble ? undefined : entity.bubbleOpacity, sin: entity.sin, modifierMarker: entity.modifierMarker, side: entity.side, tentacled: entity.tentacled,
       holdProgress: this.holdRequiredMs(entity) > 0 ? { elapsedMs: this.holdElapsedMs.get(entity.id) ?? 0, requiredMs: this.holdRequiredMs(entity), active: this.heldTargetId === entity.id, always: !!entity.fx?.holdMs } : undefined,
       arrowTargetId: entity.arrowTargetId, arrowTargetX: entity.arrowTargetX, arrowTargetY: entity.arrowTargetY, arrowRemainingMs: entity.arrowRemainingMs,
       tentacledUntilMs: entity.tentacledUntilMs,
       tentacleImmuneUntilMs: entity.tentacleImmuneUntilMs,
       telegraphing: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
       tentacleTelegraphing: !!entity.tentacleTelegraphing && (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs,
-      opacity: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs ? Math.min(entity.opacity ?? 1, .3) : entity.fx?.flicker ? .35 + .65 * Math.abs(Math.sin(this.simulationTimeMs / 120)) : entity.opacity,
+      opacity: (entity.telegraphUntilMs ?? 0) > this.simulationTimeMs ? Math.min(entity.opacity ?? 1, .3) : entity.fx?.flicker ? .35 + .65 * Math.abs(Math.sin(this.simulationTimeMs / 120)) : this.sinRules.dark(entity) ? .4 * (entity.opacity ?? 1) : entity.opacity,
       ambientCopyOfEntityId: entity.ambientCopyOfEntityId,
       frozen: entity.frozen,
-      helpingRing: (this.helpingRingUntilMs.get(entity.id) ?? 0) > this.simulationTimeMs,
+      helpingRing: !noHints && (this.helpingRingUntilMs.get(entity.id) ?? 0) > this.simulationTimeMs,
       chainLightningGroup: entity.chainLightningGroup,
-      highlightUntilMs: entity.highlightUntilMs && entity.highlightUntilMs > this.simulationTimeMs ? entity.highlightUntilMs : undefined,
-      warningPulse: (this.warningPulseIds.get(entity.id)?.until ?? 0) > this.simulationTimeMs ? this.warningPulseIds.get(entity.id)?.color : undefined,
+      highlightUntilMs: (entity.badgeUntilMs ?? 0) > this.simulationTimeMs ? entity.badgeUntilMs : !noHints && entity.highlightUntilMs && entity.highlightUntilMs > this.simulationTimeMs ? entity.highlightUntilMs : undefined,
+      warningPulse: !noHints && (this.warningPulseIds.get(entity.id)?.until ?? 0) > this.simulationTimeMs ? this.warningPulseIds.get(entity.id)?.color : undefined,
       scannerMechanics: entity.scannerMechanics ?? [],
       oddOutDecoy: entity.modifierMarker === 'ODDOUT_DECOY',
       fx: entity.fx ? { layers: entity.fx.layers ?? 0, inverted: !!entity.fx.inverted, ambush: entity.fx.ambush, aura: entity.fx.aura, burning: (entity.fx.burnUntil ?? 0) > this.simulationTimeMs } : undefined,
     }) : null;
-    const clueShown = !this.eventRules.clueHidden && !this.scannerFlicker()?.blank && this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
+    const clueShown = !this.eventRules.clueHidden && !this.sinRules.clueHidden && !this.scannerFlicker()?.blank && this.simulationTimeMs <= this.clueVisibleUntilMs && (this.blindHorizonRemainingMs <= 0 || this.modifierRuntime.active('CRISP_TELEMETRY')) && (this.mechanics.find((effect) => effect.cult === 'TECH')?.scannerVisible(
       this.roundDurationMs - remaining,
       Math.max(0, this.modifierRuntime.value('scannerFlashMs')) + this.courtCrierMs + this.eventRules.flashMs,
-      Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000),
+      Math.max(0, this.modifierRuntime.value('scannerDelaySeconds') * 1000) + this.sinRules.flashDelayMs,
       this.scannerCategoryFlashMode(),
     ) ?? true);
     const events = this.eventRules.view(clueShown), fade = this.eventRules.ambientOpacity;
@@ -632,6 +645,7 @@ export class RoundEngine {
       targets: this.activeTargetEntities().map(entity => makeSnapshot(entity) as FieldEntity),
       ambient: this.ambientEntities.map((entity) => makeSnapshot(entity) as FieldEntity).map(entity => fade < 1 ? { ...entity, opacity: (entity.opacity ?? 1) * fade } : entity),
       events: { ...events, guarded: events.guard ? this.guardedClue(events.guard) : undefined, clueHidden: this.eventRules.clueHidden },
+      sins,
       activeSynergies: this.modifierRuntime.activeSynergies(),
       fortuneCooldowns: { healMs: this.fortuneHealCooldownMs, freezeMs: this.fortuneFreezeCooldownMs, freezeCost: this.fortuneFreezeCost },
       comboWhiteout: this.comboWhiteoutRemainingMs,
@@ -646,7 +660,7 @@ export class RoundEngine {
       scannerOpacity: Math.max(0, Math.min(1, this.modifierRuntime.value('scannerOpacity'))),
       corruption: (this.mechanics.find((effect) => effect.cult === 'NYARLATHOTEP')?.corruption ?? 0) + this.modifierCorruptionThirds / 3,
       scannerHint: this.scannerHintRemainingMs > 0 ? this.scannerHint : this.activeCultIds.includes('NYARLATHOTEP') ? '' : this.scannerHint,
-      synergyMaskedBadges: this.blindCompassMaskRemainingMs > 0 && this.blindCompassMask ? [this.blindCompassMask] : [],
+      synergyMaskedBadges: [...(this.blindCompassMaskRemainingMs > 0 && this.blindCompassMask ? [this.blindCompassMask] : []), ...(sins.tags < 2 ? ['SUB' as const] : []), ...(sins.tags < 3 ? ['COLOR' as const] : [])],
       directionalClueMasked: this.blindHorizonRemainingMs > 0 && !this.modifierRuntime.active('CRISP_TELEMETRY'),
       scannerUsesTaxonomy: this.activeCultIds.includes('NYARLATHOTEP') || (this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter),
       scannerOddOutClues: this.activeCultIds.includes('HASTUR') && !this.hasturBossEncounter ? this.oddOutSharedCategories : null,
@@ -719,7 +733,7 @@ export class RoundEngine {
     const feveredStacks = this.modifierRuntime.baseCount('FEVERED_WHISPERS');
     const feveredCorruption = this.modifierRuntime.count('FEVERED_WHISPERS');
     this.modifierCorruptionThirds = feveredStacks >= 3 ? 0 : Math.min(2, feveredCorruption * (this.modifierRuntime.synergyActive('CHAOTIC_DECAY') ? 2 : 1));
-    this.modifierCorruptionThirds = Math.min(2, this.modifierCorruptionThirds + this.eventRules.startingCorruption);
+    this.modifierCorruptionThirds = Math.min(2, this.modifierCorruptionThirds + this.eventRules.startingCorruption + this.sinRules.startingCorruption);
     this.eventRules.start();
     this.successfulExcisions = 0;
     this.hairTriggerConvertedThisWave = 0;
@@ -781,7 +795,7 @@ export class RoundEngine {
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
     const volatileMultiplier = volatileSpawnMultiplier(this.modifierRuntime.baseCount('VOLATILE_DECK'));
-    const ambientBase = ambientPopulationCap(this.config.spawn.initialAmbientCount + this.eventRules.ambient, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    const ambientBase = ambientPopulationCap(this.config.spawn.initialAmbientCount + this.eventRules.ambient + this.sinRules.ambient, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
     const initialAmbientCount = (ambientBase + (this.modifierRuntime.synergyActive('MIRAGE_FLOCK') ? Math.ceil(.1 * this.modifierRuntime.synergyG('MIRAGE_FLOCK') * ambientBase) : 0)) * volatileMultiplier;
     for (let i = 0; i < initialAmbientCount; i += 1) this.spawnAmbient();
     this.assignDoubleAgentTargets();
@@ -897,6 +911,7 @@ export class RoundEngine {
     if (this.status !== 'ACTIVE') { this.notify(); return; }
     this.eventRules.tick(deltaMs);
     if (this.status !== 'ACTIVE') { this.notify(); return; }
+    this.sinRules.tick(deltaMs);
     this.tickWarningPulses();
     this.tickLeakingLife(deltaMs);
     this.tickTestRegion();
@@ -1039,6 +1054,7 @@ export class RoundEngine {
         return;
       }
     }
+    if (!automatic) this.sinRules.clicked(x);
     let hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
     const initialHit = hit;
     if (initialHit.kind === 'TARGET' && this.modifierRuntime.synergyActive('SHELL_LOCK')) {
@@ -1085,6 +1101,7 @@ export class RoundEngine {
       const holdMs = target ? this.holdRequiredMs(target) : 0;
       if (!automatic && !this.holdCompletionInProgress && holdMs > 0 && target
         && (this.holdElapsedMs.get(target.id) ?? 0) < holdMs) { this.notify(); return; }
+      if (target && !target.tentacled && this.sinRules.refuses(target, automatic && !this.holdCompletionInProgress)) { this.notify(); return; }
       if (target && this.bossRules.clickTarget(target, x, y, automatic && !this.holdCompletionInProgress)) { this.notify(); return; }
       if (target && this.tryMirrorJitter(target)) { this.lastOutcome = 'Mirror Jitter displaced the emoji'; this.notify(); return; }
       this.targetPasses.delete(hit.entityId);
@@ -1126,7 +1143,8 @@ export class RoundEngine {
         bubbleOpacity: Math.max(0, ...results.map(item => item.bubbleOpacity)),
       };
       if (wasBubbled) this.shallowSoulBonus.delete(hit.entityId);
-      const suppressSoul = result.cleared && this.isSoulSuppressedOnNextExcise();
+      if (target && !result.cleared) this.sinRules.bubbleHit(target);
+      const suppressSoul = result.cleared && (this.isSoulSuppressedOnNextExcise() || this.sinRules.noSouls);
       if (suppressSoul) this.routeSkippedTitheSouls(result.souls || 1);
       if (result.souls > 0 && !suppressSoul) {
         this.soulWallet.add(this.bossRules.payout(result.souls));
@@ -1179,6 +1197,7 @@ export class RoundEngine {
       this.events.emit('AMBIENT_CLICKED', { entityId: hit.entityId });
       if (!ambient) return;
       if (this.bossRules.clickAmbient(ambient, automatic)) { this.notify(); return; }
+      if (this.sinRules.clickAmbient(ambient)) { this.notify(); return; }
       if (ambient.modifierMarker === 'ODDOUT_DECOY' && this.modifierRuntime.synergyActive('RIFT_SWARM')) {
         this.invokeSynergyHooks('decoy-outlier-click', ambient.id);
         this.removeAmbient(ambient);
@@ -1440,7 +1459,7 @@ export class RoundEngine {
       if (accepted && this.soulWallet.spend(this.payToWinPrice)) { if (round) round.remainingMs = 1; }
       else if (round) { round.remainingMs = Math.min(round.totalDurationMs, 50_000); this.lastOutcome = 'The clock runs again'; }
     } else if (accepted && this.soulWallet.spend(100)) {
-      this.restoreHeart();
+      if (!this.sinRules.has('NYARLATHOTEP7')) this.restoreHeart();
       this.bossRules.gift();
     } else {
       this.loseHeartDirect();
@@ -1514,12 +1533,48 @@ export class RoundEngine {
       get now() { return engine.simulationTimeMs; }, get round() { return engine.roundNumber; }, get width() { return engine.fieldWidth; }, get height() { return engine.fieldHeight; },
       get blights() { return engine.ownedModifiers.reduce((sum, entry) => sum + (entry.modifier.kind === 'BLIGHT' ? entry.stacks ?? 1 : 0), 0); }, get hurt() { return engine.hearts < engine.maximumHearts; },
       targets: () => this.activeTargetEntities(), prime: id => { for (const mechanic of this.mechanics) mechanic.primeTargetForShallows(id, this.modifierRuntime.count('DOUBLE_BUBBLE')); },
-      addSouls: amount => { this.soulWallet.add(amount); this.events.emit('SOUL_AWARDED', { amount, awardGroupId: 'EVENT' }); }, spend: amount => { this.soulWallet.spend(Math.min(this.souls, amount)); },
-      heal: () => { this.restoreHeart(); }, corrupt: thirds => this.addModifierCorruption(thirds), reveal: () => eye()?.revealClue(),
+      addSouls: amount => { if (this.settling ? !this.sinRules.endPay : !this.sinRules.bonusPay) return; this.soulWallet.add(amount); this.events.emit('SOUL_AWARDED', { amount, awardGroupId: 'EVENT' }); }, spend: amount => { this.soulWallet.spend(Math.min(this.souls, amount)); },
+      heal: () => { if (this.sinRules.eventHearts) this.restoreHeart(); }, corrupt: thirds => this.addModifierCorruption(thirds), reveal: () => eye()?.revealClue(),
       extend: ms => { for (const timer of timers()) { timer.remainingMs += ms; timer.totalDurationMs += ms; } }, trim: ms => { for (const timer of timers()) timer.remainingMs = Math.max(1, timer.remainingMs - ms); },
       sweepDecoys: () => { for (const entity of this.ambientEntities.filter(item => item.modifierMarker === 'ODDOUT_DECOY')) this.removeAmbient(entity); },
       steal: () => this.skipWave(), say: text => { this.lastOutcome = text; },
     });
+  }
+  private createSinRules(options: SinOptions): SinRules {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host's getters need the live engine
+    const engine = this;
+    return new SinRules(options, {
+      get now() { return engine.simulationTimeMs; }, get width() { return engine.fieldWidth; }, get height() { return engine.fieldHeight; }, get souls() { return engine.souls; }, get bossPhase() { return engine.bossPhase?.(); },
+      get flashMs() { return engine.activeCultIds.includes('TECH') ? scannerFlashWindowMs(engine.config.spotDifference.scannerFlashMs + Math.max(0, engine.modifierRuntime.value('scannerFlashMs')) + engine.courtCrierMs + engine.eventRules.flashMs, engine.scannerCategoryFlashMode()) + engine.sinRules.flashDelayMs : 0; },
+      get split() { return engine.isSpotDifferenceSplit(); }, get mouse() { return engine.mousePosition; },
+      targets: () => this.activeTargetEntities(), pair: () => this.currentTarget && this.fecundityCopy ? [this.currentTarget, this.fecundityCopy] : null, ambients: () => this.ambientEntities,
+      group: () => { const ids = new Set(this.oddOutGroupIds); return ids.size ? this.ambientEntities.filter(entity => ids.has(entity.id)) : []; },
+      place: (entity, x, y) => this.placeEntity(entity, x, y), remove: entity => this.removeAmbient(entity), random: () => this.layoutRng.next(), say: text => { this.lastOutcome = text; },
+      trim: ms => { for (const id of new Set(['target-shrink', ...this.volatileTargetTimerIds.values()])) { const timer = this.timers.getChannel(id); if (timer) timer.remainingMs = Math.max(1, timer.remainingMs - ms); } },
+      taint: () => { if (this.modifierCorruptionThirds < 2) this.addModifierCorruption(1); }, lockCursor: ms => { this.cursorPinLockUntilMs = Math.max(this.cursorPinLockUntilMs, this.simulationTimeMs + ms); },
+      clampHearts: () => { this.hearts = Math.max(1, Math.min(this.hearts, this.maximumHearts)); }, stranger: like => this.addStranger(like),
+    });
+  }
+  private placeEntity(entity: MutableFieldEntity, x: number, y: number): void {
+    const pad = entity.size / 2;
+    entity.x = clamp(x, pad, Math.max(pad, this.fieldWidth - pad)); entity.y = clamp(y, pad, Math.max(pad, this.fieldHeight - pad));
+    entity.normalizedX = entity.x / this.fieldWidth; entity.normalizedY = entity.y / this.fieldHeight;
+    if (entity.side) entity.side = entity.x < this.fieldWidth / 2 ? 'LEFT' : 'RIGHT';
+    this.registerHitbox(entity);
+  }
+  /** One more background emoji. TAGS picks the closest match to the target, COLOR one that shares only its color. */
+  private addStranger(like?: 'TAGS' | 'COLOR'): MutableFieldEntity | undefined {
+    const target = this.currentTarget;
+    if (!target || this.ambientEntities.length >= 200) return undefined;
+    const wanted = target.emoji, shares = (a: readonly string[], b: readonly string[]) => a.filter(tag => b.includes(tag)).length, others = this.catalog.filter(emoji => emoji.hexcode !== wanted.hexcode);
+    const score = (emoji: EmojiEntity) => 4 * shares(emoji.primaryCategories, wanted.primaryCategories) + 3 * shares(emoji.subCategories, wanted.subCategories) + 2 * shares(emoji.colorCategories, wanted.colorCategories);
+    const best = like === 'TAGS' ? Math.max(...others.map(score)) : 0;
+    const pool = like === 'TAGS' ? others.filter(emoji => score(emoji) === best) : like === 'COLOR' ? others.filter(emoji => shares(emoji.colorCategories, wanted.colorCategories) && !shares(emoji.subCategories, wanted.subCategories)) : others;
+    if (!pool.length) return undefined;
+    const stranger = this.createFieldEntity(this.layoutRng.pick(pool), 'AMBIENT', like === 'TAGS' ? target.size : this.config.spawn.ambientSizePx, target.side ? this.randomSplitSide() : undefined, this.ambientLayoutRng);
+    stranger.ambientLifetimeMs = Math.max(1_000, this.shrinkDurationMs);
+    this.ambientEntities.push(stranger); this.registerHitbox(stranger);
+    return stranger;
   }
   /** Curtain Tax: this clue is always readable, whatever else is hiding it. */
   private guardedClue(clue: Clue): string | undefined {
@@ -1613,7 +1668,7 @@ export class RoundEngine {
   }
 
   clearHeartTentacle(): void { if (this.heartTentacled) { this.heartTentacled = false; this.notify(); } }
-  private get permanentMaximumHearts(): number { return Math.max(1, this.config.hearts.max + this.modifierRuntime.value('maxHearts')); }
+  private get permanentMaximumHearts(): number { return Math.max(1, this.config.hearts.max + this.modifierRuntime.value('maxHearts') + this.sinRules.maximumHearts); }
   get maximumHearts(): number { return this.permanentMaximumHearts + this.temporaryWhiteHearts; }
   restoreHeart(): boolean {
     if (this.status !== 'ACTIVE') return false;
@@ -1695,6 +1750,7 @@ export class RoundEngine {
     this.blindHorizonRemainingMs = this.modifierRuntime.active('CRISP_TELEMETRY') ? 0 : Math.max(0, 500 * this.modifierRuntime.count('BLIND_HORIZON') - this.courtCrierMs);
     if (this.blindHorizonRemainingMs > 0) this.invokeSynergyHooks('blackout');
     this.oddOutSharedCategories = null;
+    this.oddOutGroupIds = [];
     if (this.activeCultIds.includes('HASTUR')) {
       try {
         const division = this.modifierRuntime.count('DIVISION');
@@ -1724,7 +1780,7 @@ export class RoundEngine {
           this.scannerEmojiRemainingMs = this.scannerEmoji ? this.hasturScannerWindowMs() : 0;
         }
         this.scannerHint = `Main: ${cluster.sharedCategories.main} · Sub: ${cluster.sharedCategories.sub} · Color: ${cluster.sharedCategories.color}`;
-        const intuition = this.modifierRuntime.count('OUTLIER_INTUITION');
+        const intuition = this.modifierRuntime.count('OUTLIER_INTUITION'), known = new Set(this.ambientEntities);
         for (const [index, member] of cluster.members.entries()) {
           const before = this.ambientEntities.length;
           this.addAmbient(member);
@@ -1732,6 +1788,7 @@ export class RoundEngine {
           else if (index < intuition + this.eventRules.shownMembers) for (const entity of this.ambientEntities.slice(before)) entity.highlightUntilMs = this.simulationTimeMs + 1_000;
         }
         if (!this.eventRules.dropsDecoy()) for (const decoy of decoys) this.addOddOutDecoy(decoy);
+        this.oddOutGroupIds = this.ambientEntities.filter(entity => !known.has(entity)).map(entity => entity.id);
       } catch {
         // Small test catalogs may not contain a valid cluster; production data validation guarantees one.
       }
@@ -1739,7 +1796,7 @@ export class RoundEngine {
     const elapsed = this.roundDurationMs - (this.timers.getChannel('round')?.remainingMs ?? this.roundDurationMs);
     for (const mechanic of this.mechanics) mechanic.onTargetSpawn(elapsed);
     const targetSide = this.isSpotDifferenceSplit() ? this.randomSplitSide() : undefined;
-    const targetSize = this.variedSize(this.config.spawn.targetSizePx, this.config.spawn.targetSizeVariancePx);
+    const targetSize = this.variedSize(this.config.spawn.targetSizePx, this.config.spawn.targetSizeVariancePx) * this.sinRules.targetScale;
     const target = this.createFieldEntity(emoji, 'TARGET', targetSize, targetSide);
     if (this.cthulhuTentaclesActive?.()) {
       target.tentacled = this.cthulhuTargetSpawns % Math.max(1, this.config.cthulhu.tentacledTargetInterval - 1) === 0;
@@ -1877,6 +1934,7 @@ export class RoundEngine {
     this.tryChainLightning();
     this.bossRules.waveSpawned();
     this.eventRules.waveSpawned(!!this.oddOutSharedCategories);
+    this.sinRules.waveSpawned();
   }
 
   private tryChainLightning(): void {
@@ -2244,6 +2302,7 @@ export class RoundEngine {
   }
 
   private spawnSpotOutArrows(): void {
+    if (this.sinRules.has('HASTUR7')) return;
     const stacks = this.modifierRuntime.count('SPOTOUT');
     const timer = this.timers.getChannel('target-shrink');
     if (!stacks || !timer || timer.remainingMs > timer.totalDurationMs * 0.5) return;
@@ -2336,7 +2395,7 @@ export class RoundEngine {
 
   private ambientCap(baseCap = this.config.spawn.ambientCount): number {
     if (this.modifierRuntime.synergyActive('MIRAGE_FLOCK')) return 200; // Far past the usual cap, but short of what stalls the browser.
-    return ambientPopulationCap(baseCap + this.eventRules.ambient, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
+    return ambientPopulationCap(baseCap + this.eventRules.ambient + this.sinRules.ambient, this.modifierRuntime.value('ambientEmojis'), this.modifierRuntime.count('QUANTUM_RETICLE'));
   }
 
   private addAmbient(emoji: EmojiEntity): void {
@@ -3124,7 +3183,7 @@ export class RoundEngine {
     const graceMs = this.graceBufferMs - broodBonus + broodBonus * this.activeTargetEntities().length;
     this.hitboxes.addAbsorber({
       id: `absorber-${this.absorberSequence++}`, x: entity.x, y: entity.y,
-      width: size, height: size, untilMs: now + Math.max(0, graceMs),
+      width: size, height: size, untilMs: now + this.sinRules.graceMs(Math.max(0, graceMs)),
     });
   }
 
@@ -3149,6 +3208,7 @@ export class RoundEngine {
     const clearedEntity = this.activeTargetEntities().find(entity => entity.id === entityId);
     if (clearedEntity) this.addClickAbsorber(clearedEntity, this.simulationTimeMs);
     const girlyPopActive = this.activeCultIds.includes('CTHULHU');
+    suppressSoul ||= this.sinRules.noSouls;
     this.successfulExcisions += 1;
     if ((!girlyPopActive || forceSoul) && !suppressSoul) {
       this.soulWallet.add(this.bossRules.payout(soulsAlreadyAwarded));
@@ -3159,12 +3219,12 @@ export class RoundEngine {
       }
     }
     const titheCadence = Math.max(1, 6 + this.modifierRuntime.value('excisionCadence'));
-    if (this.modifierRuntime.active('SOUL_TITHE') && this.successfulExcisions % titheCadence === 0) {
+    if (this.modifierRuntime.active('SOUL_TITHE') && this.sinRules.bonusPay && this.successfulExcisions % titheCadence === 0) {
       this.soulWallet.add(1);
       this.events.emit('SOUL_AWARDED', { amount: 1, awardGroupId: this.fecundityGroupId });
       this.feedFortune(1);
     }
-    if (this.modifierRuntime.active('SOUL_LEDGER')) {
+    if (this.modifierRuntime.active('SOUL_LEDGER') && this.sinRules.bonusPay) {
       this.soulLedgerProgress += 1;
       if (this.soulLedgerProgress >= 5) {
         this.soulLedgerProgress -= 5;
@@ -3186,6 +3246,7 @@ export class RoundEngine {
       this.currentTarget = null; this.fecundityCopy = null; this.intrudingTargets = [];
     }
     this.eventRules.cleared(clearedEntity, !this.activeTargetEntities().length);
+    this.sinRules.cleared(clearedEntity);
     if (this.status !== 'ACTIVE') return;
     const volatileTimerId = this.volatileTargetTimerIds.get(entityId);
     if (volatileTimerId) {
@@ -3221,7 +3282,7 @@ export class RoundEngine {
     this.heldEchoTargetIds = [];
     if (!this.currentTarget || this.status !== 'ACTIVE') return;
     if (this.fecundityGroupId !== entityId) return;
-    const flippedEscape = this.bossRules.waveExpired(this.activeTargetEntities());
+    const escaped = this.activeTargetEntities().length, flippedEscape = this.bossRules.waveExpired(this.activeTargetEntities());
     this.humanClickCount += 1;
     this.missedClickCount += 1;
     const foolBlightStacks = this.modifierRuntime.count('FOOL_S_BLIGHT');
@@ -3243,7 +3304,7 @@ export class RoundEngine {
     this.currentTarget = null;
     this.fecundityCopy = null;
     this.intrudingTargets = [];
-    if (!flippedEscape) { this.lastOutcome = 'Target escaped'; this.loseHeart('EXPIRED'); }
+    if (!flippedEscape) { this.lastOutcome = 'Target escaped'; this.loseHeart('EXPIRED'); if (this.status === 'ACTIVE') this.sinRules.expired(escaped); }
     if (this.status === 'ACTIVE') {
       this.spawnTarget();
       if (this.mirageNextRoundIntruders > 0) {
@@ -3423,6 +3484,7 @@ export class RoundEngine {
 
   private loseHeart(reason: 'MISCLICK' | 'EXPIRED'): void {
     if (reason === 'MISCLICK' ? this.eventRules.forgivesClick() : this.eventRules.forgivesEscape()) return;
+    if (reason === 'MISCLICK') this.sinRules.wrongClick();
     if (reason === 'MISCLICK' && this.modifierRuntime.synergyActive('ANCHORED_SANCTUARY') && this.modifierRuntime.active('SOAP_NEEDLE')) {
       this.restoreHeart();
       this.lastOutcome = 'Soap Needle restored a Heart';
@@ -3444,7 +3506,8 @@ export class RoundEngine {
     const eyeEsp = this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP');
     if (eyeEsp && reason === 'MISCLICK') {
       this.soulLedgerProgress = 0;
-      const corruption = eyeEsp.failure(this.bossRules.revealsClue());
+      let corruption = eyeEsp.failure(this.bossRules.revealsClue() && !this.sinRules.hidesReveal);
+      if (!corruption.losesHeart && this.sinRules.audits()) corruption = eyeEsp.failure(false);
       if (this.eventRules.revealsTwice && !corruption.losesHeart) eyeEsp.revealClue();
       this.bossRules.corrupted();
       this.events.emit('CORRUPTION_ADDED', { amount: 1 / 3, total: corruption.corruption });
@@ -3484,6 +3547,7 @@ export class RoundEngine {
     this.mechanics.find((mechanic) => mechanic.cult === 'NYARLATHOTEP')?.resetCorruption();
     const wasBelowHalf = this.hearts * 2 < this.maximumHearts;
     this.hearts = Math.max(0, this.hearts - 1);
+    this.sinRules.heartLost();
     if (this.temporaryWhiteHearts > 0 && this.hearts <= this.permanentMaximumHearts + this.temporaryWhiteHearts - 1) this.temporaryWhiteHearts -= 1;
     const isBelowHalf = this.hearts * 2 < this.maximumHearts;
     const homeWardStacks = this.modifierRuntime.count('HOME_WARD');
@@ -3511,7 +3575,8 @@ export class RoundEngine {
   private finishRound(): void {
     if (this.status !== 'ACTIVE') return;
     this.invokeSynergyHooks('round-end');
-    this.eventRules.finish();
+    this.settling = true; this.eventRules.finish(); this.settling = false;
+    if (!this.sinRules.endPay) this.soulLedgerReserve = 0;
     this.onTemporaryBlightSynergiesExpire?.();
     if (this.soulLedgerReserve > 0) {
       this.soulWallet.add(this.soulLedgerReserve);
@@ -3519,7 +3584,7 @@ export class RoundEngine {
       this.soulLedgerReserve = 0;
     }
     const homeWard = this.modifierRuntime.count('HOME_WARD');
-    if (homeWard) {
+    if (homeWard && this.sinRules.endPay) {
       if (!this.homeWardBelowHalf) {
         const souls = homeWard * 50;
         this.soulWallet.add(souls);
@@ -3531,7 +3596,7 @@ export class RoundEngine {
     const volatileMultiplier = Math.max(1, this.modifierRuntime.baseCount('VOLATILE_DECK'));
     const vault = this.modifierRuntime.baseCount('VAULT_LOCK');
     const endSouls = 10 * blackPharaoh + Math.floor(this.souls * .1 * cosmicDividend) + (vault === 1 ? 25 * volatileMultiplier : 0);
-    if (endSouls) {
+    if (endSouls && this.sinRules.endPay) {
       this.soulWallet.add(endSouls);
       this.events.emit('SOUL_AWARDED', { amount: endSouls, awardGroupId: 'ROUND_END_BOONS' });
     }

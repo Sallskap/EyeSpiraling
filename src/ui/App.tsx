@@ -37,7 +37,7 @@ import { TitleScreen } from './TitleScreen';
 import { RandallsPinballDungeons } from './RandallsPinballDungeons';
 import { SaveFileFlow } from './SaveFileFlow';
 import { loadSaveSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
-import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, pinballPartKindLabel, pinballPartSockets, pinballPartRotationDeg, rollPinballBoonOffers, type PinballBoardSave, type PinballPart, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
+import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, pinballPartKindLabel, pinballPartSockets, pinballPartRotationDeg, rollPinballBlightParts, rollPinballBoonOffers, type PinballBoardSave, type PinballPart, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { beginRotationDial, finishRotationDial, rotationDialAngle, updateRotationDial, type PinballRotationDialState } from './pinballRotationDial';
 import { canAccessPinballShop, canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
 import { persistScannersHidden, readScannersHidden } from './scannerVisibility';
@@ -56,7 +56,9 @@ import { EventOverlay } from './EventOverlay';
 import { RunEvents, SWARM_TAG, type DeskAccess } from '../events/RunEvents';
 import { EVENTS, eventById, type EventDef } from '../events/EventCatalog';
 import { DAILY_BOONS, dailyKit, dailyLabel, dailyOf, dateKeyOf } from '../meta/daily';
-import { CULT_NAMES, dailyRecord, freshMeta, loadMeta, lockedIds, newRun, settleRun, storeMeta, unlockEverything, type CultKey, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
+import { borrowable, sinByKey, type SinKey } from '../events/SinCatalog';
+import { CULT_NAMES, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, lockedIds, newRun, settleRun, storeMeta, unlockEverything, type CultKey, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
+import { DraevilthPanel } from './DraevilthPanel';
 import { CultLevel, DailyBrief, DailyPanel, RevealScreen, UnlockEverything, XpSummary } from './Progress';
 
 const CULTS: readonly { id: CultId; name: string; description: string }[] = [
@@ -92,7 +94,7 @@ function SecondaryDragGrip({ handleRef, label }: { handleRef: RefObject<HTMLElem
   return <button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label={`Alternate drag handle for ${label}`} title={`Alternate drag handle for ${label}`} onPointerDown={event => event.stopPropagation()}>⠿</button>;
 }
 
-interface RoundStart { souls: number; boons: string[]; blights: string[]; pinballBoard: PinballBoardSave | null; shop: unknown; events: unknown; nyaRcoleptic: NyaRcolepticSchedule }
+interface RoundStart { run: RunMeta | null; souls: number; boons: string[]; blights: string[]; pinballBoard: PinballBoardSave | null; shop: unknown; events: unknown; nyaRcoleptic: NyaRcolepticSchedule }
 export function App() {
   const [titleDestination, setTitleDestination] = useState<'EYESPIRALING' | 'RANDALL_DUNGEONS'>('EYESPIRALING');
   const [catalog, setCatalog] = useState<EmojiEntity[]>([]);
@@ -199,13 +201,57 @@ export function App() {
     const had = dailyRecord(metaRef.current, date);
     putMeta({ ...metaRef.current, daily: { dateKey: date, attempts: had.attempts + (done.attempts ?? 0), bestRound: Math.max(had.bestRound, done.bestRound ?? 0), cleared: had.cleared || !!done.cleared } });
   };
+  const [showSins, setShowSins] = useState<CultKey | null>(null), [fieldShake, setFieldShake] = useState(false), [stallTurn, setStallTurn] = useState(0);
+  const carry = (): RunCarry => metaRef.current.run?.carry ?? {};
+  const setCarry = (next: RunCarry) => { const run = metaRef.current.run; if (run) putMeta({ ...metaRef.current, run: { ...run, carry: next } }); };
+  /** The sins at work now, with the one Homecoming has borrowed for this round. */
+  const sinKeys = (): SinKey[] => { const run = metaRef.current.run; return run ? [...run.sins.map(sin => `${run.cult}${sin}` as SinKey), ...(run.carry.borrowed ? [run.carry.borrowed.key as SinKey] : [])] : []; };
+  const hasSin = (key: SinKey) => sinKeys().includes(key);
+  const borrowSin = (roundNumber: number) => {
+    const run = metaRef.current.run;
+    if (!run || run.cult !== 'HOMECOMING' || !run.sins.includes(2) || run.carry.borrowed?.round === roundNumber) return;
+    const stack = GAUNTLET_CULTS.slice(0, roundNumber) as PatronKey[], pool = roundNumber > GAUNTLET_CULTS.length ? borrowable('HOMECOMING', stack) : borrowable(stack[stack.length - 1]!, stack);
+    setCarry({ ...run.carry, borrowed: { round: roundNumber, key: pool[Math.floor(Math.random() * pool.length)]! } });
+  };
+  const applyShopSins = (shop: DraftManager) => shop.setSins({
+    ...(hasSin('LILITH5') ? { perOwned: .2 } : {}), ...(hasSin('HASTUR5') ? { noRebates: true, surcharge: carry().skippedBoon ? 0 : .25 } : {}), ...(hasSin('BROTHERHOOD5') ? { flat: carry().purse ?? 0 } : {}), ...(hasSin('CTHULHU5') ? { reroll: 4 } : {}),
+    plain: hasSin('NYARLATHOTEP1'), fake: hasSin('NYARLATHOTEP2'), late: hasSin('NYARLATHOTEP4'), noDiscounts: hasSin('NYARLATHOTEP5'), halfRefunds: hasSin('NYARLATHOTEP7'),
+  });
+  /** A campaign shop opens for the first time. Answers with what it has to say about it. */
+  const openSinShop = (): string => {
+    const shop = shopRef.current;
+    if (!shop || metaRef.current.run?.daily) return '';
+    applyShopSins(shop); shop.openSinShop();
+    if (hasSin('LILITH5')) { shop.setForcedHazardPicks(shop.hazardsRemainingToTake + 1); setCarry({ ...carry(), sated: false }); }
+    const { balance } = soulWalletRef.current, tax = hasSin('NYARLATHOTEP5') && balance > 30 ? Math.min(15, Math.floor(balance * .2)) : 0;
+    if (tax) { soulWalletRef.current.spend(tax); setRound(current => ({ ...current, souls: soulWalletRef.current.balance })); }
+    return tax ? ` Nyarlathotep takes ${tax} Souls at the door.` : '';
+  };
+  const sateAltar = () => { const shop = shopRef.current; if (!shop || carry().sated || soulWalletRef.current.balance < 15 || !shop.dropForcedPick()) return; soulWalletRef.current.spend(15); setCarry({ ...carry(), sated: true }); setRound(current => ({ ...current, souls: soulWalletRef.current.balance })); };
+  const leaveSinShop = () => {
+    const shop = shopRef.current; if (!shop) return;
+    setCarry({ ...carry(), ...(hasSin('HASTUR5') && !shop.boonsBoughtHere ? { skippedBoon: true } : {}), ...(hasSin('TECH5') ? { ambient: soulWalletRef.current.balance > 0 ? Math.min(6, shop.boonsLeftHere) : 0 } : {}) });
+  };
+  /** Hexes the Sunken Purse put on the board, gone when the round is. */
+  const purseHexesRef = useRef<number[]>([]);
+  const dropPurseHexes = () => { for (const id of purseHexesRef.current) pinballBoardRef.current?.removeHex(id); purseHexesRef.current = []; };
+  /** A round was survived: this round's leftovers go, and new ones are counted. */
+  const settleSins = () => {
+    const run = metaRef.current.run, start = runSetupRef.current?.start; dropPurseHexes();
+    if (!run) return;
+    const score = pinballRef.current?.score ?? null, hearts = engineRef.current?.snapshot().hearts ?? 3;
+    const beyond = hasSin('HASTUR7') && hearts === 1 && start ? Math.max(0, soulWalletRef.current.balance - start.souls) : 0;
+    putMeta({ ...metaRef.current, run: { ...run, baseline: run.baseline + beyond, carry: {
+      ...(run.carry.skippedBoon ? { skippedBoon: true } : {}), ...(hasSin('BROTHERHOOD7') && score === 0 ? { corrupt: 1 } : {}),
+      ...(hasSin('BROTHERHOOD5') && score !== null && score >= 500 ? { purse: Math.min(10, 2 * Math.floor(score / 500)), hexes: 1 } : {}) } } });
+  };
   const isLocked = (id: CultKey) => !meta.cults[id].unlocked;
   /** A shop that knows what this save has opened. */
   const newShop = () => { const shop = new DraftManager(crypto.randomUUID(), soulWalletRef.current); shop.setLocked(metaRef.current.run?.daily ? new Set() : lockedIds(metaRef.current, metaRef.current.run?.cult)); return shop; };
   /** Ends the run once: XP, and what a good ending opens. Later calls do nothing. */
   const endRun = (won: boolean, clears = true): XpGain | null => {
     // A Daily Run is anyone's to win, but only a patron this save has open counts as cleared.
-    const run = metaRef.current.run, result = settleRun(metaRef.current, soulWalletRef.current.balance, { won, clears: clears && !(run?.daily && !metaRef.current.cults[run.cult].unlocked) });
+    const run = metaRef.current.run, result = settleRun(metaRef.current, soulWalletRef.current.balance, { won, share: !won && (hasSin('NYARLATHOTEP7') || hasSin('HOMECOMING7')) ? 0 : 1, clears: clears && !(run?.daily && !metaRef.current.cults[run.cult].unlocked) });
     if (result.meta === metaRef.current) return null;
     putMeta(result.meta);
     setRunSummary({ gain: result.gain, opened: result.opened });
@@ -242,8 +288,15 @@ export function App() {
     setLiveEvent({ event, access, seed: `${round}-${Date.now()}`, done });
     return true;
   };
+  const eventTakenRef = useRef(false);
+  const eventFee = () => cult !== 'TEST' && hasSin('HOMECOMING5') ? 10 : 0;
   const closeEvent = () => {
     if (!liveEvent) return;
+    if (eventFee() && !eventTakenRef.current) {
+      const blights = Math.min(3, Math.floor(soulWalletRef.current.balance / 20));
+      if (blights) { soulWalletRef.current.spend(blights * 20); setCarry({ ...carry(), blights: (carry().blights ?? 0) + blights }); setMessage(`The Last Banquet turns ${blights * 20} Souls into ${blights} Blight${blights === 1 ? '' : 's'} for the next round.`); }
+    }
+    eventTakenRef.current = false;
     eventsRef.current.close(liveEvent.event, liveEvent.access.round);
     syncInventory(); setMinigameVersion(version => version + 1);
     setRound(current => ({ ...current, souls: soulWalletRef.current.balance }));
@@ -429,6 +482,7 @@ export function App() {
     const timer = window.setInterval(() => {
       const pinball = pinballRef.current;
       if (pinball) setPinballView({ score: pinball.score, active: pinball.isActive, cooldownMs: pinball.cooldownRemainingMs });
+      setFieldShake(!!pinball && !pinball.isActive && pinball.cooldownRemainingMs > 0 && metaRef.current.run?.cult === 'BROTHERHOOD' && metaRef.current.run.sins.includes(6));
       setMinigameVersion(version => version + 1);
     }, 100);
     return () => window.clearInterval(timer);
@@ -553,7 +607,7 @@ export function App() {
                 // Conduit Fatigue: Dagon's second phase grows half as much.
                 const eased = eventsRef.current.has(50) && boss?.boss === 'DAGON' && boss.phase === 2 ? (boss.passiveDrainPerSecond - GAME_CONFIG.dagon.p1DrainPerSec) / 2 : 0;
                 const drainRate = ((boss?.passiveDrainPerSecond ?? 0) - eased) * boards.pinballDrain;
-                if (drainRate > 0 && pinball.baseDrainRatePerSecond === 0) pinball.score = Math.max(pinball.score, GAME_CONFIG.dagon.startingPoints);
+                if (drainRate > 0 && pinball.baseDrainRatePerSecond === 0) pinball.score = Math.max(pinball.score, GAME_CONFIG.dagon.startingPoints - (pinball.events.houseEdge ?? 0));
                 pinball.baseDrainRatePerSecond = drainRate;
                 pinball.setBossRules(boards);
                 const wasCaught = pinball.ballCaught;
@@ -638,7 +692,8 @@ export function App() {
     if (chosen === 'TEST' && (isGauntlet || isAzathoth || isBoss)) throw new Error('TEST mode is isolated from patron and Homecoming encounters');
     if (chosen !== 'TEST' && metaRef.current.run && !metaRef.current.run.played) putMeta({ ...metaRef.current, run: { ...metaRef.current.run, played: true } });
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
-    const start: RoundStart = { souls: soulWalletRef.current.balance, ...ownedProgress(true), events: eventsRef.current.state, nyaRcoleptic: nyaRcolepticScheduleRef.current };
+    dropPurseHexes(); if (isGauntlet || isAzathoth) borrowSin(roundNumber);
+    const start: RoundStart = { run: metaRef.current.run, souls: soulWalletRef.current.balance, ...ownedProgress(true), events: eventsRef.current.state, nyaRcoleptic: nyaRcolepticScheduleRef.current };
     // A round that is quit starts again from here, so this is the last thing saved about what you own until it ends.
     // Azathoth resumes at the sixth round instead, so that round's save stays.
     if (activeSaveId && !isAzathoth) updateStoredSaveFile(activeSaveId, { progress: { lastCult: chosen, runCultId: runCultId ?? (chosen === 'TEST' ? null : chosen), lastRound: roundNumber, round: roundNumber, souls, shopSoulsSnapshot: shopSoulsSnapshotRef.current, homecomingRound: null, homecomingTimePercent: null, runActive: true, vesselWardSpent: vesselWardStateRef.current.spent, ...(chosen === 'TEST' ? {} : ownedProgress(true)) } });
@@ -658,13 +713,15 @@ export function App() {
     const bossEngine = isBoss || isAzathoth || isGauntlet ? new BossEngine(`${nextSeed}-boss`, roundEvents, undefined, BLIGHT_CATALOG.map(item => item.id), isGauntlet || isAzathoth, () => shopRef.current?.eligibleBlightIds() ?? BLIGHT_CATALOG.map(item => item.id)) : null;
     const fullMs = isGauntlet ? homecomingInitialRemainingMs(homecomingPercentElapsed, GAME_CONFIG.gauntlet.durationMs) : isAzathoth && eventsRef.current.has(70) ? GAME_CONFIG.azathoth.durationMs : undefined;
     // Last Rites: Homecoming starts with some of it already gone.
-    const initialRemainingMs = fullMs !== undefined && eventsRef.current.has(70) ? Math.max(5_000, fullMs - (isAzathoth ? 10_000 : 5_000)) : fullMs;
+    const eclipse = isAzathoth && hasSin('HOMECOMING7') ? 10_000 : 0, base = fullMs ?? (eclipse ? GAME_CONFIG.azathoth.durationMs : undefined);
+    const initialRemainingMs = base !== undefined && (eclipse || eventsRef.current.has(70)) ? Math.max(5_000, base - eclipse - (eventsRef.current.has(70) ? isAzathoth ? 10_000 : 5_000 : 0)) : base;
     const events = eventsRef.current;
     if (bossEngine) { bossEngine.setEvents({ waitMs: events.state.round.bossWait, halfTricks: !!events.state.round.bossHalf, skipTricks: events.has(64) ? 1 : 0 });
+      bossEngine.setSins({ sooner: hasSin('HOMECOMING3') ? .15 : 0, twoCycles: hasSin('HOMECOMING1'), longDays: hasSin('NYARLATHOTEP4') });
       const boss = isAzathoth ? 'AZATHOTH' : chosen === 'BROTHERHOOD' ? 'DAGON' : chosen === 'TEST' ? 'NYARLATHOTEP' : chosen; bossEngine.start(boss, initialRemainingMs); bossRef.current = bossEngine; bossPhaseRef.current = bossEngine.snapshot().phase; nyarlaRandomizeMsRef.current = 0; }
     else bossRef.current = null;
     const pinball = shouldActivatePinball({ brotherhoodCult: chosen === 'BROTHERHOOD' || chosen === 'TEST' && selectedTestCults.includes('BROTHERHOOD') || isGauntlet && GAUNTLET_CULTS.slice(0, roundNumber).includes('BROTHERHOOD'), pinballBlight: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_BLIGHT'), pinballBoon: currentModifierEntries().some(entry => entry.modifier.id === 'PINBALL_PARTS_BOON' || entry.modifier.id === 'PINBALL_SECOND_FLOOR_BOON'), homecomingRound: isGauntlet ? roundNumber : 0, azathoth: isAzathoth })
-      ? createPinballWidget(isAzathoth || isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints : 0) : null;
+      ? createPinballWidget(isAzathoth || isBoss && chosen === 'BROTHERHOOD' || isGauntlet && chosen === 'BROTHERHOOD' ? GAME_CONFIG.dagon.startingPoints - (hasSin('BROTHERHOOD1') ? 100 : 0) : 0) : null;
     pinball?.beginRound();
     if (pinball) seedPinballShopBlights(chosen, roundNumber, isGauntlet ? 'homecoming' : 'campaign');
     if ((isGauntlet || isBoss) && chosen === 'NYARLATHOTEP' && shopRef.current && !metaRef.current.run?.daily) {
@@ -685,7 +742,10 @@ export function App() {
       setMessage(`Nyarlathotep strips your loadout. Pick ${permanent.length} new Blight${permanent.length === 1 ? '' : 's'} and buy your Boons back.`);
     }
     pinballRef.current = pinball;
-    if (pinball) { applyPinballBoardModifiers(pinball, shopRef.current?.inventory().boons.map(item => item.id) ?? inventory.boons); pinball.setEvents(events.table); }
+    if (pinball) { applyPinballBoardModifiers(pinball, shopRef.current?.inventory().boons.map(item => item.id) ?? inventory.boons); 
+      // Sunken Purse: a Hex for this round only.
+      if (carry().hexes) { const hex = pinball.board.addPart(rollPinballBlightParts(Math.random, 1)[0]!); if (pinball.board.placeAnywhere(hex)) purseHexesRef.current = [hex.id]; else pinball.board.removeHex(hex.id); }
+      pinball.setEvents({ ...events.table, houseEdge: hasSin('BROTHERHOOD1') ? 100 : 0, crooked: hasSin('BROTHERHOOD2'), doubleDrain: hasSin('BROTHERHOOD3'), heavyBall: hasSin('BROTHERHOOD4'), rusted: hasSin('BROTHERHOOD7') }); }
     const chesterStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_S_FAVORITE_GAME').length;
     const backlineStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_BACKLINE_BLIGHT').length;
     const pawnStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'CHESTER_PAWN_BLIGHT').length;
@@ -711,6 +771,7 @@ export function App() {
       shopRef.current?.addRandomTemporaryHazards(hazyBlightStacks, `round-${roundNumber}`);
       syncInventory();
     }
+    if (carry().blights) { shopRef.current?.addRandomTemporaryHazards(carry().blights!, `banquet-${roundNumber}`); syncInventory(); }
     if (shopRef.current) { events.lend(shopRef.current); syncInventory(); }
     let spared = events.has(10) && isBoss && chosen === 'LILITH' ? 3 : 0;
     const handledChessOutcomes = new WeakSet<object>();
@@ -727,6 +788,7 @@ export function App() {
         pinballEarned: () => pinballRef.current?.earned ?? 0,
         onClear: () => { if (events.has(50)) pinballRef.current?.addScore(50); },
       }),
+      sins: { active: chosen === 'TEST' ? [] : sinKeys(), carry: carry(), onTempBlight: () => { shopRef.current?.addRandomTemporaryHazards(1, 'second-shadow'); engineRef.current?.setModifiers(currentModifierEntries()); syncInventory(); } },
       initialSouls: souls, initialHearts, soulWallet: soulWalletRef.current, roundNumber, vesselWardState: vesselWardStateRef.current,
       onTemporaryBlightSynergies: (count, tripleVolatileDeck) => {
         shopRef.current?.addTemporarySynergies(count, chaoticTempTag, tripleVolatileDeck);
@@ -856,6 +918,7 @@ export function App() {
         setTemporaryHazardIds([]);
         const returned = ending !== 'BAD_END' && shopRef.current ? events.endRound(shopRef.current) : '';
         if (returned) syncInventory();
+        if (ending !== 'BAD_END' && chosen !== 'TEST') settleSins(); else dropPurseHexes();
         if (ending === 'BAD_END') { events.reset(); }
         if (ending === 'BAD_END') {
           clearInventoryAfterCollapse(chosen, () => shopRef.current?.clearInventory());
@@ -1021,7 +1084,7 @@ export function App() {
     shopSoulsSnapshotRef.current = started.souls;
     setCampaign(manager ? started as CampaignSnapshot : null);
     setRunSummary(null);
-    putMeta({ ...metaRef.current, run: chosen === 'TEST' ? null : newRun(chosen, { daily }) });
+    putMeta({ ...metaRef.current, run: chosen === 'TEST' ? null : newRun(chosen, { daily, sins: daily ? [] : chosenSins(metaRef.current.cults[chosen]) }) });
     recordDaily({ attempts: 1 });
     shopRef.current = newShop();
     if (savedProgress?.ritualsStarted) {
@@ -1064,9 +1127,10 @@ export function App() {
     if (chosen === 'BROTHERHOOD') { pinballBoardRef.current ??= new PinballBoard(); seedPinballShopBlights(chosen, 1, 'campaign'); } // The Hex to place shows from the start.
     setRound({ ...emptyRound, status: 'READY', cult: chosen, roundNumber: 1, souls: started.souls });
     transitionTo('SHOP');
+    const said = openSinShop();
     equipDaily(1);
     if (daily) { setCult(chosen); setMessage(`Daily Run · ${dailyLabel(daily)}. No shops: every round brings its own Boons and Blights.`); }
-    else setMessage('Shop 1 · Round 1. Prepare your loadout before the first ritual.');
+    else setMessage(`Shop 1 · Round 1. Prepare your loadout before the first ritual.${said}`);
   };
 
   const beginTestRitual = () => {
@@ -1105,6 +1169,7 @@ export function App() {
       if (offerEvent('post', nextShopRound, false, openShop)) return;
       seedPinballShopBlights(cult, nextShopRound, 'campaign');
       equipDaily(nextShopRound);
+      const said = openSinShop(); if (said) setMessage(said.trim());
       if (shopRef.current) eventsRef.current.openShop(shopRef.current, nextShopRound);
       shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
       transitionTo('SHOP');
@@ -1236,7 +1301,7 @@ export function App() {
       return;
     }
     if (offerEvent('pre', manager.snapshot().shopRound, false, continueCampaign)) return;
-    eventsRef.current.leaveShop(shop); saveEvents();
+    eventsRef.current.leaveShop(shop); saveEvents(); leaveSinShop();
     const next = manager.finishShop(soulWalletRef.current.balance);
     setCampaign(next);
     shopSoulsSnapshotRef.current = snapshotShopSouls(soulWalletRef.current.balance);
@@ -1282,7 +1347,7 @@ export function App() {
     setRunCultId(startCult);
     setCult(startCult);
     setRunSummary(null);
-    putMeta({ ...metaRef.current, run: newRun('HOMECOMING', { baseline: carriedSouls }) });
+    putMeta({ ...metaRef.current, run: newRun('HOMECOMING', { baseline: carriedSouls, sins: chosenSins(metaRef.current.cults.HOMECOMING) }) });
     if (!shopRef.current) shopRef.current = newShop(); else shopRef.current.setLocked(lockedIds(metaRef.current, 'HOMECOMING'));
     homecomingOpeningItemsRef.current = { ...shopRef.current.permanent(), board: (pinballRef.current?.board ?? pinballBoardRef.current)?.serialize() ?? null };
     const mechanics = [
@@ -1549,6 +1614,7 @@ export function App() {
     const onEscape = (event: KeyboardEvent) => {
       const action = escapeMenuAction(event.key, event.target, showMenu);
       if (action === 'IGNORE' || event.repeat) return;
+      if (showSins) { event.preventDefault(); setShowSins(null); return; }
       if (showDaily) { event.preventDefault(); setShowDaily(false); return; }
       if (showHomecomingSetup) { event.preventDefault(); setShowHomecomingSetup(false); return; }
       if (showGallery) { event.preventDefault(); setShowGallery(false); return; }
@@ -1558,7 +1624,7 @@ export function App() {
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [showMenu, showDaily, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
+  }, [showMenu, showSins, showDaily, showHomecomingSetup, showGallery, vaultProtectionOpen, shopOverlayOpen, runtimeError, liveEvent]);
   const restartRun = () => {
     const chosen = cult, daily = metaRef.current.run?.daily ?? null;
     startAgain();
@@ -1592,6 +1658,7 @@ export function App() {
       shop?.restoreInventory({ boons: start.boons, hazards: start.blights }); shop?.loadShop(start.shop);
       putBoard(start.pinballBoard);
       eventsRef.current.reset(start.events); saveEvents();
+      if (start.run) putMeta({ ...metaRef.current, run: { ...start.run, paid: !!metaRef.current.run?.paid } });
       nyaRcolepticScheduleRef.current = start.nyaRcoleptic;
       soulWalletRef.current.set(start.souls);
       setShopOverlayOpen(false); setReselectionBoonsRemaining(0); setModifierPreview(null);
@@ -1644,6 +1711,8 @@ export function App() {
   const ended = round.status === 'COMPLETE' || round.status === 'BAD_END';
   const inShop = shopPausesGameplay(gamePhase, shopOverlayOpen);
   const dailyNow = meta.run?.daily ? dailyOf(meta.run.daily) : null;
+  const runSins = meta.run && !meta.run.paid ? sinKeys().flatMap(key => sinByKey(key) ?? []) : [], shuffling = inShop && hasSin('NYARLATHOTEP6');
+  useEffect(() => { if (!shuffling) return; const timer = window.setInterval(() => setStallTurn(turn => turn + 1), 3_000); return () => window.clearInterval(timer); }, [shuffling]);
   const pinballShopOpen = !dailyNow && canAccessPinballShop(!!pinballRef.current, inShop || shopOverlayOpen || round.status === 'READY' || ['ROUND_ENDING', 'GAUNTLET_TRANSITION', 'GOOD_END', 'BAD_END'].includes(gamePhase), circuitwrightOwned, gamePhase, round.status, paused);
   const pinballContinueBlocked = !!pinballRef.current && !pinballRef.current.board.canContinue;
   const nyarlathotepBossDraft = (gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP';
@@ -1748,8 +1817,9 @@ export function App() {
 
   /** The shop as it was left. One that had not opened yet still gets this round's Blights and gifts. */
   const reopenShop = (shop: DraftManager, saved: unknown, shopRound: number) => {
+    applyShopSins(shop);
     const owed = shop.hazardsRemainingToTake, reopened = shop.loadShop(saved) && (saved as SavedShop).opened;
-    if (!reopened) shop.setForcedHazardPicks(owed);
+    if (!reopened) { shop.setForcedHazardPicks(owed); if (metaRef.current.run?.cult !== 'HOMECOMING') { shopRef.current = shop; openSinShop(); } }
     const parts = reopened ? (saved as { parts?: unknown }).parts : null;
     if (Array.isArray(parts)) savedPartOffersRef.current = PINBALL_PARTS.filter(part => parts.includes(part.type));
     eventsRef.current.openShop(shop, shopRound, reopened);
@@ -1923,9 +1993,9 @@ export function App() {
         <div ref={fieldDock.panelRef as RefObject<HTMLDivElement>} class="field-column dockable-panel">
           <SecondaryDragGrip handleRef={fieldDock.secondaryHandleRef} label="ritual field" />
           <div class="field-meta"><span class="field-drag-zone"><DragGrip handleRef={fieldDock.handleRef} label="ritual field" />RITUAL CHAMBER <i>·</i> SECTOR 01</span><span>ROUND <b>{roundIndicator}</b></span></div>
-          <div class={`field-frame${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${round.boss?.flipped ? ' hastur-viewport-flipped' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`} style={{ '--phase-canvas-blur': godMachineHomecomingP2 ? `${GAME_CONFIG.godMachine.blurStrength * 4}px` : undefined }}>
+          <div class={`field-frame${fieldShake && round.status === 'ACTIVE' ? ' sin-shake' : ''}${godMachineHomecomingP2 ? ' god-machine-blur' : ''}${round.boss?.flipped ? ' hastur-viewport-flipped' : ''}${shopCanvasClass(inShop) ? ` ${shopCanvasClass(inShop)}` : ''}`} style={{ '--phase-canvas-blur': godMachineHomecomingP2 ? `${GAME_CONFIG.godMachine.blurStrength * 4}px` : undefined }}>
             {bossHud && <div class={`boss-phase-indicator${bossHud.overdrive ? ' overdrive' : ''}`} role="status">PHASE {bossHud.phase}{bossHud.overdrive ? ' · OVERDRIVE' : ''}</div>}
-            <RitualCanvas theme={arenaTheme} modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} viewportFlipped={!!round.boss?.flipped} boss={round.boss} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} laserHalf={round.laserHalf} coralReachPx={round.coralReachPx} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={(x, y) => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(x, y); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => {
+            <RitualCanvas sins={round.sins} theme={arenaTheme} modeComposition={round.modeComposition} entities={entities} synergyIds={round.activeSynergies.map(item => item.id)} bossPatternIndex={bossRef.current?.snapshot().patternIndex ?? 0} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} viewportFlipped={!!round.boss?.flipped} boss={round.boss} activeRegion={round.testActiveRegion} yarnball={round.yarnball} prideFlag={round.prideFlag} coralLine={round.coralLine} cornerTendrilProgress={round.cornerTendrilProgress} cornerTendrilTelegraph={round.cornerTendrilTelegraph} cursorLocked={round.cursorLocked} laserX={round.laserX} laserTelegraphing={round.laserTelegraphing} laserHalf={round.laserHalf} coralReachPx={round.coralReachPx} unlockDirection={round.unlockDirection} unlockProgress={round.unlockProgress} unlockHandleRadiusPx={round.unlockHandleRadiusPx} canvasBlur={round.canvasBlur} comboWhiteoutMs={round.comboWhiteout} omniscientStacks={inventory.boons.filter(id => id === 'OMNISCIENT_LENS').length} splitField={round.splitField} quadrantSplit={round.quadrantSplit} quadrantLock={inventory.boons.includes('QUADRANT_LOCK')} monochrome={monochromeField || !!round.comboMonochrome} background={background} showCoralLines={showCoralLines} onCoralClick={(x, y) => { if (!pausedRef.current) engineRef.current?.triggerCoralTentacle(x, y); }} onPointerDown={(x, y) => { if (!pausedRef.current) engineRef.current?.pointerDown(x, y); }} onPointerUp={(x, y) => !pausedRef.current && !!engineRef.current?.pointerUp(x, y)} onPointerMove={(x, y, pointerType) => { if (!pausedRef.current) engineRef.current?.pointerMove(x, y, pointerType); }} onPointerLeave={(pointerType) => engineRef.current?.pointerLeave(pointerType)} onFieldClick={(x, y) => {
               const engine = engineRef.current;
               if (pausedRef.current || !engine) return;
               const before = engine.snapshot();
@@ -1935,6 +2005,8 @@ export function App() {
               fieldSizeRef.current = { width, height };
               engineRef.current?.resizeField(width, height);
             }} />
+            {round.status === 'ACTIVE' && round.sins?.flash && <div class="sin-flash" aria-hidden="true" />}
+            {round.status === 'ACTIVE' && round.sins?.crowd && <div class="sin-crowd" aria-hidden="true" />}
             {round.status === 'ACTIVE' && round.events?.half && <div class={`event-half ${round.events.half.toLowerCase()}`} aria-hidden="true" />}
             {round.status === 'ACTIVE' && round.events?.meter !== undefined && <div class={`event-meter${round.events.meter < .3 ? ' low' : ''}`} role="meter" aria-label="Calibration meter" aria-valuenow={Math.round(round.events.meter * 100)}><i style={{ width: `${round.events.meter * 100}%` }} /></div>}
             {round.status === 'ACTIVE' && round.events?.rival && <><svg class={`event-rival${round.events.rival.awake ? ' awake' : ''}`} viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `translate(${round.events.rival.x}px, ${round.events.rival.y}px)` }}><path d="M4 2l15 11-7 1 4 7-3 1-4-7-5 5z" fill="#ef4444" stroke="#fff" stroke-width="1.6" /></svg><div class="event-rival-score" aria-label="Clears, you against the rival">YOU {round.events.rival.mine} · RIVAL {round.events.rival.score}</div></>}
@@ -1987,6 +2059,7 @@ export function App() {
               <div class="inventory-modifiers">{visibleBoonPreviewItems.length ? visibleBoonPreviewItems.map(item => <button key={`${item.kind}:${item.id}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
               <span class="inventory-kind">{VITAL_SIGNS_BLIGHTS_LABEL}</span>
               <div class="inventory-modifiers" aria-label="Active Blights">{visibleHazardPreviewItems.length ? visibleHazardPreviewItems.map(item => <button key={`${item.kind}:${item.id}:${item.temporary}`} type="button" onMouseEnter={() => previewModifier(item.modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item.modifier)} onBlur={() => setModifierPreview(null)}>{item.label}</button>) : <span>—</span>}</div>
+              {runSins.length > 0 && <><span class="inventory-kind">SINS</span><div class="inventory-modifiers sins" aria-label="Draevilth sins">{runSins.map(sin => <button key={sin.key} type="button" onMouseEnter={() => previewModifier({ name: `${sin.sin} · ${sin.name}`, description: sin.text })} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier({ name: `${sin.sin} · ${sin.name}`, description: sin.text })} onBlur={() => setModifierPreview(null)}>{sin.name}</button>)}</div></>}
               {(eventsRef.current.omens.length > 0 || eventsRef.current.notes.length > 0) && <><span class="inventory-kind">EVENTS</span>
               <div class="inventory-modifiers" aria-label="Omens and event effects">{[...eventsRef.current.omens.map(omen => ({ name: omen.name, text: `Omen, for the rest of the run. ${omen.text}` })), ...eventsRef.current.notes].map(note => <button key={`${note.name}:${note.text}`} type="button" onMouseEnter={() => previewModifier({ name: note.name, description: note.text })} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier({ name: note.name, description: note.text })} onBlur={() => setModifierPreview(null)}>{note.name}</button>)}</div></>}
             </div>
@@ -2013,20 +2086,21 @@ export function App() {
               <p>BOONS × {inventory.boons.length} · BLIGHTS × {inventory.hazards.length}</p>
               <button class="continue-campaign" type="button" onClick={beginTestRitual}>START RITUAL <span>→</span></button>
             </div>}
-            {!testShopActive && !dailyNow && (inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && <div class="modifier-shop">
+            {!testShopActive && (inShop || ((gamePhase === 'BOSS_ACTIVE' || gamePhase === 'GAUNTLET_ROUND') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && ((shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || reselectionBoonsRemaining > 0))) && !dailyNow && <div class="modifier-shop">
               <div class="shop-boon-toolbar"><span>BOON OFFERS</span><button class="shop-reroll-button" type="button" onClick={rerollBoons} disabled={!shopRef.current || soulWalletRef.current.balance < (shopRef.current?.boonRerollCost ?? 1)} aria-label={`Reroll Boon offers for ${shopRef.current?.boonRerollCost ?? 1} Souls`} title={`Reroll Boon offers · ${shopRef.current?.boonRerollCost ?? 1} Souls`}>↻<small>{shopRef.current?.boonRerollCost ?? 1} SOUL</small></button></div>
               {nyarlathotepShopActive ? <div class="shop-offer-grid" aria-label="Nyarlathotep Boon bundles">{nyarlathotepOffers.map((offer, index) => <div class={`shop-boon-card${offer ? '' : ' empty'}`} key={`nyarl-boon-slot-${index}`}>
-                {offer ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(offer.boon)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(offer.boon)} onBlur={() => setModifierPreview(null)} onClick={() => buyNyarlathotepBundle(index)} disabled={!shopRef.current?.canBuyNyarlathotepOffer(index) || !!nyarlathotepBossDraft && reselectionBoonsRemaining === 0}><strong>{offer.boon.name} ×{offer.stacks}</strong><small>{shopRef.current?.freeBoonOffersRemaining ? 0 : offer.price} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
+                {offer ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(offer.boon)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(offer.boon)} onBlur={() => setModifierPreview(null)} onClick={() => buyNyarlathotepBundle(index)} disabled={!shopRef.current?.canBuyNyarlathotepOffer(index) || !!nyarlathotepBossDraft && reselectionBoonsRemaining === 0}><strong>{shopRef.current?.isFakeOffer(index) ? <bdo class="fake-name">{offer.boon.name}</bdo> : offer.boon.name} ×{offer.stacks}</strong><small>{shopRef.current?.freeBoonOffersRemaining ? 0 : offer.price} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
                 {offer && <button class={`boon-freeze-button${shopRef.current?.isBoonSlotFrozen(index, true) ? ' frozen' : ''}`} type="button" aria-label={shopRef.current?.isBoonSlotFrozen(index, true) ? 'Unfreeze Boon slot' : 'Freeze Boon for next round'} aria-pressed={shopRef.current?.isBoonSlotFrozen(index, true) ?? false} title="Hold this Boon through rerolls and the next round shop" onClick={() => toggleBoonFreeze(index, true)}>❄</button>}
               </div>)}</div> : <div class="shop-offer-grid" aria-label="Boon offers">{Array.from({ length: shopRef.current?.offerSlots.boons ?? 3 }, (_, index) => {
                 const item = shopRef.current?.boonOfferAt(index) ?? null;
                 return <div class={`shop-boon-card${item ? '' : ' empty'}`} key={`boon-slot-${index}`}>
-                  {item ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('boon', item.id, index)} disabled={!inShop && reselectionBoonsRemaining === 0}><strong>{item.name}</strong><small>{shopRef.current?.boonPriceAt(index) ?? modifierBasePrice(item)} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
+                  {item ? <button class="shop-boon-buy" onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('boon', item.id, index)} disabled={!inShop && reselectionBoonsRemaining === 0}><strong>{shopRef.current?.isFakeOffer(index) ? <bdo class="fake-name">{item.name}</bdo> : item.name}</strong><small>{shopRef.current?.boonPriceAt(index) ?? modifierBasePrice(item)} SOULS</small></button> : <div class="shop-boon-empty">EMPTY BOON SLOT</div>}
                   {item && <button class={`boon-freeze-button${shopRef.current?.isBoonSlotFrozen(index) ? ' frozen' : ''}`} type="button" aria-label={shopRef.current?.isBoonSlotFrozen(index) ? 'Unfreeze Boon slot' : 'Freeze Boon for next round'} aria-pressed={shopRef.current?.isBoonSlotFrozen(index) ?? false} title="Hold this Boon through rerolls and the next round shop" onClick={() => toggleBoonFreeze(index)}>❄</button>}
                 </div>;
               })}</div>}
+              {inShop && gamePhase === 'SHOP' && hasSin('LILITH5') && !carry().sated && !!shopRef.current?.hazardsRemainingToTake && <button class="sate-altar" type="button" disabled={round.souls < 15} onClick={sateAltar}>SATE THE ALTAR · 15 SOULS<small>One Blight fewer to take</small></button>}
               {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-heading"><span>BLIGHT OFFERS</span><b>{shopRef.current?.hazardsRemainingToTake ? `TAKE ${shopRef.current.hazardsRemainingToTake}` : 'DONE'}</b></div>}
-              {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map(item => <button key={item.id} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
+              {!shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid blight-offers" aria-label="Blight offers">{(shopRef.current?.offeredHazards ?? []).slice(0, shopRef.current?.offerSlots.blights ?? 3).map((item, index, all) => <button key={item.id} class={shuffling ? 'loaded' : undefined} style={shuffling ? { order: (index + stallTurn) % all.length } : undefined} onMouseEnter={() => previewModifier(item)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(item)} onBlur={() => setModifierPreview(null)} onClick={() => buyModifier('hazard', item.id)} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) === 0}><strong>{item.name}</strong><small>FREE · {shopRef.current?.hazardsRemainingToTake ?? 0} REQUIRED</small></button>)}</div>}
               {shopRef.current?.isNyaRcolepticShopOpen && <div class="shop-offer-grid heart-recovery-options" aria-label="Heart recovery options">{shopRef.current.heartRecoveryOffers.map(offer => <button key={`heart-recovery-${offer.slot}`} type="button" onClick={() => buyNyaHeartRecovery(offer.slot)} disabled={!shopRef.current?.canBuyHeartRecovery(offer.slot) || round.hearts >= (engineRef.current?.maximumHearts ?? GAME_CONFIG.hearts.max)}><strong>+1 HEART</strong><small>{offer.cost} SOULS</small></button>)}</div>}
               <p>BOONS × {inventory.boons.length}{shopRef.current?.isNyaRcolepticShopOpen ? '' : ` · BLIGHTS × ${inventory.hazards.length}`}</p>{inShop && gamePhase === 'SHOP' && <button class="continue-campaign" onClick={gauntletRef.current ? continueGauntlet : continueCampaign} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>{gauntletRef.current ? 'CONTINUE HOMECOMING' : campaign?.round === GAME_CONFIG.standardRound.count ? 'BEGIN CULT BOSS' : 'CONTINUE CAMPAIGN'} <span>→</span></button>}{homecomingOpeningShopRef.current && <button type="button" class="continue-campaign homecoming-cancel" onClick={cancelHomecomingOpeningShop}>CANCEL HOMECOMING ENTRY</button>}{shopOverlayOpen && <button class="continue-campaign" onClick={closeShopOverlay} disabled={(shopRef.current?.hazardsRemainingToTake ?? 0) > 0 || pinballContinueBlocked}>RESUME RITUAL <span>→</span></button>}</div>}
           </section>
@@ -2035,6 +2109,7 @@ export function App() {
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
             <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} class={`${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{isLocked(entry.id as PatronKey) ? `🔒 ${entry.name}` : entry.name}</button>)}</div>
             {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} />}
+            {cult !== 'TEST' && canChooseRunCult && draevilLimit(meta.cults[cult]) > 0 && <button class="homecoming-button draevilth-button" type="button" onClick={() => setShowSins(cult)}>Draevilth <span>{chosenSins(meta.cults[cult]).length} / 7 →</span></button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}
             <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult('TEST'); }} aria-pressed={cult === 'TEST'}>TEST</button>
@@ -2065,8 +2140,9 @@ export function App() {
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><SecondaryDragGrip handleRef={footerDock.secondaryHandleRef} label="status bar" /><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span class={round.status === 'ACTIVE' && round.roundRemainingMs <= 10_000 ? 'stability-ending' : ''}>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>
       {bossPrompt && <div class="menu-backdrop boss-prompt-backdrop"><section class="menu-panel boss-prompt" role="dialog" aria-modal="true" aria-labelledby="boss-prompt-title"><h2 id="boss-prompt-title">{bossPrompt.id === 'pay-to-win' ? 'PAY TO WIN' : 'DOWN PAYMENT'}</h2><p>{bossPrompt.id === 'pay-to-win' ? `Spend ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} Souls to end the encounter now. Refusing runs the last 50 seconds again, once.` : 'Pay 100 Souls for a Heart and a Boon for 10 seconds. Refusing costs a Heart and adds 10 seconds to the clock.'}</p><small>No answer counts as refusing · {Math.max(0, Math.ceil((bossPrompt.expiresAt - Date.now()) / 1000))}s</small><div><button type="button" disabled={round.souls < (bossPrompt.id === 'pay-to-win' ? engineRef.current?.payToWinPrice ?? 0 : 100)} onClick={() => closeBossPrompt(true)}>{bossPrompt.id === 'pay-to-win' ? `PAY ${runSetupRef.current?.isGauntlet ? '99,666' : '9,666'} SOULS` : 'PAY 100 SOULS'}</button><button type="button" onClick={() => closeBossPrompt(false)}>REFUSE</button></div></section></div>}
-      <BottomScanner modifierPreview={modifierPreview} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target && bossScanner?.swap ? { ...round.target, emoji: bossScanner.swap } : round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={!round.events?.clueHidden && (round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry) && !bossScanner?.blank && !bossScanner?.flicker && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} keepMain={round.events?.mainClue} guard={round.events?.guard} guardedText={round.events?.guarded} afterimage={round.events?.afterimage} fade={bossScanner?.fade ?? 1} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={[...maskedBadges, ...round.synergyMaskedBadges, ...(bossScanner?.masked ?? [])]} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && liveInventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={liveInventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} />
-      {liveEvent && <EventOverlay key={liveEvent.event.id} event={liveEvent.event} seed={liveEvent.seed} desk={() => eventsRef.current.desk(liveEvent.access)} onAnswer={(option, picked) => { const said = eventsRef.current.answer(liveEvent.event, option, eventsRef.current.desk(liveEvent.access), picked); syncInventory(); return said; }} onClose={closeEvent} />}
+      <BottomScanner modifierPreview={modifierPreview} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target && bossScanner?.swap ? { ...round.target, emoji: bossScanner.swap } : round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={!round.events?.clueHidden && (round.scannerVisible || round.scannerOpacity >= 1 || crispTelemetry) && !bossScanner?.blank && !bossScanner?.flicker && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} keepMain={round.events?.mainClue} guard={round.events?.guard} guardedText={round.events?.guarded} afterimage={round.events?.afterimage} fade={(bossScanner?.fade ?? 1) * (round.sins?.dim ? .5 : 1)} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} maskedBadges={[...maskedBadges, ...round.synergyMaskedBadges, ...(bossScanner?.masked ?? [])]} subTagScrambleStacks={subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && !crispTelemetry && liveInventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={liveInventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} />
+      {liveEvent && <EventOverlay key={liveEvent.event.id} event={liveEvent.event} seed={liveEvent.seed} fee={eventFee()} desk={() => eventsRef.current.desk(liveEvent.access)} onAnswer={(option, picked) => { if (!eventTakenRef.current) { eventTakenRef.current = true; if (eventFee()) soulWalletRef.current.spend(eventFee()); } const said = eventsRef.current.answer(liveEvent.event, option, eventsRef.current.desk(liveEvent.access), picked); syncInventory(); return said; }} onClose={closeEvent} />}
+      {showSins && <DraevilthPanel cult={showSins} meta={meta.cults[showSins]} onChange={draevil => putMeta(withCult(metaRef.current, showSins, { draevil }))} onClose={() => setShowSins(null)} />}
       {showDaily && <DailyPanel daily={dailyOf(dateKeyOf())} record={dailyRecord(meta, dateKeyOf())} onClose={() => setShowDaily(false)} onStart={daily => { setShowDaily(false); startRound(daily.cult, false, daily.dateKey); }} />}
       {runSummary?.opened && !runSummary.seen && <RevealScreen opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} />}
       {showGallery && <AssetGallery onClose={() => setShowGallery(false)} />}
@@ -2076,7 +2152,7 @@ export function App() {
         const selected = vaultProtectionSelection.includes(id);
         return <button key={`${id}-${index}`} type="button" class={selected ? 'selected' : ''} aria-pressed={selected} onMouseEnter={() => previewModifier(modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(modifier)} onBlur={() => setModifierPreview(null)} onClick={() => setVaultProtectionSelection(current => selected ? current.filter(item => item !== id) : current.length < (shopRef.current?.protectedBoonCapacity() ?? 0) ? [...current, id] : current)}>{modifier.name}</button>;
       })}</div><button type="button" class="homecoming-start" onClick={confirmVaultProtection}>BEGIN ROUND <span>→</span></button></section></div>}
-      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label>{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
+      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label>{draevilLimit(meta.cults.HOMECOMING) > 0 && <button type="button" class="draevilth-button" onClick={() => setShowSins('HOMECOMING')}>Draevilth <span>{chosenSins(meta.cults.HOMECOMING).length} / 7 →</span></button>}{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
           {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><SecondaryDragGrip handleRef={menuDock.secondaryHandleRef} label="menu" /><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={hudSnapToWalls} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudSnapToWalls(enabled); setHudSnapToWallsEnabled(enabled); }} /><span><strong>HUD WALL SNAP</strong><small>{hudSnapToWalls ? 'Clamp panels to the viewport and snap within 12 px of an edge.' : 'Allow free placement beyond the viewport; edge snapping and clamping are off.'}</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={!hideAllScanners} onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)} /><span><strong>SHOW ALL SCANNERS</strong><small>Show every intruder scanner panel.</small></span></label><button onClick={resumeGame}>RESUME</button><button onClick={toCultSelect}>TO CULT SELECT</button><button onClick={goToTitle}>TITLE</button><button onClick={restartRun}>RESTART RUN</button><button onClick={() => restartCurrentRound()} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD POSITIONS · RECOVERY</button>{activeSaveId && <UnlockEverything done={meta.unlockAllUsed} onUnlock={() => { putMeta(unlockEverything(metaRef.current)); shopRef.current?.setLocked(new Set()); }} />}</section></div>}
     </main>
   );

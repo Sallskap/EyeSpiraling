@@ -16,8 +16,10 @@ export interface Draevil { readonly maxCleared: number; readonly selected: numbe
 export interface CultMeta { readonly unlocked: boolean; readonly goodEndingCleared: boolean; readonly xp: number; readonly level: number; readonly draevil: Draevil }
 export interface CodexMeta { readonly seenBoons: readonly string[]; readonly seenBlights: readonly string[]; readonly completedTutorials: readonly string[] }
 export interface DailyMeta { readonly dateKey: string | null; readonly attempts: number; readonly bestRound: number; readonly cleared: boolean }
+/** What the sins remember from one round or shop to the next. */
+export interface RunCarry { readonly ambient?: number; readonly corrupt?: number; readonly purse?: number; readonly hexes?: number; readonly blights?: number; readonly skippedBoon?: boolean; readonly sated?: boolean; readonly borrowed?: { readonly round: number; readonly key: string } }
 /** The run being played, as far as progress is concerned. It pays XP once. */
-export interface RunMeta { readonly cult: CultKey; /** Souls it started with that were earned elsewhere. */ readonly baseline: number; readonly played: boolean; readonly paid: boolean; readonly sins: readonly number[]; /** The date of a Daily Run. */ readonly daily: string | null }
+export interface RunMeta { readonly cult: CultKey; /** Souls it started with that were earned elsewhere. */ readonly baseline: number; readonly played: boolean; readonly paid: boolean; readonly sins: readonly number[]; /** The date of a Daily Run. */ readonly daily: string | null; readonly carry: RunCarry }
 export interface MetaSave { readonly schemaVersion: 1; readonly unlockAllUsed: boolean; readonly cults: Readonly<Record<CultKey, CultMeta>>; readonly codex: CodexMeta; readonly daily: DailyMeta; readonly run: RunMeta | null }
 export interface Settings { readonly tutorialsEnabled_eyespiraling: boolean; readonly tutorialsEnabled_rpd: boolean }
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -51,13 +53,23 @@ export function gainXp(meta: MetaSave, cult: CultKey, gained: number): { meta: M
   while (xp >= xpRequiredForLevel(level)) { xp -= xpRequiredForLevel(level); level += 1; onCultLevelUp(cult, level); }
   return { meta: withCult(meta, cult, { xp, level }), gain: { cult, gained: Math.max(0, Math.floor(gained)), before: { level: was.level, xp: was.xp }, after: { level, xp } } };
 }
-export const newRun = (cult: CultKey, extra: Partial<RunMeta> = {}): RunMeta => ({ cult, baseline: 0, played: false, paid: false, sins: [], daily: null, ...extra });
+export const newRun = (cult: CultKey, extra: Partial<RunMeta> = {}): RunMeta => ({ cult, baseline: 0, played: false, paid: false, sins: [], daily: null, carry: {}, ...extra });
 /** The run is over, or was left. Only the first call pays, and only once a round has been played. */
 export function settleRun(meta: MetaSave, souls: number, end: { readonly won: boolean; readonly clears?: boolean; readonly share?: number }): { meta: MetaSave; gain: XpGain | null; opened: CultKey | null } {
   const { run } = meta;
   if (!run || run.paid || !run.played) return { meta, gain: null, opened: null };
   const paid = gainXp({ ...meta, run: { ...run, paid: true } }, run.cult, Math.floor(runXp(souls - run.baseline, end.won, run.sins.length) * (end.share ?? 1)));
-  return end.won && end.clears !== false ? { ...clearCult(paid.meta, run.cult), gain: paid.gain } : { ...paid, opened: null };
+  if (!end.won || end.clears === false) return { ...paid, opened: null };
+  // Beating Draevilth N means beating it with every sin up to N on.
+  const { draevil } = paid.meta.cults[run.cult], beaten = run.sins.every((sin, index) => sin === index + 1) ? run.sins.length : 0;
+  return { ...clearCult(withCult(paid.meta, run.cult, { draevil: { ...draevil, maxCleared: Math.max(draevil.maxCleared, beaten) } }), run.cult), gain: paid.gain };
+}
+/** The highest Draevilth this patron offers: one past the best win, once it has a good ending. */
+export const draevilLimit = (cult: CultMeta): number => cult.goodEndingCleared ? Math.min(7, cult.draevil.maxCleared + 1) : 0;
+/** The sins the next run starts with. Single ones can be switched off after all seven are beaten. */
+export function chosenSins(cult: CultMeta): number[] {
+  const free = cult.draevil.maxCleared >= 7, level = Math.min(draevilLimit(cult), cult.draevil.selected);
+  return Array.from({ length: level }, (_, index) => index + 1).filter(sin => !free || !cult.draevil.off.includes(sin));
 }
 export const withCult = (meta: MetaSave, cult: CultKey, patch: Partial<CultMeta>): MetaSave => ({ ...meta, cults: { ...meta.cults, [cult]: { ...meta.cults[cult], ...patch } } });
 
@@ -90,7 +102,7 @@ export function parseMeta(value: unknown): MetaSave {
     }; }),
     codex: { seenBoons: strings(codex.seenBoons), seenBlights: strings(codex.seenBlights), completedTutorials: strings(codex.completedTutorials) },
     daily: { dateKey: typeof daily.dateKey === 'string' ? daily.dateKey : null, attempts: whole(daily.attempts, 0), bestRound: whole(daily.bestRound, 0), cleared: daily.cleared === true },
-    run: CULT_ORDER.includes(run.cult as CultKey) ? { cult: run.cult as CultKey, baseline: whole(run.baseline, 0), played: run.played === true, paid: run.paid === true, sins: Array.isArray(run.sins) ? run.sins.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [], daily: typeof run.daily === 'string' ? run.daily : null } : null,
+    run: CULT_ORDER.includes(run.cult as CultKey) ? { cult: run.cult as CultKey, baseline: whole(run.baseline, 0), played: run.played === true, paid: run.paid === true, sins: Array.isArray(run.sins) ? run.sins.filter((sin): sin is number => Number.isInteger(sin) && sin >= 1 && sin <= 7) : [], daily: typeof run.daily === 'string' ? run.daily : null, carry: obj(run.carry) as RunCarry } : null,
   };
 }
 const browser = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };

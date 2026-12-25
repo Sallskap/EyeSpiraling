@@ -1,3 +1,4 @@
+import type { SinView } from '../events/SinRules';
 import { useEffect, useRef } from 'preact/hooks';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
@@ -23,6 +24,7 @@ export interface RitualCanvasProps {
   readonly onPointerMove?: (x: number, y: number, pointerType?: string) => void;
   readonly onPointerLeave?: (pointerType?: string) => void;
   readonly boss?: BossView;
+  readonly sins?: SinView;
   readonly onCoralClick?: (x: number, y: number) => void;
   readonly showCoralLines: boolean;
   readonly coralLine?: CoralLineSnapshot | null;
@@ -145,6 +147,12 @@ function drawMissingSprite(context: CanvasRenderingContext2D, entity: FieldEntit
   context.restore();
 }
 
+/** The Firstborn's crown. */
+function drawCrown(context: CanvasRenderingContext2D, x: number, y: number, width: number): void {
+  const w = width / 2, h = width * .62;
+  context.save(); context.fillStyle = '#facc15'; context.strokeStyle = '#3b2503'; context.lineWidth = 1.5; context.shadowColor = '#facc15'; context.shadowBlur = 10;
+  context.beginPath(); context.moveTo(x - w, y + h / 2); context.lineTo(x - w, y - h / 2); context.lineTo(x - w / 2, y); context.lineTo(x, y - h * .7); context.lineTo(x + w / 2, y); context.lineTo(x + w, y - h / 2); context.lineTo(x + w, y + h / 2); context.closePath(); context.fill(); context.shadowBlur = 0; context.stroke(); context.restore();
+}
 function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralLineSnapshot, 'x1' | 'y1' | 'x2' | 'y2'>, redraw: () => void): void {
   const source = assetRegistry.resolve(emojiAssetId('1FAB8'))?.src;
   if (!source) return;
@@ -165,13 +173,15 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
   const entitiesRef = useRef(entities);
   const bossViewRef = useRef(boss);
   bossViewRef.current = boss;
+  const sinsRef = useRef(sins);
+  sinsRef.current = sins;
   const drawRef = useRef<() => void>(() => {});
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -435,6 +445,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
           context.stroke();
           context.restore();
         }
+        if (entity.sin === 'firstborn') drawCrown(context, entity.x, entity.y - size * .62, size * .5);
         if (entity.fx) drawBossEntity(context, entity, size);
         if (entity.tentacled || entity.tentacleTelegraphing) {
           const markerSize = Math.max(18, size * 0.56);
@@ -445,6 +456,9 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
         }
         context.restore();
       }
+      for (const link of sinsRef.current?.links ?? []) drawCoralEmojiLine(context, link, () => drawRef.current());
+      const smudge = sinsRef.current?.smudge;
+      if (smudge) { const haze = context.createRadialGradient(smudge.x, smudge.y, 10, smudge.x, smudge.y, 130); haze.addColorStop(0, 'rgba(250, 204, 21, .6)'); haze.addColorStop(.5, 'rgba(120, 90, 20, .45)'); haze.addColorStop(1, 'rgba(0, 0, 0, 0)'); context.save(); context.fillStyle = haze; context.beginPath(); context.arc(smudge.x, smudge.y, 130, 0, Math.PI * 2); context.fill(); context.restore(); }
       if (bossViewRef.current) drawBossField(context, bossViewRef.current, bounds.width, bounds.height, line => drawCoralEmojiLine(context, line, () => drawRef.current()));
       const flag = prideFlagRef.current;
       if (flag) {

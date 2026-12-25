@@ -15,7 +15,7 @@ export function eventSpeech(event: EventDef, seed: string): string {
 }
 interface Step { readonly option: EventOption; readonly ask: Ask; readonly items: Item[]; readonly picked: string[]; readonly rest: readonly EventOption[]; readonly at: number }
 
-export function EventOverlay({ event, desk, seed, onAnswer, onClose }: { event: EventDef; desk: () => EventDesk; seed: string; onAnswer: (option: EventOption, picked: readonly string[]) => string; onClose: () => void }) {
+export function EventOverlay({ event, desk, seed, fee = 0, onAnswer, onClose }: { event: EventDef; desk: () => EventDesk; seed: string; /** Souls it costs to take anything here. */ fee?: number; onAnswer: (option: EventOption, picked: readonly string[]) => string; onClose: () => void }) {
   const [chosen, setChosen] = useState<readonly number[]>([]), [step, setStep] = useState<Step | null>(null), [marked, setMarked] = useState<readonly string[]>([]), [said, setSaid] = useState<readonly string[] | null>(null);
   const results = useRef<string[]>([]), line = useMemo(() => eventSpeech(event, seed), [event.id, seed]);
   const speaker = SPEAKERS[event.pool], choice = event.kind === 'choice';
@@ -41,15 +41,16 @@ export function EventOverlay({ event, desk, seed, onAnswer, onClose }: { event: 
   };
   const toggle = (index: number) => setChosen(current => current.includes(index) ? current.filter(other => other !== index) : current.length < event.pick ? [...current, index] : [...current.slice(1), index]);
   const kind = event.kind === 'altar' ? 'ALTAR' : choice ? `CHOICE · PICK ${event.pick}` : 'OMEN · LASTS THE RUN';
-  const only = event.options[0]!, blocked = choice ? undefined : only.off?.(desk());
+  const poor = fee > desk().souls, only = event.options[0]!, blocked = choice ? undefined : poor ? `This costs ${fee} Souls to take` : only.off?.(desk());
 
   return <div class="menu-backdrop event-backdrop" data-patron={event.pool}><section class="menu-panel event-panel" role="dialog" aria-modal="true" aria-labelledby="event-title">
     <header class="event-head"><img src={`/assets/openmoji/${speaker.icon}.svg`} alt="" /><div><small>{speaker.name} · {kind}</small><h2 id="event-title">{event.name}</h2></div><b class="event-souls">{desk().souls} SOULS</b></header>
     <blockquote>{line}</blockquote>
+    {fee > 0 && !said && !step && <p class="event-off">The Last Banquet: taking this costs {fee} Souls. Walking away makes a Blight of every 20 Souls you hold, up to 3, for the next round.</p>}
     {said ? <><ul class="event-said">{said.map((text, index) => <li key={index}>{text}</li>)}</ul><button type="button" class="event-go" onClick={onClose}>CONTINUE →</button></>
       : step ? <><p class="event-text">{step.ask.prompt}{(step.ask.count ?? 1) > 1 ? ` ${marked.length} of ${step.ask.count} picked.` : ''}</p><div class="event-options event-items">{step.items.map(item => <button key={item.id} type="button" class={marked.includes(item.id) ? 'selected' : ''} aria-pressed={marked.includes(item.id)} onClick={() => pickItem(item.id)}><strong>{item.label}</strong>{item.text && <small>{item.text}</small>}</button>)}</div></>
         : choice ? <><div class="event-options">{event.options.map((option, index) => { const off = option.off?.(desk()); return <button key={index} type="button" disabled={!!off} class={chosen.includes(index) ? 'selected' : ''} aria-pressed={chosen.includes(index)} onClick={() => toggle(index)}><strong>{option.text}</strong>{off && <small>{off}</small>}</button>; })}</div>
-          <button type="button" class="event-go" disabled={chosen.length !== event.pick} onClick={() => play(chosen.map(index => event.options[index]!))}>{chosen.length === event.pick ? 'TAKE BOTH →' : `PICK ${event.pick - chosen.length} MORE`}</button></>
+          <button type="button" class="event-go" disabled={chosen.length !== event.pick || poor} onClick={() => play(chosen.map(index => event.options[index]!))}>{chosen.length === event.pick ? 'TAKE BOTH →' : `PICK ${event.pick - chosen.length} MORE`}</button>{fee > 0 && <button type="button" class="event-leave" onClick={onClose}>WALK AWAY</button>}</>
           : <><p class="event-text">{event.text}</p>{blocked && <p class="event-off">{blocked}</p>}<div class="event-pair"><button type="button" class="event-go" disabled={!!blocked} onClick={() => play([only])}>{event.kind === 'omen' ? 'LET IT IN →' : 'ACCEPT →'}</button><button type="button" onClick={onClose}>{event.kind === 'omen' ? 'SEND IT AWAY' : 'WALK AWAY'}</button></div></>}
   </section></div>;
 }

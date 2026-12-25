@@ -87,6 +87,9 @@ export class BossEngine implements IRoundEffect {
   }
   private waitMs = 0; private waiting = false; private halved = false; private toSkip = 0;
   /** Events: hold every rule back at first, halve the tricks, or swallow the first one. Set before the fight starts. */
+  private pace = 1; private twoCycles = false; private longDays = false;
+  /** Draevilth: tricks come sooner by this share, patrons open with two cycles, and midweek runs long. Set before the fight starts. */
+  setSins(rules: { sooner?: number; twoCycles?: boolean; longDays?: boolean }): void { this.pace = 1 / (1 + (rules.sooner ?? 0)); this.twoCycles = !!rules.twoCycles; this.longDays = !!rules.longDays; }
   setEvents(rules: { waitMs?: number; halfTricks?: boolean; skipTricks?: number }): void { this.waitMs = rules.waitMs ?? 0; this.halved = !!rules.halfTricks; this.toSkip = rules.skipTricks ?? 0; }
   /** Lilith's own rule: every target and copy brings a temporary Blight, then every wave a permanent one (two in Homecoming). */
   onIntruderSpawned(primary = true): { temporaryHazards: readonly string[]; permanentHazards: readonly string[] } {
@@ -130,11 +133,11 @@ export class BossEngine implements IRoundEffect {
     this.interventionRemainingMs -= deltaMs;
     while (this.interventionRemainingMs <= 0) {
       if (this.encounter.boss === 'AZATHOTH') {
-        this.interventionRemainingMs += (this.encounter.phase === 3 ? 500 : 1_000) * (this.halved ? 2 : 1);
+        this.interventionRemainingMs += (this.encounter.phase === 3 ? 500 : 1_000) * (this.halved ? 2 : 1) * this.pace;
         for (let n = 0; n < (this.encounter.phase > 1 ? 2 : 1); n += 1) this.playFrom(VOLLEY_POOL);
       } else {
         // The rulebook gives lone patrons no rate; a trick every 5-8 s leaves room to answer each one.
-        this.interventionRemainingMs += this.rng.int(5_000, 8_001) * (this.halved ? 2 : 1);
+        this.interventionRemainingMs += this.rng.int(5_000, 8_001) * (this.halved ? 2 : 1) * this.pace;
         this.playFrom(this.phaseSpec()?.interventions.filter(item => item.trigger === 'Random') ?? []);
       }
     }
@@ -245,6 +248,8 @@ export class BossEngine implements IRoundEffect {
   private applyBossCycles(): void {
     const first = this.phaseSpec()?.cycles[0];
     if (first) this.injectCycle(first);
+    const second = this.twoCycles && this.encounter.phase === 1 ? this.phaseSpec()?.cycles.find(cycle => cycle.id !== first?.id) : undefined;
+    if (second) this.injectCycle(second);
     this.publishCycles();
   }
   private chainFrom(id: string): void {
@@ -257,6 +262,7 @@ export class BossEngine implements IRoundEffect {
     if (same) this.injectCycle(same);
   }
   private injectCycle(spec: CycleSpec): boolean {
+    if (this.longDays && ['tuesday', 'wednesday', 'thursday'].includes(spec.id)) spec = { ...spec, durationMs: spec.durationMs + 1_000, ...(spec.minMs ? { minMs: spec.minMs + 1_000 } : {}) };
     const low = spec.minMs ?? spec.durationMs;
     return this.cycleManager.inject(spec, this.encounter.phase, this.difficultyProfile, false, low < spec.durationMs ? this.rng.int(low, spec.durationMs + 1) : spec.durationMs);
   }
