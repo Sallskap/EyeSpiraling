@@ -399,6 +399,8 @@ export class BossRules {
     }
   }
 
+  /** A cycle in play follows the cursor or wants something dragged. */
+  get readsCursor(): boolean { return ['inverted-spotlight', 'the-sun', 'pin-cycle', 'tethered-arrows'].some(id => this.has(id)) || this.phaseOf('CoH') === 1; }
   // ---- hover, lasers, sectors ---------------------------------------------
   private targetUnderMouse(): MutableFieldEntity | undefined {
     const mouse = this.host.mouse;
@@ -423,7 +425,7 @@ export class BossRules {
     const dx = mouse.x - this.host.width / 2, dy = mouse.y - this.host.height / 2;
     if (Math.hypot(dx, dy) < 14 || Math.abs(dx * Math.sin(sun.angle) - dy * Math.cos(sun.angle)) > 9) return;
     this.sunHitAt = this.host.now + 900;
-    this.host.corrupt(1); this.host.outcome('The Sun caught the cursor · +1/3 corruption');
+    this.host.corrupt(1); this.host.outcome('The Sun caught you · +1/3 corruption');
   }
   private tickSector(): void {
     if (!this.has('pin-cycle')) return;

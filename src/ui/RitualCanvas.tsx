@@ -40,6 +40,8 @@ export interface RitualCanvasProps {
   readonly yarnball?: YarnballSnapshot;
   readonly prideFlag?: { readonly x: number; readonly y: number; readonly size: number; readonly angle: number };
   readonly cursorLocked?: boolean;
+  readonly cursorMatters?: boolean;
+  readonly fingerMark?: { readonly x: number; readonly y: number; readonly danger: boolean } | null;
   readonly laserX?: number | null;
   readonly laserTelegraphing?: boolean;
   readonly laserHalf?: 'UPPER' | 'LOWER';
@@ -181,7 +183,7 @@ function fieldPoint(canvas: HTMLCanvasElement, event: { clientX: number; clientY
   const x = (event.clientX - bounds.left) / (bounds.width || 1) * width, y = (event.clientY - bounds.top) / (bounds.height || 1) * height;
   return flipped ? [width - x, height - y] : [x, y];
 }
-export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, sins, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, cursorMatters = false, fingerMark = null, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
@@ -207,7 +209,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
   const cornerTendrilTelegraphRef = useRef(cornerTendrilTelegraph);
   const yarnballRef = useRef(yarnball);
   const prideFlagRef = useRef(prideFlag);
-  const cursorLockedRef = useRef(cursorLocked);
+  const cursorLockedRef = useRef(cursorLocked), fingerRef = useRef(fingerMark), touchFrom = useRef<{ x: number; y: number; slid: boolean } | null>(null);
   const laserXRef = useRef(laserX);
   const laserTelegraphRef = useRef(laserTelegraphing);
   const laserHalfRef = useRef(laserHalf);
@@ -533,6 +535,14 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
         context.stroke();
         context.restore();
       }
+      const finger = fingerRef.current;
+      if (finger) {
+        // Wider than a fingertip, so it shows around one.
+        const color = finger.danger ? '#ff5468' : light ? '#4c1d95' : '#f5f3ff';
+        context.save(); context.setLineDash(cursorLockedRef.current ? [4, 5] : []);
+        for (const [stroke, width] of [[light ? 'rgba(255,255,255,.8)' : 'rgba(10,8,14,.8)', 6], [color, 2.5]] as const) { context.strokeStyle = stroke; context.lineWidth = width; context.beginPath(); context.arc(finger.x, finger.y, 27, 0, Math.PI * 2); context.stroke(); }
+        context.fillStyle = color; context.beginPath(); context.arc(finger.x, finger.y, 3, 0, Math.PI * 2); context.fill(); context.restore();
+      }
       if (cursorLockedRef.current) {
         context.save();
         context.fillStyle = 'rgba(10, 8, 14, .72)';
@@ -541,7 +551,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
         context.font = '12px ui-monospace, monospace';
         context.textAlign = 'center';
         context.textBaseline = 'middle';
-        context.fillText('CURSOR LOCKED', bounds.width / 2, bounds.height - 17);
+        context.fillText(fingerRef.current ? 'TAPS LOCKED' : 'CURSOR LOCKED', bounds.width / 2, bounds.height - 17);
         context.restore();
       }
       if (unlockDirectionRef.current) {
@@ -608,7 +618,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; fingerRef.current = fingerMark; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
 
   return (
     <canvas
@@ -618,20 +628,25 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       data-mode-composed={modeComposition?.composed ? 'true' : 'false'}
       data-boss-cycles={bossCycleIds.join(' ')}
       data-composed-spatial-layer={composedSpatial ? 'std' : 'inactive'}
-      style={{ cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined, transform: viewportFlipped ? 'scale(-1, -1)' : undefined }}
+      style={{ touchAction: cursorMatters ? 'none' : 'manipulation', cursor: cursorLocked ? 'none' : 'crosshair', filter: comboWhiteoutMs > 0 ? 'brightness(2.4) saturate(.35)' : undefined, transform: viewportFlipped ? 'scale(-1, -1)' : undefined }}
       aria-label="Ritual target field"
       onPointerDown={(event) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
+        if (!event.isPrimary) return;
         canvas.setPointerCapture(event.pointerId);
+        touchFrom.current = null;
+        if (event.pointerType === 'touch') { touchFrom.current = { x: event.clientX, y: event.clientY, slid: false }; onPointerMove?.(...fieldPoint(canvas, event, viewportFlipped), 'touch'); }
         onPointerDown?.(...fieldPoint(canvas, event, viewportFlipped));
       }}
       onPointerUp={(event) => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        if (!canvas || !event.isPrimary) return;
         consumedSliderClickRef.current = onPointerUp?.(...fieldPoint(canvas, event, viewportFlipped)) ?? false;
       }}
       onClick={(event) => {
+        // Sliding a finger moves the ring. Only a tap is a click.
+        if (touchFrom.current?.slid) { touchFrom.current = null; return; }
         if (consumedSliderClickRef.current) { consumedSliderClickRef.current = false; return; }
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -643,7 +658,8 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       }}
       onPointerMove={(event) => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        if (!canvas || !event.isPrimary) return;
+        const from = touchFrom.current; if (from && event.pointerType === 'touch' && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 14) from.slid = true;
         onPointerMove?.(...fieldPoint(canvas, event, viewportFlipped), event.pointerType);
       }}
       onPointerLeave={(event) => onPointerLeave?.(event.pointerType)}

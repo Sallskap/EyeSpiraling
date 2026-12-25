@@ -53,7 +53,7 @@ export const BOSS_BLUEPRINTS: Readonly<Record<PatronId, { readonly phases: reado
     { title: 'Grid & Calibration', rule: 'The field is line art only.', cycles: [
       C('monochro-manic', 'Monochro-manic', 8, 60, ['the-sun'], 'Ambients look like the target.'),
       C('scan-strobe', 'Scan Strobe', 8, 60, ['the-sun'], 'The scanner blinks HELLO WORLD in Morse code.'),
-      C('the-sun', 'The Sun', 12, 70, ['scan-strobe', 'monochro-manic'], 'A laser turns around the centre, faster and faster. Keep the cursor out of it.'),
+      C('the-sun', 'The Sun', 12, 70, ['scan-strobe', 'monochro-manic'], 'A laser turns around the centre, faster and faster. Keep the cursor, or your finger ring, out of it.'),
     ], interventions: [
       I('Bus Lock', 'misclick', 'The scanner lags 0.4s for 5s'), I('Laser Trace', 'click', 'A line sweeps the centre. Targets on it gain 0.4s', 5_000), I('Baud Drop', 'Random', 'One scanner badge is scrambled for 4s'),
       I('Parity Check', 'clean-5', 'The scanner and the field disagree for 3s', 5_000), I('Clock Drift', 'Random', 'Target clocks run 15% off for 5s'),

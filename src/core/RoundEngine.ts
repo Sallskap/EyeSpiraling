@@ -156,6 +156,10 @@ export interface RoundSnapshot {
   readonly splitField: boolean;
   readonly quadrantSplit: boolean;
   readonly cursorLocked: boolean;
+  /** Something in play reads the cursor, or needs a drag. On a touch screen the field then keeps the finger instead of scrolling the page. */
+  readonly cursorMatters?: boolean;
+  /** Touch screens: where the finger was last. It counts as the cursor, and stays when the finger lifts. */
+  readonly fingerMark?: { readonly x: number; readonly y: number; readonly danger: boolean } | null;
   readonly laserX: number | null;
   readonly laserTelegraphing: boolean;
   readonly laserHalf: 'UPPER' | 'LOWER';
@@ -335,6 +339,8 @@ export class RoundEngine {
   /** The laser swaps halves every sweep, so there is always somewhere to put the cursor. */
   private machineLaserUpperHalf = false;
   private mousePosition: { x: number; y: number } | null = null;
+  /** The last pointer was a finger. */
+  private touching = false;
   private lastMachineLaserX: number | null = null;
   private nextUnlockAtMs = 0;
   private unlockDirection: UnlockDirection | null = null;
@@ -667,6 +673,7 @@ export class RoundEngine {
       splitField: this.isSpotDifferenceSplit() || this.modifierRuntime.value('quadrantSplit') > 0,
       quadrantSplit: this.modifierRuntime.value('quadrantSplit') > 0,
       cursorLocked: this.simulationTimeMs < this.cursorPinLockUntilMs,
+      cursorMatters: this.cursorMatters, fingerMark: this.touching && this.cursorMatters && this.mousePosition ? { ...this.mousePosition, danger: this.machineLaserX() !== null && this.mousePosition.y <= this.fieldHeight / 2 === this.machineLaserUpperHalf } : null,
       laserX: this.machineLaserX(),
       laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
       laserHalf: this.machineLaserUpperHalf ? 'UPPER' : 'LOWER',
@@ -851,6 +858,7 @@ export class RoundEngine {
     const oldHeight = this.fieldHeight;
     this.fieldWidth = safeWidth;
     this.fieldHeight = safeHeight;
+    if (this.mousePosition && hadSize) this.mousePosition = { x: this.mousePosition.x / oldWidth * safeWidth, y: this.mousePosition.y / oldHeight * safeHeight };
     if (!hadSize || this.status === 'READY') return;
     for (const entity of [...this.activeTargetEntities(), ...this.ambientEntities]) {
       if (!entity) continue;
@@ -1281,6 +1289,11 @@ export class RoundEngine {
     this.notify();
   }
 
+  private get cursorMatters(): boolean {
+    return !!this.unlockDirection || ['HELPING_BUBBLE', 'THE_MACHINE_IS_A_DEADLY_LASER', 'CURSOR_PIN', 'PLEASE_UNLOCK_RITUAL'].some(id => this.modifierRuntime.active(id))
+      || this.sinRules.readsCursor || this.bossRules.readsCursor || this.activeTargetEntities().some(target => this.holdRequiredMs(target) > 0);
+  }
+
   pointerMove(x: number, y: number, pointerType: string = 'mouse'): void {
     if (this.status !== 'ACTIVE') return;
     this.bossRules.pointerMove(x, y);
@@ -1288,7 +1301,11 @@ export class RoundEngine {
       const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
       if (hit.kind !== 'TARGET' || hit.entityId !== this.heldTargetId) this.heldTargetId = null;
     }
-    if (pointerType === 'mouse') {
+    this.touching = pointerType === 'touch';
+    if (this.touching) {
+      this.mousePosition = { x: clamp(x, 0, this.fieldWidth), y: clamp(y, 0, this.fieldHeight) };
+      this.checkMachineLaserMouseContact();
+    } else {
       this.mousePosition = x >= 0 && x <= this.fieldWidth && y >= 0 && y <= this.fieldHeight ? { x, y } : null;
       this.checkMachineLaserMouseContact();
     }
@@ -1300,9 +1317,11 @@ export class RoundEngine {
     if (!this.modifierRuntime.active('HELPING_BUBBLE')) return;
     const hit = this.hitboxes.raycast(x, y, this.simulationTimeMs);
     const benedictG = this.modifierRuntime.synergyG('BUBBLE_BENEDICT');
+    // A fingertip hides what it points at, so close is enough.
+    const near = this.touching && hit.kind !== 'TARGET' ? this.activeTargetEntities().find(entity => Math.hypot(entity.x - x, entity.y - y) <= entity.size * entity.visualScale / 2 + 22) : undefined;
     const channelTarget = benedictG ? this.activeTargetEntities().filter(entity => entity.bubble)
       .find(entity => Math.hypot(entity.x - x, entity.y - y) <= entity.size * entity.visualScale / 2 + 36 + this.modifierRuntime.count('R_LYEH_BENEDICTION') * 14) : undefined;
-    const nextId = hit.kind === 'TARGET' ? hit.entityId : channelTarget?.id ?? null;
+    const nextId = hit.kind === 'TARGET' ? hit.entityId : channelTarget?.id ?? near?.id ?? null;
     if (nextId === this.hoveredTargetId) return;
     this.hoveredTargetId = nextId;
     this.hoveredSinceMs = this.simulationTimeMs;
@@ -1334,8 +1353,8 @@ export class RoundEngine {
   }
 
   pointerLeave(pointerType: string = 'mouse'): void {
-    if (pointerType === 'mouse') this.heldTargetId = null;
-    if (pointerType === 'mouse') { this.mousePosition = null; this.lastMachineLaserX = null; }
+    this.heldTargetId = null;
+    if (pointerType !== 'touch') { this.mousePosition = null; this.lastMachineLaserX = null; }
   }
 
   pointerDown(x: number, y: number): void {
@@ -2629,7 +2648,7 @@ export class RoundEngine {
     if (mouse.x < minX - 10 || mouse.x > maxX + 10 || mouse.y <= this.fieldHeight / 2 !== this.machineLaserUpperHalf) return;
     this.addModifierCorruption(1);
     this.machineLaserContactAtMs = this.simulationTimeMs + 350;
-    this.lastOutcome = 'Laser hit the mouse · +1/3 corruption';
+    this.lastOutcome = `Laser hit your ${this.touching ? 'finger ring' : 'cursor'} · +1/3 corruption`;
   }
 
   private tickPopHelper(): void {

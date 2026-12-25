@@ -100,6 +100,7 @@ export class SinRules {
   }
   clicked(x: number): void { if (this.has('TECH6')) this.nearLine = Math.abs(x - this.host.width / 2) <= 120; }
 
+  get readsCursor(): boolean { return (['LILITH6', 'CTHULHU2', 'CTHULHU5', 'HASTUR6'] as const).some(id => this.has(id)); }
   /** True while a clear may still pay what Boons and Omens add. */
   get bonusPay(): boolean { return !(this.has('LILITH7') && this.clears < 3) && !(this.has('TECH1') && this.host.now - this.spawnedAt > this.host.flashMs + 1_000); }
   get noSouls(): boolean { return this.has('LILITH7') && this.clears < 3; }

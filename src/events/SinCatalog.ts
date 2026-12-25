@@ -12,7 +12,7 @@ const TEXTS: Readonly<Record<CultKey, readonly (readonly [string, string])[]>> =
     ['Blood Tithe', 'Letting a linked pair escape also corrupts 1/3 of a Heart. The corruption never takes a second Heart by itself.'],
     ['Stale Afterbirth', 'Click grace after a clear is halved, and the second copy of each pair takes 0.6 seconds to appear.'],
     ['All-Consuming Dower', 'Boons cost 20% more for each Boon you own, and every shop asks for 1 extra Blight unless you pay 15 Souls to sate the altar.'],
-    ['Bonded Appetite', 'Clearing one copy pulls the other toward your cursor. If it lands on another emoji, the two swap places.'],
+    ['Bonded Appetite', 'Clearing one copy pulls the other toward your cursor or finger ring. If it lands on another emoji, the two swap places.'],
     ['Hollow Cradle', 'Target time is 10% shorter, the first 3 clears of each round pay no Souls, and events cannot give you Hearts.'],
   ],
   CTHULHU: [
@@ -39,7 +39,7 @@ const TEXTS: Readonly<Record<CultKey, readonly (readonly [string, string])[]>> =
     ['Mask Tear', 'A wrong click blanks the scanner for 1.5 seconds and smears the middle of the group.'],
     ['Curtain Drag', 'The scanner shows its clues one at a time: main, then subcategory, then color, 0.25 seconds apart.'],
     ['Ticket Scalper', 'Everything costs 25% more until you leave one shop without buying a Boon. Taking Blights never pays Souls.'],
-    ['Spotlight Obsession', 'The rest of the group drifts slowly after your cursor.'],
+    ['Spotlight Obsession', 'The rest of the group drifts slowly after your cursor or finger ring.'],
     ['Empty House', 'Hint arrows, rings and glows are gone. Souls earned in a round you finish on 1 Heart do not count for XP.'],
   ],
   BROTHERHOOD: [
