@@ -1,3 +1,4 @@
+import { bounce, heading, teleport } from '../core/edges';
 import type { MutableFieldEntity } from '../core/RoundEngine';
 import type { ISeededRng } from '../core/Rng';
 import type { ITimerChannel } from '../core/TimerManager';
@@ -338,14 +339,24 @@ export class BossRules {
       if (!wants || entity.modifierMarker === 'SPOTOUT_ARROW' || entity.modifierMarker === 'POINTOUT_ARROW') continue;
       const state = this.fx(entity);
       if (state.offset) { entity.x -= state.offset.x; entity.y -= state.offset.y; }
+      const half = entity.size * entity.visualScale * Math.max(1, entity.fx?.bloom ?? 1) / 2, padX = Math.min(half, host.width / 2), padY = Math.min(half, host.height / 2), middle = host.width / 2;
+      // Everything bounces off the edge, and off the middle of a split field. Only the undertow carries things out one side and in at the other.
+      const left = !undertow && entity.side === 'RIGHT' ? Math.min(middle + padX, host.width - padX) : padX, right = !undertow && entity.side === 'LEFT' ? Math.max(middle - padX, padX) : host.width - padX, top = padY, bottom = host.height - padY;
       if (undertow) {
-        // Rotate in chamber-normalised space. Whatever reaches the wall slides along it: nothing leaves the view.
+        // Rotate in chamber-normalised space, faster toward the rim.
         const u = (entity.x - host.width / 2) / (host.width / 2), v = (entity.y - host.height / 2) / (host.height / 2);
-        const radius = Math.min(1, Math.hypot(u, v)), angle = Math.atan2(v, u) + (.2 + .5 * radius) * seconds * (state.spin ?? 1);
-        entity.x = host.width / 2 * (1 + radius * Math.cos(angle)); entity.y = host.height / 2 * (1 + radius * Math.sin(angle));
+        const radius = Math.hypot(u, v), angle = Math.atan2(v, u) + (.2 + .5 * Math.min(1.1, radius)) * seconds * (state.spin ?? 1);
+        const x = host.width / 2 * (1 + radius * Math.cos(angle)), y = host.height / 2 * (1 + radius * Math.sin(angle));
+        // Past the edge because it moved there: through to the other side. Past it because it grew: just nudged in.
+        const goesX = (x - middle) * (x - entity.x) > 0, goesY = (y - host.height / 2) * (y - entity.y) > 0;
+        entity.x = goesX ? teleport(x, left, right) : clamp(x, left, right); entity.y = goesY ? teleport(y, top, bottom) : clamp(y, top, bottom);
+        if (entity.side) entity.side = entity.x < middle ? 'LEFT' : 'RIGHT';
       }
       if (spike) { entity.x += entity.driftX * host.width * seconds * 2; entity.y += entity.driftY * host.height * seconds * 2; }
       if (state.glide) { if (state.glide.until <= now) state.glide = undefined; else { entity.x += state.glide.vx * seconds; entity.y += state.glide.vy * seconds; } }
+      if (state.glide) state.glide = { ...state.glide, vx: heading(state.glide.vx, entity.x, left, right), vy: heading(state.glide.vy, entity.y, top, bottom) };
+      if (spike) { entity.driftX = heading(entity.driftX, entity.x, left, right); entity.driftY = heading(entity.driftY, entity.y, top, bottom); }
+      entity.x = bounce(entity.x, left, right); entity.y = bounce(entity.y, top, bottom);
       let ox = 0, oy = 0;
       if (blastLeft > 0) {
         const progress = 1 - blastLeft / 2_200, push = progress < .25 ? Math.sin(progress / .25 * Math.PI / 2) : Math.cos((progress - .25) / .75 * Math.PI / 2);
@@ -360,9 +371,7 @@ export class BossRules {
           ox += hub.x + radius * Math.cos(Math.atan2(dy, dx) + turn) - entity.x; oy += hub.y + radius * Math.sin(Math.atan2(dy, dx) + turn) - entity.y;
         }
       }
-      const half = entity.size * entity.visualScale * Math.max(1, entity.fx?.bloom ?? 1) / 2, padX = Math.min(half, host.width / 2), padY = Math.min(half, host.height / 2);
-      entity.x = clamp(entity.x, padX, host.width - padX); entity.y = clamp(entity.y, padY, host.height - padY);
-      ox = clamp(entity.x + ox, padX, host.width - padX) - entity.x; oy = clamp(entity.y + oy, padY, host.height - padY) - entity.y;
+      ox = bounce(entity.x + ox, left, right) - entity.x; oy = bounce(entity.y + oy, top, bottom) - entity.y;
       state.offset = ox || oy ? { x: ox, y: oy } : undefined;
       entity.x += ox; entity.y += oy;
       this.settle(entity);
@@ -413,6 +422,8 @@ export class BossRules {
     if (this.has('inverted-spotlight') && !this.invertDone && this.hoverMs > 500 && this.host.targets().length > 1) { this.fx(target).inverted = true; this.invertDone = true; }
     if (this.hoverMs >= 1_000 && this.pickedId !== target.id && this.phaseOf('CoH') === 1) { this.pickedId = target.id; this.host.trigger('hover'); }
   }
+  /** When The Sun last caught the player. */
+  sunBurnAt = -Infinity;
   private get sunLine(): { angle: number; telegraphing: boolean } | null {
     const age = this.cycleAge.get('the-sun');
     if (age === undefined || !this.has('the-sun')) return null;
@@ -424,7 +435,7 @@ export class BossRules {
     if (!sun || sun.telegraphing || !mouse || this.host.now < this.sunHitAt) return;
     const dx = mouse.x - this.host.width / 2, dy = mouse.y - this.host.height / 2;
     if (Math.hypot(dx, dy) < 14 || Math.abs(dx * Math.sin(sun.angle) - dy * Math.cos(sun.angle)) > 9) return;
-    this.sunHitAt = this.host.now + 900;
+    this.sunHitAt = this.host.now + 900; this.sunBurnAt = this.host.now;
     this.host.corrupt(1); this.host.outcome('The Sun caught you · +1/3 corruption');
   }
   private tickSector(): void {

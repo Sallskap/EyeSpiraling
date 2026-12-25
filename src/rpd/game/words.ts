@@ -62,7 +62,7 @@ function compose(rng: ISeededRng, themes: readonly Weighted[], shape = pick(rng,
   return { line: tidy(line), used };
 }
 /** A scrambled sentence. The same word never lands twice in a line. */
-export function scramble(rng: ISeededRng, themes: readonly Weighted[]): string { return compose(rng, themes).line; }
+export function scramble(rng: ISeededRng, themes: readonly Weighted[], shapes: readonly string[] = VERSES): string { return compose(rng, themes, pick(rng, shapes)).line; }
 /** Several verses strung together. No sentence shape repeats, and later verses pick up words from earlier ones. */
 function chain(rng: ISeededRng, themes: readonly Weighted[], lo: number, hi: number): { verses: string[]; used: Used } {
   const n = lo + Math.floor(rng.next() * (hi - lo + 1)), shapes = new Set<string>(), used: Used = { n: [], v: [], a: [] }, verses: string[] = [];

@@ -71,14 +71,21 @@ describe('Cthulhu', () => {
   });
   it('Spiral Undertow turns the field and keeps every emoji whole inside it', () => {
     const { engine, run, target } = arena(['spiral-undertow']);
-    let last = { ...target() }, moved = 0;
+    let last = { ...target() }, moved = 0, jumps = 0; const was = new Map<string, { x: number; y: number; at: number }>(), again: number[] = [];
     for (let step = 0; step < 900; step += 1) {
       run(16); const shot = engine.snapshot();
       for (const entity of shot.targets.concat(shot.ambient)) { const half = entity.size * entity.visualScale / 2 - .01; expect(Math.min(entity.x - half, entity.y - half, 900 - half - entity.x, 600 - half - entity.y)).toBeGreaterThanOrEqual(0); }
+      for (const entity of shot.targets.concat(shot.ambient)) {
+        const old = was.get(entity.id), far = !!old && (Math.abs(entity.x - old.x) > 450 || Math.abs(entity.y - old.y) > 300);
+        if (far) { jumps += 1; if (old.at) again.push(step - old.at); }
+        was.set(entity.id, { x: entity.x, y: entity.y, at: far ? step : old?.at ?? 0 });
+      }
       if (target().id === last.id) moved += Math.hypot(target().x - last.x, target().y - last.y);
       last = { ...target() };
     }
     expect(moved).toBeGreaterThan(200);
+    // Out one side and in at the other, and never straight back.
+    expect(jumps).toBeGreaterThan(3); expect(Math.min(...again, 99)).toBeGreaterThan(10);
   });
   it('sweeps and squids leave coral that grabs a Heart, then costs one', () => {
     for (const cycle of ['tidal-sweep', 'peppering-squids']) {

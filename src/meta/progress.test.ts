@@ -20,6 +20,8 @@ describe('what a save starts with', () => {
   });
   it('gives the side games to the Brotherhood and shares the rest', () => {
     expect(['PINBALL_BLIGHT', 'POOL_OPPONENT', 'CHESTER_PAWN_BOON', 'MINIGAME_TIME_DILATION', 'EIGHT_BALL_BLIGHT'].map(homeOf)).toEqual(Array(5).fill('BROTHERHOOD'));
+    expect(['SOUL_TITHE', 'SOUL_TITHE_DEBT', 'EYED_SPIRAL', 'PLEASE_HOLD'].map(homeOf)).toEqual(['NYARLATHOTEP', 'NYARLATHOTEP', 'NYARLATHOTEP', 'TECH']);
+    for (const id of ['SOUL_TITHE', 'SOUL_TITHE_DEBT', 'EYED_SPIRAL', 'PLEASE_HOLD']) { expect(lockedIds(freshMeta()).has(id)).toBe(true); expect(lockedIds(freshMeta(), homeOf(id)!).has(id)).toBe(false); }
     expect(['STEADY_HAND', 'CRISP_TELEMETRY', 'BRISK_DECAY'].map(homeOf)).toEqual([null, null, null]);
     expect([belongings('BROTHERHOOD').boons.length, belongings('BROTHERHOOD').blights.length]).toEqual([9, 9]);
     expect(belongings('HOMECOMING')).toEqual({ boons: [], blights: [] });

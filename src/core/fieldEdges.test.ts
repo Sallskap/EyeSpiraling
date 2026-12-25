@@ -36,4 +36,18 @@ describe('the edges of the field', () => {
       for (let step = 0; step < 40 && world.engine; step += 1) { world.tick(100); if (world.engine) expect(past(world.engine, 640, 340), id).toEqual([]); }
     }
   }, 120_000);
+  it('turn Bubble Drift around instead of letting it stick, even while the emoji grows', () => {
+    const modifier = BLIGHT_CATALOG.find(item => item.id === 'BUBBLE_DRIFT')!, longest: Record<string, number> = {}, stuck: Record<string, number> = {}; let turns = 0;
+    const engine = new RoundEngine(catalog, 'drift', { shrinkDurationMs: 60_000, modifiers: Array.from({ length: modifier.stackLimit }, () => ({ modifier })) }); engine.startRound(500, 300, 'CTHULHU');
+    const before = new Map<string, number>();
+    for (let step = 0; step < 3_000 && engine.snapshot().status === 'ACTIVE'; step += 1) {
+      engine.tick(16);
+      for (const item of (engine as unknown as { ambientEntities: { id: string; x: number; size: number; visualScale: number; driftX: number }[] }).ambientEntities) {
+        const half = item.size * item.visualScale / 2, touching = item.x - half < .01 || item.x + half > 499.99;
+        if (before.has(item.id) && Math.sign(before.get(item.id)!) !== Math.sign(item.driftX)) turns += 1;
+        before.set(item.id, item.driftX); stuck[item.id] = touching && Math.abs(item.driftX) > .01 ? (stuck[item.id] ?? 0) + 1 : 0; longest[item.id] = Math.max(longest[item.id] ?? 0, stuck[item.id]!);
+      }
+    }
+    expect(turns).toBeGreaterThan(5); expect(Math.max(...Object.values(longest))).toBeLessThan(40);
+  }, 60_000);
 });

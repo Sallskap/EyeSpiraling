@@ -31,7 +31,9 @@ export const freshMeta = (): MetaSave => ({ schemaVersion: 1, unlockAllUsed: fal
 /** Which patron a Boon or Blight belongs to. `null` is shared, open from the start. The side games are the Brotherhood's. */
 const BROTHERHOOD_SET = new Set(['CHESTER_S_FAVORITE_GAME', 'PAUL_S_FAVORITE_GAME', 'EIGHT_BALL_BLIGHT', 'OPPONENT_WHITE_BLIGHT', 'MINIGAME_TIME_DILATION']);
 const ROSTER: Readonly<Record<string, PatronKey>> = { Lilith: 'LILITH', Cthulhu: 'CTHULHU', 'The God-Machine': 'TECH', Hastur: 'HASTUR', Nyarlathotep: 'NYARLATHOTEP' };
-const HOMES = new Map<string, PatronKey | null>([...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => [item.id, BROTHERHOOD_SET.has(item.id) || /^(CHESTER|PINBALL|POOL)_/.test(item.id) ? 'BROTHERHOOD' : ROSTER[item.roster ?? ''] ?? null]));
+/** Works under any patron, but belongs to this one: it opens with them. */
+const ADOPTED: Readonly<Record<string, PatronKey>> = { SOUL_TITHE: 'NYARLATHOTEP', SOUL_TITHE_DEBT: 'NYARLATHOTEP', EYED_SPIRAL: 'NYARLATHOTEP', PLEASE_HOLD: 'TECH' };
+const HOMES = new Map<string, PatronKey | null>([...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => [item.id, ADOPTED[item.id] ? ADOPTED[item.id]! : BROTHERHOOD_SET.has(item.id) || /^(CHESTER|PINBALL|POOL)_/.test(item.id) ? 'BROTHERHOOD' : ROSTER[item.roster ?? ''] ?? null]));
 export const homeOf = (id: string): PatronKey | null => HOMES.get(id) ?? null;
 export const belongings = (key: CultKey) => ({ boons: BOON_CATALOG.filter(item => homeOf(item.id) === key), blights: BLIGHT_CATALOG.filter(item => homeOf(item.id) === key) });
 export const isOpen = (meta: MetaSave, id: string): boolean => { const home = homeOf(id); return home === null || meta.cults[home].unlocked; };

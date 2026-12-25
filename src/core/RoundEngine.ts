@@ -1,3 +1,4 @@
+import { bounce, heading } from './edges';
 import { GAME_CONFIG, type GameConfig } from '../config/GameConfig';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { EventBus } from './EventBus';
@@ -123,6 +124,8 @@ export interface FieldEntity {
 
 export type ScannerMechanicId = 'OddOut' | 'EyeSpy';
 
+/** How long the field stays red after a laser hit. */
+const LASER_BURN_MS = 700;
 export interface RoundSnapshot {
   readonly modeComposition: ActiveModeComposition;
   readonly status: RoundStatus;
@@ -162,6 +165,8 @@ export interface RoundSnapshot {
   readonly fingerMark?: { readonly x: number; readonly y: number; readonly danger: boolean } | null;
   readonly laserX: number | null;
   readonly laserTelegraphing: boolean;
+  /** 1 the moment a laser burns you, fading to 0. The field flashes red with it. */
+  readonly laserBurn?: number;
   readonly laserHalf: 'UPPER' | 'LOWER';
   /** Static Flicker's beat: whether this instant is blank, and when the next blank starts. */
   readonly scannerFlicker: { readonly blank: boolean; readonly periodMs: number; readonly nextInMs: number } | null;
@@ -339,6 +344,7 @@ export class RoundEngine {
   /** The laser swaps halves every sweep, so there is always somewhere to put the cursor. */
   private machineLaserUpperHalf = false;
   private mousePosition: { x: number; y: number } | null = null;
+  private laserBurnAtMs = -Infinity;
   /** The last pointer was a finger. */
   private touching = false;
   private lastMachineLaserX: number | null = null;
@@ -677,6 +683,7 @@ export class RoundEngine {
       laserX: this.machineLaserX(),
       laserTelegraphing: this.machineLaserWarningUntilMs > this.simulationTimeMs,
       laserHalf: this.machineLaserUpperHalf ? 'UPPER' : 'LOWER',
+      laserBurn: Math.max(0, 1 - (this.simulationTimeMs - Math.max(this.laserBurnAtMs, this.bossRules.sunBurnAt)) / LASER_BURN_MS),
       scannerFlicker: this.scannerFlicker(),
       coralReachPx: this.coralReachPx,
       unlockDirection: this.unlockDirection,
@@ -2647,6 +2654,8 @@ export class RoundEngine {
     const maxX = previousX === null ? laserX : Math.max(previousX, laserX);
     if (mouse.x < minX - 10 || mouse.x > maxX + 10 || mouse.y <= this.fieldHeight / 2 !== this.machineLaserUpperHalf) return;
     this.addModifierCorruption(1);
+    // One slow fade at a time, never a strobe.
+    if (this.simulationTimeMs - this.laserBurnAtMs >= LASER_BURN_MS) this.laserBurnAtMs = this.simulationTimeMs;
     this.machineLaserContactAtMs = this.simulationTimeMs + 350;
     this.lastOutcome = `Laser hit your ${this.touching ? 'finger ring' : 'cursor'} · +1/3 corruption`;
   }
@@ -2769,8 +2778,9 @@ export class RoundEngine {
           const angle = Math.PI / 2 * this.modifierRuntime.synergyG('GIRLY_POP_GALVANIC');
           const dx = position.x - this.fieldWidth / 2, dy = position.y - this.fieldHeight / 2;
           const half = entity.side === 'LEFT' ? [0, this.fieldWidth / 2] : entity.side === 'RIGHT' ? [this.fieldWidth / 2, this.fieldWidth] : [0, this.fieldWidth];
-          entity.x = clamp(this.fieldWidth / 2 + dx * Math.cos(angle) - dy * Math.sin(angle), half[0]! + entity.size / 2, half[1]! - entity.size / 2);
-          entity.y = clamp(this.fieldHeight / 2 + dx * Math.sin(angle) + dy * Math.cos(angle), entity.size / 2, this.fieldHeight - entity.size / 2);
+          const reach = entity.size * entity.visualScale / 2;
+          entity.x = bounce(this.fieldWidth / 2 + dx * Math.cos(angle) - dy * Math.sin(angle), half[0]! + reach, half[1]! - reach);
+          entity.y = bounce(this.fieldHeight / 2 + dx * Math.sin(angle) + dy * Math.cos(angle), reach, this.fieldHeight - reach);
         } else { entity.x = position.x; entity.y = position.y; }
         entity.normalizedX = entity.x / this.fieldWidth; entity.normalizedY = entity.y / this.fieldHeight;
         this.registerHitbox(entity);
@@ -3103,10 +3113,9 @@ export class RoundEngine {
     entity.x += entity.driftX * this.fieldWidth * seconds;
     entity.y += entity.driftY * this.fieldHeight * seconds;
     const left = (entity.side === 'RIGHT' ? this.fieldWidth / 2 : 0) + padding, right = Math.max(left, (entity.side === 'LEFT' ? this.fieldWidth / 2 : this.fieldWidth) - padding);
-    if (entity.x < left || entity.x > right) entity.driftX *= -1;
-    if (entity.y < padding || entity.y > this.fieldHeight - padding) entity.driftY *= -1;
-    entity.x = clamp(entity.x, left, right);
-    entity.y = clamp(entity.y, padding, this.fieldHeight - padding);
+    const bottom = Math.max(padding, this.fieldHeight - padding);
+    entity.driftX = heading(entity.driftX, entity.x, left, right); entity.driftY = heading(entity.driftY, entity.y, padding, bottom);
+    entity.x = bounce(entity.x, left, right); entity.y = bounce(entity.y, padding, bottom);
     entity.normalizedX = entity.x / this.fieldWidth;
     entity.normalizedY = entity.y / this.fieldHeight;
     this.registerHitbox(entity);
