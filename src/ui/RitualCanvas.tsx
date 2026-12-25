@@ -6,11 +6,13 @@ import type { ActiveModeComposition, YarnballSnapshot } from '../modifiers/Modif
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import { coralChainPoint, isPointOnCoralLine } from '../mechanics/CthulhuRules';
 import type { BossView } from '../mechanics/BossRules';
+import { drawFieldBackdrop, type FieldTheme } from './fieldBackdrop';
 import { drawBossEntity, drawBossField } from './bossFieldDraw';
 
 type ActiveRegion = { readonly axis: 'vertical' | 'horizontal' | 'quadrant'; readonly index: number };
 
 export interface RitualCanvasProps {
+  readonly theme?: FieldTheme;
   readonly modeComposition?: ActiveModeComposition;
   readonly entities: readonly FieldEntity[];
   readonly synergyIds?: readonly string[];
@@ -163,7 +165,7 @@ function drawCoralEmojiLine(context: CanvasRenderingContext2D, line: Pick<CoralL
   }
 }
 
-export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
+export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, synergyIds = [], bossPatternIndex = 0, bossCycleIds = [], viewportFlipped = false, boss, onFieldClick, onPointerMove, onPointerLeave, onPointerDown, onPointerUp, onCoralClick, onFieldResize, splitField, quadrantSplit = false, quadrantLock = false, activeRegion = null, monochrome, background, showCoralLines, coralLine = null, cornerTendrilProgress = null, cornerTendrilTelegraph = false, yarnball, prideFlag, cursorLocked = false, laserX = null, laserTelegraphing = false, laserHalf = 'UPPER', coralReachPx = 12, unlockDirection = null, unlockProgress = 0, unlockHandleRadiusPx = 36, canvasBlur = 0, omniscientStacks = 0, comboWhiteoutMs = 0 }: RitualCanvasProps) {
   const composedSpatial = modeCompositionHas(modeComposition, 'StD');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => { canvasRef.current?.style.setProperty('--line-noise-blur', `${lineNoiseBlurPixels(canvasBlur)}px`); }, [canvasBlur]);
@@ -171,6 +173,8 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
   const bossViewRef = useRef(boss);
   bossViewRef.current = boss;
   const drawRef = useRef<() => void>(() => {});
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
   const clickRef = useRef(onFieldClick);
   const resizeRef = useRef(onFieldResize);
   const splitRef = useRef(splitField);
@@ -234,17 +238,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, bounds.width, bounds.height);
       const { color, light } = backgroundRef.current;
-      context.fillStyle = color;
-      context.fillRect(0, 0, bounds.width, bounds.height);
-      const patternGrid = ['rgba(255, 255, 255, .08)', 'rgba(129, 140, 248, .14)', 'rgba(244, 114, 182, .14)'];
-      context.strokeStyle = bossPatternIndex > 0 ? patternGrid[bossPatternIndex % patternGrid.length]! : light ? 'rgba(0, 0, 0, .1)' : patternGrid[0]!;
-      context.lineWidth = 1;
-      for (let x = 24; x < bounds.width; x += 48) {
-        context.beginPath(); context.moveTo(x, 0); context.lineTo(x, bounds.height); context.stroke();
-      }
-      for (let y = 24; y < bounds.height; y += 48) {
-        context.beginPath(); context.moveTo(0, y); context.lineTo(bounds.width, y); context.stroke();
-      }
+      drawFieldBackdrop(context, bounds.width, bounds.height, ratio, { color, light, theme: themeRef.current, pattern: bossPatternIndex });
       const active = entitiesRef.current;
       const yarn = yarnballRef.current;
       if (yarn) {
@@ -262,13 +256,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
         }
         context.restore();
       }
-      if (active.length === 0) {
-        context.fillStyle = light ? 'rgba(0, 0, 0, .6)' : 'rgba(255, 255, 255, .6)';
-        context.font = '12px ui-monospace, monospace';
-        context.textAlign = 'center';
-        context.fillText('SELECT A CULT TO INITIALIZE THE FIELD', bounds.width / 2, bounds.height / 2);
-        return;
-      }
+      if (active.length === 0) return;
       const tentacled = active.filter((entity) => entity.tentacled);
       const coralHazard = coralLineRef.current;
       if (coralHazard) {
@@ -598,7 +586,7 @@ export function RitualCanvas({ modeComposition, entities, synergyIds = [], bossP
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
 
   return (
     <canvas

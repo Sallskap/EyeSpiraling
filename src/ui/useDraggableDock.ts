@@ -13,6 +13,9 @@ interface DockRecord {
   readonly space: DockCoordinateSpace;
   readonly panel: HTMLElement;
   position: SavedDock;
+  /** The player (or a push) has moved it. Until then it follows its place in the page. */
+  pinned: boolean;
+  follow: () => void;
   apply: (position: SavedDock) => void;
   save: () => void;
   bounds: () => { width: number; height: number };
@@ -20,7 +23,7 @@ interface DockRecord {
 
 export const HUD_COLLISION_STORAGE_KEY = 'eyespiraling-hud-collision:v1';
 export const HUD_SNAP_STORAGE_KEY = 'eyespiraling-hud-snap:v1';
-const DOCK_STORAGE_PREFIX = 'eyespiraling-hud:v4';
+const DOCK_STORAGE_PREFIX = 'eyespiraling-hud:v5';
 const records = new Map<HTMLElement, DockRecord>();
 let focusZIndex = 50;
 let collisionEnabled = true;
@@ -207,7 +210,18 @@ function registerDock(panel: HTMLElement, record: DockRecord): void { records.se
 
 function removeDock(panel: HTMLElement): void { records.delete(panel); }
 
-function applyCollisionLayout(active: DockRecord, proposed: DockRect): void {
+/** Puts every panel nobody has moved back in its place in the page. Returns true if some panels have been moved. */
+export function reflowDocks(): boolean {
+  let pinned = false;
+  for (const record of records.values()) {
+    if (record.space !== 'document') continue;
+    if (record.pinned) pinned = true;
+    else record.follow();
+  }
+  return pinned;
+}
+
+function applyCollisionLayout(active: DockRecord, proposed: DockRect, byPlayer = false): void {
   const sameSpace = [...records.values()].filter(record => record.space === active.space);
   if (!collisionEnabled || sameSpace.length < 2) {
     const bounds = active.bounds();
@@ -222,6 +236,7 @@ function applyCollisionLayout(active: DockRecord, proposed: DockRect): void {
   for (const record of sameSpace) {
     const position = resolved[record.key];
     if (!position) continue;
+    if (byPlayer && (Math.abs(position.left - record.position.left) > 1 || Math.abs(position.top - record.position.top) > 1)) record.pinned = true;
     record.position = position;
     record.apply(position);
     record.save();
@@ -235,7 +250,6 @@ function focus(panel: HTMLElement): void {
 
 function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: string, space: DockCoordinateSpace, defaultPosition?: DockOptions['defaultPosition']): () => void {
   const storageKey = dockPositionStorageKey(key, space);
-  const previousStorageKey = `eyespiraling-hud:v3:${space}:${key}`;
   const initial = positionInSpace(panel, space);
   const root = space === 'document' ? panel.closest<HTMLElement>('.game-shell') ?? document.body : null;
   const rootOrigin = () => {
@@ -255,9 +269,11 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
     flex: original.flex, gridColumn: original.gridColumn, gridRow: original.gridRow,
     alignSelf: original.alignSelf, justifySelf: original.justifySelf,
   });
+  if (space === 'viewport') placeholder.style.display = 'none'; // Floating panels hold no place in the page.
   panel.parentElement?.insertBefore(placeholder, panel);
   let position = { left: initial.left, top: initial.top };
   let drag: { pointerId: number; startX: number; startY: number; originLeft: number; originTop: number } | null = null;
+  let pinned = false;
   const apply = (next: SavedDock) => {
     position = next;
     const css = dockCssPosition(next, space, rootOrigin());
@@ -273,24 +289,45 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
     key, space, panel,
     get position() { return position; },
     set position(next) { position = next; },
+    get pinned() { return pinned; },
+    set pinned(next) { pinned = next; },
+    follow: () => {
+      if (drag) return;
+      // Stretch with the page, so resizing the window keeps the layout whole.
+      placeholder.style.width = 'auto';
+      const rect = placeholder.getBoundingClientRect();
+      if (!rect.width) return;
+      panel.style.width = `${rect.width}px`;
+      apply({ left: rect.left + window.scrollX, top: rect.top + window.scrollY });
+    },
     apply,
     bounds: () => boundsFor(space),
     save: () => {
+      if (!pinned) return;
       try { localStorage.setItem(storageKey, JSON.stringify(position)); } catch { /* Storage is optional. */ }
     },
+  };
+  /** An unmoved floating panel goes back to its own spot, then up as far as it needs to stay on screen. */
+  const applyDefault = () => {
+    const size = panel.getBoundingClientRect();
+    const at = defaultPosition!(window.innerWidth, window.innerHeight, size.width, size.height);
+    apply(clampDockPosition(at.left, at.top, size.width, size.height, window.innerWidth, window.innerHeight));
   };
   const bounds = boundsFor(space);
   const width = Math.min(initial.width, Math.max(1, (space === 'viewport' ? window.innerWidth : bounds.width) - 24));
   panel.style.width = `${width}px`;
   try {
-    const saved = readSavedDockPosition(localStorage.getItem(storageKey) ?? localStorage.getItem(previousStorageKey), bounds.width, bounds.height, initial.width, initial.height, snapToWallsEnabled);
+    const saved = readSavedDockPosition(localStorage.getItem(storageKey), bounds.width, bounds.height, initial.width, initial.height, snapToWallsEnabled);
+    pinned = saved !== null;
     position = saved ?? defaultPosition?.(bounds.width, bounds.height, width, initial.height) ?? position;
   } catch { position = defaultPosition?.(bounds.width, bounds.height, width, initial.height) ?? position; }
   apply(position);
+  if (!pinned && space === 'viewport' && defaultPosition) applyDefault();
   placeholder.style.width = `${panel.getBoundingClientRect().width}px`;
   placeholder.style.height = `${panel.getBoundingClientRect().height}px`;
   registerDock(panel, record);
   record.save();
+  if (space === 'document') reflowDocks();
 
   const toSpace = (event: PointerEvent) => dockPointerPoint(event.clientX, event.clientY, space, window.scrollX, window.scrollY);
   const begin = (event: PointerEvent) => {
@@ -305,14 +342,16 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
   };
   const move = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
+    pinned = true;
     const point = toSpace(event);
     const left = drag.originLeft + point.left - drag.startX;
     const top = drag.originTop + point.top - drag.startY;
     const rect = positionInSpace(panel, space);
-    applyCollisionLayout(record, { left, top, width: rect.width, height: rect.height });
+    applyCollisionLayout(record, { left, top, width: rect.width, height: rect.height }, true);
   };
   const end = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!pinned) { panel.classList.remove('is-dragging'); panel.style.touchAction = ''; drag = null; return; }
     const client = panel.getBoundingClientRect();
     const bounds = boundsFor(space);
     const snapBounds = space === 'viewport' ? bounds : { width: window.innerWidth, height: window.innerHeight };
@@ -321,7 +360,7 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
       ? clampDockPosition(snappedClient.left + window.scrollX, snappedClient.top + window.scrollY, client.width, client.height, bounds.width, bounds.height)
       : snapToWallsEnabled ? clampDockPosition(snappedClient.left, snappedClient.top, client.width, client.height, bounds.width, bounds.height)
         : space === 'document' ? { left: client.left + window.scrollX, top: client.top + window.scrollY } : snappedClient;
-    applyCollisionLayout(record, { ...final, width: client.width, height: client.height });
+    applyCollisionLayout(record, { ...final, width: client.width, height: client.height }, true);
     panel.classList.remove('is-dragging');
     panel.style.touchAction = '';
     drag = null;
@@ -329,6 +368,8 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
   };
   const resize = () => {
     if (drag) return;
+    if (!pinned && space === 'document') { record.follow(); return; }
+    if (!pinned && defaultPosition) { applyDefault(); return; }
     const updatedBounds = boundsFor(space);
     const size = panel.getBoundingClientRect();
     const clamped = snapToWallsEnabled ? clampDockPosition(position.left, position.top, size.width, size.height, updatedBounds.width, updatedBounds.height) : position;
@@ -337,7 +378,10 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
   };
   const reset = () => {
     drag = null;
-    apply({ left: initial.left, top: initial.top });
+    pinned = false;
+    if (space === 'document') reflowDocks();
+    else if (defaultPosition) applyDefault();
+    else apply({ left: initial.left, top: initial.top });
     panel.classList.remove('is-dragging');
     panel.style.touchAction = '';
     try { localStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
@@ -346,13 +390,15 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
     const size = panel.getBoundingClientRect();
     const previousWidth = Number(placeholder.dataset.dockWidth ?? initial.width);
     const previousHeight = Number(placeholder.dataset.dockHeight ?? initial.height);
-    placeholder.style.width = `${size.width}px`;
+    placeholder.style.width = space === 'document' && !pinned ? 'auto' : `${size.width}px`;
     placeholder.style.height = `${size.height}px`;
     placeholder.dataset.dockWidth = String(size.width);
     placeholder.dataset.dockHeight = String(size.height);
     // Re-run collision resolution when an editor expands or a dock changes size.
     // This uses the record's coordinate space, so viewport scanners never push document docks.
     if (!drag && (Math.abs(previousWidth - size.width) > .5 || Math.abs(previousHeight - size.height) > .5)) {
+      if (space === 'document' && !reflowDocks()) return;
+      if (!pinned && defaultPosition) { applyDefault(); return; }
       const bounds = boundsFor(space);
       applyCollisionLayout(record, { ...position, width: size.width, height: size.height });
       const current = positionInSpace(panel, space);
@@ -370,6 +416,7 @@ function installDock(panel: HTMLElement, handles: readonly HTMLElement[], key: s
   window.addEventListener('eyespiraling-reset-hud', reset);
   return () => {
     removeDock(panel);
+    queueMicrotask(reflowDocks);
     resizeObserver?.disconnect();
     for (const handle of handles) handle.removeEventListener('pointerdown', begin);
     window.removeEventListener('pointermove', move);

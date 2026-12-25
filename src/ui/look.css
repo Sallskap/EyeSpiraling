@@ -1,0 +1,184 @@
+/* The EyeSpiraling look: readable type, one accent per cult, and clear states. Loaded after styles.css. */
+.game-shell{--accent:#c084fc;--accent-soft:#e9d5ff;--line:#34303d;--card:#121118;--dim:#a29dad;--mono:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
+.game-shell[data-patron=LILITH]{--accent:#f472b6;--accent-soft:#fbcfe8}
+.game-shell[data-patron=CTHULHU]{--accent:#4ade80;--accent-soft:#bbf7d0}
+.game-shell[data-patron=TECH]{--accent:#67e8f9;--accent-soft:#cffafe}
+.game-shell[data-patron=HASTUR]{--accent:#facc15;--accent-soft:#fef08a}
+.game-shell[data-patron=BROTHERHOOD]{--accent:#60a5fa;--accent-soft:#bfdbfe}
+.game-shell[data-patron=NYARLATHOTEP]{--accent:#f87171;--accent-soft:#fecaca}
+.game-shell[data-patron=TEST]{--accent:#d4d4d8;--accent-soft:#f4f4f5}
+.game-shell :is(button,select,input):focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}
+
+/* Page */
+.game-shell{padding-top:14px}
+.topbar{height:64px;overflow:visible!important;padding:0 4px}
+.topbar .drag-grip{margin-left:0!important}
+.brand-mark{border-color:color-mix(in srgb,var(--accent) 45%,#1a1520);color:var(--accent)}
+.eyebrow{font-size:11px;color:var(--dim)}
+.topbar h1{font-size:23px}
+.topbar-status{font-size:12px;color:var(--dim)}
+.gallery-open{border-radius:6px;font-size:12px;padding:9px 13px;color:#ddd6fe;border-color:var(--line)}
+.gallery-open:hover{border-color:var(--accent);color:#fff}
+.game-layout{grid-template-columns:minmax(0,1fr) 320px!important;padding:16px 0 40px}
+/* Leaves the strip under the field free for scanners. */
+@media(min-width:761px) and (min-height:860px){.game-layout{min-height:856px}}
+.game-layout:has(.pinball-card){grid-template-columns:minmax(0,1fr) 372px!important}
+.side-panel{width:100%;padding-top:0}
+@media(max-width:760px){.game-layout,.game-layout:has(.pinball-card){grid-template-columns:minmax(0,1fr)!important}}
+.dockable-panel{overflow:visible}
+.scanner.dockable-panel,.menu-panel.dockable-panel{overflow:hidden auto}
+.dockable-panel>.dock-secondary-grip{opacity:.3}
+.drag-grip{border-color:var(--line)!important;color:var(--dim)!important}
+
+/* Field */
+.field-meta,.field-footer{font-size:12px;color:var(--dim);align-items:center}
+.field-meta b{font-size:15px;color:#fff}
+.field-meta i{color:var(--accent)}
+.field-footer{margin-top:8px;padding-right:28px}
+.field-footer span:first-child{color:var(--dim)}
+.field-column>.dock-secondary-grip{bottom:0}
+.field-frame{margin:8px 0;border-color:color-mix(in srgb,var(--accent) 40%,#26232c);border-radius:3px;box-shadow:0 18px 60px #0009}
+.round-live .field-frame{box-shadow:0 18px 60px #0009,0 0 34px color-mix(in srgb,var(--accent) 22%,transparent)}
+.corner{width:18px;height:18px;border-color:var(--accent);z-index:4;pointer-events:none}
+.field-fx,.field-hurt{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.field-fx{z-index:7}
+.field-hurt{z-index:6;opacity:0;box-shadow:inset 0 0 90px 22px #f43f5ecc}
+.field-clock{position:absolute;z-index:5;inset:0 0 auto;height:5px;background:#000a;pointer-events:none}
+.field-clock i{display:block;height:100%;background:var(--accent);transition:width .2s linear}
+.field-clock.ending{height:7px}.field-clock.ending i{background:#fb7185}
+.stability-ending b{color:#fb7185!important}
+.field-prompt{gap:12px;background:radial-gradient(ellipse at center,#09090be0,#09090b99 70%)}
+.field-prompt span{font:500 13px var(--mono);color:var(--accent-soft)}
+.field-prompt strong{font-size:26px;font-weight:600;color:#fff;max-width:80%}
+.field-prompt button{border-radius:6px}
+
+/* Panels */
+.panel-card{border-color:var(--line);border-radius:8px;background:linear-gradient(160deg,#16141d,#0e0d12)}
+.panel-label{font-size:12px;color:#d4d0dc;align-items:center;gap:6px}
+.panel-label span{font-size:11px;color:var(--dim);margin-left:auto}
+.hearts{padding:14px 0 12px;gap:10px;flex-wrap:wrap}
+.hearts img{width:28px;height:28px;filter:drop-shadow(0 0 6px #f43f5e77)}
+.hearts img.heart-empty{opacity:.3;filter:grayscale(1)}
+.souls{font-size:12px;color:var(--dim);border-color:var(--line)}
+.souls strong{font-size:19px;display:flex;align-items:center;gap:6px}.souls img{width:22px;height:22px}
+.inventory{font-size:12px;gap:7px;border-color:var(--line);letter-spacing:0}
+.inventory-kind{font-size:11px;letter-spacing:.1em;color:var(--dim)}
+.inventory-modifiers{gap:5px}
+.inventory-modifiers button{font-size:11.5px;line-height:1.35;padding:4px 7px;border-radius:5px;letter-spacing:0;background:#0f2a22;border-color:#1f6b52;color:#c5f5df;text-align:left}
+.inventory-modifiers[aria-label="Active Blights"] button{background:#2b111b;border-color:#7a2a45;color:#fecdd8}
+.inventory-modifiers button:hover,.inventory-modifiers button:focus-visible{border-color:#fff;color:#fff}
+.objective{padding:16px}
+.objective-icon{color:var(--accent);filter:drop-shadow(0 0 16px color-mix(in srgb,var(--accent) 45%,transparent));margin:8px auto 4px;font-size:30px;line-height:1}
+.objective h2{font-size:18px;font-weight:600}
+.objective p{font-size:14px;line-height:1.5;color:#bcb7c6;max-width:260px;margin:6px auto 14px}
+.objective button,.objective .continue-campaign{border-radius:6px;font-size:13px;color:#f4f0fa;background:#2a2433;border-color:#51475f;cursor:pointer}
+.objective>button:not(:disabled):not(.drag-grip),.objective .continue-campaign:not(:disabled):not(.homecoming-cancel){background:var(--accent);border-color:var(--accent);color:#0c0a10;font-weight:600}
+.objective>button:not(:disabled):not(.drag-grip):hover,.objective .continue-campaign:not(:disabled):not(.homecoming-cancel):hover{background:var(--accent-soft)}
+.objective button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Patron picker */
+.cult-card{min-height:0;grid-template-columns:minmax(0,1fr);gap:8px}
+.game-shell .cult-card>*{grid-column:1!important}
+.cult-options{grid-column:1!important;min-width:0;display:grid!important;grid-template-columns:1fr 1fr;gap:7px!important;width:100%}
+.cult-options button{--mine:#c084fc;min-height:38px;font:500 13px 'Space Grotesk',sans-serif!important;letter-spacing:0!important;border-radius:6px;color:#e7e3ee!important;background:#17151e!important;border:1px solid var(--line)!important;border-left:4px solid var(--mine)!important;text-align:left!important;padding:6px 9px!important;cursor:pointer}
+.cult-options [data-patron=LILITH]{--mine:#f472b6}.cult-options [data-patron=CTHULHU]{--mine:#4ade80}.cult-options [data-patron=TECH]{--mine:#67e8f9}.cult-options [data-patron=HASTUR]{--mine:#facc15}.cult-options [data-patron=BROTHERHOOD]{--mine:#60a5fa}.cult-options [data-patron=NYARLATHOTEP]{--mine:#f87171}
+.cult-options button:not(:disabled):hover{border-color:var(--mine)!important}
+.cult-options button.selected{background:color-mix(in srgb,var(--mine) 24%,#15131b)!important;border-color:var(--mine)!important;color:#fff!important}
+.homecoming-button,.test-cult-button{grid-column:1!important;margin:0!important;min-height:38px;border-radius:6px;font:500 13px 'Space Grotesk',sans-serif!important;cursor:pointer}
+.homecoming-button{background:#2a1838!important;border:1px solid #8b5cb5!important;color:#f3e2ff!important}
+.homecoming-button:hover{background:#3a2150!important}
+.test-cult-button{background:#17151e;border:1px dashed #55505f;color:var(--dim)}
+.test-cult-button.selected{border-style:solid;border-color:#d4d4d8;color:#fff}
+.cult-card :is(button):disabled{cursor:not-allowed}
+.cult-card p{font-size:11px;color:var(--dim);margin:2px 20px 0 0}
+/* Nothing to pick mid-round, so the picker folds up and the side games come up beside the field. */
+.round-live .cult-card :is(.cult-options,.test-cult-button){display:none!important}
+.round-live .side-panel>:is(.pinball-card,.chester-chess-widget,.solo-pool-widget,[data-hud-anchor-placeholder=pinball],[data-hud-anchor-placeholder=chess],[data-hud-anchor-placeholder=pool]){order:1}
+.round-live .side-panel>:is(.objective,.cult-card,[data-hud-anchor-placeholder=contract],[data-hud-anchor-placeholder=patron]){order:2}
+
+/* Shop */
+.modifier-shop{border-color:var(--line)}
+.shop-boon-toolbar,.shop-offer-heading{display:flex!important;justify-content:space-between;align-items:center;margin:10px 0 6px!important;font:500 12px var(--mono)!important;letter-spacing:.08em}
+.shop-boon-toolbar span{color:#86efc0}.shop-offer-heading span{color:#fda4b8}.shop-offer-heading b{color:#fecdd8!important}
+.shop-reroll-button{width:58px!important;height:40px;font-size:18px!important}.shop-reroll-button small{font-size:10px!important;letter-spacing:0;white-space:nowrap}
+.shop-offer-grid{gap:7px!important}
+.shop-offer-grid button.shop-boon-buy,.shop-offer-grid.blight-offers button,.shop-offer-grid.heart-recovery-options button{min-height:44px;padding:8px 10px;font:500 14px 'Space Grotesk',sans-serif;letter-spacing:0;border-radius:6px;color:#f4f0fa}
+.shop-offer-grid button strong{font-size:14px!important;font-weight:600;line-height:1.2}
+.shop-offer-grid button small{font:500 11.5px var(--mono)!important;color:#d0cad9!important;white-space:nowrap}
+.shop-offer-grid button.shop-boon-buy{background:#10261f;border-color:#256b53}
+.shop-offer-grid button.shop-boon-buy small{color:#7dd3fc!important}
+.shop-offer-grid.blight-offers button{background:#29121b;border-color:#7a2a45}
+.shop-offer-grid button.shop-boon-buy:not(:disabled):hover{background:#17402f;border-color:#6ee7b7}
+.shop-offer-grid.blight-offers button:not(:disabled):hover{background:#451a2a;border-color:#fb7185}
+.shop-offer-grid .boon-freeze-button{height:44px;width:34px;font-size:18px;padding:0!important;justify-content:center!important;text-align:center!important;border-radius:6px;color:#a5b4c3}
+.shop-boon-empty{font-size:12px!important;border-radius:6px;color:var(--dim)!important}
+.modifier-shop>p{font-size:12px!important;color:var(--dim)!important;max-width:none}
+.modifier-shop>button{padding:12px!important;font-size:13px!important}
+.shop-pause-notice{font-size:13px;border-radius:8px}
+
+/* Scanner */
+.scanner{border-color:color-mix(in srgb,var(--accent) 50%,#2a2730);border-radius:8px;background:#13111af7;padding:11px 13px 20px}
+.scanner-heading{font-size:12px;color:var(--accent-soft)}.scanner-eye{color:var(--accent);font-size:15px}
+.scanner-chips{margin:9px 0 7px}
+.chip{font-size:11px;padding:6px 8px;border-radius:5px;color:var(--dim);letter-spacing:.02em}
+.chip b{font-size:13px;color:#fff;margin-left:5px;letter-spacing:0}
+.color-chip,.color-empty{font-size:11.5px;padding:4px 9px}
+.scanner-target-icon{height:92px;border-radius:6px}
+.scanner-timer{position:relative;font-size:11.5px;color:var(--dim);padding:8px 0 7px}
+.scanner-timer strong{font-size:15px;font-weight:500;color:#fff}
+.scanner-timer i{position:absolute;left:0;bottom:0;height:3px;border-radius:2px;background:var(--accent);transition:width .1s linear}
+.scanner-timer .urgent{color:#fb7185}.scanner-timer i.urgent{background:#fb7185}
+.scanner-direction{font-size:13px;border-radius:5px}
+.scanner-multi-clues,.scanner-synergy-reveals{font-size:11px}
+.scanner-synergy-reveals p,.scanner-synergy-entry{font-size:12px}
+.scanner-blights{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.scanner-blights span{font:11px/1.35 var(--mono);padding:2px 6px;border:1px solid #63283d;border-radius:4px;background:#240f18;color:#f8b9c8}
+.scanner-modifier-description strong{font-size:16px!important;color:#fff}
+.scanner-modifier-description p{font-size:14px!important;line-height:1.45!important;color:#d9d4e2!important}
+
+/* Boss */
+.boss-cycle{border-radius:6px;border-color:var(--accent);font-size:13px;padding:6px 12px 10px}.boss-cycle strong{font-size:13px;color:#fff}.boss-cycle i{background:var(--accent);height:4px}
+.boss-notice{border-radius:6px;font-size:13px}
+.boss-phase-indicator{font-size:13px;border-radius:6px;border-color:var(--accent);color:#fff}
+.hastur-flip-toggle,.minigame-ability,.minigame-ability button{font-size:12px;border-radius:6px}
+
+/* Status bar, menu, side games */
+.bottom-bar{font-size:12px;color:var(--dim);border-color:var(--line);align-items:center;padding-right:34px}
+.bottom-bar .drag-grip{align-self:center;margin-top:0!important}
+.bottom-bar b{color:#fff;font-size:14px}
+.menu-panel{border-radius:10px;padding:20px}
+.menu-panel h2{font-size:20px!important}
+.menu-panel button:not(.drag-grip){font-size:13px!important;border-radius:6px;min-height:38px}
+.menu-panel p{font-size:14px!important;line-height:1.5}.menu-panel small{font-size:12px!important}
+.hud-collision-toggle{font-size:12px;border-radius:6px}.hud-collision-toggle small{font-size:12px;color:var(--dim)}
+.homecoming-round-choice,.homecoming-phase-choice,.homecoming-round-choice select{font-size:13px}
+.chester-chess-widget,.solo-pool-widget{border-radius:8px;border-color:var(--line);width:100%;max-width:372px}
+.chester-chess-widget header,.solo-pool-widget header{font-size:12px;color:var(--accent-soft)}
+.chester-chess-widget header span,.solo-pool-widget header span{font-size:12px;color:#fff}
+.chester-chess-widget p,.solo-pool-widget p{font-size:12px!important;color:var(--dim)!important;line-height:1.45;margin-right:18px}
+.pinball-score{font-size:32px;padding:10px 0}
+.pinball-card button,.pinball-card p{font-size:11.5px}
+.pinball-machine-shop,.pinball-editor{font-size:11.5px;border-radius:8px}
+.pinball-table{width:100%}
+
+/* Title */
+.title-eye{position:absolute;inset:0;width:100%;height:100%}
+.title-screen-stack{align-self:end;gap:clamp(.8rem,2.4vh,1.6rem);padding-bottom:clamp(1rem,5vh,3.5rem)}
+.title-wordmark{margin:0;font:700 clamp(2.6rem,9vh,5.6rem)/1 Georgia,'Times New Roman',serif;letter-spacing:.05em;color:#fbf5ff;text-shadow:0 0 34px #c084fcaa,0 3px 0 #2b0b3d;transition:opacity .12s linear}
+.title-wordmark i{color:#f0abfc}
+.title-menu{gap:clamp(.35rem,1vh,.55rem)}
+.title-menu button{min-height:clamp(2.3rem,5.6vh,3.1rem);border-radius:4px;background:#110b17e6;border-color:#6f4d86}
+.title-menu button:not(:disabled):hover,.title-menu button:not(:disabled):focus-visible{background:#3a1753;border-color:#f0abfc;box-shadow:0 0 22px #c084fc66;outline:none}
+.save-flow button{border-radius:5px}
+.save-slot{border-radius:8px}.save-slot:hover{border-color:#cf9dec}
+.identity-back{border:1px solid #666;background:#111;color:#ddd;padding:.55rem 1rem;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.field-clock i,.scanner-timer i{transition:none}}
+
+/* Short windows: a lower field keeps the scanners off the targets. Blights stay listed in Vital Signs. */
+@media(min-width:761px) and (max-height:859px){.field-frame{height:clamp(320px,calc(100vh - 360px),480px)}.scanner-blights{display:none}.scanner{padding-bottom:12px}}
+/* Every scanner repeats the same Blights, so only the first lists them. */
+.scanner-stack .scanner-blights{display:none}
+.scanner-blights{max-height:70px;overflow-y:auto}
+.game-shell .side-panel>.dockable-panel{max-height:none}
+@media(max-width:760px){.side-panel{grid-template-columns:minmax(0,1fr)}.objective{grid-row:auto}.boss-cycles{padding:0 6px;bottom:44px;width:100%}.boss-cycle{font-size:11px;padding:4px 8px 8px}.topbar{gap:8px}.eyebrow{display:none}.brand-mark{flex:none}.bottom-bar span:last-of-type{display:none}}
+@media(max-width:760px){.topbar-status{display:none}}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { activateTitleAction, titleArtOpacity, titleBackgroundClickSkipsTransition, titleMenuOpacity, TITLE_MENU_ACTIONS, TITLE_MENU_ITEMS, TITLE_TRANSITION_COMPLETE_MS } from './titleScreen';
+import { TitleEye } from './TitleEye';
 import './titleScreen.css';
 
 export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => void; onOpenRandall: () => void; onSkip?: () => void }) {
@@ -35,9 +36,9 @@ export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => v
     }
   };
   return <section class="title-screen" aria-label="EyeSpiraling title screen" onClick={skipTransition}>
-    <div class="title-background-placeholder" aria-hidden="true" />
+    <TitleEye strength={titleArtOpacity(elapsed)} />
     <div class="title-screen-stack">
-      <div class="title-art-placeholder" style={{ opacity: titleArtOpacity(elapsed) }} aria-label="Title art placeholder"><span>EyeSpiraling</span><small> TITLE ART · REPLACEABLE IMAGE SLOT</small></div>
+      <h1 class="title-wordmark" style={{ opacity: titleArtOpacity(elapsed) }}>Eye<i>Spiraling</i></h1>
       <nav class="title-menu" aria-label="Main menu">{TITLE_MENU_ITEMS.map((label, index) => <button type="button" key={label} class={index === 2 ? 'title-menu-upcoming' : ''} style={{ opacity: titleMenuOpacity(elapsed, index) }} onClick={() => handle(index)} disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2} aria-disabled={index === 2 ? 'true' : undefined}>{label}</button>)}</nav>
       {exitMessage && <p class="title-exit-message" role="status">{exitMessage}</p>}
     </div>

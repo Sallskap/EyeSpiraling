@@ -56,7 +56,8 @@ export function parseSaveSlots(raw: string | null): SaveFileSlots {
         progress: {
           ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
           lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
-          runCultId: typeof progress?.runCultId === 'string' && progress.runCultId !== 'TEST'
+          // A cult is only locked in while a run is going. Older saves could lock one just by looking at cult select.
+          runCultId: progress?.runActive === false ? null : typeof progress?.runCultId === 'string' && progress.runCultId !== 'TEST'
             ? progress.runCultId
             : progress?.runActive === true && typeof progress?.lastCult === 'string' && progress.lastCult !== 'TEST' ? progress.lastCult : null,
           lastRound: Math.max(0, Number(progress?.lastRound) || 0),

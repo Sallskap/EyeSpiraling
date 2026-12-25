@@ -3,7 +3,7 @@ import type { ActiveModeComposition } from '../modifiers/ModifierRuntime';
 import { modeCompositionHas } from '../modifiers/ModifierRuntime';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 import type { RefObject } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OddOutCategories, ScannerClue } from '../mechanics/CultMechanics';
 import { assetRegistry, emojiAssetId } from '../assets/AssetRegistry';
 import { openMojiLineArtSvg } from '../assets/openmoji_variant';
@@ -221,10 +221,22 @@ export function scannerPanelGrid(count: number, viewportWidth: number, gap = 10)
   return { columns, width, slots: Array.from({ length: Math.max(0, count) }, (_, index) => ({ column: index % columns + 1, row: Math.floor(index / columns) + 1 })) };
 }
 
+/** Scanners sit in the empty strip under the field, right to left, when the window is tall enough to hold them there. */
+export function scannerSlotBelowField(index: number, field: { left: number; right: number; bottom: number }, viewportHeight: number, panelWidth: number, gap = 12): { left: number; top: number } | null {
+  const top = field.bottom + gap;
+  if (viewportHeight - top < 180) return null;
+  const left = field.right - panelWidth - index * (panelWidth + gap);
+  return left >= field.left - 4 ? { left, top } : null;
+}
+function belowField(index: number, viewportHeight: number, panelWidth: number) {
+  const rect = document.querySelector('.field-footer')?.getBoundingClientRect();
+  return rect?.width ? scannerSlotBelowField(index, { left: rect.left, right: rect.right, bottom: rect.bottom + window.scrollY }, viewportHeight, panelWidth) : null;
+}
+
 function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], ownedModifierIds = [], target, additionalTargets = [], remainingMs, status, clue, visible, comboVisualFlip = false, oddOutVisible = true, hint = '', showTaxonomy, oddOutClues, scannerMechanics = target?.scannerMechanics ?? [], showAllCategories = false, direction, directionalOnly = false, emojiOnly = false, scannerEmoji, blank = false, blights = [], temporaryBlightIds = [], maskedBadges = [], subTagScrambleStacks = 0, subTagTetherStacks = 0, forceCategoryMode = false, scannerDisabled = false, arenaBackground, monochrome = false, modifierPreview = null, emojiCatalog = [], blindspotStacks = 0, attributeLock = false, sealBreakerStacks = 0, crispTelemetry = false, scrambledFrequencies = false, scrambleEpoch = 0, hideAllScanners = false, fade = 1, flickering = false, unitIndex = 1, defaultColumns = 1, defaultPanelHeight = 420, panelKey = 'primary', style, singlePanel = false }: BottomScannerProps & { unitIndex?: number; defaultColumns?: number; defaultPanelHeight?: number; panelKey?: string; style?: Record<string, string | number>; singlePanel?: boolean }) {
   const dock = useDraggableDock(scannerPanelStorageKey(panelKey), true, {
     coordinateSpace: 'viewport',
-    defaultPosition: (width, height, panelWidth) => defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
+    defaultPosition: (width, height, panelWidth) => belowField(unitIndex - 1, height, panelWidth) ?? defaultScannerPosition(unitIndex - 1, width, height, panelWidth, defaultPanelHeight, defaultColumns),
   });
   const activeTargets = activeScannerTargets(target, additionalTargets);
   const crispEffective = crispTelemetry && !blindspotOverridesScannerProtection(blindspotStacks);
@@ -264,6 +276,12 @@ function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], owne
   const sub = !scannerVisible || effectiveMaskedBadges.includes('SUB') ? '—' : localOddOutClues || localHint ? `FIND OUTLIER · ${localOddOutClues?.sub ?? ''}` : showAllCategories || scannerClue === 'SUB' || scannerClue === 'COLOR' ? target?.emoji.subCategories.join(' · ') ?? '—' : '—';
   const colorGroups = !crispEffective && (!scannerVisible || effectiveMaskedBadges.includes('COLOR')) ? [] : localOddOutClues ? [[localOddOutClues.color]] : localHint ? [] : crispEffective || showAllCategories || scannerClue === 'COLOR' ? [target?.emoji.colorCategories ?? []] : [];
   const scrambledTags = scrambledTagOrder(`${target?.id ?? 'no-target'}:${scrambleEpoch}`);
+  // The bar measures against the longest time seen for this target.
+  const windowRef = useRef({ id: '', longest: 1 });
+  if (windowRef.current.id !== (target?.id ?? '')) windowRef.current = { id: target?.id ?? '', longest: 1 };
+  if (Number.isFinite(remainingMs)) windowRef.current.longest = Math.max(windowRef.current.longest, remainingMs);
+  const windowLeft = Math.max(0, Math.min(1, remainingMs / windowRef.current.longest));
+  const urgent = status === 'ACTIVE' && remainingMs <= 1_500;
   const timerLabel = status === 'ACTIVE' ? 'TARGET WINDOW' : status === 'READY' ? 'AWAITING RITUAL' : status === 'COMPLETE' ? 'RITUAL STABLE' : 'SIGNAL LOST';
 
   return (
@@ -284,10 +302,10 @@ function ScannerUnit({ modeComposition, bossCycleIds = [], synergyIds = [], owne
       </div>}
       {!scannerDisabled && !blank && direction && <div class="scanner-direction" aria-label={`Target is on the ${direction.toLowerCase()} side`}>{direction === 'LEFT' ? '← LEFT SIDE' : 'RIGHT SIDE →'}</div>}
       {!scannerDisabled && !blank && !directionalOnly && !emojiOnly && scannerVisible && scannerEmoji && <div class="scanner-clue-icon" style={targetStyle} aria-label={`Cluster clue: ${scannerEmoji.annotation}`}><img src={clueIcon} alt={scannerEmoji.annotation} /></div>}
-      {!scannerDisabled && <div class="scanner-timer"><span>{timerLabel}</span><strong>{status === 'ACTIVE' ? formatTargetWindow(remainingMs) : '—'}</strong></div>}
+      {!scannerDisabled && <div class="scanner-timer"><span>{timerLabel}</span><strong class={urgent ? 'urgent' : undefined}>{status === 'ACTIVE' ? formatTargetWindow(remainingMs) : '—'}</strong>{status === 'ACTIVE' && Number.isFinite(remainingMs) && <i class={urgent ? 'urgent' : undefined} style={{ width: `${windowLeft * 100}%` }} />}</div>}
       {modifierPreview && <div class="scanner-modifier-description" role="status" aria-live="polite"><strong>{modifierPreview.name}</strong><p>{modifierPreview.description}</p>{modifierPreview.componentSynergies?.map((entry, index) => <p class="scanner-synergy-entry" key={`component-synergy-${index}`}>{entry}</p>)}</div>}
       {unitIndex === 1 && <details class="scanner-synergy-reveals"><summary>SYNERGY COMPONENTS</summary><div>{formatAllSynergies(ownedModifierIds).map((entry, index) => <p key={`synergy-${index}`}>{entry}</p>)}</div></details>}
-      {!scannerDisabled && blights.length > 0 && <div class="scanner-blights" aria-label="Active Blights">{formatBlights(blights, temporaryBlightIds)}</div>}
+      {!scannerDisabled && blights.length > 0 && <div class="scanner-blights" aria-label="Active Blights">{formatBlights(blights, temporaryBlightIds).split(', ').map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div>}
     </aside>
   );
 }

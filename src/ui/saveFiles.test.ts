@@ -117,4 +117,9 @@ describe('three-slot save files and one-time identity prompt', () => {
     expect(app).toContain('progress.shopSoulsSnapshot');
     expect(app).toContain('shopSoulsSnapshot: shopSoulsSnapshotRef.current');
   });
+  it('does not lock a cult on a save that has no run going', () => {
+    let slots = createSaveFile(emptySaveSlots(), 1, 'just-looked').slots;
+    slots = updateSaveFile(slots, 'just-looked', { progress: { runActive: false, runCultId: 'LILITH', lastCult: 'LILITH' } });
+    expect(parseSaveSlots(JSON.stringify(slots))[0]!.progress.runCultId).toBeNull();
+  });
 });

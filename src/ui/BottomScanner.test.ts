@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
+import { scannerSlotBelowField, activeScannerTargets, applySubTagTether, attributeLockAppliesToScanner, blindspotForcesCategoryMode, blindspotOverridesScannerProtection, CATEGORY_MODE_BLIGHT_IDS, effectiveSubTagScrambleStacks, formatTargetWindow, modifierPreviewState, resolveBlindspotClues, resolveBlindspotMaskedBadges, scrambledTagOrder, scannerBlightsForceCategoryMode, scannerInventoryForcesCategoryMode, scannerCardBounds, scannerIsModifierInspection, scannerPanelGrid, scannerPanelStorageKey, SCANNER_INSPECTION_Z_INDEX, SCANNER_Z_INDEX } from './BottomScanner';
 import type { FieldEntity } from '../core/RoundEngine';
 import type { EmojiEntity } from '../data/emoji_taxonomy';
 
@@ -160,5 +160,12 @@ describe('BottomScanner modifier hover preview', () => {
   it('changes randomized scanner category positions on each scramble interval', () => {
     expect(new Set(scrambledTagOrder('target:0'))).toEqual(new Set(['MAIN', 'SUB', 'COLOR']));
     expect(scrambledTagOrder('target:0')).not.toEqual(scrambledTagOrder('target:1'));
+  });
+  it('keeps scanners in the strip under the field, right to left, and gives up when they do not fit', () => {
+    const field = { left: 44, right: 1_118, bottom: 620 };
+    expect(scannerSlotBelowField(0, field, 950, 260)).toEqual({ left: 858, top: 632 });
+    expect(scannerSlotBelowField(3, field, 950, 260)).toEqual({ left: 42, top: 632 });
+    expect(scannerSlotBelowField(4, field, 950, 260)).toBeNull();
+    expect(scannerSlotBelowField(0, field, 700, 260)).toBeNull();
   });
 });
