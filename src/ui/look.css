@@ -254,3 +254,6 @@
 @media(max-width:900px){.practice-body{grid-template-columns:1fr}.practice .practice-field{height:52vh}.codex-body{grid-template-columns:1fr;overflow:auto}.codex-lists{overflow:visible}}
 @media(max-width:560px){.practice{padding:12px}.codex-lists{grid-template-columns:1fr}}
 .practice .scanner-stack>.scanner{margin-top:8px!important}.practice .scanner-target-icon{height:58px;margin:4px 0}.practice .scanner-target-icon img{width:50px;height:50px}
+/* A description kept on the scanner */
+.inventory-modifiers button{cursor:pointer}.inventory-modifiers button[aria-pressed=true]{outline:2px solid var(--accent-soft,#e9d5ff);outline-offset:1px}.pinball-part-row-name{cursor:pointer}
+.scanner-modifier-description{position:relative}.scanner-modifier-description .scanner-unpin{float:right;margin:0 0 4px 8px;width:30px;height:30px;border:1px solid #4a4356;border-radius:6px;background:#211d2a;color:#fff;font-size:18px;line-height:1;cursor:pointer}.scanner-unpin:hover{border-color:var(--accent-soft,#e9d5ff)}

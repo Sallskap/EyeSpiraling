@@ -54,8 +54,8 @@ export function DailyPanel({ daily, record, onStart, onClose }: { daily: DailyRu
   </section></div>;
 }
 /** What this round adds, where the shop would be. */
-export function DailyBrief({ daily, round, onPreview, onBegin }: { daily: DailyRun; round: number; onPreview: (item: IModifierDefinition | null) => void; onBegin: () => void }) {
+export function DailyBrief({ daily, round, onPreview, onPin, onBegin }: { daily: DailyRun; round: number; onPreview: (item: IModifierDefinition | null) => void; /** Keep it on the scanner. */ onPin: () => void; onBegin: () => void }) {
   const now = daily.rounds[round - 1] ?? { boons: [], blights: [] };
-  const row = (title: string, ids: readonly string[]) => <><span>{title}</span>{ids.map((id, index) => { const item = find(id); return item && <button type="button" key={`${id}-${index}`} class="daily-item" onMouseEnter={() => onPreview(item)} onMouseLeave={() => onPreview(null)} onFocus={() => onPreview(item)} onBlur={() => onPreview(null)}><strong>{item.name}</strong><small>{item.tier}. {item.description}</small></button>; })}</>;
+  const row = (title: string, ids: readonly string[]) => <><span>{title}</span>{ids.map((id, index) => { const item = find(id); return item && <button type="button" key={`${id}-${index}`} class="daily-item" onMouseEnter={() => onPreview(item)} onMouseLeave={() => onPreview(null)} onFocus={() => onPreview(item)} onBlur={() => onPreview(null)} onClick={onPin}><strong>{item.name}</strong><small>{item.tier}. {item.description}</small></button>; })}</>;
   return <div class="daily-brief" aria-label="Today's Boons and Blights">{row('NEW BOONS', now.boons)}{row('NEW BLIGHTS', now.blights)}<button class="continue-campaign" type="button" onClick={onBegin}>{round >= DAILY_BOONS.length ? 'FACE THE BOSS' : `BEGIN ROUND ${round}`} <span>→</span></button></div>;
 }

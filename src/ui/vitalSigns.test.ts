@@ -42,3 +42,15 @@ describe('Vital Signs modifier hover previews', () => {
     expect(formatModifiers(stacks(5))).toBe('[🏯 Backline Reinforcements x5]');
   });
 });
+
+describe('a clicked description', () => {
+  it('is kept on the scanner from every Vital Signs list, the parts list and the daily brief, but not from shop offers', () => {
+    const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8').split('\n');
+    const lists = source.filter(line => line.includes('class="inventory-modifiers') && line.includes('onMouseEnter'));
+    expect(lists).toHaveLength(4);
+    for (const line of lists) expect(line).toContain('onClick={togglePin}');
+    expect(source.filter(line => line.includes('pinball-part-row-name') && line.includes('onClick={togglePin}'))).toHaveLength(1);
+    expect(source.some(line => line.includes('<DailyBrief') && line.includes('onPin={togglePin}'))).toBe(true);
+    for (const line of source.filter(line => line.includes('previewModifier(offer.boon)'))) expect(line).not.toContain('togglePin');
+  });
+});
