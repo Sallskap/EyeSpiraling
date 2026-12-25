@@ -644,4 +644,11 @@ describe('a long Brotherhood run', () => {
       }
     }
   });
+  it('frees a run that was saved while it was stuck', () => {
+    const stuck = new PinballBoard();
+    for (let hex = 0; hex < 12; hex += 1) stuck.addPart('DRAIN');
+    const board = new PinballBoard(); board.restore(JSON.parse(JSON.stringify(stuck.serialize())));
+    for (const part of [...board.inventory]) for (const point of board.attachmentPoints) if (board.place(part.id, 1, point.x, point.y)) break;
+    expect(board.canContinue).toBe(true);
+  });
 });

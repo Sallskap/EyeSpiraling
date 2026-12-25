@@ -193,6 +193,7 @@ export class PinballBoard {
     this.nextId = Math.max(1, ...ids) + 1;
     const pointIds = [...this.attachmentPointsByFloor[1], ...this.attachmentPointsByFloor[2], ...this.removedAttachmentPointsByFloor[1], ...this.removedAttachmentPointsByFloor[2]].map(point => point.id);
     this.nextPointId = Math.max(11, ...pointIds) + 1;
+    this.makeRoomForHexes(); // A run saved while it was short of sockets can carry on.
   }
   getAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.attachmentPointsByFloor[floor]; }
   getRemovedAttachmentPoints(floor: 1 | 2 = 1): PinballAttachmentPoint[] { return this.removedAttachmentPointsByFloor[floor]; }
@@ -275,7 +276,7 @@ export class PinballBoard {
   }
   /** Every Hex has to go somewhere. When the board runs out of open sockets, it grows the ones it is short of. */
   makeRoomForHexes(random: () => number = Math.random): void {
-    const open = () => this.attachmentPoints.filter(point => !this.floors[1].some(part => part.placed && part.attachmentPointId === point.id)).length;
+    const open = () => this.attachmentPoints.filter(point => !this.floors[1].some(part => part.placed && part.attachmentPointId === point.id)).length + this.removedAttachmentPoints.length; // Sockets taken off the board can go back on.
     while (open() < this.blightsRemaining && this.addSocket(random));
   }
   /** One more socket, somewhere with room around it. */
