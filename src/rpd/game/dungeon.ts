@@ -48,7 +48,7 @@ const shuffle = <T>(rng: ISeededRng, list: T[]): T[] => { for (let i = list.leng
 /** Every map has one of each of these; the rest are drawn by weight. */
 const SURE: RoomKind[] = ['shop', 'forge', 'alchemy', 'campfire', 'treasure', 'event'];
 const DRAW: [RoomKind, number][] = [['objective', 44], ['trial', 8], ['gauntlet', 8], ['trap', 9], ['event', 9], ['campfire', 6], ['treasure', 5], ['game', 6], ['shop', 5]];
-const SPECIAL: Record<number, RoomKind[] | undefined> = { 4: ['drift', 'split', 'overload'], 5: ['relay', 'chase', 'split', 'overload'] };
+const SPECIAL: Record<number, RoomKind[] | undefined> = { 4: ['drift', 'split', 'overload'], 5: ['relay', 'chase', 'split', 'overload'], 6: ['overload', 'relay', 'chase'] };
 function dealKinds(rng: ISeededRng, n: number): RoomKind[] {
   const total = DRAW.reduce((s, d) => s + d[1], 0), list: RoomKind[] = [...SURE];
   // At least a third of a map is plain fights.

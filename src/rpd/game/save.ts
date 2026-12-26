@@ -2,7 +2,7 @@
  *  once and referred to by number. Behaviour is never written: what a room does is rebuilt from what the room is. */
 import { SeededRng } from '../../core/Rng';
 import { PinballBoard } from '../../mechanics/PinballBoard';
-import { BOSSES, ENEMIES, W2_BOSSES, W2_ENEMIES, W3_BOSSES, W3_ENEMIES, W4_BOSSES, W4_ENEMIES, W5_BOSSES, W5_ENEMIES } from './data';
+import { BOSSES, ENEMIES, W2_BOSSES, W2_ENEMIES, W3_BOSSES, W3_ENEMIES, W4_BOSSES, W4_ENEMIES, W5_BOSSES, W5_ENEMIES, W6_BOSSES, W6_ENEMIES } from './data';
 import { CHARMS, HEXES } from './parts';
 import type { Game } from './core';
 
@@ -10,7 +10,7 @@ import type { Game } from './core';
 let shelf: { byKey: Map<string, object>; byThing: Map<object, string> } | undefined;
 function catalogue() {
   if (shelf) return shelf;
-  const byKey = new Map<string, object>([...[...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES, ...W4_ENEMIES, ...W4_BOSSES, ...W5_ENEMIES, ...W5_BOSSES].map(f => [`foe:${f.name}`, f] as const), ...[...CHARMS, ...HEXES].map(p => [`part:${p.key}`, p] as const)]);
+  const byKey = new Map<string, object>([...[...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES, ...W4_ENEMIES, ...W4_BOSSES, ...W5_ENEMIES, ...W5_BOSSES, ...W6_ENEMIES, ...W6_BOSSES].map(f => [`foe:${f.name}`, f] as const), ...[...CHARMS, ...HEXES].map(p => [`part:${p.key}`, p] as const)]);
   return shelf = { byKey, byThing: new Map([...byKey].map(([k, v]) => [v, k])) };
 }
 type Cell = number | string | boolean | null | { r: number } | { x: string };

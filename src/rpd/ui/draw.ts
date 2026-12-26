@@ -12,7 +12,7 @@ import { doorAt, doorState, exitAt } from '../game/rooms';
 import { dropInfo } from '../game/drops';
 import { LANE_Y } from '../game/pachinko';
 import { LEFT, RIGHT } from '../game/data';
-import { CORNERS, confine, entry, rebound } from '../game/shape';
+import { CORNERS, confine, entry, isTall, rebound } from '../game/shape';
 import { flowMarks } from '../game/gravity';
 import { POCKETS } from '../game/gamerooms';
 import { priceTag } from '../game/npcs';
@@ -36,13 +36,17 @@ const ZONE_FILL: Record<ZoneKind, string> = { slow: '#8fa0b855', chill: '#6fc8ff
 const ZONE_RIM: Partial<Record<ZoneKind, string>> = { burn: '#ff6b5e', static: '#ff9d8a', slow: '#8fb4cc', chill: '#7ee0ff', void: '#8f6be0', gravity: '#8f6be0', ink: '#6b4bb0', haste: '#7ee07e', flip: '#e0d2ff', tilt: '#7ee0c8', acid: '#c5dc52', mist: '#8aa83a', pocket: '#4fa3ff', knot: '#b07bff', bloom: '#b07bff' };
 /** Felt, the shade under the rails, floor marks, rail and rail highlight. One set per world, plus boss rooms and safe rooms. */
 interface Felt { felt: string; shade: string; mark: string; rail: string; lit: string }
-const FELT: Record<'1' | '2' | '3' | '4' | '5' | 'boss' | 'safe', Felt> = {
+const FELT: Record<'1' | '2' | '3' | '4' | '5' | '6' | 'boss' | 'safe', Felt> = {
   1: { felt: '#14222d', shade: '#0d161e', mark: '#1a212c', rail: '#927346', lit: '#eed29b' }, 2: { felt: '#1f1833', shade: '#140f22', mark: '#221846', rail: '#6b4bb0', lit: '#b9a8ff' }, 3: { felt: '#11282c', shade: '#0a1a1d', mark: '#0f3b40', rail: '#1f6d6b', lit: '#7ee0c8' },
   4: { felt: '#1d1a33', shade: '#12101f', mark: '#272247', rail: '#3f6fa8', lit: '#a9d8f5' },
   5: { felt: '#112a24', shade: '#0a1b17', mark: '#183a31', rail: '#a8683f', lit: '#ffc58a' },
+  6: { felt: '#1b2230', shade: '#11161f', mark: '#26303f', rail: '#8a7f9c', lit: '#efe6ff' },
   boss: { felt: '#2c151b', shade: '#1c0c11', mark: '#3a1216', rail: '#a32d32', lit: '#ff9d8a' }, safe: { felt: '#1f2618', shade: '#13180e', mark: '#17331f', rail: '#927346', lit: '#ffe08a' },
 };
-const feltOf = (g: Game): Felt => FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3' | '4' | '5'];
+/** Upstairs is the same house in a warmer light. */
+const UPSTAIRS: Felt = { felt: '#2c2517', shade: '#1b160d', mark: '#3b3220', rail: '#a8885a', lit: '#ffe9b8' };
+const GAP_TONES = ['#5eead4', '#f0abfc'];
+const feltOf = (g: Game): Felt => g.floor ? UPSTAIRS : FELT[g.here?.kind === 'boss' ? 'boss' : g.here && KIND[g.here.kind].safe ? 'safe' : String(g.world) as '1' | '2' | '3' | '4' | '5' | '6'];
 const TETHER: Record<TetherKind, string> = { shock: '#7ee0ff', ink: '#5b3fa0', repair: '#7ee07e', frost: '#cfeeff', mirror: '#e0b0ff', leech: '#c04a8a', web: '#5c6b7e', aim: '#ffb04a', leash: '#ff9d4a' };
 
 export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<string, HTMLImageElement>): void {
@@ -107,6 +111,18 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   for (const run of runs) for (let k = 1; k < run.length; k++) { const a = run[k - 1], z = run[k]; line(a.x, a.y, z.x, z.y, felt.rail, 3.6); }
   for (const run of runs) for (let k = 1; k < run.length; k++) { const a = run[k - 1], z = run[k]; line(a.x, a.y - .004, z.x, z.y - .004, felt.lit, 1); }
   for (const p of runs.flat()) { disc(p.x, p.y, .017, '#0a0e15'); disc(p.x, p.y, .013, felt.rail); disc(p.x - .003, p.y - .003, .006, felt.lit); }
+  // Missing walls. Each set has its own colour; a ring of three is numbered in the order it runs.
+  for (const loop of g.links ?? []) loop.gaps.forEach((e, i) => {
+    const shut = (loop.shut ?? 0) > g.time, tone = GAP_TONES[loop.tone % 2], len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), ux = (e.b.x - e.a.x) / len, uy = (e.b.y - e.a.y) / len, t = g.time + g.charge;
+    line(e.a.x, e.a.y, e.b.x, e.b.y, shut ? '#4a3a2a' : '#05060a', 9);
+    if (shut) { for (let s = .05; s < len; s += .09) { const x = e.a.x + ux * s, y = e.a.y + uy * s; line(x - e.nx * .02 - ux * .02, y - e.ny * .02 - uy * .02, x + e.nx * .02 + ux * .02, y + e.ny * .02 + uy * .02, '#a98352', 3); } }
+    else {
+      ctx.setLineDash([5, 4]); line(e.a.x - e.nx * .018, e.a.y - e.ny * .018, e.b.x - e.nx * .018, e.b.y - e.ny * .018, tone, 1.5); ctx.setLineDash([]);
+      for (let s = .05 + (t * .05) % .1; s < len - .02; s += .1) { const slide = (t * .7 + s * 3) % 1, x = e.a.x + ux * s + e.nx * (.05 - slide * .06), y = e.a.y + uy * s + e.ny * (.05 - slide * .06); disc(x, y, .007 * (1 - Math.abs(slide - .5)), tone); }
+    }
+    for (const p of [e.a, e.b]) { disc(p.x, p.y, .02, '#0a0e15'); disc(p.x, p.y, .014, tone); }
+    if (loop.gaps.length > 2) { const x = e.a.x + ux * len * .2 + e.nx * .055, y = e.a.y + uy * len * .2 + e.ny * .055; disc(x, y, .024, '#0a0e15'); text(String(i + 1), x, y + .002, tone, 7); }
+  });
   // Exit holes in the middle of three walls: open, locked, or a wall that sounds hollow.
   for (const dir of DIRS) {
     const state = doorState(g, dir), p = doorAt(g, dir);
@@ -131,6 +147,13 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
     if (isPermanent(s)) disc(o.x, o.y, build || g.character === 'randall' ? .019 : .014, felt.shade);
     if (isPermanent(s)) disc(o.x, o.y, build || g.character === 'randall' ? .014 : .009, build || g.character === 'randall' ? '#6b7f9a' : '#3a4654');
     else { const mount = g.mounts.has(s.id); ctx.save(); ctx.translate(o.x * S, o.y * S); if (mount) ctx.rotate(Math.PI / 4); ctx.fillStyle = mount ? '#f472b6' : '#5fc9b0'; ctx.fillRect(-2.6, -2.6, 5.2, 5.2); ctx.restore(); }
+  }
+
+  // The other floor, faintly: its outline, and whoever is waiting on it.
+  if (g.loft && !scrolls(g)) {
+    const o = g.loft, shape = isTall(o.shape) ? [] : CORNERS[o.shape].length ? CORNERS[o.shape] : [{ x: wall, y: G.lowerWallY }, { x: wall, y: G.topWall }, { x: east, y: G.topWall }, { x: east, y: G.lowerWallY }];
+    ctx.globalAlpha = .22; ctx.setLineDash([3, 4]); for (let k = 1; k < shape.length; k++) line(shape[k - 1].x, shape[k - 1].y, shape[k].x, shape[k].y, g.floor ? '#8a7f9c' : '#ffe9b8', 1.5); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (!isTall(o.shape)) for (const f of o.foes) icon(f.icon ?? f.def.icon, f.x, f.y, f.boss ? .13 : .07, .2);
   }
 
   // Nothing on the floor spills past the rails.
@@ -332,7 +355,9 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
       if (!marked && up(g, 'protractor') && g.parts.some(p => p.spec.family === 'charm' && Math.hypot(spotOf(p).x - x, spotOf(p).y - y) < .05)) { marked = true; circle(x, y, .045, '#ffe08a', 1.5); }
     }
   }
+  if (g.landing) { const b = ball(g), beat = .05 + Math.sin(performance.now() / 160) * .008; circle(b.x, b.y, beat, '#0a0e15', 4); circle(b.x, b.y, beat, '#5eead4', 2); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(b.x + dx * .065, b.y + dy * .065, b.x + dx * .095, b.y + dy * .095, '#5eead4', 2); }
   ctx.translate(0, cam * S);
+  if (g.loft) { text(g.floor ? 'Second floor' : 'Ground floor', 1.235, .955, felt.lit, 6); const n = g.loft.foes.length + g.loft.targets.length; if (n) text(`${n} ${g.floor ? 'below' : 'upstairs'}`, 1.235, .995, '#ffe08a', 6); }
   if (scrolls(g)) { if (!bossFoes.length) { ctx.fillStyle = '#080b10'; ctx.fillRect(0, 0, W, 4); } strip(ctx, g, cam); }
   if (g.phase === 'fight' && mod(g, 'mirror') && !g.ready) { const up = Math.floor(g.time / 10) % 2; disc(.2, .13, .032, '#d8dfe8'); icon('2B06', .2, .13, .06, .8, up ? 0 : Math.PI); text(String(Math.ceil(10 - g.time % 10)), .245, .13, '#eed29b', 7); }
 

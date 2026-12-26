@@ -1,4 +1,5 @@
 /** Shared run state and helpers. Positions use table units: X runs 0..1.5 (shared x * 1.5), y 0..1. */
+import type { Loft, Loop, Shift } from './fold';
 import type { PinballWidget } from '../../minigames/PinballWidget';
 import type { PinballAttachmentPoint } from '../../mechanics/PinballBoard';
 import type { ISeededRng } from '../../core/Rng';
@@ -99,6 +100,8 @@ export interface Game {
   chess?: { piece: ChessPiece; moves: Point[]; path: Point[] };
   cue?: { angle: number; power: number; from?: Point };
   ballState: Record<string, number>; healedRoom: boolean;
+  /** World 6: missing walls that open onto each other, the floor you are not on, which floor you are on (1 is upstairs), a move between them, and whether you are choosing where to land. */
+  links?: Loop[]; loft?: Loft; floor: number; shift?: Shift; landing: boolean;
   pointer: Point; clock: number; invulnerable: number; still: { x: number; y: number; t: number }; message: string;
 }
 

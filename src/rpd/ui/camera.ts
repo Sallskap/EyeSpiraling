@@ -1,4 +1,4 @@
-/** Where the board is scrolled to. Only World 5's courses are taller than the screen, and there the view follows the ball. */
+/** Where the board is scrolled to. Only the long courses of Worlds 5 and 6 are taller than the screen, and there the view follows the ball. */
 import { ball, clamp, live, type Game } from '../game/core';
 import { decksOf, isTall, topOf } from '../game/shape';
 

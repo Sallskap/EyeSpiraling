@@ -9,7 +9,7 @@ import { DOORS, TALL, bendsOf, decksOf, entry, inside, isTall, type Door, type S
 import { boostRails, buildStations, deckAir, fitRoom, gatesLit, layGates, liftsOf, startWave } from './course';
 import { DIRS, KIND, WAYS, addSideRoom, deal, makeDungeon, nodeOf, openFacing, opposite, wayOf, type Dir, type Dungeon, type Node, type Plan, type Size, type Way } from './dungeon';
 import { agePotions, addBundle, cashOut, curseCount, luck, mod, randomBundle, rollPaths, soulScale, spiritsFor, type Bundle, type Path } from './mods';
-import { CHARMS, seedParts, syncParts } from './parts';
+import { CHARMS, addPart, fits, partSpec, removePart, seedParts, syncParts } from './parts';
 import { GEAR_SLOTS, furnish, type Dialog } from './npcs';
 import { corrupt, lightNodes, relic, rocking, split, spread, switches, updateCaches, updateOverload, updateRelic } from './goals';
 import { giveBack } from './altars';
@@ -20,6 +20,7 @@ import { skill } from './skills';
 import { give, itemSouls, lootInfo, pas, randomLoot, ranks, roomStart, roomWon, stash, up, type Loot } from './items';
 import { phasing } from './balls';
 import { randomAir } from './moves';
+import { addLoft, crowd, foldAway, linkWalls, onOtherFloor, swapFloors } from './fold';
 import { rackPool, setupChess } from './gamerooms';
 
 export const isBoss = (g: Game) => g.here.kind === 'boss';
@@ -51,12 +52,33 @@ export function layoutSockets(g: Game, n: number): void {
   g.table.board.attachmentPoints.splice(0, 99, ...spots.map((p, i) => ({ id: 1000 + i, x: p.x / 1.5, y: p.y, label: String(i + 1), icon: '', color: '#6b7f9a' })));
 }
 /** Sockets per room and the share of them that hold a Hex. */
-export const SOCKETS = { 1: { count: [8, 10], hexes: [.2, .4] }, 2: { count: [10, 15], hexes: [.3, .5] }, 3: { count: [11, 16], hexes: [.4, .6] }, 4: { count: [12, 17], hexes: [.4, .6] }, 5: { count: [18, 24], hexes: [.35, .5] } } as const;
+export const SOCKETS = { 1: { count: [8, 10], hexes: [.2, .4] }, 2: { count: [10, 15], hexes: [.3, .5] }, 3: { count: [11, 16], hexes: [.4, .6] }, 4: { count: [12, 17], hexes: [.4, .6] }, 5: { count: [18, 24], hexes: [.35, .5] }, 6: { count: [12, 18], hexes: [.35, .55] } } as const;
 /** How many sockets a World 3 outline has room for. */
 const ROOMY = { square: SOCKETS[3].count, triangle: [9, 12], pentagon: [12, 18], star: [9, 13], heart: [12, 17], circle: [11, 16], ell: [9, 13], elr: [9, 13], ess: [18, 23], zee: [18, 23], coil: [23, 29], loc: [23, 29], fork: [17, 22] } as const;
 const WARPED = ['star', 'heart', 'circle', 'ell', 'elr'] as const;
 /** World 3 fights are held on three kinds of board. Everywhere else is a standard one. */
-const rollShape = (g: Game, node: Node, fighting: boolean): Shape => { if (g.world < 3 || !fighting || node.kind === 'game') return 'square'; if (g.world === 5) { if (node.kind === 'split') return 'fork'; /* A visiting boss brings a room it knows. */ if (node.kind !== 'boss' || worldOf(bossesOf(5)[g.bossOrder[g.level - 1]]) === 5) return TALL[Math.floor(g.rng.next() * TALL.length)]; return WARPED[Math.floor(g.rng.next() * WARPED.length)]; } if (g.world === 4) return node.kind === 'split' ? (['heart', 'star'] as const)[node.variant % 2] : WARPED[Math.floor(g.rng.next() * WARPED.length)]; const r = g.rng.next(); return r < .3 ? 'triangle' : r < .7 ? 'pentagon' : 'square'; };
+const rollShape = (g: Game, node: Node, fighting: boolean): Shape => { if (g.world < 3 || !fighting || node.kind === 'game') return 'square'; if (g.world === 6) return foldedShape(g, node); if (g.world === 5) { if (node.kind === 'split') return 'fork'; /* A visiting boss brings a room it knows. */ if (node.kind !== 'boss' || worldOf(bossesOf(5)[g.bossOrder[g.level - 1]]) === 5) return TALL[Math.floor(g.rng.next() * TALL.length)]; return WARPED[Math.floor(g.rng.next() * WARPED.length)]; } if (g.world === 4) return node.kind === 'split' ? (['heart', 'star'] as const)[node.variant % 2] : WARPED[Math.floor(g.rng.next() * WARPED.length)]; const r = g.rng.next(); return r < .3 ? 'triangle' : r < .7 ? 'pentagon' : 'square'; };
+/** World 6 borrows every outline there has been. Races still need a course to run on, and a visiting boss brings a room it knows. */
+function foldedShape(g: Game, node: Node): Shape {
+  const from = <T>(list: readonly T[]) => list[Math.floor(g.rng.next() * list.length)], visitor = node.kind === 'boss' ? worldOf(bossesOf(6)[g.bossOrder[g.level - 1]]) : 6;
+  if (visitor === 5 || ['relay', 'chase'].includes(node.kind) || visitor === 6 && node.kind === 'objective' && g.rng.next() < .2) return from(TALL);
+  return from(HALLS);
+}
+/** Not the circle: it has no straight wall to take away. */
+const HALLS = ['square', 'square', 'pentagon', 'star', 'heart', 'ell', 'elr'] as const;
+/** World 6 rooms have a second floor, walls that open onto each other, or both. Returns the parts the ground floor needs for it. */
+function foldRoom(g: Game, node: Node, hexes: number): void {
+  const double = !isTall(g.shape) && (node.kind === 'boss' ? worldOf(bossesOf(6)[g.bossOrder[g.level - 1]]) === 6 : g.rng.next() < .7);
+  if (!double || g.rng.next() < .5) linkWalls(g);
+  if (!double) return;
+  addLoft(g, HALLS[Math.floor(g.rng.next() * HALLS.length)], () => {
+    layoutSockets(g, int(g, ROOMY[g.shape][0], ROOMY[g.shape][1]));
+    seedParts(g, 3, Math.max(1, Math.round(hexes * .6)), ['ladder']);
+    // Nothing up here costs a Heart: falling only takes you down.
+    for (const p of g.parts.filter(o => o.spec.key === 'drain')) removePart(g, p);
+    if (g.rng.next() < .5) linkWalls(g);
+  });
+}
 function newBoard(g: Game, node: Node, fighting: boolean): void {
   const board = new PinballBoard();
   board.floors[1].splice(0);
@@ -75,12 +97,25 @@ function newBoard(g: Game, node: Node, fighting: boolean): void {
   const hexes = fighting && node.kind !== 'game' ? Math.max(0, wanted + (g.next.peek ? 1 : 0) + (g.next.hexes ?? 0) + (g.vows.empty ? 1 : 0)) : 0;
   const charms = node.kind === 'game' ? 0 : fighting ? isTall(g.shape) ? 6 : 3 : node.kind === 'calm' ? 1 : 0;
   seedParts(g, charms, hexes, node.kind === 'calm' ? ['speed', 'pad', ...(g.rng.next() < .35 ? ['well'] : [])] : []);
+  if (g.world === 6 && fighting && node.kind !== 'game') { foldRoom(g, node, hexes); if (g.loft) waysUp(g); }
   // Run rules: five Charms and five sockets a room to build with.
   g.supply = { socket: 5 };
   const pool = CHARMS.filter(c => c.key !== 'circuit');
   const bare = fighting && !!g.vows.empty;
   if (bare) g.vows.empty--;
   for (let i = bare ? 0 : 5 + skill(g, 'hand') + (fighting ? g.next.charms ?? 0 : 0); i > 0; i--) { const key = pool[Math.floor(g.rng.next() * pool.length)].key; g.supply[key] = (g.supply[key] ?? 0) + 1; }
+}
+
+/** There is always a ladder on the ground floor, and usually a lift nobody asked for. */
+function waysUp(g: Game): void {
+  for (const key of g.rng.next() < .6 ? ['ladder', 'lift'] : ['ladder']) {
+    if (g.parts.some(p => p.spec.key === key)) continue;
+    const spec = partSpec(key), open = () => g.table.board.attachmentPoints.filter(s => s.y > .2 && s.y < .55 && fits(g, spec, s));
+    // A full board makes room for it.
+    if (!open().length) { const spare = g.parts.find(p => p.spec.span === 1 && p.spec.key !== 'ladder' && p.socks[0].y > .2 && p.socks[0].y < .55) ?? g.parts[0]; if (spare) removePart(g, spare); }
+    const free = open();
+    if (free.length) addPart(g, key, [free[Math.floor(g.rng.next() * free.length)]], false);
+  }
 }
 
 /* ------------------------------------------------------------ Levels */
@@ -103,10 +138,11 @@ export function enterRoom(g: Game, room: number): void {
   enterNode(g, node.id, 'kill');
 }
 
-const FREEZE = ['time', 'foes', 'bullets', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'goal', 'waves', 'trial', 'clockLeft', 'failed', 'targets', 'sections', 'relic', 'caches', 'gates', 'wave', 'relay', 'respawn', 'billiards', 'score', 'pickups'] as const;
+const FREEZE = ['time', 'foes', 'bullets', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'goal', 'waves', 'trial', 'clockLeft', 'failed', 'targets', 'sections', 'relic', 'caches', 'gates', 'wave', 'relay', 'respawn', 'billiards', 'score', 'pickups', 'links', 'loft'] as const;
 function leave(g: Game): void {
   const node = g.here;
   if (!node) return;
+  if (g.floor) swapFloors(g);
   // Parts, sockets and shop stock stay the way you left them.
   node.saved = { shape: g.shape, board: g.table.board, parts: g.parts, mounts: g.mounts, wares: g.wares, npcs: g.npcs, supply: {} };
   if (g.phase === 'fight' && g.goal) node.frozen = Object.fromEntries(FREEZE.map(k => [k, g[k]]));
@@ -147,7 +183,7 @@ export function enterNode(g: Game, id: number, force?: GoalKind, facing?: Way): 
   if (g.buff.warm) g.shield = 1;
   if (fighting && g.buff.frostbite) { g.ballStatus.frostbitten = 8; delete g.buff.frostbite; }
   if (g.buff.gift) { const l = randomLoot(g, 3); if (!give(g, l)) g.message = `Waiting for you: ${lootInfo(l).name}`; }
-  if (first && fighting && !g.message) g.message = node.kind === 'boss' ? '' : g.goal!.text;
+  if (first && fighting && !g.message) g.message = node.kind === 'boss' ? '' : [g.goal!.text, ...(g.loft ? ['There is a second floor: take the ladder'] : g.links ? ['Some walls are missing, and lead to each other'] : [])].join('. ');
 }
 /** The way you leave becomes up. Leaving a side room puts you back where you stood, with it behind you. */
 function walk(g: Game, dir: Dir, to: number): void { const from = g.here.from; enterNode(g, to, undefined, from ? opposite(from) : wayOf(g.facing, dir)); }
@@ -206,12 +242,14 @@ function setGoal(g: Game, node: Node, force?: GoalKind): void {
   const L = g.level, wave = Math.min(7, 2 + Math.floor((L - 1) / 2) + (g.world - 1) * 2 + (g.depth > 2 ? 1 : 0));
   g.waves = 0;
   const crowd = decksOf(g.shape)[Math.max(0, decksOf(g.shape).length - 2)];
-  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; const f = summon(g, boss, .75, isTall(g.shape) ? crowd.y - .02 : .26, true); if (g.vows.toast) f.hp = Math.ceil(f.hp * .85); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
+  if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; const f = summon(g, boss, .75, isTall(g.shape) ? crowd.y - .02 : .26, true); if (g.vows.toast) f.hp = Math.ceil(f.hp * .85); if (g.loft) onOtherFloor(g, () => fillFloor(g, 2)); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
   if (node.kind === 'game') { if (node.variant % 2) setupChess(g); else rackPool(g); return; }
-  if (g.world >= 5 && !force && ['objective', 'relay', 'chase'].includes(node.kind)) { doubleGoal(g, node, wave); return; }
-  const kind = force ?? (node.kind === 'trap' ? (g.rng.next() < .5 ? 'targets' : 'survive') : node.kind === 'gauntlet' || node.kind === 'trial' ? 'kill' : node.kind === 'drift' ? (node.variant % 2 ? 'switches' : 'kill') : node.kind === 'split' || node.kind === 'overload' ? 'kill' : g.world >= 4 && g.rng.next() < .55 ? (['switches', 'relic', 'link', 'purge'] as const)[Math.floor(g.rng.next() * 4)] : (['kill', 'kill', 'kill', 'kill', 'score', 'score', 'targets', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 9)]);
-  begin(g, kind, wave);
-  if (node.kind === 'gauntlet') { g.waves = 2; g.goal!.waves = 3; g.goal!.text = 'Hold out for 3 waves'; }
+  if (g.world === 5 && !force && ['objective', 'relay', 'chase'].includes(node.kind)) { doubleGoal(g, node, wave); return; }
+  if (g.world === 6 && !force && (['relay', 'chase'].includes(node.kind) || node.kind === 'objective' && isTall(g.shape))) { doubleGoal(g, node, wave); return; }
+  const kind = force ?? (g.world === 6 && node.kind === 'objective' ? (['kill', 'kill', 'kill', 'score', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 6)] : node.kind === 'trap' ? (g.rng.next() < .5 ? 'targets' : 'survive') : node.kind === 'gauntlet' || node.kind === 'trial' ? 'kill' : node.kind === 'drift' ? (node.variant % 2 ? 'switches' : 'kill') : node.kind === 'split' || node.kind === 'overload' ? 'kill' : g.world >= 4 && g.rng.next() < .55 ? (['switches', 'relic', 'link', 'purge'] as const)[Math.floor(g.rng.next() * 4)] : (['kill', 'kill', 'kill', 'kill', 'score', 'score', 'targets', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 9)]);
+  const more = rounds(g), several = more > 1 && !force && kind === 'kill' && node.kind !== 'trial';
+  begin(g, kind, several ? eased(wave) : wave);
+  if (node.kind === 'gauntlet') setWaves(g, more + 2, `Hold out for ${more + 2} waves`); else if (several) setWaves(g, more);
   if (node.kind === 'trial') {
     g.trial = (['timer', 'clean', 'bare'] as const)[node.variant % 3];
     if (g.trial === 'timer') g.clockLeft = 60 + wave * 5;
@@ -221,8 +259,14 @@ function setGoal(g: Game, node: Node, force?: GoalKind): void {
   if (node.kind === 'drift' && kind === 'kill') { rocking(g); g.goal!.text = 'Defeat every enemy while gravity rocks'; }
   if (node.kind === 'split') { split(g); g.goal!.text = 'Two sides, two caches. Open one and the other starts to close'; }
   if (node.kind === 'overload') { g.goal!.heat = 0; g.goal!.text = 'Defeat every enemy. Charm hits and reactions fill the meter'; }
+  if (g.loft && kind === 'kill') g.goal!.text = g.goal!.text.replace('every enemy', 'every enemy on both floors');
   for (; g.extraFoes > 0; g.extraFoes--) summon(g, ENEMIES[g.extraFoes % 2 ? 2 : 0], .3 + g.rng.next() * .9, .2 + g.rng.next() * .2);
 }
+/** How many waves a plain fight comes in. From World 3 it is always more than one. */
+export const rounds = (g: Game): number => g.world < 3 ? 1 : g.world === 6 || g.level >= 5 ? 3 : 2;
+/** More waves, each a little smaller, so a fight grows without doubling. */
+const eased = (wave: number): number => Math.max(2, Math.ceil(wave * .65));
+function setWaves(g: Game, n: number, text = `Defeat every enemy, in ${n} waves`): void { g.waves = n - 1; Object.assign(g.goal!, { waves: n, text }); }
 /** Start an objective in the current room. Vendors and Hidden Rooms use this for their own challenges. */
 export function begin(g: Game, kind: GoalKind, wave: number, onWin?: (g: Game) => void): void {
   g.onWin = onWin; g.challenge = undefined; g.phase = 'fight'; g.open = []; g.targets = []; g.gates = g.wave = g.relay = g.relic = undefined; g.trial = undefined; g.failed = false; g.clockLeft = 0; g.waves = 0;
@@ -237,13 +281,20 @@ export function begin(g: Game, kind: GoalKind, wave: number, onWin?: (g: Game) =
   if (kind === 'gates' || kind === 'outrun') { g.goal = moveGoal(g, kind); spawnWave(g, wave); }
   if (kind === 'targets') {
     const need = 4 + Math.floor(L / 2); g.goal = { kind, need, done: 0, text: `Hit all ${need} targets` };
-    for (let i = 0; i < 400 && g.targets.length < need; i++) { const p = { x: .26 + g.rng.next() * .95, y: TOP + .055 + g.rng.next() * (.535 - TOP) }; if (inside(g.shape, p, .05) && bendsOf(g.shape).every(b => dist(b, p) > .17) && g.targets.every(t => dist(t, p) > .15) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .075)) g.targets.push(p); }
-    g.goal.need = g.targets.length;
+    const place = (most: number) => { for (let i = 0; i < 400 && g.targets.length < most; i++) { const p = { x: .26 + g.rng.next() * .95, y: TOP + .055 + g.rng.next() * (.535 - TOP) }; if (inside(g.shape, p, .05) && bendsOf(g.shape).every(b => dist(b, p) > .17) && g.targets.every(t => dist(t, p) > .15) && g.table.board.attachmentPoints.every(s => dist({ x: s.x * 1.5, y: s.y }, p) > .075)) g.targets.push(p); } };
+    // With two floors, some of them are upstairs.
+    const away = g.loft ? Math.floor(need / 2) : 0;
+    place(need - away); if (away) onOtherFloor(g, () => place(away));
+    g.goal.need = g.targets.length + (g.loft?.targets.length ?? 0);
     if (wave > 2) spawnWave(g, wave - 2);
   }
 }
 const SPOTS = [[.4, .2], [1.05, .2], [.72, .34], [.45, .46], [1.0, .46], [.3, .33], [1.17, .33]];
 export function spawnWave(g: Game, count: number): void {
+  // With two floors, half of them come in on the other one.
+  if (g.loft) { const away = Math.floor(count / 2); fillFloor(g, count - away); if (away) onOtherFloor(g, () => fillFloor(g, away)); } else fillFloor(g, count);
+}
+function fillFloor(g: Game, count: number): void {
   if (isTall(g.shape)) { fillCourse(g, count); return; }
   const roster = enemiesOf(g.world), offset = (g.level - 1) * 3 + g.depth * 4 + g.waves;
   for (let i = 0; i < count; i++) {
@@ -264,7 +315,9 @@ function fillCourse(g: Game, count: number): void {
 function doubleGoal(g: Game, node: Node, wave: number): void {
   const fight = (['kill', 'kill', 'score', 'targets', 'purge', 'survive'] as const)[Math.floor(g.rng.next() * 6)], move = (['gates', 'gates', 'relic', 'outrun'] as const)[Math.floor(g.rng.next() * 4)];
   if (node.kind === 'chase') { begin(g, 'outrun', Math.max(2, wave - 3)); return; }
-  begin(g, node.kind === 'relay' ? 'kill' : fight, node.kind === 'relay' ? Math.max(2, wave - 2) : wave);
+  const main = node.kind === 'relay' ? 'kill' : fight, size = node.kind === 'relay' ? Math.max(2, wave - 2) : wave;
+  begin(g, main, main === 'kill' ? eased(size) : size);
+  if (main === 'kill') setWaves(g, rounds(g));
   const goal = g.goal!;
   goal.also = moveGoal(g, node.kind === 'relay' ? 'gates' : move);
   if (node.kind === 'relay') { layGates(g, true); boostRails(g); g.relay = true; goal.also.need = g.gates!.length; goal.also.text = `Reach ${goal.also.need} checkpoints`; }
@@ -293,12 +346,12 @@ export function updateGoal(g: Game, dt: number): void {
     if (!also || also.met) { finishRoom(g); return; }
     goal.met = true; g.targets = []; g.respawn = 9; g.message = `Done. Still to do: ${also.text}`;
   };
-  if (goal.met) { if (!g.foes.length && (g.respawn -= dt) <= 0) { g.respawn = 9; spawnWave(g, 2); } return; }
+  if (goal.met) { if (!crowd(g) && (g.respawn -= dt) <= 0) { g.respawn = 9; spawnWave(g, 2); } return; }
   if (goal.kind === 'gates' || goal.kind === 'outrun') goal.done = gatesLit(g);
   if (goal.kind === 'kill') {
     if (goal.heat !== undefined) updateOverload(g);
     updateCaches(g);
-    if (g.foes.length) return;
+    if (crowd(g)) return;
     if (g.waves > 0) { g.waves--; if (up(g, 'lacquer')) g.lacquered = false; spawnWave(g, Math.min(7, goal.need + 1)); g.message = `Wave ${(goal.waves ?? 3) - g.waves} of ${goal.waves ?? 3}`; return; }
     if (g.rush > 0) { nextRush(g); return; }
     meet(); return;
@@ -319,7 +372,7 @@ export function updateGoal(g: Game, dt: number): void {
   }
   if (goal.done >= goal.need) { meet(); return; }
   // These rooms keep sending company.
-  if (goal.kind !== 'pool' && !g.foes.length && (g.respawn -= dt) <= 0) { g.respawn = 5; spawnWave(g, 1 + Math.floor(g.level / 3)); }
+  if (goal.kind !== 'pool' && !crowd(g) && (g.respawn -= dt) <= 0) { g.respawn = 5; spawnWave(g, (g.world >= 3 ? 2 : 1) + Math.floor(g.level / 3)); if (g.world >= 3) g.message = 'Another wave comes in'; }
 }
 
 /* -------------------------------------------------------------- Rush */
@@ -356,6 +409,7 @@ function drawPath(g: Game, p: Path): Path { const was = g.mods; g.mods = p.mods;
 export function finishRoom(g: Game): void {
   if (g.phase !== 'fight') return;
   const boss = isBoss(g), won = g.onWin;
+  foldAway(g);
   roomWon(g);
   const found = sweep(g), loose = Math.floor(g.pickups.reduce((n, p) => n + (p.loot ? 0 : p.value), 0) * (1 - .15 * mod(g, 'leaky')) * soulScale(g) * itemSouls(g)), cash = Math.floor(cashOut(g) * soulScale(g) * itemSouls(g));
   const bonus = g.here.kind === 'trap' ? 8 + 2 * g.level : g.here.kind === 'gauntlet' ? 10 + 2 * g.level : g.here.kind === 'game' ? 12 : 0;
@@ -456,6 +510,7 @@ export function openWall(g: Game): boolean { const dir = DIRS.find(d => wallIn(g
 /** Slip out of a fight early. The room stays uncleared. */
 export function unlockDoors(g: Game, n: number): boolean {
   if (g.phase !== 'fight' || isBoss(g)) return false;
+  foldAway(g);
   const shut = DIRS.filter(d => exitAt(g, d) !== undefined);
   g.open = shut.slice(0, n); g.phase = 'doors'; g.foes = []; g.bullets = []; g.goal = undefined;
   return true;

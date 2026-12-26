@@ -3,6 +3,7 @@ import { PinballWidget } from '../../minigames/PinballWidget';
 import { loseHeart, reload, type Game } from './engine';
 import { buyer, openFor, pick, restock } from './npcs';
 import { syncParts } from './parts';
+import { settle, type Loft } from './fold';
 import { pas } from './items';
 import { decode, snapshot, type Snapshot } from './save';
 
@@ -17,6 +18,8 @@ function rebuild(text: string): { g: Game; flying: boolean } {
   const g = { later: [], effects: [], shots: [], bullets: [], zones: [], echoes: [], trail: [], ghosts: [], build: {}, sworn: {}, vows: {}, ...game } as Game;
   g.table = new PinballWidget(50_000, board, g.rng);
   for (const f of g.foes) { f.dashes = []; f.pull = 0; f.bond = undefined; }
+  settle(g.loft);
+  for (const node of g.dungeon.nodes) settle((node.frozen as { loft?: Loft } | undefined)?.loft);
   // Rooms you walked out of keep their own shelves and people.
   for (const node of g.dungeon.nodes) {
     const shop = node === g.here ? g : node.saved as Pick<Game, 'wares' | 'npcs'> | undefined;

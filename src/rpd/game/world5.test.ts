@@ -106,8 +106,8 @@ describe('World 5 rooms and dual objectives', () => {
     for (let i = 0; i < 40; i++) { const g = visit(start({ seed: `d${i}` }), 'objective'); expect(g.goal!.also, `${i}`).toBeDefined(); pairs.add(`${g.goal!.kind}+${g.goal!.also!.kind}`); if (g.goal!.kind === 'targets') expect(g.targets.length).toBeGreaterThan(2); }
     expect(pairs.size).toBeGreaterThan(8);
     const of = (move: string) => { for (let i = 0; ; i++) { const g = visit(start({ seed: `m${i}` }), 'objective'); if (g.goal!.kind === 'kill' && g.goal!.also!.kind === move) return g; } };
-    let g = of('gates'); g.foes = []; fly(g); setBall(g, { x: .735, y: .5 }); step(g); expect([g.phase, g.goal!.met]).toEqual(['fight', true]); for (const o of [...g.gates!]) touch(g, o); expect(g.phase).not.toBe('fight');
-    g = of('gates'); for (const f of g.foes) f.hp = 1e9; for (const o of [...g.gates!]) touch(g, o); expect([g.phase, g.goal!.also!.met]).toEqual(['fight', true]); g.foes = []; step(g); expect(g.phase).not.toBe('fight');
+    let g = of('gates'); g.foes = []; g.waves = 0; fly(g); setBall(g, { x: .735, y: .5 }); step(g); expect([g.phase, g.goal!.met]).toEqual(['fight', true]); for (const o of [...g.gates!]) touch(g, o); expect(g.phase).not.toBe('fight');
+    g = of('gates'); for (const f of g.foes) f.hp = 1e9; for (const o of [...g.gates!]) touch(g, o); expect([g.phase, g.goal!.also!.met]).toEqual(['fight', true]); g.foes = []; g.waves = 0; step(g); expect(g.phase).not.toBe('fight');
     g = of('relic'); expect(deckOf(g.shape, g.relic!.home)).toBe(0); expect(deckOf(g.shape, g.relic!.pocket)).toBe(decksOf(g.shape).length - 1);
   });
   it('Chase: light every gate ahead of the wave, or it carries you back to the start', () => {
