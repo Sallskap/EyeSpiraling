@@ -2,7 +2,7 @@
 export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   FOOL_S_BOON: 'Each active target grants one temporary Boon per copy when it appears. The Boons leave when that target is cleared or expires.',
   TIMECUNDITY: 'Targets added by Fecundity stay on the field 0.2 seconds longer per copy.',
-  UN_RE_CUNDITY: 'Triggers at one copy outside Fecundity, or two copies while Lilith/Fecundity is active. It removes an extra target copy when one remains, refunds the consumed copy costs, and refreshes the shop; if no extra copy remains, it still refunds and refreshes.',
+  UN_RE_CUNDITY: 'Removes 1 target from every wave, whichever effect added it. If only 1 target is left, or 2 while Fecundity is active, it refunds its cost and refreshes the shop instead, and is used up.',
   TWIN_RESONANCE: 'Each copy gives active targets and their twins half a second longer. With three copies, one click clears two targets at once.',
   BROOD_VITALITY: 'Each copy adds 0.02 seconds of click grace for every active target beyond the first. A click within grace does not count, and shows a dashed gold ring.',
   SIGIL_SEVERANCE: 'Each copy has a 25% chance to cancel a new temporary Blight. With three copies, it also has a 25% chance to cancel a permanent Blight.',

@@ -45,7 +45,7 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "group": "Other",
     "roster": "Lilith",
     "stackLimit": 5,
-    "description": "- **Other — `(🔁 (Un/Re)cundity)`** (`Scope: CULT_SPECIFIC` | `Tier: Common` | `Cost: 4 Souls` | `Max Stack: x5`):\n  - Triggers at `1` copy outside Lilith/Fecundity and at `2` copies while Lilith/Fecundity is active. It removes an added target copy when one remains, refunds the purchase cost for every consumed copy, and refreshes the shop. If there is no added copy to remove, it still refunds and refreshes.\n  - **What Stacks:** Copies accumulate toward the trigger threshold; `2` copies are consumed per Lilith/Fecundity activation.\n  - **What Does Not Stack:** Starting target minimums are preserved; TEST manual editing does not trigger the effect.",
+    "description": "- **Other — `(🔁 (Un/Re)cundity)`** (`Scope: CULT_SPECIFIC` | `Tier: Common` | `Cost: 4 Souls` | `Max Stack: x5`):\n  - Removes `1` random target from every wave, counting every target on the field whatever added it. At `1` target, or at `2` while Lilith/Fecundity is active, it removes nothing: that copy is consumed, its purchase cost is refunded, and the shop refreshes.\n  - **What Stacks:** Each copy removes `1` more target (`-1 / -2 / -3 / -4 / -5`). Copies with nothing left to remove are refunded.\n  - **What Does Not Stack:** Starting target minimums are preserved; TEST manual editing does not trigger the effect.",
     "cost": 4
   },
   {
