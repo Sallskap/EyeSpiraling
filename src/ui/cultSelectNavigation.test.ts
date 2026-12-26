@@ -9,7 +9,7 @@ describe('failure and menu navigation', () => {
     machine.transition('BAD_END');
     machine.transition('CULT_SELECT');
     expect(machine.state).toBe('CULT_SELECT');
-    expect(app).toContain("const toCultSelect = () => startAgain('CULT_SELECT')");
+    expect(app).toContain("const toCultSelect = () => leave('screen', () => startAgain('CULT_SELECT'))");
     expect(app).toContain('onClick={toCultSelect}>RETURN TO CULT SELECT</button>');
     expect(app).toContain('onClick={toCultSelect}>TO CULT SELECT</button>');
     expect(app).toContain("startAgain('TITLE')");

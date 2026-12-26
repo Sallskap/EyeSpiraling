@@ -53,7 +53,7 @@ describe('phased title screen', () => {
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
     expect(source).toContain("if (action === 'randall') { onOpenRandall(); return; }");
     expect(app).toContain("titleDestination === 'RANDALL_DUNGEONS' && <RandallsPinballDungeons");
-    expect(app).toContain("onBack={() => setTitleDestination('EYESPIRALING')}");
+    expect(app).toContain("onBack={() => leave('screen', () => setTitleDestination('EYESPIRALING'))}");
     expect(titleArtOpacity(0)).toBe(.25);
     expect(titleArtOpacity(1_000)).toBe(.5);
     expect(titleArtOpacity(2_000)).toBe(1);

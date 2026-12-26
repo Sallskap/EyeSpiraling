@@ -1,0 +1,35 @@
+/* Eyelids, cutscenes, Nyarl's counter and the patron in the scanner. */
+.eyes-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.eyes-chamber{z-index:60}
+.eyes-screen{position:fixed;z-index:10020;font-family:Georgia,serif}
+.eyes-shield{position:fixed;inset:0;z-index:10021;cursor:pointer}
+.eye-lids{position:absolute;inset:0;width:100%;height:100%;display:block}
+.eye-lids path{fill:#060308;stroke:var(--accent,#c084fc);stroke-width:3;vector-effect:non-scaling-stroke}
+.cutscene{position:absolute;inset:0;overflow:hidden;background:#0a070d;color:#f5f2ed}
+.cutscene-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cutscene-portrait{position:absolute;left:50%;top:5%;height:64%;transform:translateX(-50%);filter:drop-shadow(0 12px 30px #000c)}
+.cutscene-words{position:absolute;inset:auto 0 0;box-sizing:border-box;min-height:33%;padding:18px clamp(16px,5%,44px) 16px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:linear-gradient(#0a070d00,#0a070de8 22%,#0a070d);text-align:left}
+.cutscene-words b{font:500 13px var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-soft,#e9d5ff)}
+.cutscene-words p{margin:0;max-width:62ch;font:400 clamp(16px,2vw,20px)/1.45 Georgia,serif;overflow-wrap:anywhere}
+.cutscene-words button{align-self:flex-end;margin-top:auto;border:1px solid var(--accent,#c084fc);border-radius:6px;background:#17121a;color:#f5f2ed;padding:9px 14px;font:500 12px var(--mono,monospace);letter-spacing:.06em;cursor:pointer}
+.cutscene-chamber{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#050505}
+.cutscene-chamber>span{width:min(92vw,1000px);font:12px 'DM Mono',monospace;color:#a29dad}.cutscene-chamber i{color:#c084fc}
+.cutscene-chamber>div{position:relative;width:min(92vw,1000px);height:min(76vh,560px);border:1px solid #5b3d73;border-radius:3px;overflow:hidden}
+
+/* Nyarl on his counter, along the bottom of the chamber while a shop is open. */
+.nyarl-counter{position:absolute;inset:auto 0 0;height:62%;pointer-events:none;display:flex;justify-content:center;align-items:flex-end}
+.nyarl-counter>img{height:100%;max-width:100%;object-fit:contain;object-position:bottom}
+.nyarl-counter>p{position:absolute;right:calc(50% + 118px);bottom:58%;max-width:min(190px,30%);margin:0;padding:9px 12px;border:1px solid #7f3b3b;border-radius:12px 12px 2px 12px;background:#1a1013f2;color:#fee2e2;font:italic 14px/1.35 Georgia,serif;text-align:left}
+.field-frame.shopkeeper .field-prompt{justify-content:flex-start;padding-top:16px;box-sizing:border-box;gap:6px;background:none}
+.field-frame.shopkeeper .field-prompt strong{font-size:18px}
+
+/* The patron, watching from the scanner. */
+.scanner-patron{display:flex;align-items:center;gap:9px;margin:6px 0 2px;text-align:left}
+.scanner-patron img{flex:none;width:38px;height:38px;border:1px solid color-mix(in srgb,var(--accent) 45%,#26232c);border-radius:50%;background:#0d0b11}
+.scanner-patron p{margin:0;min-width:0;font:italic 13px/1.35 Georgia,serif;color:#ded8e6}
+.scanner-patron.idle{flex-direction:column;gap:4px;text-align:center}
+.scanner-patron.idle img{width:104px;height:104px;border:0;background:none}
+.scanner-heading .scanner-patron-face{width:24px;height:24px;margin:-6px 0 -6px auto;border-radius:50%;background:#0d0b11}
+/* On a short window the scanner has no room to spare. */
+@media(max-height:859px),(max-width:760px){.scanner-patron:not(.idle){display:none}.scanner-patron.idle img{width:64px;height:64px}}
+@media(max-width:760px){.nyarl-counter{height:52%}.nyarl-counter>p{right:auto;left:4%;bottom:88%;max-width:60%;font-size:13px}.cutscene-words{padding:14px 14px 12px}}
