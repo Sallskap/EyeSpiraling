@@ -253,7 +253,15 @@ export function initialPoolBalls(): PoolBall[] {
   return balls;
 }
 export const POOL_DRAIN_BUFFER = 8;
-/** Solo pool simulation with pointer pull-back power, friction, pockets, scoring, and shot timer. */
+const BALL_DIAMETER = .042, TABLE_RATIO = 560 / 1000, SHOT_SPEED = .9;
+/** Paul turns his cue onto the line, draws it back, then strikes. */
+export const PAUL_AIM_MS = 900, PAUL_DRAW_MS = 600;
+/** How far off his line Paul can be, in radians either way. He sees the right shot and does not always hit it. */
+const PAUL_WOBBLE = .12;
+/** How many pots he considers before settling for a plain hit. */
+const PAUL_IDEAS = 3;
+interface PoolShot { readonly angle: number; readonly power: number; }
+/** Pool with pointer pull-back power, friction, pockets, scoring and a shot timer. With an opponent, Paul takes every other shot. */
 export class PaulPoolGame {
   readonly balls: PoolBall[] = initialPoolBalls();
   shotRemainingMs: number;
@@ -271,6 +279,10 @@ export class PaulPoolGame {
   private shiftedPhysics: PoolPhysicsBonuses | null = null;
   private missedTurn = false;
   private pendingOpponentTurn = false;
+  private paulsTurn = false;
+  private paulShot: PoolShot & { readonly from: number } | null = null;
+  private paulClockMs = 0;
+  private paulIdeas: PoolShot[] = [];
   private playerPocketCount = 0;
   private opponentPocketCount = 0;
   outcome: PoolOutcome = 'PLAYING';
@@ -284,7 +296,7 @@ export class PaulPoolGame {
   }
   /** Runs the boss drain. Returns true when it just cost a Heart. Waits while a shot is being drawn or the balls roll. */
   drainBossScore(deltaMs: number, perSecond: number): boolean {
-    if (this.anyMoving || this.aiming || this.outcome !== 'PLAYING' || perSecond <= 0) return false;
+    if (this.anyMoving || this.aiming || this.opponentTurnPending || this.outcome !== 'PLAYING' || perSecond <= 0) return false;
     this.bossRemainder += perSecond * deltaMs / 1_000;
     const whole = Math.floor(this.bossRemainder);
     this.bossRemainder -= whole;
@@ -322,39 +334,48 @@ export class PaulPoolGame {
     };
   }
   pointerMove(x: number, y: number): void {
-    if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving) return;
+    if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving || this.opponentTurnPending) return;
     const dx = x - this.striker.x, dy = y - this.striker.y;
     if (!this.aiming) this.aimAngle = Math.atan2(dy, dx);
     if (this.aiming && this.anchor) this.power = Math.min(1, Math.hypot(x - this.anchor.x, y - this.anchor.y) * 2);
   }
-  pointerDown(x: number, y: number): void { if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving) return; this.aimAngle = Math.atan2(y - this.striker.y, x - this.striker.x); this.aiming = true; this.anchor = { x, y }; this.power = 0; }
+  pointerDown(x: number, y: number): void { if (x < 0 || x > 1 || y < 0 || y > 1 || this.anyMoving || this.opponentTurnPending) return; this.aimAngle = Math.atan2(y - this.striker.y, x - this.striker.x); this.aiming = true; this.anchor = { x, y }; this.power = 0; }
   pointerUp(): boolean {
     if (!this.aiming || !this.anchor) return false;
-    this.aiming = false; this.striker.vx = Math.cos(this.aimAngle) * this.power * .9; this.striker.vy = Math.sin(this.aimAngle) * this.power * .9; this.anchor = null; this.shotRemainingMs = this.shotSeconds * 1_000;
+    this.aiming = false; this.strike(this.striker, this.aimAngle, this.power); this.anchor = null; this.shotRemainingMs = this.shotSeconds * 1_000;
     if (this.opponentBlight) this.pendingOpponentTurn = true;
     return true;
   }
   cancelAim(): void { this.aiming = false; this.anchor = null; this.power = 0; }
   tick(deltaMs: number): void {
     if (this.outcome !== 'PLAYING' || deltaMs <= 0) return;
-    if (!this.anyMoving && !this.aiming) {
+    if (!this.anyMoving && !this.aiming && !this.opponentTurnPending) {
       this.shotRemainingMs = Math.max(0, this.shotRemainingMs - deltaMs);
       if (this.shotRemainingMs === 0) { this.missedTurn = true; this.onHeartLoss(); this.shotRemainingMs = this.shotSeconds * 1_000; }
     }
+    this.roll(this.balls, deltaMs, ball => this.pocket(ball));
+    if (this.shifting && this.wasMoving && !this.anyMoving) this.shiftTable();
+    this.wasMoving = this.anyMoving;
+    if (!this.anyMoving && this.outcome === 'PLAYING') this.playOpponentTurn(deltaMs);
+  }
+  /** Moves one set of balls: the real table's, or a copy Paul is trying a shot on. */
+  private roll(balls: PoolBall[], deltaMs: number, onPocket: (ball: PoolBall) => void): void {
     const dt = deltaMs / 1_000;
-    for (const ball of this.balls) if (!ball.pocketed) {
+    for (const ball of balls) if (!ball.pocketed) {
       ball.x += ball.vx * dt; ball.y += ball.vy * dt;
       const dragReduction = poolDragReductionPercent(this.livePhysics.dragStacks ?? 0) / 100;
       const retention = 1 - (1 - .985) * (1 - dragReduction);
       ball.vx *= Math.pow(retention, deltaMs / 16); ball.vy *= Math.pow(retention, deltaMs / 16);
       if (Math.hypot(ball.vx, ball.vy) < .018) { ball.vx = 0; ball.vy = 0; }
       const pocket = this.pockets.some(([x,y]) => Math.hypot(ball.x - x, ball.y - y) < .048);
-      if (pocket) this.pocket(ball);
+      if (pocket) onPocket(ball);
       else { if (ball.x < .04 || ball.x > .96) ball.vx *= -this.wallRestitution; if (ball.y < .04 || ball.y > .96) ball.vy *= -this.wallRestitution; ball.x = Math.max(.04, Math.min(.96, ball.x)); ball.y = Math.max(.04, Math.min(.96, ball.y)); }
     }
-    for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) {
-      const a = this.balls[i]!, b = this.balls[j]!; if (a.pocketed || b.pocketed) continue;
-      const dx = b.x - a.x, dy = b.y - a.y, physicalDy = dy * 560 / 1000, distance = Math.hypot(dx, physicalDy);
+    for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i]!, b = balls[j]!; if (a.pocketed || b.pocketed) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (dx >= .042 || dx <= -.042) continue;
+      const physicalDy = dy * 560 / 1000, distance = Math.hypot(dx, physicalDy);
       if (distance >= .042 || distance < 1e-8) continue;
       const nx = dx / distance, ny = physicalDy / distance;
       const relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * 560 / 1000 * ny;
@@ -362,12 +383,10 @@ export class PaulPoolGame {
       const overlap = (.042 - distance) / 2;
       a.x -= nx * overlap; a.y -= ny * overlap * 1000 / 560; b.x += nx * overlap; b.y += ny * overlap * 1000 / 560;
     }
-    if (this.shifting && this.wasMoving && !this.anyMoving) this.shiftTable();
-    this.wasMoving = this.anyMoving;
-    if (this.opponentBlight && this.pendingOpponentTurn && !this.anyMoving && this.outcome === 'PLAYING') this.playOpponentTurn();
   }
   private pocket(ball: PoolBall): void {
     ball.pocketed = true; ball.vx = 0; ball.vy = 0;
+    if (this.paulsTurn) { this.pocketForPaul(ball); return; }
     if (ball.id === 0) { this.missedTurn = true; this.onHeartLoss(); this.resetStriker(); this.shotRemainingMs = this.shotSeconds * 1_000; return; }
     const otherObjectsLeft = this.balls.some(item => item.id > 0 && item.id !== ball.id && !item.pocketed);
     if (ball.value === 8 && otherObjectsLeft && this.eightBallBlight) { this.outcome = 'EARLY_EIGHT_RESET'; this.onHeartLoss(); this.onRoundReset(); return; }
@@ -378,15 +397,64 @@ export class PaulPoolGame {
       else { this.outcome = 'CLEAR'; this.onAwardSouls(poolVictorySouls(this.stacks)); }
     }
   }
-  private playOpponentTurn(): void {
-    this.pendingOpponentTurn = false;
-    const remaining = this.balls.filter(ball => ball.id > 0 && !ball.pocketed);
-    if (!remaining.length) { this.resolveOpponentRack(); return; }
-    const index = Math.min(remaining.length - 1, Math.max(0, Math.floor(this.random() * remaining.length)));
-    const ball = remaining[index]!;
-    ball.pocketed = true; ball.vx = 0; ball.vy = 0;
+  /** Runs while the balls are still: your shot has stopped, Paul is lining up, or his shot has stopped. */
+  private playOpponentTurn(deltaMs: number): void {
+    if (this.pendingOpponentTurn) {
+      this.pendingOpponentTurn = false; this.paulsTurn = true; this.paulClockMs = 0; this.power = 0; this.paulIdeas = this.paulOptions();
+      return;
+    }
+    if (!this.paulsTurn) return;
+    if (this.paulIdeas.length) {
+      // One idea a frame, so his thinking never holds up the round. He takes the first that pots something, or his last.
+      const idea = this.paulIdeas.shift()!;
+      if (this.paulIdeas.length && this.tryShot(idea) <= 0) return;
+      this.paulIdeas = [];
+      const angle = idea.angle + (this.random() + this.random() - 1) * PAUL_WOBBLE;
+      // Swing the cue round the short way.
+      this.paulShot = { angle, power: idea.power, from: angle + Math.atan2(Math.sin(this.aimAngle - angle), Math.cos(this.aimAngle - angle)) };
+      return;
+    }
+    if (!this.paulShot) { this.paulsTurn = false; this.shotRemainingMs = this.shotSeconds * 1_000; return; }
+    this.paulClockMs += deltaMs;
+    const { angle, power, from } = this.paulShot, turned = Math.min(1, this.paulClockMs / PAUL_AIM_MS);
+    this.aimAngle = from + (angle - from) * turned * turned * (3 - 2 * turned);
+    this.power = power * Math.max(0, Math.min(1, (this.paulClockMs - PAUL_AIM_MS) / PAUL_DRAW_MS));
+    if (this.paulClockMs < PAUL_AIM_MS + PAUL_DRAW_MS) return;
+    this.strike(this.striker, angle, power); this.paulShot = null; this.power = 0;
+  }
+  private strike(ball: PoolBall, angle: number, power: number): void { ball.vx = Math.cos(angle) * power * SHOT_SPEED; ball.vy = Math.sin(angle) * power * SHOT_SPEED; }
+  /** Whatever drops on Paul's shot is his. His scratch only puts the white ball back, and the 8 is an ordinary ball to him. */
+  private pocketForPaul(ball: PoolBall): void {
+    if (ball.id === 0) { this.resetStriker(); return; }
     this.opponentScore += ball.value; this.opponentPocketCount += 1;
     if (!this.balls.some(item => item.id > 0 && !item.pocketed)) this.resolveOpponentRack();
+  }
+  /** The straightest pots, easiest first, and a plain hit on the nearest ball if none of them works. */
+  private paulOptions(): PoolShot[] {
+    const cue = this.striker, objects = this.balls.filter(ball => ball.id > 0 && !ball.pocketed);
+    const reach = (x: number, y: number) => Math.hypot(x - cue.x, (y - cue.y) * TABLE_RATIO);
+    const aimAt = (x: number, y: number) => Math.atan2(y - cue.y, x - cue.x);
+    const pots: { angle: number; ease: number }[] = [];
+    for (const ball of objects) for (const [px, py] of this.pockets) {
+      const dx = px - ball.x, dy = (py - ball.y) * TABLE_RATIO, run = Math.hypot(dx, dy) || 1;
+      // Where the white ball has to be when it touches this one.
+      const x = ball.x - dx / run * BALL_DIAMETER, y = ball.y - dy / run * BALL_DIAMETER / TABLE_RATIO, far = reach(x, y) || 1;
+      const straight = ((x - cue.x) * dx + (y - cue.y) * TABLE_RATIO * dy) / (far * run);
+      if (straight > .2) pots.push({ angle: aimAt(x, y), ease: straight / (.2 + far + run) });
+    }
+    pots.sort((a, b) => b.ease - a.ease);
+    const near = [...objects].sort((a, b) => reach(a.x, a.y) - reach(b.x, b.y))[0];
+    return [...pots.slice(0, PAUL_IDEAS).flatMap(({ angle }) => [.65, 1].map(power => ({ angle, power }))), { angle: near ? aimAt(near.x, near.y) : 0, power: 1 }];
+  }
+  /** What a shot would pocket, played out on a copy of the table. */
+  private tryShot({ angle, power }: PoolShot): number {
+    const balls = this.balls.map(ball => ({ ...ball }));
+    let worth = 0;
+    this.strike(balls[0]!, angle, power);
+    for (let ms = 0; ms < 8_000 && balls.some(ball => !ball.pocketed && (ball.vx || ball.vy)); ms += 16) {
+      this.roll(balls, 16, ball => { ball.pocketed = true; ball.vx = 0; ball.vy = 0; worth += ball.id ? ball.value : -100; });
+    }
+    return worth;
   }
   private resolveOpponentRack(): void {
     if (this.outcome !== 'PLAYING') return;
@@ -403,13 +471,16 @@ export class PaulPoolGame {
     this.balls.splice(0, this.balls.length, ...initialPoolBalls());
     this.shotRemainingMs = this.shotSeconds * 1_000;
     this.aiming = false; this.aimAngle = 0; this.power = 0; this.score = 0; this.opponentScore = 0;
-    this.playerPocketCount = 0; this.opponentPocketCount = 0; this.pendingOpponentTurn = false; this.anchor = null; this.outcome = 'PLAYING';
+    this.playerPocketCount = 0; this.opponentPocketCount = 0; this.pendingOpponentTurn = false; this.paulsTurn = false; this.paulShot = null; this.paulIdeas = []; this.anchor = null; this.outcome = 'PLAYING';
   }
   get scoreboard(): { readonly playerScore: number; readonly opponentScore: number; readonly playerPocketCount: number; readonly opponentPocketCount: number } {
     return { playerScore: this.score, opponentScore: this.opponentScore, playerPocketCount: this.playerPocketCount, opponentPocketCount: this.opponentPocketCount };
   }
   private resetStriker(): void { this.striker.pocketed = false; this.striker.x = .25; this.striker.y = .5; }
   get anyMoving(): boolean { return this.balls.some(ball => !ball.pocketed && Math.hypot(ball.vx, ball.vy) >= .018); }
-  get opponentTurnPending(): boolean { return this.pendingOpponentTurn; }
+  /** Paul is up: from the end of your shot until his has stopped rolling. */
+  get opponentTurnPending(): boolean { return this.pendingOpponentTurn || this.paulsTurn; }
+  /** The shot now on the table is Paul's, not yours. */
+  get paulShooting(): boolean { return this.paulsTurn; }
   get rewardSouls(): number { return poolVictorySouls(this.stacks); }
 }

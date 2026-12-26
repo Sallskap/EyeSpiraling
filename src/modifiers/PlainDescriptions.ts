@@ -131,6 +131,6 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   MINIGAME_TIME_DILATION: 'Activate Borrowed Seconds to slow minigame clocks, motion, and Chess opponent-turn progress by 20% per stack for 3 seconds. Cooldown equals the encounter’s starting expiry timer duration.',
   CHESTER_RANDOM_PROMOTION_BOON: 'Randomly promotes one of your pawns to a Queen, Rook, Bishop, or Knight at the start of each Chess board.',
   POOL_POCKET_REMOVAL: 'Removes one random Pool pocket per stack each round, leaving at least one pocket.',
-  POOL_OPPONENT: 'Adds a Pool opponent and scoreboard. A tie resets the board and scores without costing a Heart; a higher opponent score costs one Heart and restarts the ritual round.',
+  POOL_OPPONENT: 'Paul picks up a cue and takes a shot after each of yours, scoring the balls he pockets. A tie resets the board and scores without costing a Heart; a higher score for Paul costs one Heart and restarts the ritual round.',
   EIGHT_BALL_BLIGHT: 'Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball scores normally.',
 };

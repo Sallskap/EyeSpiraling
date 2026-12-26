@@ -105,7 +105,7 @@ export class PracticeWorld {
     if (this.step?.task === 'watch') this.mark('watch', ms / 1_000);
     this.ability.tick(ms); this.runBoss(ms);
     if (this.engine) { this.engine.setChamberClockPaused(!!this.chess?.chamberClockPaused); this.engine.tick(ms); }
-    if (this.pool) { this.pool.tick(ms * this.pace); this.pool.consumeMissedTurn(); if (this.pool.outcome !== 'PLAYING') this.pool.resetRack(); if (this.pool.anyMoving && !this.shotMoving) this.mark('pool'); this.shotMoving = this.pool.anyMoving; }
+    if (this.pool) { this.pool.tick(ms * this.pace); this.pool.consumeMissedTurn(); if (this.pool.outcome !== 'PLAYING') this.pool.resetRack(); if (this.pool.anyMoving && !this.shotMoving && !this.pool.paulShooting) this.mark('pool'); this.shotMoving = this.pool.anyMoving; }
     if (this.pinball) { this.pinball.tick(ms); const lost = this.pinball.consumeHeartLosses(); if (lost && this.scene.boss?.drain) { this.engine?.loseExternalHearts(lost); this.pinball.score = DAGON_POINTS; } this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } if (this.scene.boss?.table && this.pinball.score < 400) this.lastScore = this.pinball.score = DAGON_POINTS; }
   }
 
