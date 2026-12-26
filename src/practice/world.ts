@@ -14,20 +14,22 @@ import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { VOLLEY_POOL } from '../mechanics/BossBlueprint';
 import { mechanicOf, type MechanicScene } from './mechanics';
+import { MORE_SCENES } from './moreScenes';
 import { SCENES, SYNERGY_SCENES, type Step, type Task } from './scenes';
 
 const PURSE = 60, ROUND_MS = 600_000, AGAIN_MS = 1_400;
 let sceneSeed = 0;
 const CYCLE_REST_MS = 1_500, TRICK_MS = 4_000, DAGON_POINTS = 1_000;
-export const sceneOf = (id: string): MechanicScene | undefined => SCENES[id] ?? SYNERGY_SCENES[id] ?? mechanicOf(id)?.scene;
+/** Every part of a tutorial, in order. */
+export const partsOf = (id: string): readonly MechanicScene[] => { const first = SCENES[id] ?? SYNERGY_SCENES[id] ?? mechanicOf(id)?.scene; return first ? [first, ...(MORE_SCENES[id] ?? [])] : []; };
 const stackOf = (id: string): number => (MODIFIER_REGISTRY.getBoon(id) ?? MODIFIER_REGISTRY.getHazard(id))?.stackLimit ?? 1;
 /** What a scene is about: one Boon or Blight, or every part of a synergy. */
 export const taught = (id: string): readonly string[] => SYNERGY_CATALOG.find(one => one.id === id)?.members ?? (mechanicOf(id) ? [] : [id]);
 export class PracticeWorld {
-  readonly scene: MechanicScene; /** The field is in pieces until the tiles are back. */ jumbled = false; private bossClock = 0; private trickClock = 0; readonly ability = new ActiveMinigameAbility();
+  readonly scene: MechanicScene; readonly copies: number; private seen: { health: number; souls: number; blights: number } | null = null; /** Boons still to be picked before the loadout goes. */ choosing = false; /** The field is in pieces until the tiles are back. */ jumbled = false; private bossClock = 0; private trickClock = 0; readonly ability = new ActiveMinigameAbility();
   wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; pinball: PinballWidget | null = null;
   at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
-  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], readonly copies = sceneOf(id)?.copies ?? 1, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }) { this.scene = sceneOf(id)!; this.build(); }
+  constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], copies?: number, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }, readonly part = 0) { this.scene = partsOf(id)[part]!; this.copies = copies ?? this.scene.copies ?? 1; this.build(); }
 
   get step(): Step | undefined { return this.scene.steps[this.at]; }
   get done(): boolean { return this.at >= this.scene.steps.length; }
@@ -45,7 +47,7 @@ export class PracticeWorld {
   resize(width: number, height: number): void { this.size = { width, height }; this.engine?.resizeField(width, height); }
   build(): void {
     const { scene, id } = this, seed = `practice-${id}-${sceneSeed += 1}`;
-    this.over = null; this.overFor = 0; this.bossClock = 0; this.trickClock = 0; this.jumbled = !!scene.puzzle; this.engine = this.chess = this.pool = this.pinball = null;
+    this.seen = null; this.choosing = !!scene.strip; this.over = null; this.overFor = 0; this.bossClock = 0; this.trickClock = 0; this.jumbled = !!scene.puzzle; this.engine = this.chess = this.pool = this.pinball = null;
     this.wallet = new SoulWallet(scene.purse ?? PURSE); this.shop = new DraftManager(seed, this.wallet);
     for (const other of [...(scene.with ?? []), ...taught(id).flatMap(part => Array<string>(Math.min(this.copies, stackOf(part))).fill(part))]) this.shop.returnOne(MODIFIER_REGISTRY.getBoon(other) ? 'boon' : 'blight', other);
     if (scene.place === 'shop') { this.openShop(); return; }
@@ -53,7 +55,7 @@ export class PracticeWorld {
     if (scene.place === 'pinball') { this.buildTable(); return; }
     const hazy = this.own('HALIA_S_HAZY_BLIGHTS'); if (hazy) this.shop.addRandomTemporaryHazards(hazy, 'round');
     const events = new EventBus(), temp = (act: () => void) => () => { act(); this.sync(); };
-    events.on('TARGET_EXCISED', () => this.mark('clear')); events.on('TARGET_EXPIRED', () => this.mark('escape')); events.on('AMBIENT_CLICKED', () => this.mark('wrong')); events.on('ROUND_ENDED', () => this.mark('finish'));
+    events.on('TARGET_EXCISED', () => this.mark('clear')); events.on('TARGET_EXPIRED', () => this.mark('escape')); events.on('AMBIENT_CLICKED', () => this.mark('wrong')); events.on('ROUND_ENDED', () => { this.mark('finish'); this.shop.clearTemporaryHazards(); this.shop.clearTemporaryBoons(); });
     if (this.own('CHESTER_S_FAVORITE_GAME')) this.chess = new ChesterChessGame(this.own('CHESTER_S_FAVORITE_GAME'), Math.random, this.own('CHESTER_BACKLINE_BLIGHT'), this.own('CHESTER_PAWN_BLIGHT'), this.own('OPPONENT_WHITE_BLIGHT') ? 'black' : 'white', this.own('CHESTER_BACKLINE_BOON'), this.own('CHESTER_PAWN_BOON'), this.own('CHESTER_RANDOM_PROMOTION_BOON'));
     if (this.own('PAUL_S_FAVORITE_GAME')) this.pool = new PaulPoolGame(this.own('PAUL_S_FAVORITE_GAME'), this.own('EIGHT_BALL_BLIGHT') > 0, () => this.engine?.loseExternalHearts(1), amount => this.engine?.awardSouls(amount, 'PAUL_POOL'), () => this.pool?.resetRack(),
       { dragStacks: this.own('POOL_DRAG_REDUCTION'), ballBounceStacks: this.own('POOL_BALL_BOUNCE'), wallBounceStacks: this.own('POOL_WALL_BOUNCE') }, this.own('POOL_OPPONENT') > 0, this.own('POOL_POCKET_REMOVAL'));
@@ -96,14 +98,37 @@ export class PracticeWorld {
   /** Another visit, on the house. */
   openShop(): void {
     this.shop.configureDraft(this.shopRound, false, { cult: this.scene.cults[0] }); this.shop.setForcedHazardPicks(2);
-    if (this.id === 'NYA_RCOLEPTIC_SHOP') this.shop.openNyaRcolepticShop();
     if (this.wallet.balance < PURSE) this.wallet.set(PURSE);
+    // Two copies of Paws Off pay on the first visit.
+    if (this.scene.nap && this.shop.openNyaRcolepticShop() && this.own('VAULT_LOCK') >= 2) this.wallet.add(50);
+  }
+  /** Keeps one more Boon. Once every pick is used, everything else goes, as it does when Nyarlathotep's boss begins. */
+  protect(id: string): void {
+    if (!this.choosing) return;
+    const kept = [...new Set([...this.shop.protectedBoons(), id])], room = Math.min(this.shop.protectedBoonCapacity(), new Set(this.shop.permanent().boons.filter(boon => boon !== 'VAULT_LOCK')).size);
+    this.shop.setProtectedBoons(kept, room);
+    if (kept.length < room) return;
+    this.choosing = false;
+    const { boons, blights } = this.shop.permanent(), vaults = boons.filter(boon => boon === 'VAULT_LOCK').length;
+    this.shop.refundAndClearInventory([], this.shop.protectedBoons());
+    if (vaults >= 3) this.wallet.add(100);
+    this.shop.setForcedHazardPicks(blights.length); this.mark('protect');
+  }
+  /** Steps that wait for something to happen, whatever made it happen. */
+  private notice(): void {
+    const shot = this.over ? null : this.snapshot(); if (!shot) { this.seen = null; return; }
+    const now = { health: shot.hearts - shot.corruption, souls: shot.souls, blights: this.shop.permanent().blights.length }, was = this.seen; this.seen = now;
+    if (!was) return;
+    if (now.health < was.health - .01) this.mark('hurt');
+    if (now.health > was.health + .01) this.mark('heal');
+    if (now.souls > was.souls) this.mark('earn', now.souls - was.souls);
+    if (now.blights > was.blights) this.mark('cursed', now.blights - was.blights);
   }
   private get pace(): number { return this.ability.active ? minigameSlowFactor(this.own('MINIGAME_TIME_DILATION')) : 1; }
   tick(ms: number): void {
     if (this.over) { this.overFor += ms; if (this.overFor >= AGAIN_MS && !this.done) this.build(); return; }
     if (this.step?.task === 'watch') this.mark('watch', ms / 1_000);
-    this.ability.tick(ms); this.runBoss(ms);
+    this.notice(); this.ability.tick(ms); this.runBoss(ms);
     if (this.engine) { this.engine.setChamberClockPaused(!!this.chess?.chamberClockPaused); this.engine.tick(ms); }
     if (this.pool) { this.pool.tick(ms * this.pace); this.pool.consumeMissedTurn(); if (this.pool.outcome !== 'PLAYING') this.pool.resetRack(); if (this.pool.anyMoving && !this.shotMoving && !this.pool.paulShooting) this.mark('pool'); this.shotMoving = this.pool.anyMoving; }
     if (this.pinball) { this.pinball.tick(ms); const lost = this.pinball.consumeHeartLosses(); if (lost && this.scene.boss?.drain) { this.engine?.loseExternalHearts(lost); this.pinball.score = DAGON_POINTS; } this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } if (this.scene.boss?.table && this.pinball.score < 400) this.lastScore = this.pinball.score = DAGON_POINTS; }
@@ -119,6 +144,7 @@ export class PracticeWorld {
     const before = `${this.at}:${this.count}`, step = this.step, shot = this.engine?.snapshot();
     const covered = act(); if (covered) this.mark('grace');
     const near = shot && [...shot.targets, ...shot.ambient].some(item => Math.hypot(item.x - x, item.y - y) < item.size * item.visualScale / 2 + 2);
+    if (near && this.engine?.snapshot().lastOutcome.includes('lookalike')) this.mark('alike');
     if (step?.task === 'empty' && !near && before === `${this.at}:${this.count}`) this.mark('empty');
     return covered;
   }
@@ -140,7 +166,7 @@ export class PracticeWorld {
     if (bought) this.mark('buy');
     return bought;
   }
-  buyHeart(slot: number): boolean { const bought = this.shop.buyHeartRecovery(slot); if (bought) this.mark('buy'); return bought; }
+  buyHeart(slot: number): boolean { const bought = this.shop.buyHeartRecovery(slot); if (bought) this.mark('heart'); return bought; }
   take(id: string): boolean { const taken = this.shop.buyHazard(id); if (taken) this.mark('blight'); return taken; }
   reroll(): boolean { const rolled = this.shop.rerollBoons(); if (rolled) this.mark('reroll'); return rolled; }
   snapshot(): RoundSnapshot | null { return this.engine?.snapshot() ?? null; }

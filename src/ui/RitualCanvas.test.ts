@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FieldEntity } from '../core/RoundEngine';
 import { drawOmniscientLabelOverlay, lineNoiseBlurPixels, omniscientLabelLayout, omniscientLabelValues, pleaseHoldRingProgress, targetHighlightRegions } from './RitualCanvas';
@@ -5,6 +6,13 @@ import { drawOmniscientLabelOverlay, lineNoiseBlurPixels, omniscientLabelLayout,
 const entity = (id: string, role: FieldEntity['role'], x: number, y: number, side?: FieldEntity['side']) => ({
   id, role, x, y, side,
 } as FieldEntity);
+
+describe('what the draw loop reads', () => {
+  it('follows copies, synergies and boss patterns that change while the field is up', () => {
+    const source = readFileSync(new URL('./RitualCanvas.tsx', import.meta.url), 'utf8'), loop = source.slice(source.indexOf("canvas?.getContext('2d')"), source.indexOf('  }, []);'));
+    for (const name of ['omniscientStacks', 'synergyIds', 'bossPatternIndex']) { expect(loop).toContain(`liveRef.current.${name}`); expect(loop.replaceAll(`liveRef.current.${name}`, '').replaceAll(`${name}:`, '')).not.toContain(name); }
+  });
+});
 
 describe('Quadrant Lock target highlighting', () => {
   it('highlights each half occupied by targets in Spot the Difference', () => {
