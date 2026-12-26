@@ -3,7 +3,7 @@ import { activateTitleAction, titleArtOpacity, titleBackgroundClickSkipsTransiti
 import { TitleEye } from './TitleEye';
 import './titleScreen.css';
 
-export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => void; onOpenRandall: () => void; onSkip?: () => void }) {
+export function TitleScreen({ onPlay, onOpenChallenges, onOpenRandall, onSkip }: { onPlay: () => void; onOpenChallenges: () => void; onOpenRandall: () => void; onSkip?: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [exitMessage, setExitMessage] = useState('');
   const timerRef = useRef<number | null>(null);
@@ -25,6 +25,7 @@ export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => v
   const handle = (index: number) => {
     const action = TITLE_MENU_ACTIONS[index]!;
     if (action === 'play') { onPlay(); return; }
+    if (action === 'challenges') { onOpenChallenges(); return; }
     if (action === 'randall') { onOpenRandall(); return; }
     if (action === 'exit') {
       try {
@@ -39,7 +40,7 @@ export function TitleScreen({ onPlay, onOpenRandall, onSkip }: { onPlay: () => v
     <TitleEye strength={titleArtOpacity(elapsed)} />
     <div class="title-screen-stack">
       <h1 class="title-wordmark" style={{ opacity: titleArtOpacity(elapsed) }}>Eye<i>Spiraling</i></h1>
-      <nav class="title-menu" aria-label="Main menu">{TITLE_MENU_ITEMS.map((label, index) => <button type="button" key={label} class={index === 2 ? 'title-menu-upcoming' : ''} style={{ opacity: titleMenuOpacity(elapsed, index) }} onClick={() => handle(index)} disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2} aria-disabled={index === 2 ? 'true' : undefined}>{label}</button>)}</nav>
+      <nav class="title-menu" aria-label="Main menu">{TITLE_MENU_ITEMS.map((label, index) => <button type="button" key={label} style={{ opacity: titleMenuOpacity(elapsed, index) }} onClick={() => handle(index)} disabled={((index === 0 || index === 2) && titleMenuOpacity(elapsed, index) < 1) || index === 1}>{label}</button>)}</nav>
       {exitMessage && <p class="title-exit-message" role="status">{exitMessage}</p>}
     </div>
   </section>;

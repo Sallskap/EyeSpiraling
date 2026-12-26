@@ -43,7 +43,7 @@ import { PinballTable } from './PinballTable';
 import { TitleScreen } from './TitleScreen';
 import { RandallsPinballDungeons } from './RandallsPinballDungeons';
 import { SaveFileFlow } from './SaveFileFlow';
-import { loadSaveSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
+import { deleteSaveFile, findSaveFile, loadChallengeSlots, persistChallengeSlots, recordAchievementFlag, saveResumeDestination, updateStoredSaveFile, type SaveFile } from './saveFiles';
 import { PINBALL_PARTS, PinballBoard, pinballPartCenterLabel, pinballPartKindLabel, pinballPartSockets, pinballPartRotationDeg, rollPinballBlightParts, rollPinballBoonOffers, type PinballBoardSave, type PinballPart, type PinballPartSpec, type PinballPartType } from '../mechanics/PinballBoard';
 import { beginRotationDial, finishRotationDial, rotationDialAngle, updateRotationDial, type PinballRotationDialState } from './pinballRotationDial';
 import { canAccessPinballShop, canEditPinballBoard, pinballPartCost, purchasePinballPart, requiredPinballBlights } from '../mechanics/PinballBoard';
@@ -64,7 +64,8 @@ import { RunEvents, SWARM_TAG, type DeskAccess } from '../events/RunEvents';
 import { EVENTS, eventById, type EventDef } from '../events/EventCatalog';
 import { DAILY_BOONS, dailyKit, dailyLabel, dailyOf, dateKeyOf } from '../meta/daily';
 import { borrowable, sinByKey, type SinKey } from '../events/SinCatalog';
-import { CULT_NAMES, CULT_TITLES, cultChanged, cultName, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, loadSettings, lockedIds, noteCodex, newRun, settleRun, storeMeta, storeSettings, unlockEverything, type CultKey, type MetaSave, type PatronKey, type Settings, type XpGain } from '../meta/progress';
+import { BEATEN_MAX, beatenCount, challengeOf, noteChallenge } from '../meta/challenges';
+import { dropMeta, CULT_NAMES, CULT_TITLES, cultChanged, cultName, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, loadSettings, lockedIds, noteCodex, newRun, settleRun, storeMeta, storeSettings, unlockEverything, type CultKey, type MetaSave, type PatronKey, type Settings, type XpGain } from '../meta/progress';
 import { Codex } from './Codex';
 import { PracticeScreen } from '../practice/PracticeScreen';
 import { DraevilthPanel } from './DraevilthPanel';
@@ -120,8 +121,8 @@ export function App() {
   const [homecomingTimePercent, setHomecomingTimePercent] = useState(0);
   const [homecomingSetupError, setHomecomingSetupError] = useState('');
   const [gamePhase, setGamePhase] = useState<GameState>('TITLE');
-  const [showSaveFiles, setShowSaveFiles] = useState(false);
-  const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
+  const [showSaveFiles, setShowSaveFiles] = useState<false | 'SAVES' | 'CHALLENGES'>(false), [givingUp, setGivingUp] = useState<(() => void) | null>(null);
+  const [activeSaveId, setActiveSaveId] = useState<string | null>(null), challenge = challengeOf(activeSaveId);
   const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
   const [pinballView, setPinballView] = useState({ score: 0, active: false, cooldownMs: 0 });
   /** The part offers of a shop being reopened from a save. */
@@ -1102,7 +1103,7 @@ export function App() {
     setMessage(isBoss ? 'Final cult boss encounter. Survive the boss timer.' : 'Find the intruder shown by the scanner. Avoid ambient spirits.');
   };
 
-  const seenScenes = (): readonly string[] => activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId)?.progress.scenesSeen ?? [] : [];
+  const seenScenes = (): readonly string[] => activeSaveId ? findSaveFile(activeSaveId)?.progress.scenesSeen ?? [] : [];
   const noteScene = (scene: Cutscene): Cutscene => { const seen = seenScenes(); if (activeSaveId && !seen.includes(scene.id)) updateStoredSaveFile(activeSaveId, { progress: { scenesSeen: [...seen, scene.id] } }); return scene; };
   /** The opening cutscene of a ritual this save has never begun, or nothing. */
   const firstTime = (key: CultKey): Cutscene | null => { const scene = ritualScene(key, 'open'); return seenScenes().includes(scene.id) ? null : noteScene(scene); };
@@ -1118,7 +1119,7 @@ export function App() {
   };
   const startRound = (chosen: CultId, restarting = false, daily: string | null = null) => {
     if (!restarting && (gamePhase !== 'CULT_SELECT' || runCultId !== null || chosen !== 'TEST' && !daily && isLocked(chosen)) || !catalog.length || !fieldSizeRef.current.width || engineRef.current) return;
-    const savedFile = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId) : null;
+    const savedFile = activeSaveId ? findSaveFile(activeSaveId) : null;
     const savedProgress = savedFile?.progress;
     vesselWardStateRef.current = { spent: false };
     const manager = chosen === 'TEST' ? null : new CampaignManager();
@@ -1126,7 +1127,7 @@ export function App() {
     const startingSouls = GAME_CONFIG.shop.initialSouls;
     const started = manager?.start(chosen, startingSouls) ?? { souls: startingSouls };
     if (activeSaveId) {
-      const save = loadSaveSlots().find(slot => slot?.id === activeSaveId);
+      const save = findSaveFile(activeSaveId);
       updateStoredSaveFile(activeSaveId, { progress: { ritualsStarted: (save?.progress.ritualsStarted ?? 0) + 1, lastCult: chosen, runCultId: chosen === 'TEST' ? null : chosen, lastRound: 1, round: 1, souls: started.souls, shopSoulsSnapshot: started.souls, runActive: true, vesselWardSpent: false } });
     }
     soulWalletRef.current.set(started.souls);
@@ -1374,6 +1375,8 @@ export function App() {
   };
 
   const startGauntlet = () => {
+    // A challenge plays Homecoming from the start, all of it.
+    if (challenge) { setHomecomingStartRound(1); setHomecomingTimePercent(0); }
     setHomecomingSetupError('');
     setShowHomecomingSetup(true);
   };
@@ -1423,7 +1426,7 @@ export function App() {
       homecomingOpeningCheckpointRef.current = openingShop;
       shopSoulsSnapshotRef.current = openingShop.shopSoulsSnapshot;
       if (activeSaveId) {
-        const saved = loadSaveSlots().find(slot => slot?.id === activeSaveId);
+        const saved = findSaveFile(activeSaveId);
         updateStoredSaveFile(activeSaveId, { progress: {
           ritualsStarted: (saved?.progress.ritualsStarted ?? 0) + 1,
           lastCult: startCult,
@@ -1670,11 +1673,27 @@ export function App() {
   };
   /** A click that leads somewhere else. A second one before the eyes are open again does nothing. */
   const leave = (area: EyeArea, change: () => void) => { if (!eyes.busy) eyes.blink(area, change); };
+  /** A death where death is for good. The save goes at once, so closing the tab on the bad ending saves nothing. */
+  const eraseChallenge = () => {
+    if (!challenge) return;
+    const id = activeSaveId!;
+    noteChallenge(challenge.id, { beaten: beatenCount(metaRef.current), died: true, playerName });
+    saveIdRef.current = null; setActiveSaveId(null);
+    persistChallengeSlots(deleteSaveFile(loadChallengeSlots(), id)); dropMeta(id);
+  };
+  const bootToTitle = () => { startAgain('TITLE'); setCult('LILITH'); };
+  /** Leaving a run early ends it, and with permadeath that is a death, so it asks first. */
+  const orGiveUp = (go: () => void) => () => {
+    const { run } = metaRef.current;
+    if (!challenge?.permadeath || !run?.played || run.paid) { go(); return; }
+    setGivingUp(() => () => { setGivingUp(null); leave('screen', () => { eraseChallenge(); bootToTitle(); }); });
+  };
   const toCultSelect = () => leave('screen', () => startAgain('CULT_SELECT'));
 
   const openCodex = (start?: PatronKey, synergy?: string) => { pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); setCodex({ start, synergy }); };
   const openMenu = () => { pausedRef.current = true; setPaused(true); pinballRef.current?.setEnabled(false); setShowMenu(true); };
   const resumeGame = () => {
+    setGivingUp(null);
     setShowMenu(false); setCodex(null);
     const remainPaused = shopOverlayOpen || vaultProtectionOpen || !!runtimeError;
     pausedRef.current = remainPaused;
@@ -1753,10 +1772,16 @@ export function App() {
     const before = phaseBeforeRef.current, setup = runSetupRef.current;
     phaseBeforeRef.current = gamePhase;
     if (before === gamePhase) return;
-    const won = gamePhase === 'GOOD_END' || gamePhase === 'TRUE_GOOD_END';
+    const won = gamePhase === 'GOOD_END' || gamePhase === 'TRUE_GOOD_END', died = gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END';
+    if (won && challenge) noteChallenge(challenge.id, { beaten: beatenCount(metaRef.current), won: beatenCount(metaRef.current) === BEATEN_MAX });
+    if (died && challenge?.permadeath && setup) {
+      const scene = endingScene(setup.isGauntlet || setup.isAzathoth ? 'HOMECOMING' : setup.cult as PatronKey, false);
+      eraseChallenge(); eyes.play('screen', scene, bootToTitle);
+      return;
+    }
     if (gamePhase === 'ROUND_ENDING') eyes.blink('chamber', openShop);
     else if (gamePhase === 'GAUNTLET_TRANSITION') eyes.blink('chamber', openHomecomingShop);
-    else if (won || gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') eyes.play('chamber', !setup || setup.cult === 'TEST' ? null : endingScene(setup.isGauntlet || setup.isAzathoth ? 'HOMECOMING' : setup.cult, won), () => {});
+    else if (won || died) eyes.play('chamber', !setup || setup.cult === 'TEST' ? null : endingScene(setup.isGauntlet || setup.isAzathoth ? 'HOMECOMING' : setup.cult, won), () => {});
     else if (gamePhase === 'AZATHOTH' && before === 'GAUNTLET_ROUND' || gamePhase === 'SHOP' && before === 'ROUND_ACTIVE' && cult === 'TEST' && !eyes.busy) eyes.blink('chamber', () => {});
   }, [gamePhase]);
 
@@ -2073,9 +2098,9 @@ export function App() {
 
   return (
   <main class={`game-shell${roundLive ? ' round-live' : ''}`} data-patron={arenaTheme}>
-      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && <TitleScreen onPlay={() => leave('screen', () => setShowSaveFiles(true))} onOpenRandall={() => leave('screen', () => setTitleDestination('RANDALL_DUNGEONS'))} onSkip={() => recordAchievementFlag('impatient_patient')} />}
+      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && <TitleScreen onPlay={() => leave('screen', () => setShowSaveFiles('SAVES'))} onOpenChallenges={() => leave('screen', () => setShowSaveFiles('CHALLENGES'))} onOpenRandall={() => leave('screen', () => setTitleDestination('RANDALL_DUNGEONS'))} onSkip={() => recordAchievementFlag('impatient_patient')} />}
       {gamePhase === 'TITLE' && titleDestination === 'RANDALL_DUNGEONS' && <RandallsPinballDungeons onBack={() => leave('screen', () => setTitleDestination('EYESPIRALING'))} />}
-      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && showSaveFiles && <SaveFileFlow eyes={eyes} onNamed={setPlayerName} onClose={() => leave('screen', () => setShowSaveFiles(false))} onEnterRitual={enterSave} />}
+      {gamePhase === 'TITLE' && titleDestination === 'EYESPIRALING' && showSaveFiles && <SaveFileFlow key={showSaveFiles} challenges={showSaveFiles === 'CHALLENGES'} eyes={eyes} onNamed={setPlayerName} onClose={() => leave('screen', () => setShowSaveFiles(false))} onEnterRitual={enterSave} />}
       {runtimeError && <div class="simulation-error" role="alert"><strong>SIMULATION PAUSED</strong><span>{runtimeError}</span><button type="button" onClick={() => { setRuntimeError(''); restartCurrentRound(); }}>RESTART ROUND</button></div>}
       {shopOverlayOpen && <div class="shop-pause-notice" role="status"><strong>{inventory.boons.includes('NYA_RCOLEPTIC_SHOP') ? 'NYA-RCOLEPTIC SHOP OPEN' : 'SHOP OPEN'}</strong><span>Ritual paused · use the Contract panel to shop, then resume.</span></div>}
       <header ref={topbarDock.panelRef} class="topbar dockable-panel">
@@ -2083,6 +2108,7 @@ export function App() {
         <SecondaryDragGrip handleRef={topbarDock.secondaryHandleRef} label="header" />
         <div class="brand-mark">E<span>👁</span></div>
         <div><p class="eyebrow">RITUAL STABILIZATION CONTRACT</p><h1>EyeSpiraling</h1></div>
+        {challenge && <span class="challenge-badge" title={challenge.text}>{challenge.name}</span>}
         <button class="gallery-open" type="button" onClick={() => setShowGallery(true)}>ASSET GALLERY</button>
         {activeSaveId && <button class="gallery-open menu-open" type="button" disabled={!catalog.length} onClick={() => openCodex()}>CODEX</button>}
         <button class="gallery-open menu-open" type="button" onClick={openMenu}>MENU</button>
@@ -2122,7 +2148,7 @@ export function App() {
             {bossRef.current && round.status === 'ACTIVE' && <BossCyclePanel cycles={bossRef.current.snapshot().activeCycles} notice={round.boss?.notice ?? null} />}
             {inShop && !dailyNow && <div class="nyarl-counter"><img src={NYARL_SHOP_ART} alt="Nyarl, a messy cat with tentacles, asleep on the shop counter" /><p>{lineFor(NYARL_SHOP_LINES, `${seed}-${campaign?.shopRound ?? round.roundNumber}`)}</p></div>}
             {ready && <div class="field-prompt">{gamePhase === 'SHOP' && dailyNow ? <><span>DAILY RUN · {dailyLabel(dailyNow.dateKey).toUpperCase()}</span><strong>See what today gives you on the right, then begin</strong></> : gamePhase === 'SHOP' ? <><span>SHOP OPEN</span><strong>Pick your offers on the right, then continue</strong></> : <><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></>}</div>}
-            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} meta={meta} />}{gamePhase === 'ROUND_ENDING' || gamePhase === 'GAUNTLET_TRANSITION' ? null : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : gamePhase === 'SHOP' ? null : <button onClick={goToTitle}>TITLE</button>}</div>}
+            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} meta={meta} />}{gamePhase === 'ROUND_ENDING' || gamePhase === 'GAUNTLET_TRANSITION' ? null : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <><p class="snap-line">{cult === 'HASTUR' && gamePhase === 'BAD_END' ? 'That one really happened. The tea was good.' : 'None of that is happening. It’s your anxiety, running away with you.'}</p><button onClick={toCultSelect}>SNAP OUT OF IT</button></> : gamePhase === 'SHOP' ? null : <button onClick={goToTitle}>TITLE</button>}</div>}
             <EyesLayer area="chamber" view={eyesView} eyes={eyes} name={playerName} />
             <div class="corner corner-tl" /><div class="corner corner-tr" /><div class="corner corner-bl" /><div class="corner corner-br" />
           </div>
@@ -2182,7 +2208,7 @@ export function App() {
             {round.status === 'ACTIVE' && canOpenShopMidRound && !dailyNow && !inShop && <button type="button" onClick={openShop}>OPEN SHOP <span>→</span></button>}
             {gamePhase === 'GOOD_END' && <button type="button" onClick={goToTitle}>CHOOSE AGAIN <span>→</span></button>}
             {gamePhase === 'GOOD_END' && !hollowEnding && !isLocked('HOMECOMING') && <button type="button" onClick={startGauntlet}>Homecoming <span>→</span></button>}
-            {round.status === 'BAD_END' && <button type="button" onClick={toCultSelect}>TO CULT SELECT <span>→</span></button>}
+            {round.status === 'BAD_END' && <button type="button" onClick={toCultSelect}>SNAP OUT OF IT <span>→</span></button>}
             {testShopActive && <div class="test-ritual-shop" aria-label="TEST ritual shop">
               <h3>TEST RITUAL SETUP</h3>
               <p>Ritual initialized · {round.hearts} Hearts · {round.souls} Souls · timer paused</p>
@@ -2213,12 +2239,12 @@ export function App() {
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
-            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} data-changed={cultChanged(meta, entry.id as PatronKey) || undefined} class={`cult-button ${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}><img src={`/assets/openmoji/${CULT_BADGES[entry.id as PatronKey]}.svg`} alt="" /><span>{isLocked(entry.id as PatronKey) ? '🔒 ' : ''}{cultLabel(entry.id)}</span></button>)}</div>
+            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} data-changed={cultChanged(meta, entry.id as PatronKey) || undefined} class={`cult-button ${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}><img src={`/assets/openmoji/${isLocked(entry.id as PatronKey) ? '1F512' : CULT_BADGES[entry.id as PatronKey]}.svg`} alt={isLocked(entry.id as PatronKey) ? 'Locked:' : ''} /><span>{cultLabel(entry.id)}</span></button>)}</div>
             {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} id={cult} meta={meta} />}
             {cult !== 'TEST' && canChooseRunCult && draevilLimit(meta.cults[cult]) > 0 && <button class="homecoming-button draevilth-button" type="button" onClick={() => setShowSins(cult)}>Draevilth <span>{chosenSins(meta.cults[cult]).length} / 7 →</span></button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
-            {gamePhase === 'CULT_SELECT' && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}
-            <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult('TEST'); }} aria-pressed={cult === 'TEST'}>TEST</button>
+            {gamePhase === 'CULT_SELECT' && !challenge && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}
+            {!challenge && <button class={`test-cult-button${cult === 'TEST' ? ' selected' : ''}`} type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => { if (canChooseRunCult) setCult('TEST'); }} aria-pressed={cult === 'TEST'}>TEST</button>}
             <p>{runCultId ? `RUN LOCKED · ${runCultId}` : canChooseRunCult ? 'SELECT A PATRON TO START' : selectedCult.description.toUpperCase()}</p>
             {round.activeSynergies.some(item => item.id === 'FORTUNE_OF_VAULT') && <small class="fortune-patron-signal">FORTUNE · {round.fortuneCooldowns?.healMs ? 'HEAL COOLING' : '1 HEAL READY'} · {round.fortuneCooldowns?.freezeMs ? 'FREEZE COOLING' : `2 FREEZE · ${round.fortuneCooldowns?.freezeCost ?? 1000} SOULS`}</small>}
           </section>
@@ -2263,8 +2289,8 @@ export function App() {
         const selected = vaultProtectionSelection.includes(id);
         return <button key={`${id}-${index}`} type="button" class={selected ? 'selected' : ''} aria-pressed={selected} onMouseEnter={() => previewModifier(modifier)} onMouseLeave={() => setModifierPreview(null)} onFocus={() => previewModifier(modifier)} onBlur={() => setModifierPreview(null)} onClick={() => setVaultProtectionSelection(current => selected ? current.filter(item => item !== id) : current.length < (shopRef.current?.protectedBoonCapacity() ?? 0) ? [...current, id] : current)}>{modifier.name}</button>;
       })}</div><button type="button" class="homecoming-start" onClick={confirmVaultProtection}>BEGIN ROUND <span>→</span></button></section></div>}
-      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label>{draevilLimit(meta.cults.HOMECOMING) > 0 && <button type="button" class="draevilth-button" onClick={() => setShowSins('HOMECOMING')}>Draevilth <span>{chosenSins(meta.cults.HOMECOMING).length} / 7 →</span></button>}{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
-          {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><SecondaryDragGrip handleRef={menuDock.secondaryHandleRef} label="menu" /><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={hudSnapToWalls} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudSnapToWalls(enabled); setHudSnapToWallsEnabled(enabled); }} /><span><strong>HUD WALL SNAP</strong><small>{hudSnapToWalls ? 'Clamp panels to the viewport and snap within 12 px of an edge.' : 'Allow free placement beyond the viewport; edge snapping and clamping are off.'}</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={!hideAllScanners} onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)} /><span><strong>SHOW ALL SCANNERS</strong><small>Show every intruder scanner panel.</small></span></label>{([['tutorialsEnabled_eyespiraling', 'EYESPIRALING TUTORIAL POP-UPS'], ['tutorialsEnabled_rpd', 'PINBALL DUNGEONS TUTORIAL POP-UPS']] as const).map(([key, label]) => <label class="hud-collision-toggle" key={key}><input type="checkbox" checked={settings[key]} onChange={event => saveSettings({ [key]: (event.currentTarget as HTMLInputElement).checked })} /><span><strong>{label}</strong><small>Offer a tutorial when you get something new. Practice from the Codex always works.</small></span></label>)}<button onClick={resumeGame}>RESUME</button><button onClick={toCultSelect}>TO CULT SELECT</button><button onClick={goToTitle}>TITLE</button><button onClick={() => leave('screen', restartRun)}>RESTART RUN</button><button onClick={() => leave('screen', restartCurrentRound)} disabled={!runSetupRef.current}>RESTART ROUND</button><button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD POSITIONS · RECOVERY</button>{activeSaveId && <UnlockEverything done={meta.unlockAllUsed} onUnlock={() => { putMeta(unlockEverything(metaRef.current)); shopRef.current?.setLocked(new Set()); }} />}</section></div>}
+      {showHomecomingSetup && <div class="menu-backdrop homecoming-setup-backdrop" role="presentation"><section class="menu-panel homecoming-setup" role="dialog" aria-modal="true" aria-labelledby="homecoming-setup-title"><header><h2 id="homecoming-setup-title">HOMECOMING ENTRY</h2><button type="button" onClick={() => setShowHomecomingSetup(false)} aria-label="Close Homecoming setup">×</button></header>{!challenge && <><label class="homecoming-round-choice">STARTING ROUND / CULT STACK<select value={homecomingStartRound} onChange={(event) => setHomecomingStartRound(Number((event.currentTarget as HTMLSelectElement).value))}>{GAUNTLET_CULTS.map((entry, index) => <option value={index + 1}>ROUND {index + 1} · {CULTS.find((cultEntry) => cultEntry.id === entry)?.name ?? entry}</option>)}</select></label><label class="homecoming-phase-choice"><span>RITUAL START TIME · {homecomingTimePercent}% ELAPSED<small>{Math.ceil(homecomingInitialRemainingMs(homecomingTimePercent, GAME_CONFIG.gauntlet.durationMs) / 1000)}s / {Math.round(GAME_CONFIG.gauntlet.durationMs / 1000)}s remaining</small></span><input aria-label="Homecoming ritual time" type="range" min="0" max="100" step="1" value={homecomingTimePercent} onInput={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} onChange={(event) => setHomecomingTimePercent(Number((event.currentTarget as HTMLInputElement).value))} /></label></>}{draevilLimit(meta.cults.HOMECOMING) > 0 && <button type="button" class="draevilth-button" onClick={() => setShowSins('HOMECOMING')}>Draevilth <span>{chosenSins(meta.cults.HOMECOMING).length} / 7 →</span></button>}{homecomingSetupError && <p role="alert" class="homecoming-setup-error">{homecomingSetupError}</p>}<button type="button" class="homecoming-start" disabled={!catalog.length} onClick={beginGauntlet}>BEGIN HOMECOMING <span>→</span></button></section></div>}
+          {showMenu && <div class="menu-backdrop"><section ref={menuDock.panelRef} class="menu-panel dockable-panel"><SecondaryDragGrip handleRef={menuDock.secondaryHandleRef} label="menu" /><header><DragGrip handleRef={menuDock.handleRef} label="menu" /><h2>PAUSED</h2><button type="button" onClick={resumeGame} aria-label="Close menu">×</button></header><label class="hud-collision-toggle"><input type="checkbox" checked={hudCollision} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudCollision(enabled); setHudCollisionEnabled(enabled); }} /><span><strong>HUD COLLISION</strong><small>Push overlapping panels apart while dragging.</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={hudSnapToWalls} onChange={event => { const enabled = (event.currentTarget as HTMLInputElement).checked; setHudSnapToWalls(enabled); setHudSnapToWallsEnabled(enabled); }} /><span><strong>HUD WALL SNAP</strong><small>{hudSnapToWalls ? 'Clamp panels to the viewport and snap within 12 px of an edge.' : 'Allow free placement beyond the viewport; edge snapping and clamping are off.'}</small></span></label><label class="hud-collision-toggle"><input type="checkbox" checked={!hideAllScanners} onChange={event => setHideAllScanners(!(event.currentTarget as HTMLInputElement).checked)} /><span><strong>SHOW ALL SCANNERS</strong><small>Show every intruder scanner panel.</small></span></label>{([['tutorialsEnabled_eyespiraling', 'EYESPIRALING TUTORIAL POP-UPS'], ['tutorialsEnabled_rpd', 'PINBALL DUNGEONS TUTORIAL POP-UPS']] as const).map(([key, label]) => <label class="hud-collision-toggle" key={key}><input type="checkbox" checked={settings[key]} onChange={event => saveSettings({ [key]: (event.currentTarget as HTMLInputElement).checked })} /><span><strong>{label}</strong><small>Offer a tutorial when you get something new. Practice from the Codex always works.</small></span></label>)}<button onClick={resumeGame}>RESUME</button>{challenge && gamePhase === 'SHOP' && <button onClick={() => leave('screen', () => window.location.reload())}>SAVE AND QUIT</button>}<button onClick={orGiveUp(toCultSelect)}>TO CULT SELECT</button><button onClick={orGiveUp(goToTitle)}>TITLE</button>{!challenge?.permadeath && <><button onClick={() => leave('screen', restartRun)}>RESTART RUN</button><button onClick={() => leave('screen', restartCurrentRound)} disabled={!runSetupRef.current}>RESTART ROUND</button></>}{givingUp && <div class="unlock-ask" ref={panel => panel?.scrollIntoView({ block: 'nearest' })} role="alertdialog" aria-label="Give up this run"><p>Leaving this run counts as dying. {challenge?.name} ends here, and its save is erased.</p><div class="event-pair"><button type="button" onClick={() => setGivingUp(null)}>STAY</button><button type="button" class="event-go" onClick={givingUp}>GIVE UP</button></div></div>}<button onClick={() => window.dispatchEvent(new Event('eyespiraling-reset-hud'))}>RESET HUD POSITIONS · RECOVERY</button>{activeSaveId && !challenge && <UnlockEverything done={meta.unlockAllUsed} onUnlock={() => { putMeta(unlockEverything(metaRef.current)); shopRef.current?.setLocked(new Set()); }} />}</section></div>}
       <EyesLayer area="screen" view={eyesView} eyes={eyes} name={playerName} />
       <EyesShield view={eyesView} eyes={eyes} />
     </main>

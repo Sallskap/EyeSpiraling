@@ -306,3 +306,10 @@
 .cult-button[data-patron].selected{--wash:#0d0a1270;outline:2px solid #fff;outline-offset:2px}
 .cult-options .cult-button[data-patron].selected::after{content:'✓';position:absolute;right:-5px;top:-7px;width:19px;height:19px;border-radius:50%;background:#fff;color:#17121a;text-shadow:none;font-size:12px;line-height:19px;text-align:center}
 .cult-options .cult-button.locked{filter:grayscale(.75);opacity:.7}
+
+/* Challenges. */
+.challenge-slot{align-items:start}.challenge-about strong{font-size:1.25rem}.challenge-about i{color:#86efac;font-size:1rem}.challenge-about p{margin:.35rem 0 .5rem;color:#e4dbe8;line-height:1.45}.challenge-about small{color:#b9aabd}
+.save-slot-actions .challenge-go{background:#392244;border-color:#d5a8ed;font-weight:700}
+.challenge-badge{padding:4px 9px;border:1px solid #f87171;border-radius:4px;background:#2a0f14;color:#fecaca;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.result .snap-line{max-width:46ch;margin:4px 0 0;font:italic 15px/1.45 Georgia,serif;color:#d8d3e2;text-align:center}
+@media(max-width:560px){.challenge-slot{grid-template-columns:1fr}}

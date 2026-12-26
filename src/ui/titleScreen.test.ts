@@ -20,13 +20,12 @@ describe('phased title screen', () => {
     expect(titleMenuOpacity(6_000, 3)).toBe(1);
     expect(titleMenuOpacity(7_000, 4)).toBe(1);
   });
-  it('places a disabled, inert Challenges button immediately below Settings', () => {
+  it('opens Challenges from the button below Settings, once it has faded in', () => {
     const source = readFileSync(new URL('./TitleScreen.tsx', import.meta.url), 'utf8');
-    expect(TITLE_MENU_ITEMS.indexOf('Challenges (Coming Soon)')).toBe(TITLE_MENU_ITEMS.indexOf('Settings') + 1);
-    expect(source).toContain("class={index === 2 ? 'title-menu-upcoming' : ''}");
-    expect(source).toContain("disabled={(index === 0 && titleMenuOpacity(elapsed, index) < 1) || index === 1 || index === 2}");
-    expect(source).toContain("aria-disabled={index === 2 ? 'true' : undefined}");
-    expect(activateTitleAction('challenges', vi.fn())).toBe('INERT');
+    expect(TITLE_MENU_ITEMS.indexOf('Challenges')).toBe(TITLE_MENU_ITEMS.indexOf('Settings') + 1);
+    expect(source).toContain("if (action === 'challenges') { onOpenChallenges(); return; }");
+    expect(source).toContain('disabled={((index === 0 || index === 2) && titleMenuOpacity(elapsed, index) < 1) || index === 1}');
+    expect(activateTitleAction('challenges', vi.fn())).toBe('CHALLENGES');
   });
   it('fast-forwards fades when non-interactive title space is clicked, but ignores buttons', () => {
     const source = readFileSync(new URL('./TitleScreen.tsx', import.meta.url), 'utf8');
@@ -40,7 +39,7 @@ describe('phased title screen', () => {
     expect(source).toContain('setElapsed(TITLE_TRANSITION_COMPLETE_MS)');
     expect(source).toContain('onSkip?.()');
   });
-  it('routes Play and Randall, leaves Settings and Challenges inert and handles blocked Exit', () => {
+  it('routes Play and Randall, leaves Settings inert and handles blocked Exit', () => {
     const close = vi.fn();
     expect(activateTitleAction('play', close)).toBe('SAVE_FILES');
     expect(activateTitleAction('settings', close)).toBe('INERT');

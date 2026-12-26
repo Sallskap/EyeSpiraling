@@ -1,3 +1,4 @@
+import { CHALLENGES, challengeSaveId, isChallengeSave, type Challenge } from '../meta/challenges';
 export const SAVE_FILES_STORAGE_KEY = 'eyespiraling.save-files.v1';
 export const SAVE_FILE_COUNT = 3;
 export const IDENTITY_TRANSITION_MS = 1_200;
@@ -43,55 +44,55 @@ export interface SaveStorage {
 }
 const EMPTY_PROGRESS = (): SaveProgress => ({ ritualsStarted: 0, lastCult: null, runCultId: null, lastRound: 0, round: 1, souls: 0, boons: [], blights: [], pinballBoard: null, pinballFloor: 1, testSetup: null, runActive: false, shopSoulsSnapshot: 0, homecomingRound: null, homecomingTimePercent: null, vesselWardSpent: false, scenesSeen: [], events: null, shop: null });
 export function emptySaveSlots(): SaveFileSlots { return Array.from({ length: SAVE_FILE_COUNT }, () => null); }
+function parseSaveFile(value: unknown): SaveFile | null {
+  const candidate = value as Partial<SaveFile> | null | undefined;
+  if (!candidate || typeof candidate.id !== 'string' || typeof candidate.name !== 'string') return null;
+  const progress = candidate.progress;
+  return {
+    id: candidate.id,
+    name: candidate.name,
+    createdAt: Number(candidate.createdAt) || 0,
+    lastOpenedAt: typeof candidate.lastOpenedAt === 'number' ? candidate.lastOpenedAt : null,
+    promptCompleted: candidate.promptCompleted === true,
+    playerName: candidate.playerName === 'Yahir' || candidate.playerName === 'Nahia' ? candidate.playerName : null,
+    progress: {
+      ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
+      lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
+      // A cult is only locked in while a run is going. Older saves could lock one just by looking at cult select.
+      runCultId: progress?.runActive === false ? null : typeof progress?.runCultId === 'string' && progress.runCultId !== 'TEST'
+        ? progress.runCultId
+        : progress?.runActive === true && typeof progress?.lastCult === 'string' && progress.lastCult !== 'TEST' ? progress.lastCult : null,
+      lastRound: Math.max(0, Number(progress?.lastRound) || 0),
+      round: Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1),
+      souls: Math.max(0, Number(progress?.souls) || 0),
+      boons: Array.isArray(progress?.boons) ? progress.boons.filter((id): id is string => typeof id === 'string') : [],
+      blights: Array.isArray(progress?.blights) ? progress.blights.filter((id): id is string => typeof id === 'string') : [],
+      pinballBoard: progress?.pinballBoard && typeof progress.pinballBoard === 'object' ? progress.pinballBoard : null,
+      pinballFloor: progress?.pinballFloor === 2 ? 2 : 1,
+      testSetup: progress?.testSetup && typeof progress.testSetup === 'object' ? {
+        boons: Array.isArray(progress.testSetup.boons) ? progress.testSetup.boons.filter((id): id is string => typeof id === 'string') : [],
+        hazards: Array.isArray(progress.testSetup.hazards) ? progress.testSetup.hazards.filter((id): id is string => typeof id === 'string') : [],
+        cultStack: Array.isArray(progress.testSetup.cultStack) ? progress.testSetup.cultStack.filter((id): id is string => typeof id === 'string' && id !== 'TEST') : [],
+        shopActive: progress.testSetup.shopActive === true,
+      } : null,
+      runActive: typeof progress?.runActive === 'boolean'
+        ? progress.runActive
+        : Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1) >= 2,
+      shopSoulsSnapshot: Math.max(0, Number(progress?.shopSoulsSnapshot) || 0),
+      homecomingRound: Number.isInteger(progress?.homecomingRound) && Number(progress?.homecomingRound) > 0 ? Math.floor(Number(progress?.homecomingRound)) : null,
+      homecomingTimePercent: Number.isFinite(progress?.homecomingTimePercent) ? Math.min(100, Math.max(0, Number(progress?.homecomingTimePercent))) : null,
+      vesselWardSpent: progress?.vesselWardSpent === true,
+      scenesSeen: Array.isArray(progress?.scenesSeen) ? progress.scenesSeen.filter((id): id is string => typeof id === 'string') : [],
+      events: progress?.events && typeof progress.events === 'object' ? progress.events : null,
+      shop: progress?.shop && typeof progress.shop === 'object' ? progress.shop : null,
+    },
+  };
+}
 export function parseSaveSlots(raw: string | null): SaveFileSlots {
   if (!raw) return emptySaveSlots();
   try {
     const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return emptySaveSlots();
-    return Array.from({ length: SAVE_FILE_COUNT }, (_, index) => {
-      const candidate = value[index] as Partial<SaveFile> | null | undefined;
-      if (!candidate || typeof candidate.id !== 'string' || typeof candidate.name !== 'string') return null;
-      const progress = candidate.progress;
-      return {
-        id: candidate.id,
-        name: candidate.name,
-        createdAt: Number(candidate.createdAt) || 0,
-        lastOpenedAt: typeof candidate.lastOpenedAt === 'number' ? candidate.lastOpenedAt : null,
-        promptCompleted: candidate.promptCompleted === true,
-        playerName: candidate.playerName === 'Yahir' || candidate.playerName === 'Nahia' ? candidate.playerName : null,
-        progress: {
-          ritualsStarted: Math.max(0, Number(progress?.ritualsStarted) || 0),
-          lastCult: typeof progress?.lastCult === 'string' ? progress.lastCult : null,
-          // A cult is only locked in while a run is going. Older saves could lock one just by looking at cult select.
-          runCultId: progress?.runActive === false ? null : typeof progress?.runCultId === 'string' && progress.runCultId !== 'TEST'
-            ? progress.runCultId
-            : progress?.runActive === true && typeof progress?.lastCult === 'string' && progress.lastCult !== 'TEST' ? progress.lastCult : null,
-          lastRound: Math.max(0, Number(progress?.lastRound) || 0),
-          round: Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1),
-          souls: Math.max(0, Number(progress?.souls) || 0),
-          boons: Array.isArray(progress?.boons) ? progress.boons.filter((id): id is string => typeof id === 'string') : [],
-          blights: Array.isArray(progress?.blights) ? progress.blights.filter((id): id is string => typeof id === 'string') : [],
-          pinballBoard: progress?.pinballBoard && typeof progress.pinballBoard === 'object' ? progress.pinballBoard : null,
-          pinballFloor: progress?.pinballFloor === 2 ? 2 : 1,
-          testSetup: progress?.testSetup && typeof progress.testSetup === 'object' ? {
-            boons: Array.isArray(progress.testSetup.boons) ? progress.testSetup.boons.filter((id): id is string => typeof id === 'string') : [],
-            hazards: Array.isArray(progress.testSetup.hazards) ? progress.testSetup.hazards.filter((id): id is string => typeof id === 'string') : [],
-            cultStack: Array.isArray(progress.testSetup.cultStack) ? progress.testSetup.cultStack.filter((id): id is string => typeof id === 'string' && id !== 'TEST') : [],
-            shopActive: progress.testSetup.shopActive === true,
-          } : null,
-          runActive: typeof progress?.runActive === 'boolean'
-            ? progress.runActive
-            : Math.max(1, Number(progress?.round) || Number(progress?.lastRound) || 1) >= 2,
-          shopSoulsSnapshot: Math.max(0, Number(progress?.shopSoulsSnapshot) || 0),
-          homecomingRound: Number.isInteger(progress?.homecomingRound) && Number(progress?.homecomingRound) > 0 ? Math.floor(Number(progress?.homecomingRound)) : null,
-          homecomingTimePercent: Number.isFinite(progress?.homecomingTimePercent) ? Math.min(100, Math.max(0, Number(progress?.homecomingTimePercent))) : null,
-          vesselWardSpent: progress?.vesselWardSpent === true,
-          scenesSeen: Array.isArray(progress?.scenesSeen) ? progress.scenesSeen.filter((id): id is string => typeof id === 'string') : [],
-          events: progress?.events && typeof progress.events === 'object' ? progress.events : null,
-          shop: progress?.shop && typeof progress.shop === 'object' ? progress.shop : null,
-        },
-      };
-    });
+    return Array.isArray(value) ? Array.from({ length: SAVE_FILE_COUNT }, (_, index) => parseSaveFile(value[index])) : emptySaveSlots();
   } catch { return emptySaveSlots(); }
 }
 export function loadSaveSlots(storage: Pick<SaveStorage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): SaveFileSlots {
@@ -100,6 +101,24 @@ export function loadSaveSlots(storage: Pick<SaveStorage, 'getItem'> | null = typ
 export function persistSaveSlots(slots: SaveFileSlots, storage: Pick<SaveStorage, 'setItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
   try { storage?.setItem(SAVE_FILES_STORAGE_KEY, JSON.stringify(slots)); } catch { /* Storage can be disabled or full. */ }
 }
+/** One save for each challenge, in the order of `CHALLENGES`, kept apart from the three ordinary files. */
+export const CHALLENGE_SAVES_STORAGE_KEY = 'eyespiraling.challenge-saves.v1';
+export function loadChallengeSlots(storage: Pick<SaveStorage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): SaveFileSlots {
+  let saves: SaveFileSlots = [];
+  try { const value: unknown = JSON.parse(storage?.getItem(CHALLENGE_SAVES_STORAGE_KEY) ?? '[]'); if (Array.isArray(value)) saves = value.map(parseSaveFile); } catch { /* A broken record is no record. */ }
+  return CHALLENGES.map(one => saves.find(slot => slot?.id === challengeSaveId(one.id)) ?? null);
+}
+export function persistChallengeSlots(slots: SaveFileSlots, storage: Pick<SaveStorage, 'setItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try { storage?.setItem(CHALLENGE_SAVES_STORAGE_KEY, JSON.stringify(slots.filter(Boolean))); } catch { /* Storage can be disabled or full. */ }
+}
+/** A fresh try. A player who has already said who they are is not asked again. */
+export function createChallengeSave(slots: SaveFileSlots, challenge: Challenge, playerName: SaveFile['playerName'], now = Date.now()): { slots: SaveFileSlots; slot: SaveFile } {
+  const slot: SaveFile = { id: challengeSaveId(challenge.id), name: challenge.name, createdAt: now, lastOpenedAt: null, promptCompleted: playerName !== null, playerName, progress: EMPTY_PROGRESS() };
+  return { slots: CHALLENGES.map((one, index) => one.id === challenge.id ? slot : slots[index] ?? null), slot };
+}
+/** Any save, ordinary or a challenge's. */
+export const findSaveFile = (id: string | null, storage: Pick<SaveStorage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): SaveFile | null =>
+  id ? (isChallengeSave(id) ? loadChallengeSlots(storage) : loadSaveSlots(storage)).find(slot => slot?.id === id) ?? null : null;
 export function createSaveFile(slots: SaveFileSlots, now = Date.now(), id = `save-${now}`): { slots: SaveFileSlots; slot: SaveFile | null; index: number } {
   const index = slots.findIndex(slot => slot === null);
   if (index < 0) return { slots, slot: null, index: -1 };
@@ -140,6 +159,6 @@ export function confirmSaveIdentity(slots: SaveFileSlots, id: string, nahiaFirst
   return updateSaveFile(slots, id, { promptCompleted: true, playerName: saveIdentityName(nahiaFirst), lastOpenedAt: openedAt });
 }
 export function updateStoredSaveFile(id: string, update: Parameters<typeof updateSaveFile>[2], storage: SaveStorage | null = typeof localStorage === 'undefined' ? null : localStorage): void {
-  const slots = loadSaveSlots(storage);
-  persistSaveSlots(updateSaveFile(slots, id, update), storage);
+  if (isChallengeSave(id)) persistChallengeSlots(updateSaveFile(loadChallengeSlots(storage), id, update), storage);
+  else persistSaveSlots(updateSaveFile(loadSaveSlots(storage), id, update), storage);
 }

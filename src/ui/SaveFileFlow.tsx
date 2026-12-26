@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { confirmSaveIdentity, createSaveFile, deleteSaveFile, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
-import { dropMeta } from '../meta/progress';
+import { confirmSaveIdentity, createChallengeSave, createSaveFile, deleteSaveFile, loadChallengeSlots, loadSaveSlots, persistChallengeSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
+import { dropMeta, loadMeta } from '../meta/progress';
+import { BEATEN_MAX, CHALLENGES, beatenCount, challengeOf, challengeRecord, noteChallenge, type Challenge } from '../meta/challenges';
 import { namingScene } from '../story/cutscenes';
 import type { EyeDirector } from '../story/eyes';
 
-export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: EyeDirector; /** The name is known from here on, so the next cutscene can use it. */ onNamed: (name: string | null) => void; onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
-  const [slots, setSlots] = useState<SaveFileSlots>(() => loadSaveSlots());
+export function SaveFileFlow({ eyes, challenges = false, onNamed, onEnterRitual, onClose }: { eyes: EyeDirector; /** The challenges' own files, instead of the three ordinary ones. */ challenges?: boolean; /** The name is known from here on, so the next cutscene can use it. */ onNamed: (name: string | null) => void; onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
+  const [slots, setSlots] = useState<SaveFileSlots>(() => challenges ? loadChallengeSlots() : loadSaveSlots()), persist = challenges ? persistChallengeSlots : persistSaveSlots;
+  const [erasing, setErasing] = useState<string | null>(null);
   const [namingId, setNamingId] = useState<string | null>(null);
   const [namingPurpose, setNamingPurpose] = useState<'CREATE' | 'RENAME' | null>(null);
   const [nameDraft, setNameDraft] = useState('');
@@ -13,9 +15,9 @@ export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: 
   const [nahiaFirst, setNahiaFirst] = useState(false);
   const [view, setView] = useState<'SLOTS' | 'IDENTITY' | 'TRANSITION'>('SLOTS');
   const nameInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { persistSaveSlots(slots); }, [slots]);
+  useEffect(() => { persist(slots); }, [slots]);
   useEffect(() => { if (namingId) nameInput.current?.focus(); }, [namingId]);
-  const update = (next: SaveFileSlots) => { setSlots(next); persistSaveSlots(next); };
+  const update = (next: SaveFileSlots) => { setSlots(next); persist(next); };
   const openSlot = (slot: SaveFile, currentSlots: SaveFileSlots = slots) => {
     if (eyes.busy) return;
     setSelected(slot);
@@ -32,6 +34,11 @@ export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: 
     setNameDraft(result.slot.name);
     setNamingId(result.slot.id);
     setNamingPurpose('CREATE');
+  };
+  const startChallenge = (challenge: Challenge) => {
+    if (eyes.busy) return;
+    const made = createChallengeSave(slots, challenge, challengeRecord(challenge.id).playerName);
+    dropMeta(made.slot.id); update(made.slots); openSlot(made.slot, made.slots);
   };
   const submitName = (event: Event) => {
     event.preventDefault();
@@ -51,7 +58,7 @@ export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: 
     const next = confirmSaveIdentity(slots, selected.id, nahiaFirst);
     update(next);
     const saved = next.find(slot => slot?.id === selected.id);
-    if (saved) { setSelected(saved); onNamed(saved.playerName); }
+    if (saved) { setSelected(saved); onNamed(saved.playerName); const challenge = challengeOf(saved.id); if (challenge) noteChallenge(challenge.id, { beaten: 0, playerName: saved.playerName }); }
     setView('TRANSITION');
   };
   if (view === 'IDENTITY' && selected) return <section class="save-flow identity-flow" role="dialog" aria-modal="true" aria-labelledby="identity-title">
@@ -59,12 +66,21 @@ export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: 
     <p class="identity-question">Are you <strong>{saveIdentityName(nahiaFirst)}</strong>?</p>
     <button type="button" class="identity-flip" onClick={() => setNahiaFirst(value => !value)}>Flip</button>
     <button type="button" class="identity-confirm" aria-label={`Confirm my name is ${saveIdentityName(nahiaFirst)}`} onClick={confirmIdentity}>✓</button>
-    <button type="button" class="save-back identity-back" onClick={() => { if (!eyes.busy) eyes.blink('screen', () => { setView('SLOTS'); setSelected(null); }); }}>Back to saves</button>
+    <button type="button" class="save-back identity-back" onClick={() => { if (!eyes.busy) eyes.blink('screen', () => { setView('SLOTS'); setSelected(null); }); }}>{challenges ? 'Back to challenges' : 'Back to saves'}</button>
   </section>;
   if (view === 'TRANSITION') {
     const fillDiameter = Math.hypot(window.innerWidth, window.innerHeight);
     return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle" style={{ width: `${fillDiameter}px`, height: `${fillDiameter}px` }} onAnimationEnd={event => { if (event.animationName === 'identity-circle-expand' && selected) eyes.play('screen', namingScene('after'), () => onEnterRitual(selected)); }}>{selected?.playerName}</div></section>;
   }
+  if (challenges) return <section class="save-flow save-slots-flow" role="dialog" aria-modal="true" aria-labelledby="save-slots-title">
+    <header><h2 id="save-slots-title">CHALLENGES</h2><p>The whole campaign, all six cults and Homecoming, under one rule. Each has its own save file.</p></header>
+    <div class="save-slot-list">{CHALLENGES.map((challenge, index) => { const slot = slots[index] ?? null, record = challengeRecord(challenge.id), beaten = slot ? beatenCount(loadMeta(slot.id)) : 0; return <article class="save-slot challenge-slot" key={challenge.id}>
+      <div class="challenge-about"><strong>{challenge.name}{record.won && <i> ✓ Beaten</i>}</strong><p>{challenge.text}</p>
+        <small>{slot ? `This try: ${beaten} of ${BEATEN_MAX} beaten${slot.progress.runActive ? ` · in a run, round ${slot.progress.lastRound}` : ''}` : 'No save yet'} · Best: {Math.max(beaten, record.best)} of {BEATEN_MAX} · Deaths: {record.deaths}</small></div>
+      <div class="save-slot-actions">{slot && erasing === challenge.id ? <><button type="button" onClick={() => setErasing(null)}>Keep it</button><button type="button" onClick={() => { noteChallenge(challenge.id, { beaten }); dropMeta(slot.id); update(deleteSaveFile(slots, slot.id)); setErasing(null); }}>Erase for good</button></> : <><button type="button" class="challenge-go" onClick={() => slot ? openSlot(slot) : startChallenge(challenge)}>{slot ? 'Continue' : 'Start'}</button>{slot && <button type="button" onClick={() => setErasing(challenge.id)}>Erase</button>}</>}</div>
+    </article>; })}</div>
+    <div class="save-flow-footer"><button type="button" class="save-back" onClick={onClose}>Back</button></div>
+  </section>;
   return <section class="save-flow save-slots-flow" role="dialog" aria-modal="true" aria-labelledby="save-slots-title">
     <header><h2 id="save-slots-title">SAVE FILES</h2><p>Choose a file or create a new ritual record.</p></header>
     <div class="save-slot-list">{slots.map((slot, index) => <article class="save-slot" key={slot?.id ?? `empty-${index}`}>

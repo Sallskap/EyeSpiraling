@@ -10,10 +10,10 @@ describe('failure and menu navigation', () => {
     machine.transition('CULT_SELECT');
     expect(machine.state).toBe('CULT_SELECT');
     expect(app).toContain("const toCultSelect = () => leave('screen', () => startAgain('CULT_SELECT'))");
-    expect(app).toContain('onClick={toCultSelect}>RETURN TO CULT SELECT</button>');
-    expect(app).toContain('onClick={toCultSelect}>TO CULT SELECT</button>');
+    expect(app).toContain('onClick={toCultSelect}>SNAP OUT OF IT</button>');
+    expect(app).toContain('onClick={orGiveUp(toCultSelect)}>TO CULT SELECT</button>');
     expect(app).toContain("startAgain('TITLE')");
-    expect(app).toContain('<button onClick={goToTitle}>TITLE</button>');
+    expect(app).toContain('<button onClick={orGiveUp(goToTitle)}>TITLE</button>');
     expect(app).not.toContain('<button onClick={goHome}>HOME</button>');
   });
 });
