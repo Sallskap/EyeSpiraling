@@ -1577,7 +1577,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 5,
     "kind": "BLIGHT",
-    "description": "Play bubble Minesweeper beside the ritual: 64 bubbles, 8 of them mines. Your first pop is always safe. Pop at least one every 14 seconds, 2 less for each extra copy, or Mina pops a random one for you. A mine costs a Heart and deals a new board; clearing the board clears the ritual for 40 Souls per copy.",
+    "description": "Play bubble Minesweeper beside the ritual: 36 bubbles, 6 of them mines. Your first pop is always safe. Pop at least one every 14 seconds, 2 less for each extra copy, or Mina pops a random one for you. A mine costs a Heart and deals a new board; clearing the board clears the ritual for 40 Souls per copy.",
     "temporary": false
   },
   {
@@ -1589,7 +1589,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "roster": "GLOBAL",
     "stackLimit": 4,
     "kind": "BLIGHT",
-    "description": "Mina's Favorite Game hides 2 more mines per copy, up to 16 in all.",
+    "description": "Mina's Favorite Game hides 1 more mine per copy.",
     "temporary": false
   },
   {
@@ -1605,15 +1605,15 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "temporary": false
   },
   {
-    "id": "MINA_BUTTERFLY_MINES",
-    "name": "Butterfly Mines",
+    "id": "MINA_BUBBLE_BATH",
+    "name": "Bubble Bath",
     "scope": "GLOBAL",
-    "tier": "Rare",
+    "tier": "Uncommon",
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 3,
     "kind": "BLIGHT",
-    "description": "In Mina's Favorite Game, a mine flutters to another bubble every 4 pops, one pop sooner for each extra copy. The numbers change with it. Mines with a ribbon stay put.",
+    "description": "Mina's Favorite Game gets a bigger board: 1 more row and 1 more column per copy, from 6×6 up to 9×9, with 2 more mines each time.",
     "temporary": false
   },
   {

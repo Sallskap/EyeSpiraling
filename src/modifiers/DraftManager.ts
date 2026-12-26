@@ -26,7 +26,7 @@ const FAVORITE_GAME_BLIGHT_BY_BLIGHT: Readonly<Record<string, string>> = {
   MINA_S_FAVORITE_GAME: 'MINA_S_FAVORITE_GAME',
   MINA_EXTRA_FIZZ: 'MINA_S_FAVORITE_GAME',
   MINA_SMUDGED_LIPSTICK: 'MINA_S_FAVORITE_GAME',
-  MINA_BUTTERFLY_MINES: 'MINA_S_FAVORITE_GAME',
+  MINA_BUBBLE_BATH: 'MINA_S_FAVORITE_GAME',
 };
 export function isFavoriteGameBoonUnlocked(id: string, heldBlights: readonly string[]): boolean {
   if (id.startsWith('CHESTER_') && id.endsWith('_BOON')) return heldBlights.includes('CHESTER_S_FAVORITE_GAME');

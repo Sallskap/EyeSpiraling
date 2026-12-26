@@ -130,9 +130,9 @@ export const MORE_SCENES: Readonly<Record<string, readonly MechanicScene[]>> = {
     field('Ribbons', O, [step('mines', 1, 'Pop one bubble to open up the board.'), step('flag', 2, 'Right-click a bubble you think is a mine, or switch to ribbons and tap it. Mark 2.'), step('mines', 1, 'Now pop another. When a number has all its ribbons, clicking it pops the rest around it.')]),
     field('Mina gets bored', O, [step('watch', 7, 'With five copies you have 6 seconds a pop. Wait, and Mina pops a random bubble for you.'), step('hurt', 1, 'Mina does not look out for mines. One going off costs a Heart and deals a new board. Pop one yourself, or wait.')], { copies: 5 }),
     field('Clearing the board', O, [step('sweep', 1, 'Pop every bubble that is not a mine. In a run this clears the round and pays 40 Souls a copy. Mina marked a few to help.')], { with: Array<string>(5).fill('MINA_RIBBONS') })],
-  MINA_EXTRA_FIZZ: [field('Four copies', O, [step('mines', 3, 'Sixteen mines: a quarter of the board.')], { copies: 4, with: [MINA] })],
+  MINA_EXTRA_FIZZ: [field('Four copies', O, [step('mines', 3, 'Ten mines: more than a quarter of the board.')], { copies: 4, with: [MINA] })],
   MINA_SMUDGED_LIPSTICK: [field('All five copies', O, [step('mines', 3, 'Half of the numbers are gone.')], { copies: 5, with: [MINA] })],
-  MINA_BUTTERFLY_MINES: [field('Three copies', O, [step('mines', 1, 'Pop one bubble.'), step('flag', 1, 'A mine moves every 2 pops now. Tie a ribbon on one to keep it in place.'), step('mines', 4, 'Keep popping and watch the numbers.')], { copies: 3, with: [MINA] })],
+  MINA_BUBBLE_BATH: [field('Three copies', O, [step('mines', 4, 'Nine by nine, with 12 mines. More to pop before the board is clear.')], { copies: 3, with: [MINA] })],
   MINA_FRESH_MANICURE: [field('Three copies', O, [step('defuse', 3, 'Three mines a board. Find all 3. The next one would cost a Heart.')], { copies: 3, with: [MINA, ...Array<string>(4).fill('MINA_EXTRA_FIZZ')] })],
   MINIGAME_TIME_DILATION: [field('With chess', O, [step('chess', 1, 'Make a move, so that it is Chester’s turn.'), step('clear', 3, 'Press SLOW TIME and clear 3 targets. Chester gets closer to his move much more slowly.')], { copies: 3, with: [CHESTER] })],
   /* Synergies */

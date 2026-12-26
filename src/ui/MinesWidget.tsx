@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { JSX, RefObject } from 'preact';
-import { MINES_SIDE, type MinaMinesGame } from '../mechanics/MinaMines';
+import type { MinaMinesGame } from '../mechanics/MinaMines';
 
 /** What one tile shows, in a glyph and in words. */
 export function minesTileFace(game: MinaMinesGame, at: number): { readonly glyph: string; readonly label: string; readonly kind: string } {
@@ -23,8 +23,8 @@ export function MinesWidget({ game, live = true, onChange, onDig, panelRef, hand
   const { config } = game;
   return <section ref={panelRef} class="mina-mines-widget panel-card dockable-panel" aria-label="Bubble minefield"><button ref={secondaryHandleRef as RefObject<HTMLButtonElement>} class="drag-grip dock-secondary-grip" type="button" aria-label="Alternate drag handle for Minefield widget" onPointerDown={event => event.stopPropagation()}>⠿</button>
     <header class="panel-label"><button ref={handleRef as RefObject<HTMLButtonElement>} class="drag-grip" type="button" aria-label="Drag Minefield widget">⠿</button>MINA'S FAVORITE GAME <span>{game.outcome === 'BLOWN' ? 'BOOM' : game.outcome === 'CLEAR' ? 'CLEARED' : `POP · ${(game.digRemainingMs / 1_000).toFixed(1)}s`}</span></header>
-    <div class="mines-board" role="grid" aria-label="Minefield" onContextMenu={event => event.preventDefault()}>
-      {game.tiles.map((_, at) => { const face = minesTileFace(game, at); return <button key={at} type="button" role="gridcell" class={`${face.kind}${game.minaDug === at ? ' mina-dug' : ''}`} aria-label={`${String.fromCharCode(97 + at % MINES_SIDE)}${Math.floor(at / MINES_SIDE) + 1} ${face.label}`}
+    <div class="mines-board" role="grid" aria-label={`Minefield, ${game.side} by ${game.side}`} style={{ '--side': game.side }} onContextMenu={event => event.preventDefault()}>
+      {game.tiles.map((_, at) => { const face = minesTileFace(game, at); return <button key={at} type="button" role="gridcell" class={`${face.kind}${game.minaDug === at ? ' mina-dug' : ''}`} aria-label={`${String.fromCharCode(97 + at % game.side)}${Math.floor(at / game.side) + 1} ${face.label}`}
         onClick={() => act(at, flagging)} onContextMenu={event => { event.preventDefault(); if (!game.tiles[at]!.open) act(at, true); }}>{face.glyph}</button>; })}
     </div>
     <div class="mines-tools"><button type="button" class={flagging ? 'on' : ''} aria-pressed={flagging} onClick={() => setFlagging(on => !on)}>{flagging ? '🎀 RIBBONS' : '🫧 POPPING'}</button><b aria-label={`${game.minesLeft} mines without a ribbon`}>💣 {game.minesLeft}</b>{config.steady > 0 && <b aria-label={`${game.shields} mines you can still defuse`}>💅 {game.shields}</b>}</div>

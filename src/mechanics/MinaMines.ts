@@ -1,20 +1,22 @@
 /** Mina's Favorite Game: a minefield beside the round. Pure rules; the widget only draws them. */
-export const MINES_SIDE = 8, MINES_TILES = MINES_SIDE * MINES_SIDE, MINES_BASE = 8;
+export const MINES_SIDE = 6, MINES_BASE = 6;
 /** How long a blown board stays in view before Mina deals the next one. */
 export const MINES_BLAST_MS = 1_200;
 const whole = (value: number, high: number): number => Number.isFinite(value) ? Math.min(high, Math.max(0, Math.floor(value))) : 0;
 export const minesDigSeconds = (stacks: number): number => Math.max(6, 16 - 2 * whole(stacks, 99));
 export const minesVictorySouls = (stacks: number): number => 40 * whole(stacks, 99);
-export const minesOnBoard = (crowded: number): number => MINES_BASE + 2 * whole(crowded, 4);
+/** Bubbles along each edge: 6, and one more per Bubble Bath. */
+export const minesSide = (roomy: number): number => MINES_SIDE + whole(roomy, 3);
+/** A bigger board brings 2 mines with every step, so it stays about as crowded. */
+export const minesOnBoard = (crowded: number, roomy = 0): number => MINES_BASE + whole(crowded, 4) + 2 * whole(roomy, 3);
 export const minesSmudgeChance = (smudged: number): number => whole(smudged, 5) * .1;
-export const minesDigsPerMove = (restless: number): number => restless > 0 ? 5 - whole(restless, 3) : 0;
 export const minesSoftSoilChance = (softSoil: number): number => whole(softSoil, 5) * .1;
 
-export interface MinesConfig { readonly stacks: number; readonly crowded: number; readonly smudged: number; readonly restless: number; readonly marked: number; readonly steady: number; readonly softSoil: number }
+export interface MinesConfig { readonly stacks: number; readonly crowded: number; readonly smudged: number; readonly roomy: number; readonly marked: number; readonly steady: number; readonly softSoil: number }
 /** The board a loadout asks for, or null without Mina's Favorite Game. */
 export function minesConfigOf(copies: (id: string) => number): MinesConfig | null {
   const stacks = copies('MINA_S_FAVORITE_GAME');
-  return stacks ? { stacks, crowded: copies('MINA_EXTRA_FIZZ'), smudged: copies('MINA_SMUDGED_LIPSTICK'), restless: copies('MINA_BUTTERFLY_MINES'), marked: copies('MINA_RIBBONS'), steady: copies('MINA_FRESH_MANICURE'), softSoil: copies('MINA_CHAIN_POP') } : null;
+  return stacks ? { stacks, crowded: copies('MINA_EXTRA_FIZZ'), smudged: copies('MINA_SMUDGED_LIPSTICK'), roomy: copies('MINA_BUBBLE_BATH'), marked: copies('MINA_RIBBONS'), steady: copies('MINA_FRESH_MANICURE'), softSoil: copies('MINA_CHAIN_POP') } : null;
 }
 export interface MinesTile { mine: boolean; open: boolean; flag: boolean; /** Flagged by Mina, and right. */ marked: boolean; /** A mine that was dug up and did not go off. */ defused: boolean; /** Its number cannot be read. */ smudged: boolean }
 export type MinesOutcome = 'PLAYING' | 'BLOWN' | 'CLEAR';
@@ -30,27 +32,27 @@ export class MinaMinesGame {
   /** The mine that went off. */
   blast: number | null = null;
   private laid = false;
-  private digs = 0;
   private blastMs = 0;
   private blown = false;
   private shifting = false;
   constructor(readonly config: MinesConfig, private readonly onHeartLoss: () => void = () => {}, private readonly random: () => number = Math.random) { this.reset(); }
   get digSeconds(): number { return minesDigSeconds(this.config.stacks); }
-  get mineCount(): number { return minesOnBoard(this.config.crowded); }
+  get side(): number { return minesSide(this.config.roomy); }
+  get mineCount(): number { return minesOnBoard(this.config.crowded, this.config.roomy); }
   get rewardSouls(): number { return minesVictorySouls(this.config.stacks); }
   /** Mines without a flag on them, if every flag is right. */
   get minesLeft(): number { return this.mineCount - this.tiles.filter(tile => tile.flag || tile.defused).length; }
-  get safeLeft(): number { return this.laid ? this.tiles.filter(tile => !tile.mine && !tile.open).length : MINES_TILES - this.mineCount; }
+  get safeLeft(): number { return this.laid ? this.tiles.filter(tile => !tile.mine && !tile.open).length : this.tiles.length - this.mineCount; }
   same(config: MinesConfig): boolean { return (Object.keys(config) as (keyof MinesConfig)[]).every(key => config[key] === this.config[key]); }
   around(at: number): number[] {
-    const x = at % MINES_SIDE, y = Math.floor(at / MINES_SIDE), found: number[] = [];
-    for (let row = Math.max(0, y - 1); row <= Math.min(MINES_SIDE - 1, y + 1); row += 1) for (let column = Math.max(0, x - 1); column <= Math.min(MINES_SIDE - 1, x + 1); column += 1) if (row !== y || column !== x) found.push(row * MINES_SIDE + column);
+    const { side } = this, x = at % side, y = Math.floor(at / side), found: number[] = [];
+    for (let row = Math.max(0, y - 1); row <= Math.min(side - 1, y + 1); row += 1) for (let column = Math.max(0, x - 1); column <= Math.min(side - 1, x + 1); column += 1) if (row !== y || column !== x) found.push(row * side + column);
     return found;
   }
   near(at: number): number { return this.around(at).filter(other => this.tiles[other]!.mine).length; }
   reset(): void {
-    this.tiles = Array.from({ length: MINES_TILES }, () => ({ mine: false, open: false, flag: false, marked: false, defused: false, smudged: false }));
-    this.outcome = 'PLAYING'; this.laid = false; this.digs = 0; this.blastMs = 0; this.blast = null; this.minaDug = null;
+    this.tiles = Array.from({ length: this.side ** 2 }, () => ({ mine: false, open: false, flag: false, marked: false, defused: false, smudged: false }));
+    this.outcome = 'PLAYING'; this.laid = false; this.blastMs = 0; this.blast = null; this.minaDug = null;
     this.shields = whole(this.config.steady, 3); this.digRemainingMs = this.digSeconds * 1_000;
   }
   /** RuleShift: a mine moves after every dig. */
@@ -99,9 +101,7 @@ export class MinaMinesGame {
     }
     if (!byMina && this.random() < minesSoftSoilChance(this.config.softSoil)) { const extra = this.pick(tile => !tile.mine && !tile.open && !tile.flag); if (extra !== undefined) this.uncover(extra); }
     if (!this.safeLeft) { this.outcome = 'CLEAR'; return true; }
-    this.digs += 1;
-    const every = this.shifting ? 1 : minesDigsPerMove(this.config.restless);
-    if (every && this.digs % every === 0) this.moveMine();
+    if (this.shifting) this.moveMine();
     return true;
   }
   /** The first dig is always safe, and so is everything touching it. */
