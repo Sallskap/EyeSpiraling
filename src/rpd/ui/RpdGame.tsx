@@ -10,6 +10,7 @@ import { EVENT_ICONS, NPC_ICONS, pokeNpc } from '../game/npcs';
 import { saveRun, takeRun } from '../game/resume';
 import { doorAt, doorState, exitAt, pokeDoor, travel, type CampPick } from '../game/rooms';
 import { CHESS_ICONS } from '../game/gamerooms';
+import { pace, tieRibbon } from '../game/minefield';
 import { bagItems, dialogItems, drawMap, infoItems, laneItems, mapItems, mapStyle, plainly, rewardLabel, speech, told, type InfoTab } from './overlays';
 import { skillItems, quitItems, settingItems } from './menus';
 import { SKILLS, loadProfile, payThreshold, saveProfile, type Profile } from '../game/skills';
@@ -106,7 +107,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       }
       while (owed >= STEP) {
         if (g && !labOpen.current) {
-          step(g, g.cue ? STEP * .35 : STEP);
+          step(g, STEP * pace(g));
           const d = drill.current;
           if (d) {
             const stays = practiceTick(g, d.p, STEP);
@@ -283,7 +284,8 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
       showRing();
     } else if (g.pachinko) add(2, 215, 396, 14, g.pachinko.state === 'done' ? `Lane ${g.pachinko.lane + 1}. Down you go` : 'Falling...', { size: 9, color: '#ffe08a' });
     else {
-      const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${drill.current ? '' : who.abilityHint}` : drill.current ? drill.current.p.entry.text : who.abilityHint);
+      const how = g.minefield && g.character === 'mina' ? 'Right-click checks a bubble. A mine gets a ribbon, anything else pops' : who.abilityHint;
+      const tip = items.current[hover.current]?.hint ?? (g.message ? `${g.message}${/[.!?"]$/.test(g.message) ? '' : '.'} ${drill.current ? '' : how}` : drill.current ? drill.current.p.entry.text : how);
       // A boss introduces itself at length, so the message may take two lines.
       add(2, 197, 396, 14, wrap(tip.length > 118 && g.message ? g.message : tip, 118).slice(0, 2), { size: tip.length > 118 ? 5.2 : 6 });
       showRing();
@@ -370,7 +372,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     if (!g || panel || g.dialog) return;
     const at2 = point(e);
     if (g.landing) { if (e.button === 0) land(g, at2); redraw(); return; }
-    if (e.button === 0 && !g.build.key && !g.build.pick && !g.chess && !abilityMode && (pokeNpc(g, at2) || pokeDoor(g, at2))) { redraw(); return; }
+    if (e.button === 0 && !g.build.key && !g.build.pick && !g.chess && !abilityMode && (tieRibbon(g, at2) || pokeNpc(g, at2) || pokeDoor(g, at2))) { redraw(); return; }
     if (e.button === 2 || abilityMode || g.chess) {
       canvas.current!.setPointerCapture(e.pointerId);
       held.current = true;

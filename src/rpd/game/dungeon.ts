@@ -41,7 +41,7 @@ export interface Node {
   saved?: unknown;
 }
 export interface Dungeon { size: Size; nodes: Node[]; start: number; boss: number }
-export interface Plan { hidden?: number; hits?: number; rifts?: number; revealed?: boolean; bSide?: boolean; world?: number }
+export interface Plan { hidden?: number; hits?: number; rifts?: number; revealed?: boolean; bSide?: boolean; world?: number; /** There has to be a Game Room. */ game?: boolean }
 
 const int = (rng: ISeededRng, lo: number, hi: number) => lo + Math.floor(rng.next() * (hi - lo + 1));
 const shuffle = <T>(rng: ISeededRng, list: T[]): T[] => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
@@ -112,6 +112,7 @@ export function deal(rng: ISeededRng, d: Dungeon, plan: Plan = {}): void {
     Object.assign(n, { greed: undefined, frozen: undefined, made: undefined });
     for (const w of WAYS) if (n.exits[w] !== undefined && !ids.has(n.exits[w]!)) delete n.exits[w];
   }
+  if (plan.game && !kinds.includes('game')) kinds[kinds.indexOf('objective')] = 'game';
   rooms.forEach((n, i) => { n.kind = kinds[i]; });
   // From World 4 some plain fights turn into something stranger. Two stay plain, and two always turn.
   const odd = SPECIAL[plan.world ?? 0];

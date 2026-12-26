@@ -5,6 +5,7 @@ import { ball, fx, live, scaled, type Game, type Point } from './core';
 import { chargeCap } from './mods';
 import { skill } from './skills';
 import { inside } from './shape';
+import { checkBubble } from './minefield';
 
 export interface BubbleCell { mine: boolean; open: boolean; /** Mina tied a ribbon on it: a mine, for sure. */ ribbon: boolean; /** Outside the board, or a mine that has gone off. */ gone: boolean }
 export interface BubbleField { rows: number; cells: BubbleCell[] }
@@ -19,6 +20,11 @@ export function around(field: BubbleField, i: number): number[] {
 /** Mines still waiting around a square. A number goes down as you pop them. */
 export const near = (field: BubbleField, i: number): number => around(field, i).filter(n => field.cells[n].mine && !field.cells[n].gone).length;
 
+/** Open a square, and everything around it while nothing is near. */
+export function flood(field: BubbleField, from: number): void {
+  const queue = [from];
+  while (queue.length) { const n = queue.pop()!, next = field.cells[n]; if (next.open || next.gone || next.mine) continue; next.open = true; next.ribbon = false; if (!near(field, n)) queue.push(...around(field, n)); }
+}
 /** The first pop is safe, and so is everything touching it. */
 function lay(g: Game, first: number): BubbleField {
   const field: BubbleField = { rows: rows(), cells: Array.from({ length: rows() * COLS }, (_, i) => ({ mine: false, open: false, ribbon: false, gone: !inside(g.shape, cellPoint(i)) })) };
@@ -32,6 +38,8 @@ function lay(g: Game, first: number): BubbleField {
 /** Right-click: pop the bubble on one square. Runs as the ability, so its tags and tier apply. */
 export function popBubble(g: Game, at: Point): void {
   if (!live(g) || g.charges <= 0 || g.caught) return;
+  // In Mina's own Game Room it checks a bubble instead.
+  if (g.minefield) { if (checkBubble(g, at)) { g.charges -= 1; g.abilityCooldown = scaled(REST, g.ballTier); } return; }
   const i = fieldCell(at);
   if (g.bubbles?.rows !== rows()) g.bubbles = undefined;
   if (!inside(g.shape, cellPoint(i))) return;
@@ -40,8 +48,7 @@ export function popBubble(g: Game, at: Point): void {
   const spot = cellPoint(i);
   g.charges -= 1; g.abilityCooldown = scaled(REST, g.ballTier);
   if (!cell.mine) {
-    const queue = [i];
-    while (queue.length) { const n = queue.pop()!, next = field.cells[n]; if (next.open || next.gone || next.mine) continue; next.open = true; if (!near(field, n)) queue.push(...around(field, n)); }
+    flood(field, i);
     burst(g, spot, .08, .5, 0, 'Mind', FX.bubble);
     return;
   }

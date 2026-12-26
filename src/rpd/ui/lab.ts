@@ -111,10 +111,10 @@ export function labItems(add: Add, v: LabView): void {
     const go = (setup: (n: NonNullable<typeof game>['here']) => void) => act(() => { if (!game) { lab.note = 'Start a run first, then open the Lab to visit rooms'; return; } const n = game.dungeon.nodes.find(x => x.id !== game.dungeon.boss && x.id !== game.dungeon.start && x.id !== game.here.id && x.kind !== 'hidden')!; Object.assign(n, { saved: undefined, cleared: false, used: false, seen: false, hidden: undefined, mini: false, rift: undefined }); setup(n); enterNode(game, n.id); v.close(); });
     add(3, 20, 394, 9, 'Visit any room now', { size: 7 });
     (['objective', 'trial', 'gauntlet', 'trap', 'treasure', 'shop', 'forge', 'alchemy', 'campfire', 'greedy', 'drift', 'split', 'overload', 'relay', 'chase'] as RoomKind[]).forEach((k, i) => add(3 + (i % 8) * 49.4, 31 + Math.floor(i / 8) * 17, 48.4, 16, KIND[k].name.replace(' Room', ''), { size: 5, icon: KIND[k].icon, chip: true, kind: 'button', onPress: go(n => { n.kind = k; }) }));
-    ['Pool', 'Checkmate Breaker'].forEach((t, i) => add(3 + i * 79, 65, 78, 16, t, { size: 6, kind: 'button', onPress: go(n => { n.kind = 'game'; n.variant = i; }) }));
-    add(161, 65, 78, 16, 'Miniboss Room', { size: 6, kind: 'button', onPress: go(n => { n.kind = 'event'; n.mini = true; }) });
-    add(240, 65, 78, 16, 'Boss', { size: 6, kind: 'button', onPress: act(() => { if (game) { const b = game.dungeon.nodes.find(n => n.id === game.dungeon.boss)!; b.saved = undefined; b.cleared = false; enterNode(game, b.id); v.close(); } }) });
-    add(319, 65, 78, 16, 'Rift', { size: 6, kind: 'button', hint: 'This level again, dealt differently', onPress: act(() => { if (game) { enterRift(game); v.close(); } }) });
+    ['Pool', 'Checkmate Breaker', 'Bubble Minefield'].forEach((t, i) => add(3 + i * 66, 65, 65, 16, t, { size: 5.5, kind: 'button', onPress: go(n => { n.kind = 'game'; n.variant = i; if (game) game.hosted = true; }) }));
+    add(201, 65, 65, 16, 'Miniboss Room', { size: 6, kind: 'button', onPress: go(n => { n.kind = 'event'; n.mini = true; }) });
+    add(267, 65, 65, 16, 'Boss', { size: 6, kind: 'button', onPress: act(() => { if (game) { const b = game.dungeon.nodes.find(n => n.id === game.dungeon.boss)!; b.saved = undefined; b.cleared = false; enterNode(game, b.id); v.close(); } }) });
+    add(333, 65, 64, 16, 'Rift', { size: 6, kind: 'button', hint: 'This level again, dealt differently', onPress: act(() => { if (game) { enterRift(game); v.close(); } }) });
     add(3, 86, 394, 9, 'Events', { size: 7 });
     EVENTS.forEach((e, i) => add(3 + (i % 5) * 79, 97 + Math.floor(i / 5) * 12, 78, 11.4, e, { size: 5.5, kind: 'button', onPress: go(n => { n.kind = 'event'; n.variant = i + EVENTS.length * 7 + (((i + EVENTS.length * 7) % 7) ? 0 : EVENTS.length); }) }));
     add(3, 146, 394, 9, 'Hidden Rooms', { size: 7 });
