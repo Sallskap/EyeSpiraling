@@ -9,6 +9,7 @@ import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
 import { chainLightningCandidates, chainLightningProfile, volatileSpawnMultiplier, volatileTargetSpawnCount } from '../modifiers/ModifierCatalog';
 import type { ISeededRng } from './Rng';
 import { SoulWallet } from './SoulWallet';
+import type { ModifierLoadoutEntry } from '../modifiers/ModifierRuntime';
 import { EventBus } from './EventBus';
 import { oddOutCategoryOverlapCount } from '../mechanics/CultMechanics';
 
@@ -2353,7 +2354,7 @@ describe('RoundEngine', () => {
     expect(engine.snapshot().roundRemainingMs).toBe(roundBefore - 100);
   });
 
-  it('triggers Un/Re-cundity at one copy outside Lilith and refunds plus refreshes when no extra remains', () => {
+  it('refunds Un/Re-cundity and refreshes the shop when there is only one target', () => {
     const wallet = new SoulWallet(20);
     const inventory = new DraftManager('un-recundity-refund', wallet);
     inventory.configureDraft(1, false, { cult: 'CTHULHU' });
@@ -2372,54 +2373,60 @@ describe('RoundEngine', () => {
     expect(inventory.inventory().boons).toHaveLength(0);
   });
 
-  it('waits for two Un/Re-cundity copies under Fecundity, then refunds and consumes both together', () => {
-    const wallet = new SoulWallet(20);
-    const inventory = new DraftManager('un-recundity-fecundity-two', wallet);
-    inventory.configureDraft(1, false, { cult: 'LILITH' });
-    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
-    const resolved = vi.fn((id: string, refund: boolean, copies = 1) => inventory.resolveOneShotBoon(id, refund, copies));
-    const engine = new RoundEngine(catalog, 'un-recundity-fecundity-two', {
-      soulWallet: wallet,
-      cultStack: ['LILITH'],
-      modifiers: [{ modifier: MODIFIER_REGISTRY.getBoon('UN_RE_CUNDITY')! }],
-      onOneShotBoonResolved: resolved,
+  const unRe = (cult: 'LILITH' | 'CTHULHU', copies: number, others: ModifierLoadoutEntry[] = []) => {
+    const wallet = new SoulWallet(40), inventory = new DraftManager('un-recundity', wallet);
+    inventory.configureDraft(1, false, { cult });
+    const resolved = vi.fn();
+    const sync = () => engine.setModifiers([...others, ...inventory.inventory().boons.map(modifier => ({ modifier }))]);
+    const buy = () => { expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true); };
+    for (let i = 0; i < copies; i += 1) buy();
+    const engine: RoundEngine = new RoundEngine(catalog, 'un-recundity', {
+      soulWallet: wallet, cultStack: [cult], modifiers: [...others, ...inventory.inventory().boons.map(modifier => ({ modifier }))],
+      onOneShotBoonResolved: (id, refund, used = 1) => { resolved(id, refund, used); inventory.resolveOneShotBoon(id, refund, used); sync(); },
     });
-    engine.startRound(800, 600, 'LILITH');
-    expect(resolved).not.toHaveBeenCalled();
-    expect(inventory.inventory().boons).toHaveLength(1);
-    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
-    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
-    expect(resolved).toHaveBeenCalledTimes(1);
-    expect(resolved).toHaveBeenCalledWith('UN_RE_CUNDITY', true, 2);
-    expect(wallet.balance).toBe(20);
-    expect(inventory.inventory().boons).toHaveLength(0);
-    const persisted = inventory.inventory();
-    const resumed = new DraftManager('un-recundity-resume', new SoulWallet(wallet.balance));
-    resumed.restoreInventory({ boons: persisted.boons.map(item => item.id), hazards: persisted.hazards.map(item => item.id) });
-    expect(resumed.inventory().boons.some(item => item.id === 'UN_RE_CUNDITY')).toBe(false);
+    engine.startRound(1_200, 800, cult);
+    return { engine, wallet, inventory, resolved, sync, buy, targets: () => engine.snapshot().targets.length };
+  };
+  const loki = (stacks: number) => ({ modifier: MODIFIER_REGISTRY.getHazard('LOKI_S_2_CENTS')!, stacks });
+
+  it('refunds a single Un/Re-cundity at two targets while Fecundity is active', () => {
+    const run = unRe('LILITH', 1);
+    expect(run.resolved.mock.calls).toEqual([['UN_RE_CUNDITY', true, 1]]);
+    expect([run.targets(), run.wallet.balance, run.inventory.inventory().boons.length]).toEqual([2, 40, 0]);
+    run.buy(); run.sync();
+    expect([run.resolved.mock.calls.length, run.targets(), run.wallet.balance]).toEqual([2, 2, 40]);
   });
 
-  it('refunds Un/Re-cundity acquired during a live Lilith pair without leaving stale modifier state', () => {
-    const wallet = new SoulWallet(20);
-    const inventory = new DraftManager('live-un-recundity', wallet);
-    inventory.configureDraft(1, false, { cult: 'LILITH' });
-    const engine = new RoundEngine(catalog, 'live-un-recundity-pair', {
-      soulWallet: wallet,
-      onOneShotBoonResolved: (id, refund, copies = 1) => {
-        inventory.resolveOneShotBoon(id, refund, copies);
-        engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
-      },
-    });
-    engine.startRound(800, 600, 'LILITH');
-    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
-    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
-    expect(wallet.balance).toBe(16);
-    expect(inventory.inventory().boons).toHaveLength(1);
-    expect(inventory.buyBoon('UN_RE_CUNDITY')).toBe(true);
-    engine.setModifiers(inventory.inventory().boons.map(modifier => ({ modifier })));
-    expect(wallet.balance).toBe(20);
-    expect(inventory.inventory().boons).toHaveLength(0);
-    expect(engine.snapshot().additionalTargets).toHaveLength(1);
+  it('takes one target out of every wave with Un/Re-cundity, and is kept', () => {
+    const base = unRe('LILITH', 0, [loki(1)]).targets(), run = unRe('LILITH', 1, [loki(1)]);
+    expect(base).toBeGreaterThan(2);
+    for (let wave = 0; wave < 3; wave += 1) {
+      expect(run.targets()).toBe(base - 1);
+      run.sync(); // Any other change to the loadout must not take a second one.
+      expect(run.targets()).toBe(base - 1);
+      (run.engine as unknown as { skipWave(): void }).skipWave();
+    }
+    expect(run.resolved).not.toHaveBeenCalled();
+    expect(run.inventory.inventory().boons).toHaveLength(1);
+  });
+
+  it('counts targets from any source, and goes from two to one without Fecundity', () => {
+    const run = unRe('CTHULHU', 1, [{ modifier: MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')! }]);
+    expect(run.targets()).toBe(1);
+    expect(run.resolved).not.toHaveBeenCalled();
+  });
+
+  it('spends Un/Re-cundity stacks one at a time and refunds the ones left over', () => {
+    const run = unRe('CTHULHU', 3, [{ modifier: MODIFIER_REGISTRY.getHazard('INTRUDING_INTRUDERS')! }]);
+    expect(run.targets()).toBe(1);
+    expect(run.resolved.mock.calls).toEqual([['UN_RE_CUNDITY', true, 2]]);
+    expect(run.inventory.inventory().boons).toHaveLength(1);
+  });
+
+  it('leaves the clock on whichever target Un/Re-cundity spares', () => {
+    const run = unRe('LILITH', 1, [loki(1), { modifier: MODIFIER_REGISTRY.getHazard('VOLATILE_DECK')! }]);
+    for (let wave = 0; wave < 200; wave += 1) run.engine.tick(100);
+    expect(run.engine.snapshot().hearts).toBeLessThan(3);
   });
 
   it('inverts emoji size from maximum to base size as the target expires', () => {

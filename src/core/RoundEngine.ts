@@ -321,7 +321,12 @@ export class RoundEngine {
   private readonly onNyaRcolepticShop?: RoundEngineOptions['onNyaRcolepticShop'];
   private readonly onTemporaryBlightSynergies?: RoundEngineOptions['onTemporaryBlightSynergies'];
   private readonly onTemporaryBlightSynergiesExpire?: RoundEngineOptions['onTemporaryBlightSynergiesExpire'];
-  private handledUnRecundityStacks = 0;
+  /** (Un/Re)cundity stacks that have already taken a target out of this wave. */
+  private unRecundityUsed = 0;
+  /** Stacks already refunded that the owner has not taken out of the loadout yet. */
+  private unRecundityRefunded = 0;
+  /** A wave is still being dealt, or a stack is being worked out: do not count targets yet. */
+  private unRecundityHeld = false;
   private readonly soulWallet: ISoulWallet;
   private readonly roundNumber: number;
   private roundDurationMs: number;
@@ -569,6 +574,7 @@ export class RoundEngine {
     const hadCursorPin = this.modifierRuntime.active('CURSOR_PIN');
     const roundDelta = next.roundTimerDeltaMs(this.baseRoundDurationMs) - this.modifierRuntime.roundTimerDeltaMs(this.baseRoundDurationMs);
     const shrinkDelta = next.targetShrinkDurationMs(this.baseShrinkDurationMs) - this.modifierRuntime.targetShrinkDurationMs(this.baseShrinkDurationMs);
+    this.unRecundityRefunded = Math.max(0, this.unRecundityRefunded - Math.max(0, this.modifierRuntime.baseCount('UN_RE_CUNDITY') - next.baseCount('UN_RE_CUNDITY')));
     this.modifierRuntime = next;
     this.syncArcingBarrageGrants();
     const spawnCadence = Math.max(1_000, this.shrinkDurationMs);
@@ -817,6 +823,7 @@ export class RoundEngine {
   }
 
   private spawnInitialEntities(): void {
+    this.unRecundityHeld = true;
     this.spawnTarget();
     if (this.modifierRuntime.active('INTRUDING_INTRUDERS')) this.spawnScheduledIntruders();
     if (this.modifierRuntime.active('ADDITION') && this.activeCultIds.includes('HASTUR')) this.spawnScheduledOddOutGroup();
@@ -829,6 +836,7 @@ export class RoundEngine {
     this.pulseWarnings(true);
     this.ensureTentaclePopulation();
     this.ensureTentacledOverlays();
+    this.unRecundityHeld = false;
     this.resolveUnRecundity();
   }
 
@@ -1819,6 +1827,15 @@ export class RoundEngine {
   }
 
   private spawnTarget(): void {
+    const held = this.unRecundityHeld;
+    this.unRecundityHeld = true;
+    this.unRecundityUsed = 0;
+    this.dealWave();
+    this.unRecundityHeld = held;
+    this.resolveUnRecundity();
+  }
+
+  private dealWave(): void {
     if (this.status !== 'ACTIVE') return;
     this.shallowedThisSpawn = 0;
     this.hairTriggerConvertedThisWave = 0;
@@ -3005,33 +3022,27 @@ export class RoundEngine {
     };
   }
 
+  /** Each stack takes one target out of every wave, whatever put it there. A stack with nothing to take
+   *  (one target left, or Fecundity's own pair) is refunded and refreshes the shop instead. */
   private resolveUnRecundity(): void {
-    if (this.cult === 'TEST') return;
-    const stacks = this.modifierRuntime.baseCount('UN_RE_CUNDITY');
-    const fecundityActive = this.cult === 'LILITH' || this.activeCultIds.includes('LILITH');
-    const triggerCopies = fecundityActive ? 2 : 1;
-    while (this.handledUnRecundityStacks + triggerCopies <= stacks && this.currentTarget) {
-      this.handledUnRecundityStacks += triggerCopies;
-      const remainingTargets = this.activeTargetEntities().length;
-      const minimum = fecundityActive ? 2 : 1;
-      const extraIntruder = this.intrudingTargets.pop();
-      if (extraIntruder) {
-        this.hitboxes.unregister(extraIntruder.id);
-        this.onIntruderResolved?.(extraIntruder.id);
-      } else if (minimum === 1 && this.fecundityCopy) {
-        this.hitboxes.unregister(this.fecundityCopy.id);
-        this.onIntruderResolved?.(this.fecundityCopy.id);
-        this.fecundityCopy = null;
-      } else if (remainingTargets > minimum) {
-        this.hitboxes.unregister(this.currentTarget.id);
-        this.onIntruderResolved?.(this.currentTarget.id);
-        this.currentTarget = null;
-      }
-      // Every activation pays back the consumed copy cost and refreshes the
-      // shop, whether or not an extra linked target remains to remove.
-      this.onOneShotBoonResolved?.('UN_RE_CUNDITY', true, triggerCopies);
-      if (!this.currentTarget) this.spawnTarget();
+    if (this.unRecundityHeld || this.cult === 'TEST' || this.status !== 'ACTIVE' || !this.currentTarget) return;
+    const owned = this.modifierRuntime.baseCount('UN_RE_CUNDITY');
+    const stacks = owned - this.unRecundityRefunded;
+    if (this.unRecundityUsed >= stacks) return;
+    this.unRecundityHeld = true;
+    const minimum = this.cult === 'LILITH' || this.fecundityActive() ? 2 : 1;
+    while (this.unRecundityUsed < stacks && this.activeTargetEntities().length > minimum) {
+      this.unRecundityUsed += 1;
+      const target = this.layoutRng.pick(this.activeTargetEntities());
+      for (const arrow of this.ambientEntities.filter(entity => entity.modifierMarker === 'SPOTOUT_ARROW' && entity.arrowTargetId === target.id)) this.removeAmbient(arrow);
+      this.dropTarget(target);
     }
+    const spare = stacks - this.unRecundityUsed;
+    if (spare > 0) {
+      this.unRecundityRefunded += spare;
+      this.onOneShotBoonResolved?.('UN_RE_CUNDITY', true, spare);
+    }
+    this.unRecundityHeld = false;
   }
 
   private randomSplitSide(): SplitSide { return this.layoutRng.int(0, 2) === 0 ? 'LEFT' : 'RIGHT'; }

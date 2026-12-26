@@ -15,7 +15,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   /* Lilith */
   TIMECUNDITY: field(L, [step('clear', 4, 'Clear both copies of 2 targets. The second copy waits a little longer.')], { copies: 3 }),
   FOOL_S_BOON: field(O, [step('watch', 3, 'Look at the Boons list: one came with this target.'), step('clear', 1, 'Clear the target. Its Boon leaves with it, and the next target brings another.')]),
-  UN_RE_CUNDITY: field(O, [step('watch', 2, 'It went off as the round began: the copy is used up and its price is back in your Souls.')]),
+  UN_RE_CUNDITY: field(O, [step('watch', 2, 'It takes 1 target out of each wave. There is only 1 here, so it was used up and its price is back in your Souls.')]),
   RUMPEL_S_BARGAIN: field(L, [step('escape', 1, 'Let a target run out. The next one brings temporary Boons.'), step('clear', 1, 'Clear that one.')]),
   TWIN_RESONANCE: field(L, [step('clear', 4, 'Click one copy. With three stacks, its twin clears with it.')], { copies: 3 }),
   BROOD_VITALITY: field(L, [step('clear', 4, 'Click both copies of 2 targets. More targets out means more grace.'), step('grace', 3, 'Double-click fast and look for dashed gold rings: those clicks were covered.')], { copies: 5 }),
