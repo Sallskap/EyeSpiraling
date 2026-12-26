@@ -18,7 +18,7 @@ export const ENTRIES: readonly Entry[] = [
   ...CONSUMABLES.map(c => ({ id: `consumable:${c.key}`, kind: 'consumable' as const, name: c.name, icon: c.icon, text: c.text, key: c.key })),
 ];
 export const entryById = (id: string): Entry | undefined => ENTRIES.find(e => e.id === id);
-export const KINDS: readonly { readonly kind: EntryKind; readonly name: string }[] = [{ kind: 'main', name: 'Main weapons' }, { kind: 'side', name: 'Side weapons' }, { kind: 'ball', name: 'Pinballs' }, { kind: 'active', name: 'Active items' }, { kind: 'passive', name: 'Passive items' }, { kind: 'consumable', name: 'Consumables' }];
+export const KINDS: readonly { readonly kind: EntryKind; readonly name: string }[] = [{ kind: 'main', name: 'Main weapons' }, { kind: 'side', name: 'Side weapons' }, { kind: 'ball', name: 'Pinballs' }, { kind: 'active', name: 'Chants' }, { kind: 'passive', name: 'Sigils' }, { kind: 'consumable', name: 'Invocations' }];
 
 const DUMMY: FoeDef = { name: 'Training Dummy', icon: '1F383', type: 'Kinetic', hp: 40, moves: [], anchored: true };
 const SPOTS = [{ x: .45, y: .3 }, { x: .75, y: .22 }, { x: 1.02, y: .32 }];

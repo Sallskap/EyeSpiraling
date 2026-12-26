@@ -35,7 +35,7 @@ export function settingItems(add: Add, p: Profile, state: { sure: boolean; text:
   add(60, 105, 280, 24, [`Tutorial pop-ups: ${offer ? 'on' : 'off'}`, offer ? 'New finds ask if you want to play their tutorial' : 'Tutorials are still there in the Bag and before a run'], { kind: 'button', size: 7, color: '#ffe08a', label: 'Tutorial pop-ups', onPress: () => { storeSettings({ ...settings, tutorialsEnabled_rpd: !offer }); redraw(); } });
   add(60, 132, 280, 24, [state.sure ? 'Press again to erase everything' : 'Erase Spirits and skills', state.sure ? 'This cannot be undone' : 'Starts your progress over'], { kind: 'button', size: 7, color: '#ff9d8a', label: 'Erase progress', onPress: () => { if (state.sure) { const fresh = newProfile(); Object.assign(p, fresh, { upright: p.upright, look: p.look, plain: p.plain }); saveProfile(p); state.text = 'Progress erased'; } state.sure = !state.sure; redraw(); } });
   add(60, 157, 280, 10, state.text, { size: 7, color: '#7ee0c8' });
-  ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: active items', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 168 + i * 9.4, 280, 9, t, { size: 6.5 }));
+  ['A and D: flippers', 'Space: launch, or reset the ball', 'E, Q, F and left-click: weapons', '1, 2, 3: Chants', 'Right button: your character ability', 'M: map   B: bag   I: what is affecting you   Esc: close'].forEach((t, i) => add(60, 168 + i * 9.4, 280, 9, t, { size: 6.5 }));
   add(150, 226, 100, 18, 'Back to menu', { kind: 'button', onPress: back });
 }
 

@@ -87,7 +87,7 @@ export function drawBallGauge(ctx: CanvasRenderingContext2D, g: Game, x: number,
   const o = ballGauge(g);
   if (o) bar(ctx, x + 2, y + h - 5, w - 4, 3.4, o.fill, { steps: o.steps, color: o.drain ? DRAINING : undefined, name: o.drain ? undefined : 'ball' });
 }
-/** An active item: its curtain, its bar, and what it still needs. */
+/** A Chant: its curtain, its bar, and what it still needs. */
 export function drawActive(ctx: CanvasRenderingContext2D, g: Game, i: number, x: number, y: number, w: number, h: number): void {
   const o = waiting(g, i);
   if (!o) return;
@@ -97,7 +97,7 @@ export function drawActive(ctx: CanvasRenderingContext2D, g: Game, i: number, x:
   if (o.left) say(ctx, `${o.left}${o.by === 'time' ? 's' : ''}`, x + w - 2, y + h - 8, 5, EMPTY, 'right');
 }
 
-/** Everything that is running out (statuses have their own rings above the ball), and every passive that is counting up. */
+/** Everything that is running out (statuses have their own rings above the ball), and every Sigil that is counting up. */
 export interface Chip { icon: string; name: string; left: number; text: string; color: string; steps?: number }
 const BUFFS: Record<string, [string, string]> = {
   surge: ['1F504', 'Flipper Surge'], barrier: ['1F9F1', 'Drain guard'], slowmo: ['1F3AF', 'Shot Clock'], vacuum: ['1F9F2', 'Pulling Souls'], brake: ['1F6D1', 'Panic Brake'],

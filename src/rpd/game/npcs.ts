@@ -26,9 +26,9 @@ export type Sale = { kind: 'loot'; loot: Exclude<Loot, { kind: 'bundle' }> } | {
 export function buyer(s: Sale): Ware['buy'] {
   switch (s.kind) {
     case 'loot': return h => give(h, s.loot);
-    case 'part': return h => stash(h, `part:${s.key}`) ? '' : 'The Consumable Tab is full';
+    case 'part': return h => stash(h, `part:${s.key}`) ? '' : 'The Invocation Tab is full';
     case 'rank': return h => { if (s.main) h.main.tier++; else if (h.ballTier < 5) h.ballTier++; else return 'Already Ancient'; return ''; };
-    case 'sockets': return h => stash(h, 'socket', 2) ? '' : 'The Consumable Tab is full';
+    case 'sockets': return h => stash(h, 'socket', 2) ? '' : 'The Invocation Tab is full';
     case 'gear': return keep(s.item);
     case 'potion': return h => { addBundle(h, 4, s.bundle); return ''; };
   }
@@ -106,14 +106,14 @@ function stockShop(g: Game): void {
   for (let i = 0; i < 2; i++) list.push(lootWare(g, randomLoot(g, Math.max(0, t - thin), 'consumable')));
   list.push(lootWare(g, { kind: 'consumable', key: 'flask' }));
   // Loose parts for the board: always a Charm, sometimes a Hex for someone who wants one.
-  const loose = (specs: typeof CHARMS, tier: number) => { const p = specs[Math.floor(g.rng.next() * specs.length)]; list.push({ icon: p.icon, name: p.name, text: `${socketsText(p)}. ${p.hint} Goes to your Consumable Tab`, tier, price: priceOf(g, 5 + 4 * p.span), ...sells({ kind: 'part', key: p.key }) }); };
+  const loose = (specs: typeof CHARMS, tier: number) => { const p = specs[Math.floor(g.rng.next() * specs.length)]; list.push({ icon: p.icon, name: p.name, text: `${socketsText(p)}. ${p.hint} Goes to your Invocation Tab`, tier, price: priceOf(g, 5 + 4 * p.span), ...sells({ kind: 'part', key: p.key }) }); };
   loose(CHARMS.filter(c => c.key !== 'mount'), 0);
   if (g.rng.next() < .35) loose(HEXES.filter(h => h.key !== 'drain'), 1);
   for (let i = 0; i < 2 + extra; i++) list.push(lootWare(g, randomLoot(g, Math.max(0, t - thin), 'passive')));
   list.push(lootWare(g, randomLoot(g, t, 'active')));
   const up2 = g.main.tier < 5;
   list.push({ icon: '2B06', name: up2 ? 'Weapon tier-up' : 'Ball tier-up', text: up2 ? 'Raises your main weapon a tier' : 'Raises your ball a tier', tier: 3, price: priceOf(g, 24 + 14 * g.main.tier), ...sells({ kind: 'rank', main: up2 }) });
-  list.push({ icon: '1F536', name: '2 personal sockets', text: 'Go to your Consumable Tab', tier: 0, price: priceOf(g, 6), ...sells({ kind: 'sockets' }) });
+  list.push({ icon: '1F536', name: '2 personal sockets', text: 'Go to your Invocation Tab', tier: 0, price: priceOf(g, 6), ...sells({ kind: 'sockets' }) });
   // No doubles on the shelf.
   lay(g, list.filter((w, i) => list.findIndex(o => o.name === w.name) === i));
 }
@@ -265,9 +265,9 @@ const hastur = (g: Game): Dialog => patron(g, 'Hastur', (g.bundles.flatMap((list
 const lilithAlchemy = (g: Game): Dialog => patron(g, 'Lilith', [
   mirrorItem(g),
   { label: 'Make It Permanent', hint: 'One potion never wears off, minus one tag if it has several', off: g.bundles[4].some(b => b.rooms !== undefined) ? undefined : 'Drink a potion first', run: h => { const b = h.bundles[4].find(x => x.rooms !== undefined)!; b.rooms = undefined; const keys = Object.keys(b.tags); if (keys.length > 1) delete b.tags[keys.find(k => tagDef(k).curse) ?? keys[0]]; h.message = `${b.name} is yours for good`; leaveBoard(h, 'Lilith'); } },
-  { label: 'Blood-Ink Exchange', hint: 'Lose 1 max Heart for good. Gain a Mythic+ passive', off: maxHearts(g) <= 1 ? 'You have no Heart to spare' : undefined, run: h => { scar(h); const l = randomLoot(h, 4, 'passive'); give(h, l); h.message = `Signed: ${lootInfo(l).name}`; leaveBoard(h, 'Lilith'); } },
+  { label: 'Blood-Ink Exchange', hint: 'Lose 1 max Heart for good. Gain a Mythic+ Sigil', off: maxHearts(g) <= 1 ? 'You have no Heart to spare' : undefined, run: h => { scar(h); const l = randomLoot(h, 4, 'passive'); give(h, l); h.message = `Signed: ${lootInfo(l).name}`; leaveBoard(h, 'Lilith'); } },
 ]);
-const mirrorItem = (g: Game): Choice => ({ label: 'Mirror a Consumable', hint: 'Copies the best one you hold. Rare or better adds a Curse', off: g.tab.length ? undefined : 'You hold nothing to mirror', run: h => { const best = [...h.tab].sort((a, b) => tabInfo(b.key).tier - tabInfo(a.key).tier)[0]; if (!stash(h, best.key)) { h.message = 'No room for a copy'; return; } if (tabInfo(best.key).tier >= 2) greyed(h); h.message = `Copied ${tabInfo(best.key).name}`; leaveBoard(h, 'Lilith'); } });
+const mirrorItem = (g: Game): Choice => ({ label: 'Mirror an Invocation', hint: 'Copies the best one you hold. Rare or better adds a Curse', off: g.tab.length ? undefined : 'You hold nothing to mirror', run: h => { const best = [...h.tab].sort((a, b) => tabInfo(b.key).tier - tabInfo(a.key).tier)[0]; if (!stash(h, best.key)) { h.message = 'No room for a copy'; return; } if (tabInfo(best.key).tier >= 2) greyed(h); h.message = `Copied ${tabInfo(best.key).name}`; leaveBoard(h, 'Lilith'); } });
 
 /* ---------------------------------------------------------- Treasure */
 /** Pick one, or two in the deeper half of a world; then the rest vanish. */
@@ -310,7 +310,7 @@ function eventOffers(g: Game, name: string): Dialog {
   switch (name) {
     case 'The Skill Shot': return both({ leave: 'Not today', options: [
       { label: 'Take the shot', hint: 'Hit every target in 30 seconds for a Mythic item. Miss out and the ball cracks', run: h => { h.here.used = true; begin(h, 'targets', 0, w => { const late = w.failed; w.failed = false; w.trial = undefined; w.clockLeft = 0; if (late) { w.cracks = Math.min(2, w.cracks + 1); w.message = 'Out of time. The ball takes a crack'; } else w.message = collect(w, randomLoot(w, 3)); endEvent(w, { risky: true }); }); h.trial = 'timer'; h.clockLeft = 30; h.goal!.text = 'Skill Shot'; } },
-      opt('Practise instead', 'A Common consumable, no strings', { passed: true }, h => collect(h, randomLoot(h, 0, 'consumable'))),
+      opt('Practise instead', 'A Common Invocation, no strings', { passed: true }, h => collect(h, randomLoot(h, 0, 'consumable'))),
     ] });
     case 'The Haunted Table': return both({ leave: 'Back away', options: [
       { label: 'Play it anyway', hint: 'Last 25 seconds while gravity and your ball misbehave. Pays a Mythic bundle and 25 Souls', run: h => { h.here.used = true; begin(h, 'survive', 2, w => { w.souls += 25; for (const k of Object.keys(w.buff)) if (k.startsWith('mod:') || k === 'haunt') delete w.buff[k]; w.message = `${collect(w, { kind: 'bundle', bundle: randomBundle(w, 3, 3) })}. +25 Souls`; endEvent(w, { risky: true }); }); h.goal!.need = 25; h.goal!.text = 'Haunted: hold on for 25 seconds'; h.buff[`mod:${['mirror', 'zero', 'lead'][h.here.variant % 3]}`] = 999; h.buff.haunt = 999; } },
@@ -318,7 +318,7 @@ function eventOffers(g: Game, name: string): Dialog {
     ] });
     case 'The Cracked Shrine': return both({ options: [
       push('Take the whole altar', 'trap', 4),
-      opt('Offer your ball', 'Crack the ball once. Gain a Mythic passive', { risky: true, treasure: true }, h => { h.cracks = Math.min(2, h.cracks + 1); return loot(h, 3, 'passive'); }),
+      opt('Offer your ball', 'Crack the ball once. Gain a Mythic Sigil', { risky: true, treasure: true }, h => { h.cracks = Math.min(2, h.cracks + 1); return loot(h, 3, 'passive'); }),
       opt('Pay the toll: 20 Souls', 'Your next fight starts with a shield', {}, h => { pay(h, 20); h.next.warm = 9999; return 'The room exhales'; }, afford(g, 20)),
       opt('Walk away clean', 'Better odds of a Greedy Path', { passed: true }, () => 'You leave it humming'),
     ] });
@@ -331,7 +331,7 @@ function eventOffers(g: Game, name: string): Dialog {
     case 'The Quiet Workbench': return both({ options: [
       opt('Patch the ball', 'Repairs every crack', {}, h => { h.cracks = 0; return 'Good as new'; }),
       opt('Tune your weapons', 'Weapons run 25% faster in the next fight', {}, h => { h.next.chip = 9999; return 'Tuned'; }),
-      opt('Trade an item for a Heart', 'Uses your newest consumable. +1 Heart next fight', {}, h => { h.tab.pop(); h.bonusHeart++; return 'A Heart for later'; }, g.tab.length ? undefined : 'You hold nothing to trade'),
+      opt('Trade an item for a Heart', 'Uses your newest Invocation. +1 Heart next fight', {}, h => { h.tab.pop(); h.bonusHeart++; return 'A Heart for later'; }, g.tab.length ? undefined : 'You hold nothing to trade'),
     ] });
     case 'The Melting Pot': return both({ options: [
       push('Reach into the fire', 'trial', 4),
@@ -342,7 +342,7 @@ function eventOffers(g: Game, name: string): Dialog {
     case 'The Static Room': return both({ options: [
       push('Answer it', 'ambush', 4),
       opt('Touch it', 'Anything could happen', { risky: true }, h => { const r = Math.floor(h.rng.next() * 6); if (r === 0) { h.souls += 40; return '+40 Souls'; } if (r === 1) { addBundle(h, 4, curse(h, 2)); return 'A Curse for 2 rooms'; } if (r === 2) return loot(h, 4); if (r === 3) { h.cracks = Math.min(2, h.cracks + 1); return 'It cracked the ball'; } if (r === 4) { h.balls.push(Math.floor(h.rng.next() * BALLS.length)); h.ball = h.balls.at(-1)!; return `You hold a ${BALLS[h.ball].name} ball now`; } h.mods.feather = (h.mods.feather ?? 0) + 1; return 'Everything feels lighter'; }),
-      opt('Leave something behind', 'Your newest consumable, for something better next fight', { passed: true }, h => { h.tab.pop(); h.next.gift = 9999; return 'It takes the offering'; }, g.tab.length ? undefined : 'You hold nothing to leave'),
+      opt('Leave something behind', 'Your newest Invocation, for something better next fight', { passed: true }, h => { h.tab.pop(); h.next.gift = 9999; return 'It takes the offering'; }, g.tab.length ? undefined : 'You hold nothing to leave'),
       opt('Ignore it', 'A clean exit', { passed: true }, () => 'It keeps ringing'),
     ] });
     case 'Nyarlathotep': { const goods = [0, 1, 2].map(() => randomLoot(g, lootTier(g, 1))); return both({ options: [...goods.map((l): Choice => { const w = lootWare(g, l, .8); return { label: `${w.name}: ${w.price} Souls`, hint: w.text, off: afford(g, w.price), run: h => { const no = give(h, l); if (no) { h.message = no; return; } pay(h, w.price); h.message = `Bought ${w.name}`; h.dialog = eventDialog(h, name); } }; }), { label: `Other goods: ${3 + 2 * g.rerolls} Souls`, hint: 'Climbs by 2 each time', off: afford(g, 3 + 2 * g.rerolls), run: h => { pay(h, 3 + 2 * h.rerolls); h.rerolls++; h.dialog = eventDialog(h, name); } }] }); }
@@ -358,7 +358,7 @@ function eventOffers(g: Game, name: string): Dialog {
     ] });
     default: return both({ options: [
       opt('Echo Bottle', 'One potion lasts 2 more rooms', {}, h => { const b = h.bundles[4].find(x => x.rooms !== undefined)!; b.rooms! += 2; return `${b.name} lingers`; }, g.bundles[4].some(b => b.rooms !== undefined) ? undefined : 'Drink a potion first'),
-      opt('Shed and Keep', 'Give up a consumable for +8% Souls and a wiped status', {}, h => { h.tab.pop(); givePassive(h, 'penny'); return 'Shed'; }, g.tab.length ? undefined : 'You hold nothing to shed'),
+      opt('Shed and Keep', 'Give up an Invocation for +8% Souls and a wiped status', {}, h => { h.tab.pop(); givePassive(h, 'penny'); return 'Shed'; }, g.tab.length ? undefined : 'You hold nothing to shed'),
     ] });
   }
 }
@@ -380,7 +380,7 @@ function hiddenOffers(g: Game): Dialog {
   const flip: Choice[] = mod(g, 'ab') ? [{ label: `Pull the lever: ${A ? 'B' : 'A'}-Side`, run: h => { h.here.side = A ? 'B' : 'A'; h.dialog = hiddenDialog(h); } }] : [];
   const make = (line: string, options: Choice[]): Dialog => ({ who: `${name}, ${node.side}-Side`, icon: '1F5DD', line: `${line} ${ramble(`${g.level}-${node.id}`, line)}`, options: [...options, ...flip], leave: 'Leave it' });
   switch (name) {
-    case 'Vault': return make('A sealed door with a ring of targets on it.', [{ label: 'Break the lock', hint: A ? 'Hit every target. A Mythic+ item, a Rare consumable and 60 Souls' : 'Hit every target. 2 bundles and 4 Spirits', run: h => { h.here.used = true; begin(h, 'targets', 0, w => { if (A) { const l = randomLoot(w, 4, 'passive'), c = randomLoot(w, 2, 'consumable'); give(w, l); give(w, c); w.souls += 60; w.message = `Vault open: ${lootInfo(l).name}, ${lootInfo(c).name}, 60 Souls`; } else { for (const s of [0, 3] as const) keep({ kind: 'bundle', bundle: randomBundle(w, 3, s) })(w); w.spirits += 4; w.message = 'Vault open: 2 bundles, 4 Spirits'; } portal(w); }); } }]);
+    case 'Vault': return make('A sealed door with a ring of targets on it.', [{ label: 'Break the lock', hint: A ? 'Hit every target. A Mythic+ item, a Rare Invocation and 60 Souls' : 'Hit every target. 2 bundles and 4 Spirits', run: h => { h.here.used = true; begin(h, 'targets', 0, w => { if (A) { const l = randomLoot(w, 4, 'passive'), c = randomLoot(w, 2, 'consumable'); give(w, l); give(w, c); w.souls += 60; w.message = `Vault open: ${lootInfo(l).name}, ${lootInfo(c).name}, 60 Souls`; } else { for (const s of [0, 3] as const) keep({ kind: 'bundle', bundle: randomBundle(w, 3, s) })(w); w.spirits += 4; w.message = 'Vault open: 2 bundles, 4 Spirits'; } portal(w); }); } }]);
     case 'Rush Room': return make('Seven boss chairs around an empty ring.', [{ label: A ? 'Fight up to 7 bosses' : 'Fight for a chest per boss', hint: A ? 'One after another. A Legendary item and 7 Spirits at the end' : 'Weaker finish, but every boss drops a chest', run: h => { h.here.used = true; startRush(h, A ? 7 : 5); h.onWin = w => { w.spirits += A ? 7 : 2; const l = randomLoot(w, A ? 5 : 3); w.message = give(w, l) || `Rush cleared: ${lootInfo(l).name}`; portal(w); }; } }]);
     case 'Infini Forge': return A ? make('The anvil never cools. Neither do you.', [{ label: `Forge a bundle: ${8 - (node.made ?? 0)} left`, hint: 'Up to 7 Enchantments and 5 Curses each. The first 2 Enchantments are free, then each costs a Curse', run: h => { portal(h); h.dialog = workbench(h, { who: 'Infini Forge', left: 8 - (h.here.made ?? 0), goods: 7, bads: 5, free: 2, finish: done }); } }, { label: 'Strike what you carry', run: h => { portal(h); h.dialog = godMachine(h); } }])
       : make('A Scrap-and-Reforge Anvil.', [{ label: 'Scrap a bundle', hint: 'Lose your first bundle. A weapon ranks up, +20 Souls', off: g.bundles.slice(0, 4).some(l => l.some(b => !b.clasp)) ? undefined : 'You carry no bundle', run: h => { const from = h.bundles.slice(0, 4).find(l => l.some(b => !b.clasp))!; from.splice(from.findIndex(b => !b.clasp), 1); h.souls += 20; h.message = `Reforged. ${tierUp(h)}`; done(h); } }]);
@@ -388,7 +388,7 @@ function hiddenOffers(g: Game): Dialog {
       // The third case holds a weapon from an earlier floor, rolled up to your power.
       if (i === 2) { const id = Math.floor(g.rng.next() * SIDE_WEAPONS.length), tier = Math.max(SIDE_WEAPONS[id].start, Math.min(5, lootTier(g, 2))); return { label: SIDE_WEAPONS[id].name, hint: `${TIERS[tier]} side weapon for the Equipment Tab`, off: g.gear.length >= GEAR_SLOTS ? 'The Equipment Tab is full' : undefined, run: h => { keep({ kind: 'side', id, tier })(h); h.message = `Reclaimed ${SIDE_WEAPONS[id].name}`; done(h); } }; }
       const l = randomLoot(g, Math.min(5, lootTier(g, 3)), (['passive', 'active'] as const)[i]); return { label: lootInfo(l).name, hint: lootInfo(l).text, run: h => { h.message = give(h, l) || `Reclaimed ${lootInfo(l).name}`; done(h); } }; }))
-      : make('A cache with your own handwriting on it.', [{ label: 'Open the cache', hint: '3 Spirits, a consumable and a Rare+ passive', run: h => { h.spirits += 3; const p = randomLoot(h, 3, 'passive'), c = randomLoot(h, 2, 'consumable'); give(h, p); give(h, c); h.message = `${lootInfo(p).name}, ${lootInfo(c).name}, 3 Spirits`; done(h); } }]);
+      : make('A cache with your own handwriting on it.', [{ label: 'Open the cache', hint: '3 Spirits, an Invocation and a Rare+ Sigil', run: h => { h.spirits += 3; const p = randomLoot(h, 3, 'passive'), c = randomLoot(h, 2, 'consumable'); give(h, p); give(h, c); h.message = `${lootInfo(p).name}, ${lootInfo(c).name}, 3 Spirits`; done(h); } }]);
     case 'Black Market': {
       const heartless = maxHearts(g) <= 1 ? 'You have no Heart to spare' : undefined;
       const contraband = (): Choice => { const b = randomBundle(g, 5, 0, true); if (!Object.keys(b.tags).some(k => tagDef(k).curse)) b.tags.dull = 1; return { label: `${b.name}: 1 max Heart`, hint: tagList(b), off: heartless ?? (g.gear.length >= GEAR_SLOTS ? 'The Equipment Tab is full' : undefined), run: h => { keep({ kind: 'bundle', bundle: b })(h); scar(h); h.message = `${b.name} waits in your Equipment Tab`; done(h); } }; };
@@ -398,7 +398,7 @@ function hiddenOffers(g: Game): Dialog {
       const l = randomLoot(g, 4), w = lootWare(g, l, .55), heart = !A, spirits = A && i === 2;
       return { label: heart ? `${w.name}: 1 max Heart` : spirits ? `${w.name}: 2 Spirits` : `${w.name}: ${w.price} Souls`, hint: w.text, off: heart ? heartless : spirits ? g.spirits < 2 ? 'Needs 2 Spirits' : undefined : afford(g, w.price), run: h => { const no = give(h, l); if (no) { h.message = no; return; } if (heart) scar(h); else if (spirits) h.spirits -= 2; else pay(h, w.price); h.message = `Bought ${w.name}`; done(h); } }; }));
     }
-    case 'Mirror Gallery': return A ? make('Your reflection holds out its hands.', [{ ...mirrorItem(g), label: 'Double your best consumable', hint: 'Free, no Curse', run: h => { const best = [...h.tab].sort((a, b) => tabInfo(b.key).tier - tabInfo(a.key).tier)[0]; h.message = stash(h, best.key) ? `Copied ${tabInfo(best.key).name}` : 'No room for a copy'; done(h); } }, { label: 'Double a bundle', off: g.bundles[0].some(b => !b.clasp) ? undefined : 'Your main weapon has no bundle', run: h => { keep({ kind: 'bundle', bundle: structuredClone(h.bundles[0].find(b => !b.clasp)!) })(h); h.message = 'A copy waits in your Equipment Tab'; done(h); } }])
+    case 'Mirror Gallery': return A ? make('Your reflection holds out its hands.', [{ ...mirrorItem(g), label: 'Double your best Invocation', hint: 'Free, no Curse', run: h => { const best = [...h.tab].sort((a, b) => tabInfo(b.key).tier - tabInfo(a.key).tier)[0]; h.message = stash(h, best.key) ? `Copied ${tabInfo(best.key).name}` : 'No room for a copy'; done(h); } }, { label: 'Double a bundle', off: g.bundles[0].some(b => !b.clasp) ? undefined : 'Your main weapon has no bundle', run: h => { keep({ kind: 'bundle', bundle: structuredClone(h.bundles[0].find(b => !b.clasp)!) })(h); h.message = 'A copy waits in your Equipment Tab'; done(h); } }])
       : make('Your reflection steps out.', [{ label: 'Duel your shadow', hint: 'A tier-up and 2 Spirits if you win', run: h => { h.here.used = true; begin(h, 'kill', 0, w => { w.spirits += 2; w.message = tierUp(w, true); portal(w); }); const s = spawnFoe(h, { name: 'Shadow Ball', icon: BALLS[h.ball].icon, type: BALLS[h.ball].type, hp: 160, moves: [], flies: true }, .735, .25, true); s.size = .1; } }]);
     default: return A ? make('A jackpot wheel. It is looking at you.', [{ label: `Spin${g.pot ? ` for ${g.pot * 2} or nothing` : ''}`, hint: 'Each win doubles the pot. Lose it all on a miss', run: h => { if (h.rng.next() < .62) { h.pot = (h.pot || 6) * 2; h.message = `The pot holds ${h.pot} Souls`; if (h.pot >= 96) { h.souls += h.pot; h.spirits += 3; h.cracks = 0; h.message = `Jackpot: ${h.pot} Souls, 3 Spirits, ball repaired`; h.pot = 0; done(h); } else h.dialog = hiddenDialog(h); } else { h.pot = 0; greyed(h); h.message = 'Bust, and a Curse for a room'; done(h); } } }, ...(g.pot ? [{ label: `Take ${g.pot} Souls`, run: (h: Game) => { h.souls += h.pot; h.message = `+${h.pot} Souls`; h.pot = 0; done(h); } }] : [])])
       : make('Three lanes, one crown, two teeth.', ['Left lane', 'Middle lane', 'Right lane'].map((label): Choice => ({ label, hint: 'Always an Enchantment. One lane adds a tier-up, one a Curse', run: h => { const b = randomBundle(h, 3, 0); keep({ kind: 'bundle', bundle: b })(h); const r = h.rng.next(); h.message = `${b.name}${r < .34 ? `. ${tierUp(h)}` : r < .67 ? '. And a Curse' : ''}`; if (r >= .34 && r < .67) greyed(h); done(h); } })));

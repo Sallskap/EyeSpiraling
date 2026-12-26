@@ -110,7 +110,7 @@ function leave(g: Game): void {
   // Parts, sockets and shop stock stay the way you left them.
   node.saved = { shape: g.shape, board: g.table.board, parts: g.parts, mounts: g.mounts, wares: g.wares, npcs: g.npcs, supply: {} };
   if (g.phase === 'fight' && g.goal) node.frozen = Object.fromEntries(FREEZE.map(k => [k, g[k]]));
-  // Charms you did not place move to the Consumable Tab.
+  // Charms you did not place move to the Invocation Tab.
   if (!g.free) for (const [key, n] of Object.entries(g.supply)) if (n > 0 && key !== 'socket') stash(g, `part:${key}`, n);
 }
 interface Saved { shape: Shape; board: PinballBoard; parts: Game['parts']; mounts: Set<number>; wares: Game['wares']; npcs: Game['npcs']; supply: Game['supply'] }
