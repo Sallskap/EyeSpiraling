@@ -4,6 +4,11 @@ export function shopPausesGameplay(phase: GameState, overlayOpen: boolean): bool
   return overlayOpen || phase === 'SHOP';
 }
 
+/** The phase badge belongs to a fight. The last fight's phase must not hang over the shop or the menus after it. */
+export function showsBossPhase(phase: GameState): boolean {
+  return phase === 'BOSS_ACTIVE' || phase === 'GAUNTLET_ROUND' || phase === 'AZATHOTH';
+}
+
 export function snapshotShopSouls(balance: number): number {
   return Number.isFinite(balance) ? Math.max(0, Math.floor(balance)) : 0;
 }

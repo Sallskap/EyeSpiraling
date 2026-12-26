@@ -27,8 +27,22 @@ describe('BossEngine', () => {
     expect(boss.snapshot().overdrive).toBe(false);
     boss.tick(1);
     expect(boss.snapshot().phase).toBe(2);
-    expect(boss.snapshot().overdrive).toBe(true);
+    expect(boss.snapshot().overdrive).toBe(false);
     expect(phase).toHaveBeenLastCalledWith({ phase: '2' });
+  });
+  it('opens in Phase 1 in Homecoming too, and only Homecoming adds Overdrive to Phase 2', () => {
+    const run = (homecoming: boolean) => {
+      const events = new EventBus(), started = vi.fn(); events.on('OVERDRIVE_STARTED', started);
+      const boss = new BossEngine('overdrive', events, undefined, [], homecoming), seen: [number, boolean][] = [];
+      const note = () => { const { phase, overdrive } = boss.snapshot(); seen.push([phase, overdrive]); };
+      boss.start('LILITH'); note();
+      boss.tick(GAME_CONFIG.bossRound.durationMs - GAME_CONFIG.bossRound.phase2RemainingMs - 1); note();
+      boss.tick(1); note();
+      boss.tick(1_000, 1, GAME_CONFIG.bossRound.phase2RemainingMs + 5_000); note(); // Extra time does not undo it.
+      return { seen, started: started.mock.calls.length };
+    };
+    expect(run(true)).toEqual({ seen: [[1, false], [1, false], [2, true], [2, true]], started: 1 });
+    expect(run(false)).toEqual({ seen: [[1, false], [1, false], [2, false], [2, false]], started: 0 });
   });
   it('spaces a lone patron\'s random tricks out and offers Pay to Win once, in the last second', () => {
     const events = new EventBus();
@@ -81,7 +95,7 @@ describe('BossEngine', () => {
     const boss = new BossEngine('phase-two-start');
     boss.start('LILITH', GAME_CONFIG.bossRound.phase2RemainingMs);
     expect(boss.snapshot().phase).toBe(2);
-    expect(boss.snapshot().overdrive).toBe(true);
+    expect(boss.snapshot().overdrive).toBe(false);
     expect(boss.onIntruderSpawned().temporaryHazards).toHaveLength(0);
     expect(boss.onIntruderSpawned().permanentHazards).toHaveLength(1);
     expect(boss.onIntruderSpawned(false).permanentHazards).toHaveLength(0);
