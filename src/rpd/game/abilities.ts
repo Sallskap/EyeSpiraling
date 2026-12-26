@@ -2,6 +2,7 @@
 import { ABILITY_DAMAGE, FX, PIECE_ICONS } from './data';
 import { as, ball, blast, clamp, dist, fx, live, placedParts, scaled, segmentDistance, setBall, shoot, type ChessPiece, type Game, type PieceKind, type Point } from './core';
 import { LEFT, RIGHT, TOP, FLOOR } from './data';
+import { keepsOpen } from './seal';
 import { OUT_OF_MOVES, breakHexes, canTurn, hazards, isPermanent, midRound, partNear, proc, setHeading, syncParts, at as spot } from './parts';
 import { expire } from './balls';
 import { skill } from './skills';
@@ -216,6 +217,12 @@ export function abilityDown(g: Game, at: Point): void {
 
 export function abilityMove(g: Game, at: Point): void {
   g.pointer = at;
+  const c = g.carry, moved = c?.kind === 'turn' && c.moved;
+  if (!c || c.kind === 'hex') carryTo(g, at);
+  else if (!keepsOpen(g, () => carryTo(g, at)) && c.kind === 'turn') c.moved = moved;
+  if (g.cue?.from) g.cue.power = clamp(dist(at, g.cue.from) / .3, 0, 1);
+}
+function carryTo(g: Game, at: Point): void {
   const c = g.carry;
   if (c?.kind === 'hex') { Object.assign(c.hex, at); if (c.part) { c.part.ox = at.x / 1.5 - c.part.socks[0].x; c.part.oy = at.y - c.part.socks[0].y; } }
   if (c?.kind === 'socket') { const to = { x: clamp(at.x, LEFT + .03, RIGHT - .03), y: clamp(at.y, TOP + .02, FLOOR) }; confine(g.shape, to, .03); c.socket.x = to.x / 1.5; c.socket.y = to.y; }
@@ -227,7 +234,6 @@ export function abilityMove(g: Game, at: Point): void {
     setHeading(c.part, Math.atan2(at.y - o.y, at.x - o.x) * 180 / Math.PI);
   }
   if (c) syncParts(g);
-  if (g.cue?.from) g.cue.power = clamp(dist(at, g.cue.from) / .3, 0, 1);
 }
 
 export function abilityUp(g: Game, at: Point): void {

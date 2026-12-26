@@ -9,6 +9,7 @@ import { debuffTime, mod, scoreScale, socketCap, tag } from './mods';
 import { LEFT, RIGHT, TOP, ball, clamp, dist, fx, live, segmentDistance, setBall, type Game, type Point } from './core';
 import { emit } from './weapons';
 import { confine, inside } from './shape';
+import { keepsOpen } from './seal';
 import { ballBounce, phasing, spawnEcho } from './balls';
 
 export type Family = 'charm' | 'hex';
@@ -546,7 +547,8 @@ export function buildDown(g: Game, p: Point): void {
     if (!s) { g.message = 'Click a socket'; return; }
     if (!fits(g, spec, s) || s === b.first) { g.message = spec.family === 'hex' && !isPermanent(s) ? 'Hexes only fit round permanent sockets' : 'That socket is taken'; return; }
     if (spec.span === 2 && !b.first) { b.first = s; g.message = `${spec.name}: socket 1 of 2 set. Now click the second one`; return; }
-    const made = addPart(g, b.key, spec.span === 2 ? [b.first!, s] : [s], true);
+    let made!: Part;
+    if (!keepsOpen(g, () => { made = addPart(g, b.key!, spec.span === 2 ? [b.first!, s] : [s], true); })) { removePart(g, made); return; }
     spend(g, b.key);
     g.message = '';
     // Turnable parts open their ring straight away; the rest stay in hand for quick placing.
@@ -574,6 +576,10 @@ function dragMount(g: Game, p: Point): void {
 export const dragging = (g: Game): boolean => !!g.build.drag;
 const moveSocket = (g: Game, s: PinballAttachmentPoint, p: Point) => { const to = { x: clamp(p.x, LEFT + .03, RIGHT - .03), y: clamp(p.y, TOP + .02, .7) }; confine(g.shape, to, .03); s.x = to.x / 1.5; s.y = to.y; };
 export function buildMove(g: Game, p: Point, snap = false): void {
+  // A part still in hand is checked when it is let go.
+  if (g.build.drag && !g.build.drag.part) keepsOpen(g, () => dragTo(g, p, snap)); else dragTo(g, p, snap);
+}
+function dragTo(g: Game, p: Point, snap: boolean): void {
   const d = g.build.drag;
   if (d?.turn?.spec.span === 2) {
     if (!d.moved && dist(p, d.from) < .02) return;
@@ -600,8 +606,9 @@ export function buildUp(g: Game, p: Point): void {
   if (d?.socket) syncParts(g);
   if (!d?.part) return;
   d.part.ox = d.part.oy = 0;
-  if (d.moved) { const s = socketNear(g, p, .09); if (s && fits(g, d.part.spec, s, d.part)) d.part.socks = [s]; else if (!s && !isPermanent(d.part.socks[0])) moveSocket(g, d.part.socks[0], p); }
   syncParts(g);
+  const part = d.part;
+  if (d.moved) keepsOpen(g, () => { const s = socketNear(g, p, .09); if (s && fits(g, part.spec, s, part)) part.socks = [s]; else if (!s && !isPermanent(part.socks[0])) moveSocket(g, part.socks[0], p); syncParts(g); });
 }
 export type RingAction = 'flip' | 'size' | 'third' | 'remove';
 export function ringActions(p: Part): RingAction[] {
@@ -623,7 +630,7 @@ export function ringAct(g: Game, action: RingAction): void {
     g.charges -= 1;
   }
   if (action === 'flip' && p.spec.key === 'vortex') p.socks.reverse();
-  else if (action === 'flip') { p.flip = !p.flip; if (p.spec.key === 'flipper') { p.rot = -p.rot; makeShared(g, p); } } // A flipper mirrors, so it still swings up.
+  else if (action === 'flip') { if (p.spec.key === 'flipper') { p.flip = !p.flip; p.rot = -p.rot; makeShared(g, p); } else if (!keepsOpen(g, () => { p.flip = !p.flip; syncParts(g); }) && !building(g)) g.charges += 1; } // A flipper mirrors, so it still swings up.
   if (action === 'size') { p.small = !p.small; makeShared(g, p); }
   if (action === 'third') { g.build = { third: p }; g.message = 'Click a third socket to link'; return; }
   if (action === 'remove') { if (p.mine && !g.free) g.supply[p.spec.key] = (g.supply[p.spec.key] ?? 0) + 1; removePart(g, p); g.build = {}; }
