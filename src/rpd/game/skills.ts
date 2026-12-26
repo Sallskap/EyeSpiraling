@@ -14,6 +14,7 @@ export const SKILLS: readonly SkillDef[] = [
   K('charge', 'Second Opinion', '1F579', 1, 8, '+1 socket move for DM', 'randall'), K('hands', 'Steady Hands', '1F91A', 2, 5, '+1 Hex move for DM', 'randall'), K('tools', 'Own Tools', '1F527', 1, 6, 'Start with a Pocket Wrench', 'randall'),
   K('charge', 'Extra Clock Time', '23F1', 1, 8, '+1 piece for Check it Mate', 'chester'), K('royal', 'Royal Blood', '1F451', 2, 6, '+50% Queens and Kings', 'chester'), K('gambit', 'Opening Gambit', '265F', 2, 5, 'Pieces hit 15% harder', 'chester'),
   K('charge', 'House Rules', '1F3B1', 1, 8, '+1 shot for Pool Que', 'paul'), K('chalked', 'Fresh Chalk', '1F9C2', 2, 5, 'Shots recharge 20% faster', 'paul'), K('spirit', 'Loud Spirit', '1F47B', 2, 5, 'The spirit ball hits 25% harder', 'paul'),
+  K('charge', 'Extra Suds', '1F9FC', 1, 8, '+1 pop for Bubble Sweep', 'mina'), K('ribbons', 'Tied with a Bow', '1F380', 2, 5, 'Marks 1 mine per field', 'mina'), K('fizz', 'Extra Fizzy', '1F9CB', 2, 5, 'Bubble mines hit 20% harder', 'mina'),
 ];
 /** Saved per branch, so each character levels their own. */
 export const skillId = (s: SkillDef) => `${s.who ?? 'all'}.${s.key}`;

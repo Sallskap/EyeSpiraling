@@ -1,7 +1,7 @@
 import { SYNERGY_TEXT } from './synergyText';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { describe, expect, it } from 'vitest';
-import { PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
+import { CULT_ORDER, MAX_LEVEL, NYARL_SHARE_LEVEL, PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
 import { DraftManager } from '../modifiers/DraftManager';
 import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager } from '../core/CampaignManager';
@@ -25,7 +25,10 @@ describe('what a save starts with', () => {
     expect(['SOUL_TITHE', 'SOUL_TITHE_DEBT', 'EYED_SPIRAL', 'PLEASE_HOLD'].map(homeOf)).toEqual(['NYARLATHOTEP', 'NYARLATHOTEP', 'NYARLATHOTEP', 'TECH']);
     for (const id of ['SOUL_TITHE', 'SOUL_TITHE_DEBT', 'EYED_SPIRAL', 'PLEASE_HOLD']) { expect(lockedIds(freshMeta()).has(id)).toBe(true); expect(lockedIds(freshMeta(), homeOf(id)!).has(id)).toBe(false); }
     expect(['STEADY_HAND', 'CRISP_TELEMETRY', 'BRISK_DECAY'].map(homeOf)).toEqual([null, null, null]);
-    expect([belongings('BROTHERHOOD').boons.length, belongings('BROTHERHOOD').blights.length]).toEqual([9, 9]);
+    expect([belongings('BROTHERHOOD').boons.length, belongings('BROTHERHOOD').blights.length]).toEqual([12, 13]);
+    // Mina's game opens with the Brotherhood, all seven parts of it.
+    const mina = [...belongings('BROTHERHOOD').boons, ...belongings('BROTHERHOOD').blights].map(item => item.id).filter(id => id.startsWith('MINA_')); expect(mina).toHaveLength(7);
+    for (const id of mina) { expect(isOpen(freshMeta(), id), id).toBe(false); expect(isOpen(withCult(freshMeta(), 'BROTHERHOOD', { unlocked: true }), id), id).toBe(true); }
     expect(belongings('HOMECOMING')).toEqual({ boons: [], blights: [] });
     for (const key of PATRONS) expect(belongings(key).boons.length * belongings(key).blights.length, key).toBeGreaterThan(0);
   });
@@ -45,6 +48,20 @@ describe('clearing patrons', () => {
 });
 describe('XP', () => {
   it('pays all leftover Souls for a win and 35% otherwise, rounded down', () => { expect([runXp(100, true), runXp(100, false), runXp(9, false), runXp(-5, true), runXp(NaN, true), runXp(100, true, 7), runXp(100, false, 2)]).toEqual([100, 35, 3, 0, 0, 205, 45]); });
+  it('stops every patron at level 100, and reads old saves that way too', () => {
+    for (const key of CULT_ORDER) { const { meta, gain } = gainXp(freshMeta(), key, 1e9); expect([gain.after, meta.cults[key].level, meta.cults[key].xp]).toEqual([{ level: MAX_LEVEL, xp: 0 }, 100, 0]); expect(gainXp(meta, key, 500).gain.after).toEqual({ level: 100, xp: 0 }); }
+    const read = parseMeta({ cults: { LILITH: { level: 240, xp: 900 }, HASTUR: { level: 99, xp: 40 } } }).cults; expect([read.LILITH.level, read.LILITH.xp, read.HASTUR.level, read.HASTUR.xp]).toEqual([100, 0, 99, 40]);
+  });
+  it('shares a quarter of any run with every other open patron from Nyarlathotep’s level 10', () => {
+    const at = (level: number, cult: 'NYARLATHOTEP' | 'LILITH' = 'NYARLATHOTEP') => settleRun({ ...['CTHULHU', 'NYARLATHOTEP'].reduce((meta, key) => withCult(meta, key as 'CTHULHU', { unlocked: true }), withCult(freshMeta(), 'NYARLATHOTEP', { level })), run: newRun(cult, { played: true }) }, 80, { won: false });
+    expect(at(NYARL_SHARE_LEVEL - 1).gain?.shared).toBeUndefined();
+    const nyarl = at(NYARL_SHARE_LEVEL); expect([nyarl.gain?.gained, nyarl.gain?.shared?.map(one => [one.cult, one.gained])]).toEqual([28, [['LILITH', 7], ['CTHULHU', 7]]]);
+    expect([nyarl.meta.cults.LILITH.xp, nyarl.meta.cults.CTHULHU.xp, nyarl.meta.cults.TECH.xp, nyarl.meta.cults.HOMECOMING.xp]).toEqual([7, 7, 0, 0]);
+    expect(at(NYARL_SHARE_LEVEL, 'LILITH').gain?.shared?.map(one => one.cult)).toEqual(['CTHULHU', 'NYARLATHOTEP']);
+    // A patron at the top keeps sharing, and takes nothing.
+    expect(at(MAX_LEVEL, 'LILITH').gain?.shared?.map(one => one.cult)).toEqual(['CTHULHU']);
+    expect(settleRun(nyarl.meta, 800, { won: true }).meta).toBe(nyarl.meta);
+  });
   it('levels up through 100, 175, 250', () => {
     expect([1, 2, 3].map(xpRequiredForLevel)).toEqual([100, 175, 250]);
     expect(gainXp(freshMeta(), 'LILITH', 300).gain).toEqual({ cult: 'LILITH', gained: 300, before: { level: 1, xp: 0 }, after: { level: 3, xp: 25 } });

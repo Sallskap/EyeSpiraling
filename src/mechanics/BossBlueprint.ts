@@ -94,7 +94,7 @@ export const BOSS_BLUEPRINTS: Readonly<Record<PatronId, { readonly phases: reado
     ] },
     { title: 'High-Voltage Assembly', rule: 'The drain doubles, or doubles twice in Homecoming.', cycles: [
       C('circle-hex-again', 'Circle Hex-again', 8, 70, ['rule-shift'], 'All Boons and Charms are switched off.', 'rule-disable'),
-      C('rule-shift', 'RuleShift', 18, 60, ['circle-hex-again', 'rule-shift'], 'Side games change their rules: chess pieces swap moves, pockets move, parts change value.'),
+      C('rule-shift', 'RuleShift', 18, 60, ['circle-hex-again', 'rule-shift'], 'Side games change their rules: chess pieces swap moves, pockets and mines move, parts change value.'),
     ], interventions: [
       I('Socket Jam', 'jam', 'One more ambient for 5s'), I('Pocket Shuffle', 'drain', 'A Pool pocket moves. -0.3s'), I('Arc Weld', 'Random', 'The ball jitters for 4s. -0.3s'),
       I('Quota Audit', 'score-beat', 'The drain runs 25% faster for 4s. -0.25s'), I('Meltdown Trim', 'expire', 'The next wave has 0.4s less'),

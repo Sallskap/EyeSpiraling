@@ -16,11 +16,13 @@ export function skillItems(add: Add, p: Profile, note: { text: string }, redraw:
     const s = SKILLS[i], have = p.skills[skillId(s)] ?? 0, cost = skillCost(s, have), full = have >= s.max, can = !full && p.spirits >= cost;
     add(x, y, w, 23, [`${s.name}  ${'●'.repeat(have)}${'○'.repeat(s.max - have)}`, s.text, full ? 'Mastered' : `${cost} Spirits`], { size: 5.8, icon: s.icon, chip: true, kind: 'button', on: full, dim: !can && !have, color: '#ffe08a', label: `${s.who ? `${CHARACTERS[s.who].name}: ` : ''}${s.name}`, onPress: () => { note.text = buySkill(p, s) ? `${s.name} learned` : full ? 'Already mastered' : `${s.name} costs ${cost} Spirits`; saveProfile(p); redraw(); } });
   };
-  add(6, 28, 190, 9, 'Everyone', { size: 7 });
-  SKILLS.forEach((s, i) => { if (!s.who) card(6, 38 + i * 26, 190, i); });
+  // Everyone's six across the top, then a block for each character, two by two.
+  add(6, 27, 388, 9, 'Everyone', { size: 7 });
+  SKILLS.forEach((s, i) => { if (!s.who) card(6 + (i % 3) * 130, 37 + Math.floor(i / 3) * 25, 128, i); });
   (Object.keys(CHARACTERS) as CharacterId[]).forEach((who, k) => {
-    add(204, 28 + k * 68, 190, 9, `${CHARACTERS[who].name}: next payout at ${soulGoal(p, who)} Souls in a run`, { size: 6 });
-    SKILLS.map((s, i) => ({ s, i })).filter(o => o.s.who === who).forEach(({ i }, n) => card(204 + (n % 2) * 96, 38 + k * 68 + Math.floor(n / 2) * 26, n === 2 ? 190 : 94, i));
+    const left = 6 + (k % 2) * 196, top = 89 + Math.floor(k / 2) * 72;
+    add(left, top, 192, 9, `${CHARACTERS[who].name}: next payout at ${soulGoal(p, who)} Souls in a run`, { size: 6 });
+    SKILLS.map((s, i) => ({ s, i })).filter(o => o.s.who === who).forEach(({ i }, n) => card(left + (n % 2) * 97, top + 10 + Math.floor(n / 2) * 25, n === 2 ? 192 : 95, i));
   });
   add(6, 236, 280, 14, note.text, { size: 7, color: '#ffe08a' });
   add(300, 234, 94, 18, 'Back to menu', { kind: 'button', onPress: back });

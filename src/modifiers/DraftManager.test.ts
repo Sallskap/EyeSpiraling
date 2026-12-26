@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PINBALL_PARTS } from '../data/pinballParts';
 import { DraftManager, bundlePrice, isFavoriteGameBoonUnlocked, nyarlathotepBracketFloor } from './DraftManager';
-import { timeBonusText, BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
+import { SCANNER_DISRUPTION_BLIGHT_IDS, timeBonusText, BOON_CATALOG, BLIGHT_CATALOG, MECHANIC_ACTIVATOR_BY_NAME, MECHANIC_DEPENDENCIES, MECHANIC_DEPENDENCY_ONLY_IDS, chainLightningProfile, NYARLATHOTEP_HEART_RECOVERY, RESERVED_MODIFIER_SLOTS, applyModifierDelta, blightNegationChance, isModifierEligible, modifierDelta, unlockedModifierTiers } from './ModifierCatalog';
 import { blightBargainDiscount, boonBundlePrice, boonStackPrice, modifierBasePrice, nyarlathotepHeartRecoveryOffers, ShopEngine, shopOfferSlots } from './ShopEngine';
 import { SoulWallet } from '../core/SoulWallet';
 import { formatHazards } from '../ui/vitalSigns';
@@ -104,6 +104,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(isFavoriteGameBoonUnlocked('POOL_DRAG_REDUCTION', [])).toBe(false);
     expect(isFavoriteGameBoonUnlocked('CHESTER_BACKLINE_BOON', ['CHESTER_S_FAVORITE_GAME'])).toBe(true);
     expect(isFavoriteGameBoonUnlocked('POOL_DRAG_REDUCTION', ['PAUL_S_FAVORITE_GAME'])).toBe(true);
+    expect([[], ['PAUL_S_FAVORITE_GAME'], ['MINA_S_FAVORITE_GAME']].map(held => isFavoriteGameBoonUnlocked('MINA_RIBBONS', held))).toEqual([false, false, true]);
     const chester = new DraftManager('chess-blight-purchase', new SoulWallet(100));
     chester.configureDraft(5, false, { cult: 'LILITH' });
     chester.setForcedHazardPicks(1);
@@ -132,8 +133,8 @@ describe('modifier catalog and draft lifecycle', () => {
     for (const id of CATEGORY_MODE_BLIGHT_IDS) expect(PLAIN_DESCRIPTIONS[id], `${id} must explain category mode`).toMatch(/switches the scanner to category mode/i);
   });
   it('matches the canonical v2.0 rosters with strict modifier kinds, clean copy, and explicit emoji icons', () => {
-    const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK SUB_TAG_TETHER OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN CHESTER_BACKLINE_BOON CHESTER_PAWN_BOON CHESTER_RANDOM_PROMOTION_BOON POOL_DRAG_REDUCTION POOL_BALL_BOUNCE POOL_WALL_BOUNCE MINIGAME_TIME_DILATION PINBALL_PARTS_BOON PINBALL_SECOND_FLOOR_BOON`.split(' ');
-    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL PLEASE_HOLD CHESTER_S_FAVORITE_GAME PAUL_S_FAVORITE_GAME POOL_POCKET_REMOVAL POOL_OPPONENT EIGHT_BALL_BLIGHT CHESTER_BACKLINE_BLIGHT CHESTER_PAWN_BLIGHT PINBALL_BLIGHT OPPONENT_WHITE_BLIGHT W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN SCORCHED_GROUND INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE SEAL_BREAKER BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE NARROWED_DECOY_TUNING EYED_SPIRAL`.split(' ');
+    const canonicalBoons = `TIMECUNDITY FOOL_S_BOON UN_RE_CUNDITY RUMPEL_S_BARGAIN TWIN_RESONANCE BROOD_VITALITY SIGIL_SEVERANCE HELPING_BUBBLE HARPOON POP_HELPER FROM_THE_SHALLOWS SOAP_NEEDLE TIDAL_WARD R_LYEH_BENEDICTION ECHO_POP OVERPRESSURE TEST RECAPTCHA HUMAN_MACHINE_LEARNING KELVINSECOND CALIBRATION_FLASH MONOCHROME_LENS QUADRANT_LOCK HOME_WARD SPOTOUT DIVISION CHAIN_LIGHTNING OUTLIER_INTUITION THESPIAN_S_GRACE COURT_CRIER WHISPERING_DECOY DEMAND_OF_KAREN_S GROUP_MENTALITY NYA_RN_BALL LUCID_ANCHOR BLACK_PHARAOH_FAVOR VAULT_LOCK UNBLINKING_EYE BAZAAR_EXPANSION OMEN_VARIETY NYA_RCOLEPTIC_SHOP STEADY_HAND SOUL_TITHE SOUL_LEDGER TRANSFUSION_PACT COSMIC_DIVIDEND VESSEL_WARD CRISP_TELEMETRY EARLY_WARNING_RING ATTRIBUTE_LOCK SUB_TAG_TETHER OMNISCIENT_LENS QUANTUM_RETICLE TRUE_SIGHT_MATRIX BLIGHT_BARGAIN CHESTER_BACKLINE_BOON CHESTER_PAWN_BOON CHESTER_RANDOM_PROMOTION_BOON POOL_DRAG_REDUCTION POOL_BALL_BOUNCE POOL_WALL_BOUNCE MINIGAME_TIME_DILATION PINBALL_PARTS_BOON PINBALL_SECOND_FLOOR_BOON MINA_RIBBONS MINA_CHAIN_POP MINA_FRESH_MANICURE`.split(' ');
+    const canonicalBlights = `INTRUDING_INTRUDERS FOOL_S_BLIGHT LOKI_S_2_CENTS HALIA_S_HAZY_BLIGHTS ADDED_AMBIENCE WILD_PROLIFERATION LINGERING_CURSE MIRROR_MIRAGE POPIT_GIRL TENT_SO_CRUEL CORNER_TENDRIL DOUBLE_BUBBLE CORAL_CORRALLING BUBBLE_DRIFT THICKENED_MEMBRANE ABYSSAL_SWARM PLEASE_UNLOCK_RITUAL PLEASE_HOLD CHESTER_S_FAVORITE_GAME PAUL_S_FAVORITE_GAME POOL_POCKET_REMOVAL POOL_OPPONENT EIGHT_BALL_BLIGHT CHESTER_BACKLINE_BLIGHT CHESTER_PAWN_BLIGHT PINBALL_BLIGHT OPPONENT_WHITE_BLIGHT W4Y ADD_SPOT_DIFFERENCE_EXE DIRECTIONAL_INDICATION THE_MACHINE_IS_A_DEADLY_LASER MACHINE_LEARNING MIRROR_JITTER LINE_NOISE CURSOR_PIN BLINDSPOT IMPOSTER_IMPASTA DOUBLE_AGENT EXPANDED_FLOCK FLEETING_OMEN SCORCHED_GROUND INVERSION ADDITION POINTOUT CLANKER_THINK RA_NYA_OMIZER_RUN HATE_SPEECH THE_LAZING_CHAOS FEVERED_WHISPERS VOLATILE_DECK SCARCITY_CLAUSE NARROWED_FATE BRISK_DECAY HEAVY_HAND SOUL_TITHE_DEBT LEAKING_LIFE SOUL_BANKRUPTCY FRAGILE_VESSEL STATIC_FLICKER CHROMATIC_BLINDNESS SUB_TAG_SCRAMBLE SEAL_BREAKER BLIND_HORIZON SCRAMBLED_FREQUENCIES COMPLETE_ECLIPSE NARROWED_DECOY_TUNING EYED_SPIRAL MINA_S_FAVORITE_GAME MINA_EXTRA_FIZZ MINA_SMUDGED_LIPSTICK MINA_BUBBLE_BATH`.split(' ');
     expect(BOON_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBoons].sort());
     expect(BLIGHT_CATALOG.map(item => item.id).sort()).toEqual([...canonicalBlights].sort());
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].some(item => /(?:BOON|BLIGHT)_DUD|\bDUD\b/i.test(item.id))).toBe(false);
@@ -301,7 +302,7 @@ describe('modifier catalog and draft lifecycle', () => {
     manager.setForcedHazardPicks(1);
     const boons = manager.offeredBoons;
     const blights = manager.offeredHazards;
-    const selectedBlight = blights.find(item => !item.activatesMechanic && !item.mechanic && !['CHESTER_S_FAVORITE_GAME', 'PAUL_S_FAVORITE_GAME', 'CHESTER_BACKLINE_BLIGHT', 'CHESTER_PAWN_BLIGHT', 'EIGHT_BALL_BLIGHT', 'OPPONENT_WHITE_BLIGHT', 'POOL_POCKET_REMOVAL', 'POOL_OPPONENT'].includes(item.id))!;
+    const selectedBlight = blights.find(item => !item.activatesMechanic && !item.mechanic && !['CHESTER_S_FAVORITE_GAME', 'PAUL_S_FAVORITE_GAME', 'CHESTER_BACKLINE_BLIGHT', 'CHESTER_PAWN_BLIGHT', 'EIGHT_BALL_BLIGHT', 'OPPONENT_WHITE_BLIGHT', 'POOL_POCKET_REMOVAL', 'POOL_OPPONENT'].includes(item.id) && !item.id.startsWith('MINA_') && !SCANNER_DISRUPTION_BLIGHT_IDS.has(item.id))!;
     expect(selectedBlight).toBeDefined();
     expect(manager.buyHazard(selectedBlight.id)).toBe(true);
     expect(manager.offeredBoons).toBe(boons);
@@ -597,8 +598,8 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(BLIGHT_CATALOG.every(item => item.kind === 'BLIGHT' && item.cost === undefined)).toBe(true);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(item => !/\*\*|Scope:|Tier:|What Stacks:|What Does Not Stack:/.test(item.description ?? ''))).toBe(true);
     expect(RESERVED_MODIFIER_SLOTS).toHaveLength(4);
-    expect(BOON_CATALOG).toHaveLength(64);
-    expect(BLIGHT_CATALOG).toHaveLength(67);
+    expect(BOON_CATALOG).toHaveLength(67);
+    expect(BLIGHT_CATALOG).toHaveLength(71);
     expect([...BOON_CATALOG, ...BLIGHT_CATALOG].every(modifier => /^\p{Extended_Pictographic}/u.test(modifier.name))).toBe(true);
     expect(BLIGHT_CATALOG.find(modifier => modifier.id === 'CORAL_CORRALLING')?.name).toBe('🪸 Corralling');
     expect(BOON_CATALOG.find(modifier => modifier.id === 'SUB_TAG_TETHER')).toMatchObject({ tier: 'Rare', stackLimit: 3, cost: 12, kind: 'BOON' });
@@ -736,7 +737,7 @@ describe('modifier catalog and draft lifecycle', () => {
   it('offers side-game and mechanic Boons only once they would do something', () => {
     const boon = (id: string) => BOON_CATALOG.find(item => item.id === id)!;
     const cases: [string, Parameters<typeof isModifierEligible>[1]][] = [
-      ['CHESTER_PAWN_BOON', { minigames: ['Chess'] }], ['POOL_WALL_BOUNCE', { minigames: ['Pool'] }], ['PINBALL_PARTS_BOON', { minigames: ['Pinball'] }], ['PINBALL_SECOND_FLOOR_BOON', { minigames: ['Pinball'] }],
+      ['CHESTER_PAWN_BOON', { minigames: ['Chess'] }], ['POOL_WALL_BOUNCE', { minigames: ['Pool'] }], ['MINA_RIBBONS', { minigames: ['Mines'] }], ['MINA_CHAIN_POP', { minigames: ['Mines'] }], ['MINA_FRESH_MANICURE', { minigames: ['Mines'] }], ['PINBALL_PARTS_BOON', { minigames: ['Pinball'] }], ['PINBALL_SECOND_FLOOR_BOON', { minigames: ['Pinball'] }],
       ['MINIGAME_TIME_DILATION', { minigames: ['Pool'] }], ['QUADRANT_LOCK', { mechanics: ['Spot the Difference'] }], ['MONOCHROME_LENS', { cult: 'TECH' }],
       ['TIDAL_WARD', { hazards: ['TENT_SO_CRUEL'] }], ['TIDAL_WARD', { cult: 'CTHULHU' }], ['R_LYEH_BENEDICTION', { hazards: ['BUBBLE_DRIFT'] }],
     ];
@@ -745,7 +746,7 @@ describe('modifier catalog and draft lifecycle', () => {
     expect(homecoming.buyBoon('PINBALL_PARTS_BOON', 0)).toBe(true);
   });
   it('brings the side game along with any of its Blights, however the Blight arrives', () => {
-    for (const [id, game] of [['OPPONENT_WHITE_BLIGHT', 'CHESTER_S_FAVORITE_GAME'], ['EIGHT_BALL_BLIGHT', 'PAUL_S_FAVORITE_GAME'], ['POOL_OPPONENT', 'PAUL_S_FAVORITE_GAME']] as const) {
+    for (const [id, game] of [['OPPONENT_WHITE_BLIGHT', 'CHESTER_S_FAVORITE_GAME'], ['EIGHT_BALL_BLIGHT', 'PAUL_S_FAVORITE_GAME'], ['POOL_OPPONENT', 'PAUL_S_FAVORITE_GAME'], ['MINA_EXTRA_FIZZ', 'MINA_S_FAVORITE_GAME'], ['MINA_SMUDGED_LIPSTICK', 'MINA_S_FAVORITE_GAME'], ['MINA_BUBBLE_BATH', 'MINA_S_FAVORITE_GAME']] as const) {
       const manager = new DraftManager(`side-game-${id}`); manager.addHazardToInventory(id);
       expect(manager.inventory().hazards.map(item => item.id)).toEqual([id, game]);
     }
@@ -927,7 +928,8 @@ describe('modifier catalog and draft lifecycle', () => {
   it('enforces stack caps and required picks without synthesizing inventory entries', () => {
     const manager = new DraftManager('catalog', new SoulWallet(100));
     manager.setForcedHazardPicks(1);
-    const selected = manager.offeredHazards[0]!;
+    // A side game's own Blights bring the game with them, so take one that stands alone.
+    const selected = manager.offeredHazards.find(item => !/^(CHESTER|POOL|MINA|EIGHT_BALL|OPPONENT_WHITE)_/.test(item.id))!;
     expect(manager.buyHazard(selected.id)).toBe(true);
     expect(manager.hazardsRemainingToTake).toBe(0);
     expect(manager.inventory().hazards.map(x => x.id)).toEqual([selected.id]);

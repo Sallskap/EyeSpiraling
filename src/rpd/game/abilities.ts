@@ -1,4 +1,4 @@
-/** Right-click character abilities: DM, Check it Mate and Pool Que. */
+/** Right-click character abilities: DM, Check it Mate, Pool Que and Bubble Sweep. */
 import { ABILITY_DAMAGE, FX, PIECE_ICONS } from './data';
 import { as, ball, blast, clamp, dist, fx, live, placedParts, scaled, segmentDistance, setBall, shoot, type ChessPiece, type Game, type PieceKind, type Point } from './core';
 import { LEFT, RIGHT, TOP, FLOOR } from './data';
@@ -7,9 +7,13 @@ import { OUT_OF_MOVES, breakHexes, canTurn, hazards, isPermanent, midRound, part
 import { expire } from './balls';
 import { skill } from './skills';
 import { confine, inside } from './shape';
+import { popBubble } from './mina';
+import type { RpdType } from '../data/registry';
 
-export const MAX_CHARGES = { randall: 3, chester: 2, paul: 2 } as const;
-/** Chester's pieces and Paul's shots hit harder with the ball's tier. DM hits nothing, so each tier gives it one more move instead. */
+export const MAX_CHARGES = { randall: 3, chester: 2, paul: 2, mina: 3 } as const;
+/** Seconds until one charge comes back while the ball is in play. The others wait for a new ball. */
+export const RECHARGE: Partial<Record<Game['character'], number>> = { paul: 10, mina: 8 };
+/** Chester's pieces, Paul's shots and Mina's bubbles hit harder with the ball's tier. DM hits nothing, so each tier gives it one more move instead. */
 export const moreMoves = (g: Game) => g.character === 'randall' ? { sockets: Math.ceil(g.ballTier / 2), hexes: Math.floor(g.ballTier / 2) } : { sockets: 0, hexes: 0 };
 export const mostCharges = (g: Game) => MAX_CHARGES[g.character] + skill(g, 'charge') + moreMoves(g).sockets;
 export const mostHexes = (g: Game) => 3 + skill(g, 'hands') + moreMoves(g).hexes;
@@ -18,8 +22,8 @@ export const COLS = 8;
 export const rows = () => Math.max(6, Math.round((.68 - TOP) / .0992));
 export const CELL_W = (RIGHT - LEFT) / COLS, cellH = () => (.68 - TOP) / rows();
 export const cellCenter = (col: number, row: number): Point => ({ x: LEFT + (col + .5) * CELL_W, y: TOP + (row + .5) * cellH() });
-const cellAt = (p: Point) => ({ col: clamp(Math.floor((p.x - LEFT) / CELL_W), 0, COLS - 1), row: clamp(Math.floor((p.y - TOP) / cellH()), 0, rows() - 1) });
-const damage = (g: Game) => ABILITY_DAMAGE[Math.min(5, g.ballTier)] * (1 + .15 * skill(g, 'gambit') + .25 * skill(g, 'spirit'));
+export const cellAt = (p: Point) => ({ col: clamp(Math.floor((p.x - LEFT) / CELL_W), 0, COLS - 1), row: clamp(Math.floor((p.y - TOP) / cellH()), 0, rows() - 1) });
+const damage = (g: Game) => ABILITY_DAMAGE[Math.min(5, g.ballTier)] * (1 + .15 * skill(g, 'gambit') + .25 * skill(g, 'spirit') + .2 * skill(g, 'fizz'));
 
 export const PIECE_ODDS: readonly [PieceKind, number][] = [['rook', 26], ['bishop', 26], ['pawn', 20.5], ['knight', 17], ['queen', 8], ['king', 2.5]];
 export function randomPiece(g: Game): PieceKind {
@@ -79,8 +83,8 @@ function procCharms(g: Game, at: Point, times: number): void {
   for (const part of placedParts(g)) if (dist(spot(part), at) < CELL_W * .7) proc(g, part, times);
 }
 
-function burst(g: Game, at: Point, r: number, scale: number, push: number): void {
-  blast(g, at, r, damage(g) * scale, 'Kinetic', FX.ring, .4);
+export function burst(g: Game, at: Point, r: number, scale: number, push: number, type: RpdType = 'Kinetic', icon: string = FX.ring): void {
+  blast(g, at, r, damage(g) * scale, type, icon, .4);
   procCharms(g, at, 1);
   const b = ball(g), d = dist(b, at);
   if (push && live(g) && d < r + .08) setBall(g, { vx: (b.x - at.x) / (d || 1) * push, vy: (b.y - at.y) / (d || 1) * push });
@@ -208,7 +212,8 @@ export function abilityDown(g: Game, at: Point): void {
     g.charges -= 1;
     g.abilityCooldown = scaled(.6, g.ballTier);
     openMove(g, piece);
-  } else if (live(g) && g.charges > 0 && !g.caught) {
+  } else if (g.character === 'mina') as(g, 5, () => popBubble(g, at));
+  else if (live(g) && g.charges > 0 && !g.caught) {
     const b = ball(g);
     // A Distracted ball drifts your aim.
     g.cue = { angle: Math.atan2(at.y - b.y, at.x - b.x), power: 0, from: at };

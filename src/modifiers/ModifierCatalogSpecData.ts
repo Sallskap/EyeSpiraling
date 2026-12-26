@@ -713,6 +713,39 @@ export const SPEC_BOON_DEFINITIONS: readonly IModifierDefinition[] = [
     "cost": 16
   },
   {
+    "id": "MINA_RIBBONS",
+    "name": "Mina's Ribbons",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "After your first pop on each board in Mina's Favorite Game, Mina ties a ribbon on one mine per copy. Those ribbons are always right.",
+    "cost": 6
+  },
+  {
+    "id": "MINA_CHAIN_POP",
+    "name": "Chain Pop",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "description": "In Mina's Favorite Game, each pop has a 10% chance per copy, up to 50%, to pop another safe bubble.",
+    "cost": 9
+  },
+  {
+    "id": "MINA_FRESH_MANICURE",
+    "name": "Fresh Manicure",
+    "scope": "GLOBAL",
+    "tier": "Rare",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "description": "On each board in Mina's Favorite Game, the first mine you pop per copy is defused and costs nothing.",
+    "cost": 16
+  },
+  {
     "id": "MINIGAME_TIME_DILATION",
     "name": "⏳ Borrowed Seconds",
     "scope": "GLOBAL",
@@ -1533,6 +1566,54 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "stackLimit": 4,
     "kind": "BLIGHT",
     "description": "In Chester's Favorite Game, add two random pawns to the opponent's open frontline squares each round per stack. Maximum x4 stacks, or eight pawns per round.",
+    "temporary": false
+  },
+  {
+    "id": "MINA_S_FAVORITE_GAME",
+    "name": "Mina's Favorite Game",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "Play bubble Minesweeper beside the ritual: 36 bubbles, 6 of them mines. Your first pop is always safe. Pop at least one every 14 seconds, 2 less for each extra copy, or Mina pops a random one for you. A mine costs a Heart and deals a new board; clearing the board clears the ritual for 40 Souls per copy.",
+    "temporary": false
+  },
+  {
+    "id": "MINA_EXTRA_FIZZ",
+    "name": "Extra Fizz",
+    "scope": "GLOBAL",
+    "tier": "Common",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 4,
+    "kind": "BLIGHT",
+    "description": "Mina's Favorite Game hides 1 more mine per copy.",
+    "temporary": false
+  },
+  {
+    "id": "MINA_SMUDGED_LIPSTICK",
+    "name": "Smudged Lipstick",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 5,
+    "kind": "BLIGHT",
+    "description": "In Mina's Favorite Game, each number has a 10% chance per copy, up to 50%, to read as a question mark.",
+    "temporary": false
+  },
+  {
+    "id": "MINA_BUBBLE_BATH",
+    "name": "Bubble Bath",
+    "scope": "GLOBAL",
+    "tier": "Uncommon",
+    "group": "Other",
+    "roster": "GLOBAL",
+    "stackLimit": 3,
+    "kind": "BLIGHT",
+    "description": "Mina's Favorite Game gets a bigger board: 1 more row and 1 more column per copy, from 6×6 up to 9×9, with 2 more mines each time.",
     "temporary": false
   },
   {

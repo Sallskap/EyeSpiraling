@@ -70,10 +70,11 @@ const MECHANIC_BY_ID: Readonly<Record<string, string>> = {
   NARROWED_DECOY_TUNING: 'OddOut',
   EYED_SPIRAL: 'EyeSpy',
 };
-/** Boons that do nothing until something else is in play. `Any` minigame means Pinball, Chess or Pool. */
+/** Boons that do nothing until something else is in play. `Any` minigame means Pinball, Chess, Pool or Mines. */
 const PREREQUISITES_BY_ID: Readonly<Record<string, NonNullable<IModifierDefinition['prerequisites']>>> = {
   CHESTER_BACKLINE_BOON: { minigame: 'Chess' }, CHESTER_PAWN_BOON: { minigame: 'Chess' }, CHESTER_RANDOM_PROMOTION_BOON: { minigame: 'Chess' },
   POOL_DRAG_REDUCTION: { minigame: 'Pool' }, POOL_BALL_BOUNCE: { minigame: 'Pool' }, POOL_WALL_BOUNCE: { minigame: 'Pool' },
+  MINA_RIBBONS: { minigame: 'Mines' }, MINA_CHAIN_POP: { minigame: 'Mines' }, MINA_FRESH_MANICURE: { minigame: 'Mines' },
   PINBALL_PARTS_BOON: { minigame: 'Pinball' }, PINBALL_SECOND_FLOOR_BOON: { minigame: 'Pinball' }, MINIGAME_TIME_DILATION: { minigame: 'Any' },
   QUADRANT_LOCK: { mechanic: 'Spot the Difference' }, MONOCHROME_LENS: { mechanic: 'Spot the Difference' },
   TIDAL_WARD: { hazard: 'TENT_SO_CRUEL', orCult: 'CTHULHU' }, R_LYEH_BENEDICTION: { hazard: 'BUBBLE_DRIFT', orCult: 'CTHULHU' },
@@ -152,6 +153,7 @@ const MODIFIER_EMOJI: Readonly<Record<string, string>> = {
   EYED_SPIRAL: '🌀',
   CHESTER_S_FAVORITE_GAME: '♟️', PAUL_S_FAVORITE_GAME: '🎱', EIGHT_BALL_BLIGHT: '🎱', POOL_POCKET_REMOVAL: '🕳️', POOL_OPPONENT: '🎱',
   CHESTER_RANDOM_PROMOTION_BOON: '♟️',
+  MINA_S_FAVORITE_GAME: '💣', MINA_EXTRA_FIZZ: '🫧', MINA_SMUDGED_LIPSTICK: '💄', MINA_BUBBLE_BATH: '🛁', MINA_RIBBONS: '🎀', MINA_CHAIN_POP: '🧼', MINA_FRESH_MANICURE: '💅',
   CHESTER_BACKLINE_BOON: '🏰', CHESTER_PAWN_BOON: '🐣', CHESTER_BACKLINE_BLIGHT: '🏯', CHESTER_PAWN_BLIGHT: '🐥',
 };
 const ACTIVATED_MECHANIC_BY_ID: Readonly<Record<string, string>> = {

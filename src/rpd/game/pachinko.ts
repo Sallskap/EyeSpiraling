@@ -16,7 +16,7 @@ export function openPachinko(g: Game): void {
   const board = new PinballBoard();
   board.floors[1].splice(0);
   g.table = new PinballWidget(50_000, board, g.rng);
-  Object.assign(g, { parts: [], build: {}, mounts: new Set(), ready: true, caught: undefined, pieces: [], cue: undefined, carry: undefined, chess: undefined, supply: {}, foes: [], bullets: [], shots: [], zones: [] });
+  Object.assign(g, { parts: [], build: {}, mounts: new Set(), ready: true, caught: undefined, pieces: [], bubbles: undefined, cue: undefined, carry: undefined, chess: undefined, supply: {}, foes: [], bullets: [], shots: [], zones: [] });
   g.shape = 'square'; g.sections = g.tilt = undefined; fitRoom(g);
   g.pachinko = { state: 'aim', x: .735, t: g.rng.next() * 6, lane: 0, slow: 0, age: 0 };
   // Staggered rows. Every peg is a permanent socket; about half are filled with stoppers.

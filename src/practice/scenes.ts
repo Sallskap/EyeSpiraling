@@ -3,9 +3,11 @@ import type { CultId } from '../core/RoundEngine';
 import type { MechanicScene } from './mechanics';
 
 /** clear a target · let one escape · click a wrong emoji · click empty space · move the pointer over targets · just watch · end the round · use the shop · play a board */
-export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'pinball' | 'build' | 'fortune' | 'puzzle' | 'grace'
+export type Task = 'clear' | 'escape' | 'wrong' | 'empty' | 'hover' | 'watch' | 'finish' | 'buy' | 'reroll' | 'blight' | 'chess' | 'pool' | 'mines' | 'pinball' | 'build' | 'fortune' | 'puzzle' | 'grace'
   /* These wait for the thing itself: lose any health · get some back · earn Souls (n of them) · gain a lasting Blight · save a Boon · buy a Heart · click a true lookalike */
-  | 'hurt' | 'heal' | 'earn' | 'cursed' | 'protect' | 'heart' | 'alike';
+  | 'hurt' | 'heal' | 'earn' | 'cursed' | 'protect' | 'heart' | 'alike'
+  /* The bubble minefield: tie a ribbon · pop a mine that does not go off · clear the board. */
+  | 'flag' | 'defuse' | 'sweep';
 export interface Step { readonly task: Task; /** Times, or seconds for `watch`. */ readonly n: number; readonly say: string }
 export interface Scene { /** What this part of a tutorial shows, when there is more than one. */ readonly title?: string; /** The shop that opens mid-round. */ readonly nap?: boolean; /** Nyarlathotep's boss strips the loadout once the Boons to keep are picked. */ readonly strip?: boolean; readonly cults: readonly CultId[]; readonly steps: readonly Step[]; /** Others that have to be on for this one to show. */ readonly with?: readonly string[]; /** Copies it starts with. */ readonly copies?: number; readonly place: 'field' | 'shop' | 'pinball'; /** Souls to start with. */ readonly purse?: number }
 
@@ -150,6 +152,13 @@ export const SCENES: Readonly<Record<string, MechanicScene>> = {
   POOL_BALL_BOUNCE: field(O, [step('pool', 1, 'Break the rack. The balls push each other harder.')], { copies: 5, with: ['PAUL_S_FAVORITE_GAME'] }),
   POOL_WALL_BOUNCE: field(O, [step('pool', 1, 'Shoot at a cushion. The ball comes back fast.')], { copies: 5, with: ['PAUL_S_FAVORITE_GAME'] }),
   MINIGAME_TIME_DILATION: field(O, [step('pool', 1, 'Press SLOW TIME, then take a shot while the clock crawls.')], { copies: 3, with: ['PAUL_S_FAVORITE_GAME'] }),
+  MINA_S_FAVORITE_GAME: field(O, [step('mines', 3, 'Click bubbles to pop them. A number says how many mines touch it. Your first pop is always safe.')]),
+  MINA_EXTRA_FIZZ: field(O, [step('mines', 3, 'Seven mines now, not 6. Pop 3 bubbles.')], { with: ['MINA_S_FAVORITE_GAME'] }),
+  MINA_SMUDGED_LIPSTICK: field(O, [step('mines', 3, 'Some numbers read as a question mark. Work them out from the ones around them.')], { copies: 3, with: ['MINA_S_FAVORITE_GAME'] }),
+  MINA_BUBBLE_BATH: field(O, [step('mines', 3, 'The board is 7 by 7 now, with 8 mines. Pop 3 bubbles.')], { with: ['MINA_S_FAVORITE_GAME'] }),
+  MINA_RIBBONS: field(O, [step('mines', 2, 'Pop one, and Mina ties ribbons on mines for you. Those are always right.')], { copies: 3, with: ['MINA_S_FAVORITE_GAME'] }),
+  MINA_CHAIN_POP: field(O, [step('mines', 4, 'Half of your pops set off another safe bubble somewhere on the board.')], { copies: 5, with: ['MINA_S_FAVORITE_GAME'] }),
+  MINA_FRESH_MANICURE: field(O, [step('defuse', 1, 'Pop until you find a mine. The nail polish means it was defused, and your Hearts are safe.')], { with: ['MINA_S_FAVORITE_GAME', 'MINA_EXTRA_FIZZ', 'MINA_EXTRA_FIZZ', 'MINA_EXTRA_FIZZ', 'MINA_EXTRA_FIZZ'] }),
   PINBALL_BLIGHT: { cults: O, place: 'pinball', steps: [step('pinball', 3, 'Use A and D to flip. Hit parts 3 times before the ball drains.')] },
   PINBALL_PARTS_BOON: { cults: O, place: 'pinball', steps: [step('build', 1, 'You can edit the board in the middle of a round. Drag a part somewhere else while the ball is moving.'), step('pinball', 1, 'Now hit something. Use A and D to flip.')] },
   PINBALL_SECOND_FLOOR_BOON: { cults: O, place: 'pinball', steps: [step('pinball', 2, 'The table has a floor above this one, with copies of your parts. Switch floors to look, then hit 2 parts.')] },

@@ -23,11 +23,11 @@ export function dailyOf(dateKey: string): DailyRun {
   const count = (list: readonly string[], id: string) => list.filter(other => other === id).length;
   const draw = <T extends IModifierDefinition>(catalog: readonly T[], held: string[], round: number, own: boolean): string | undefined => {
     const owned = [...BOON_CATALOG.filter(item => boons.includes(item.id)), ...BLIGHT_CATALOG.filter(item => blights.includes(item.id))];
-    const games = [...(cult === 'BROTHERHOOD' ? ['Pinball'] : []), ...(blights.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []), ...(blights.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : [])];
+    const games = [...(cult === 'BROTHERHOOD' ? ['Pinball'] : []), ...(blights.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []), ...(blights.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : []), ...(blights.includes('MINA_S_FAVORITE_GAME') ? ['Mines'] : [])];
     const context = { cult, mechanics: [MECHANIC_OF[cult], ...owned.flatMap(item => item.activatesMechanic ?? [])], hazards: blights, minigames: games };
     const tiers = unlockedModifierTiers(round), pool = catalog.filter(item => tiers.includes(item.tier) && !SHOP_ONLY.has(item.id) && count(held, item.id) < item.stackLimit && isModifierEligible(item, context)
       // A rival side game's extras mean nothing until the game itself is there.
-      && (!/^(CHESTER|POOL)_|EIGHT_BALL|OPPONENT_WHITE/.test(item.id) || item.id === 'CHESTER_S_FAVORITE_GAME' || games.includes(/CHESTER|OPPONENT_WHITE/.test(item.id) ? 'Chess' : 'Pool')));
+      && (!/^(CHESTER|POOL|MINA)_|EIGHT_BALL|OPPONENT_WHITE/.test(item.id) || item.id === 'CHESTER_S_FAVORITE_GAME' || item.id === 'MINA_S_FAVORITE_GAME' || games.includes(/CHESTER|OPPONENT_WHITE/.test(item.id) ? 'Chess' : item.id.startsWith('MINA_') ? 'Mines' : 'Pool')));
     const mine = pool.filter(item => homeOf(item.id) === cult), from = own && mine.length ? mine : pool;
     return from.length ? rng.pick(from).id : undefined;
   };

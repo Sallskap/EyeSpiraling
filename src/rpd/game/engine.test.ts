@@ -15,9 +15,9 @@ const launch = (g: Game) => { if (g.ready) pressLaunch(g); for (let i = 0; i < 4
 const finite = (g: Game) => expect([g.table.ball.x, g.table.ball.y, ...g.foes.flatMap(f => [f.x, f.y, f.hp])].every(Number.isFinite)).toBe(true);
 
 describe('RPD', () => {
-  it('has both world rosters, 9 main and 16 side weapons, and a brain for every boss', () => {
+  it('has both world rosters, 12 main and 16 side weapons, and a brain for every boss', () => {
     expect([ENEMIES, BOSSES, W2_ENEMIES, W2_BOSSES].map(r => r.length)).toEqual([12, 12, 12, 12]);
-    expect(Object.values(CHARACTERS).flatMap(c => c.mains)).toHaveLength(9);
+    expect(Object.values(CHARACTERS).flatMap(c => c.mains)).toHaveLength(12);
     expect(SIDE_WEAPONS).toHaveLength(16);
     for (const foe of [...BOSSES, ...W2_BOSSES, ...ENEMIES, ...W2_ENEMIES]) expect(brainOf(foe.name), foe.name).toBeDefined();
   });

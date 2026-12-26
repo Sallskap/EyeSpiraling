@@ -116,7 +116,7 @@ describe('RPD Charms and Hexes', () => {
   });
 
   it('lets everyone build before launch, but only DM moves permanent sockets and hazards', () => {
-    for (const character of ['randall', 'chester', 'paul'] as const) {
+    for (const character of ['randall', 'chester', 'paul', 'mina'] as const) {
       const g = room({ character });
       expect(building(g)).toBe(true);
       choosePart(g, 'bumper'); buildDown(g, at(socket(g, 0)));

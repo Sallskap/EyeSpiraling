@@ -1,4 +1,4 @@
-/** The 9 main and 16 side weapons. Tier 2+ has the Rare upgrade, tier 5 the Ancient hook. Tiers also speed up every cooldown. */
+/** The 12 main and 16 side weapons. Tier 2+ has the Rare upgrade, tier 5 the Ancient hook. Tiers also speed up every cooldown. */
 import { breakHexes, proc } from './parts';
 import { up } from './items';
 import { rate, tempo } from './mods';
@@ -157,6 +157,49 @@ function fireNow(g: Game, slot: number, dir: number): boolean {
       const spots = [{ x: b.x < .75 ? LEFT + .06 : RIGHT - .06, y: clamp(b.y, .15, .55) }];
       if (rare) spots.push({ x: 1.47 - spots[0].x, y: clamp(.65 - spots[0].y, .15, .55) });
       spots.forEach((p, i) => zone(g, { ...p, r: (rare ? .2 : .14) * (i ? .75 : 1), life: 2.6, kind: 'pocket', icon: def.icon, damage, type, ancient }));
+      break;
+    }
+    case 'Bubble Wand': {
+      const count = rare ? 5 : 3;
+      for (let i = 0; i < count; i++) {
+        const lean = a + (i - (count - 1) / 2) * .3; let age = i;
+        at(lean, .5, { icon: FX.bubble, r: .032, life: 1.7,
+          // Bubbles wander off their line and back.
+          onTick: (s, dt) => { age += dt; const sway = Math.cos(age * 7) * .35 * dt; s.x -= Math.sin(lean) * sway; s.y += Math.cos(lean) * sway; },
+          onHit: foe => {
+            if (rare) for (const k of [-.8, .8]) shoot(g.shots, { x: foe.x, y: foe.y, vx: Math.cos(lean + k) * .45, vy: Math.sin(lean + k) * .45, icon: FX.bubble, r: .018, damage: damage * .4, type, life: .8, hit: new Set([foe]) });
+            // Ancient: the bubble closes around them.
+            if (ancient) { foe.frozen = Math.max(foe.frozen, foe.boss ? .3 : .9); blast(g, foe, .1, damage * .4, type, FX.bubble); }
+          } });
+      }
+      break;
+    }
+    case 'Lipstick Detonator': {
+      for (const off of rare ? [-.07, .07] : [0]) {
+        let gone = false;
+        const boom = (s: Shot) => {
+          if (gone) return; gone = true; s.life = 0;
+          blast(g, s, .13 * grown(tier), damage, type, FX.heart, .4);
+          if (ancient) for (let i = 0; i < 6; i++) shoot(g.shots, { x: s.x, y: s.y, vx: Math.cos(i * 1.047) * .55, vy: Math.sin(i * 1.047) * .55, icon: FX.bubble, r: .02, damage: damage * .4, type, life: .9, bounce: true });
+        };
+        const s: Shot = at(0, 0, { r: .04, life: 5, damage: damage * .5, onHit: () => boom(s), onEnd: boom });
+        s.x = clamp(b.x + off, LEFT + .03, RIGHT - .03); s.y = clamp(b.y, TOP + .03, FLOOR);
+      }
+      break;
+    }
+    case 'Glitter Flag': {
+      const marked = new Set<Foe>();
+      for (let i = 0; i < (rare ? 2 : 1); i++) {
+        const foe = nearestFoe(g, b, marked); if (foe) marked.add(foe); else if (i) break;
+        // The flag stays with whoever it was planted on, then counts what is around it, like a number on a minefield.
+        const flag = at(0, 0, { r: .04, life: .9, damage: damage * .3, pierce: true, onTick: s => { if (foe && g.foes.includes(foe)) { s.x = foe.x; s.y = foe.y - .02; } }, onEnd: s => {
+          const close = g.foes.filter(o => o !== foe && dist(o, s) < .32), count = Math.min(8, close.length + g.hexes.filter(h => dist(h, s) < .32).length);
+          blast(g, s, .15 * grown(tier), damage * (1 + .25 * count), type, FX.mend, .3);
+          fx(g, s.x, s.y - .06, FX.ribbon, .07, .8, String(count));
+          if (ancient) for (const o of close.slice(0, 8)) arcTo(g, s, o, damage * .5);
+        } });
+        if (foe) { flag.x = foe.x; flag.y = foe.y; }
+      }
       break;
     }
     case 'Thumbtack Volley':

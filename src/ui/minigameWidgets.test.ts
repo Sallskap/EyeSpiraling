@@ -17,6 +17,8 @@ describe('Chess and Pool widget presentation', () => {
     expect(new Set(['K', 'Q'].map(kind => chessPieceGlyph('white', kind as 'K' | 'Q'))).size).toBe(2);
   });
 
+  it('gives Mina’s bubbles their own movable panel', () => { expect(app).toContain("useDraggableDock('mines', minesRef.current !== null)"); expect(app).toContain('panelRef={minesDock.panelRef} handleRef={minesDock.handleRef}'); expect(app).toContain('mines.tick(minigameDelta)'); expect(styles).toMatch(/\.mines-board\{[^}]*grid-template-columns:repeat\(var\(--side,6\),minmax\(0,1fr\)\)/); });
+
   it('keeps chess cells square in a compact 8-by-8 board with centered pieces', () => {
     expect(styles).toMatch(/\.chess-board\{[^}]*width:min\(100%,336px\)[^}]*aspect-ratio:1[^}]*grid-template-columns:repeat\(8,minmax\(0,1fr\)\)[^}]*grid-template-rows:repeat\(8,minmax\(0,1fr\)\)/);
     const cell = styles.match(/\.chess-board button\{([^}]+)\}/)?.[1] ?? '';

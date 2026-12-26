@@ -60,6 +60,10 @@ describe('playing them', () => {
         if (task === 'buy') [0, 1, 2, 3].some(index => world.buy(index)); if (task === 'reroll') world.reroll(); if (task === 'blight') world.take(world.shop.offeredHazards[0]!.id);
         if (task === 'chess') { const game = world.chess!; outer: for (let from = 0; from < 64; from += 1) if (game.board[from]?.side === game.playerSide) for (let to = 0; to < 64; to += 1) { const was = game.playerTurn; game.move(from, to); if (was && !game.playerTurn) { world.chessMoved(true); break outer; } } }
         if (task === 'pool' && !world.pool!.anyMoving) { const cue = world.pool!.balls[0]!; world.pool!.pointerDown(cue.x, cue.y); world.pool!.pointerMove(cue.x - .2, cue.y); world.pool!.pointerUp(); }
+        if (world.mines && ['mines', 'defuse', 'sweep', 'flag', 'hurt'].includes(task!)) {
+          const game = world.mines, open = game.tiles.map((_, at) => at).filter(at => { const tile = game.tiles[at]!; return !tile.open && !tile.flag && !tile.defused; }), mines = open.filter(at => game.tiles[at]!.mine), safe = open.filter(at => !game.tiles[at]!.mine);
+          if (task === 'flag') game.toggleFlag((mines.length ? mines : open)[0]!); else if (game.dig(((task === 'defuse' || task === 'hurt') && mines.length ? mines : safe)[0]!)) world.dug();
+        }
         if (task === 'build') world.built();
         if (task === 'pinball') { if (n % 24) { world.pinball!.pressFlipper('left'); world.pinball!.pressFlipper('right'); } else { world.pinball!.releaseFlipper('left'); world.pinball!.releaseFlipper('right'); } }
       }

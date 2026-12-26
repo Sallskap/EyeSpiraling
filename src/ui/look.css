@@ -93,7 +93,7 @@
 .cult-card p{font-size:11px;color:var(--dim);margin:2px 20px 0 0}
 /* Nothing to pick mid-round, so the picker folds up and the side games come up beside the field. */
 .round-live .cult-card :is(.cult-options,.test-cult-button){display:none!important}
-.round-live .side-panel>:is(.pinball-card,.chester-chess-widget,.solo-pool-widget,[data-hud-anchor-placeholder=pinball],[data-hud-anchor-placeholder=chess],[data-hud-anchor-placeholder=pool]){order:1}
+.round-live .side-panel>:is(.pinball-card,.chester-chess-widget,.solo-pool-widget,.mina-mines-widget,[data-hud-anchor-placeholder=pinball],[data-hud-anchor-placeholder=chess],[data-hud-anchor-placeholder=pool],[data-hud-anchor-placeholder=mines]){order:1}
 .round-live .side-panel>:is(.objective,.cult-card,[data-hud-anchor-placeholder=contract],[data-hud-anchor-placeholder=patron]){order:2}
 
 /* Shop */
@@ -153,9 +153,10 @@
 .hud-collision-toggle{font-size:12px;border-radius:6px}.hud-collision-toggle small{font-size:12px;color:var(--dim)}
 .homecoming-round-choice,.homecoming-phase-choice,.homecoming-round-choice select{font-size:13px}
 .chester-chess-widget,.solo-pool-widget{border-radius:8px;border-color:var(--line);width:100%;max-width:372px}
-.chester-chess-widget header,.solo-pool-widget header{font-size:12px;color:var(--accent-soft)}
-.chester-chess-widget header span,.solo-pool-widget header span{font-size:12px;color:#fff}
-.chester-chess-widget p,.solo-pool-widget p{font-size:12px!important;color:var(--dim)!important;line-height:1.45;margin-right:18px}
+.mina-mines-widget{width:100%;max-width:372px}
+.chester-chess-widget header,.solo-pool-widget header,.mina-mines-widget header{font-size:12px;color:var(--accent-soft)}
+.chester-chess-widget header span,.solo-pool-widget header span,.mina-mines-widget header span{font-size:12px;color:#fff}
+.chester-chess-widget p,.solo-pool-widget p,.mina-mines-widget p{font-size:12px!important;color:var(--dim)!important;line-height:1.45;margin-right:18px}
 .pinball-score{font-size:32px;padding:10px 0}
 .pinball-card button,.pinball-card p{font-size:11.5px}
 .pinball-machine-shop,.pinball-editor{font-size:11.5px;border-radius:8px}
@@ -242,12 +243,12 @@
 .codex-lists button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;padding:7px 11px;margin-bottom:5px;text-align:left;font-size:14px!important}.codex-lists button small{color:#a8a2b3;flex:none}.codex-lists button i{color:#86efac;font-style:normal;margin-right:auto}.codex-lists button:disabled{opacity:.55;cursor:not-allowed}
 .codex article{border:1px solid #2c2834;border-radius:8px;padding:18px;overflow:auto;align-self:start;max-height:100%;box-sizing:border-box}.codex article small{font:500 12px var(--mono);color:var(--accent-soft)}.codex article h3{font-size:22px;margin:6px 0 12px;color:#fff}.codex article p{font-size:15px!important;color:#e4e0ea;margin:0 0 18px}.codex .event-go{width:100%;padding:11px;background:var(--accent);border-color:var(--accent);color:#0c0a10;font-weight:600}.codex-hint{margin:0 0 12px;color:var(--accent-soft)}
 .practice{--accent:#f472b6;--accent-soft:#fbcfe8;position:fixed;inset:0;z-index:10005;background:#0a090e;color:#f4f4f5;display:flex;flex-direction:column;padding:18px 24px;gap:14px;box-sizing:border-box;overflow:auto}.practice>header{display:flex;align-items:center;gap:18px;border-bottom:1px solid #2c2834;padding-bottom:12px}.practice>header>div:first-child{margin-right:auto}.practice header small{font:500 12px var(--mono);color:var(--accent-soft)}.practice h2{margin:2px 0 0;font-size:24px}
-.practice button:not(.chess-board *){border:1px solid #3b3645;border-radius:6px;background:#17151e;color:#f4f4f5;cursor:pointer;font:500 13px var(--mono);padding:9px 14px}.practice button:not(.chess-board *):hover:not(:disabled){border-color:var(--accent)}.practice button:not(.chess-board *):disabled{opacity:.5;cursor:not-allowed}.practice-copies{display:flex;align-items:center;gap:10px;font:500 15px var(--mono)}
+.practice button:not(.chess-board *,.mines-board *){border:1px solid #3b3645;border-radius:6px;background:#17151e;color:#f4f4f5;cursor:pointer;font:500 13px var(--mono);padding:9px 14px}.practice button:not(.chess-board *,.mines-board *):hover:not(:disabled){border-color:var(--accent)}.practice button:not(.chess-board *,.mines-board *):disabled{opacity:.5;cursor:not-allowed}.practice-copies{display:flex;align-items:center;gap:10px;font:500 15px var(--mono)}
 .practice-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px}.practice main{min-width:0}.practice .practice-field{position:relative;height:min(66vh,640px)}.practice .practice-field .field-prompt{pointer-events:none}
 .practice aside{display:flex;flex-direction:column;gap:12px;min-width:0}.practice-what{margin:0;font-size:14px;line-height:1.5;color:#d8d3e2}.practice ol{margin:0;padding:0 0 0 22px;display:grid;gap:9px;font-size:15px;line-height:1.45;color:#8f8a99}.practice li.now{color:#fff;font-weight:500}.practice li.done{color:#86efac}.practice li small{display:block;font:500 14px var(--mono);color:var(--accent-soft);margin-top:2px}
 .practice .event-go,.practice .practice-next{background:var(--accent);border-color:var(--accent);color:#0c0a10}.practice-parts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.practice .practice-parts button:not(.chess-board *){min-width:38px;padding:8px 10px}
-.practice .practice-parts button.selected:not(.chess-board *){border-color:var(--accent);color:var(--accent-soft)}
+.practice .practice-parts button:not(.chess-board *,.mines-board *){min-width:38px;padding:8px 10px}
+.practice .practice-parts button.selected:not(.chess-board *,.mines-board *){border-color:var(--accent);color:var(--accent-soft)}
 .practice-parts strong{flex-basis:100%;font-size:16px}
 .practice-end{border:1px solid #86efac66;border-radius:8px;padding:12px;display:grid;gap:10px}.practice-vitals{display:flex;align-items:center;gap:10px;margin:0;font:500 14px var(--mono);flex-wrap:wrap}.practice-vitals img{width:26px;height:26px;cursor:pointer}.practice-vitals .lost{opacity:.2;filter:grayscale(1)}.practice-vitals .held{outline:2px solid #4ade80;border-radius:50%}.practice-vitals .leaking{outline:2px solid #fb7185;border-radius:50%}.practice-vitals em{font-style:normal;color:#fda4af}.practice-vitals b{margin-left:auto;color:#67e8f9}
 .practice-said{margin:-4px 0 0;font-size:14px;color:var(--accent-soft);min-height:1.3em}.practice-chips{margin:0;font-size:13px;line-height:1.7;color:#c6c1d0}.practice-chips b{font:500 12px var(--mono);color:#8f8a99}.practice-chips .me{color:var(--accent-soft);font-weight:600}
@@ -286,3 +287,6 @@
 .practice .practice-field{overflow:hidden}
 .practice-chips .off{text-decoration:line-through;opacity:.55}
 .color-chip.color-hidden{background:none;border:1px dashed #6b6477;color:#a8a2b3}
+.cult-level small{grid-column:1/-1;font-size:12px;color:#c6c1d0;line-height:1.45}
+.xp-shared{font-size:12px;color:#c6c1d0}.xp-shared ul{margin:6px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;text-align:left}
+.mina-mines-widget header{color:#ffb8dc}.mina-mines-widget p{color:#e9bfd6!important}

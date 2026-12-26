@@ -28,6 +28,8 @@ import { PinballWidget } from '../minigames/PinballWidget';
 import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, minigameSlowFactor } from '../mechanics/TestMinigames';
 import { ChessWidget } from './ChessWidget';
 import { PoolWidget } from './PoolWidget';
+import { MinesWidget } from './MinesWidget';
+import { MinaMinesGame, minesConfigOf, type MinesConfig } from '../mechanics/MinaMines';
 import { clearInventoryAfterCollapse, nextTestRoundNumber, parseSavedTestInventory, sortTestModifiers, TEST_INVENTORY_STORAGE_KEY, toggleTestActiveCult } from './testCultSetup';
 import { roundCounterText } from './roundCounter';
 import { canPinballAdvance, shouldActivatePinball } from '../minigames/pinballAvailability';
@@ -186,6 +188,7 @@ export function App() {
   const chessRef = useRef<ChesterChessGame | null>(null);
   const poolRef = useRef<PaulPoolGame | null>(null);
   const poolRoundRef = useRef(-1);
+  const minesRef = useRef<MinaMinesGame | null>(null);
   const handledPoolOutcomesRef = useRef(new WeakSet<object>());
   const firstTriggerGateRef = useRef(new FirstTriggerGate());
   const bossPhaseTriggerResetPendingRef = useRef(false);
@@ -281,6 +284,7 @@ export function App() {
   const pinballDock = useDraggableDock('pinball', pinballRef.current !== null);
   const chessDock = useDraggableDock('chess', chessRef.current !== null);
   const poolDock = useDraggableDock('pool', poolRef.current !== null);
+  const minesDock = useDraggableDock('mines', minesRef.current !== null);
   const footerDock = useDraggableDock('footer');
   const createPinballWidget = (startingScore = 0) => {
     const board = pinballBoardRef.current ?? (pinballBoardRef.current = new PinballBoard());
@@ -426,6 +430,8 @@ export function App() {
       }, { dragStacks, ballBounceStacks, wallBounceStacks }, poolOpponent, pocketRemovalStacks);
     }
     poolRoundRef.current = round.roundNumber;
+    const mines = minesConfigOf(id => [...inventory.hazards, ...inventory.boons].filter(other => other === id).length);
+    if (!mines) minesRef.current = null; else if (!minesRef.current?.same(mines)) minesRef.current = createMines(mines);
     if (chessRef.current) engineRef.current?.setChamberClockPaused(chessRef.current.chamberClockPaused);
     const run = runSetupRef.current;
     const pinballActive = shouldActivatePinball({
@@ -566,6 +572,13 @@ export function App() {
                 resolveFirstMinigameTrigger(0, 'POOL_WIN');
               }
             }
+            const mines = minesRef.current;
+            if (mines && engineRef.current.snapshot().status === 'ACTIVE') {
+              mines.setRuleShift(boards.ruleShift);
+              mines.tick(minigameDelta);
+              if (mines.consumeBlast()) engineRef.current.bossTrigger('drain');
+              if (mines.outcome === 'CLEAR' && firstTriggerGateRef.current.trigger === null) resolveFirstMinigameTrigger(mines.rewardSouls, 'MINES_WIN');
+            }
             const shopManager = shopRef.current;
             if (shopManager) {
               const stacks = shopManager.inventory().boons.filter(item => item.id === 'NYA_RCOLEPTIC_SHOP').length;
@@ -675,6 +688,7 @@ export function App() {
     if (engine.bossBoards.ruleFlip) engine.awardSouls(1 + Math.floor(Math.random() * 15), 'RULEFLIP');
     else engine.loseExternalHearts(amount);
   };
+  const createMines = (config: MinesConfig) => new MinaMinesGame(config, () => { if (firstTriggerGateRef.current.trigger === null) loseHeartToBoard(1); });
   const shuffleInventory = () => {
     shopRef.current?.randomizeInventory();
     engineRef.current?.setModifiers(currentModifierEntries());
@@ -786,6 +800,8 @@ export function App() {
       () => { if (firstTriggerGateRef.current.trigger === null) loseHeartToBoard(1); },
       amount => engineRef.current?.awardSouls(amount, 'PAUL_POOL'),
       () => { if (firstTriggerGateRef.current.claim('POOL_LOSS')) restartCurrentRound(engineRef.current?.snapshot().hearts); }, { dragStacks: poolDragStacks, ballBounceStacks: poolBallBounceStacks, wallBounceStacks: poolWallBounceStacks }, poolOpponent, pocketRemovalStacks) : null;
+    const minesConfig = minesConfigOf(id => currentModifierEntries().filter(entry => entry.modifier.id === id).length);
+    minesRef.current = minesConfig ? createMines(minesConfig) : null;
     setPinballView({ score: pinball?.score ?? 0, active: pinball?.isActive ?? false, cooldownMs: 0 });
     const hazyBlightStacks = currentModifierEntries().filter(entry => entry.modifier.id === 'HALIA_S_HAZY_BLIGHTS').length;
     if (hazyBlightStacks) {
@@ -835,6 +851,7 @@ export function App() {
           bossPhaseTriggerResetPendingRef.current = true;
           const chess = chessRef.current; chess?.reset(); if (chess) handledChessOutcomes.delete(chess);
           const pool = poolRef.current; pool?.resetRack(); if (pool) handledPoolOutcomesRef.current.delete(pool);
+          minesRef.current?.reset();
         }
         return remainingMs;
       } } : {}),
@@ -2194,7 +2211,7 @@ export function App() {
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
             <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} class={`${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{isLocked(entry.id as PatronKey) ? `🔒 ${entry.name}` : entry.name}</button>)}</div>
-            {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} />}
+            {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} id={cult} />}
             {cult !== 'TEST' && canChooseRunCult && draevilLimit(meta.cults[cult]) > 0 && <button class="homecoming-button draevilth-button" type="button" onClick={() => setShowSins(cult)}>Draevilth <span>{chosenSins(meta.cults[cult]).length} / 7 →</span></button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}
@@ -2222,6 +2239,7 @@ export function App() {
             <div class="pinball-controls"><button onPointerDown={() => flipPinball('left', true)} onPointerUp={() => flipPinball('left', false)} onPointerLeave={() => flipPinball('left', false)} aria-label="Left flipper">◀ FLIPPER</button><button onPointerDown={() => flipPinball('right', true)} onPointerUp={() => flipPinball('right', false)} onPointerLeave={() => flipPinball('right', false)} aria-label="Right flipper">FLIPPER ▶</button></div><p>{pinballView.active ? 'A / D or the flipper buttons flip · the ball launches automatically.' : `Ball relaunches after ${(pinballView.cooldownMs / 1000).toFixed(1)}s.`}</p></section>}
           {chessRef.current && <ChessWidget game={chessRef.current} panelRef={chessDock.panelRef} handleRef={chessDock.handleRef} secondaryHandleRef={chessDock.secondaryHandleRef} onChange={handleChessChange} />}
           {poolRef.current && <PoolWidget game={poolRef.current} panelRef={poolDock.panelRef} handleRef={poolDock.handleRef} secondaryHandleRef={poolDock.secondaryHandleRef} onChange={() => setMinigameVersion(version => version + 1)} />}
+          {minesRef.current && <MinesWidget game={minesRef.current} live={round.status === 'ACTIVE' && !paused} panelRef={minesDock.panelRef} handleRef={minesDock.handleRef} secondaryHandleRef={minesDock.secondaryHandleRef} onChange={() => setMinigameVersion(version => version + 1)} />}
         </aside>
       </section>
       <footer ref={footerDock.panelRef} class="bottom-bar dockable-panel"><SecondaryDragGrip handleRef={footerDock.secondaryHandleRef} label="status bar" /><DragGrip handleRef={footerDock.handleRef} label="status bar" /><span class={round.status === 'ACTIVE' && round.roundRemainingMs <= 10_000 ? 'stability-ending' : ''}>FIELD STABILITY <b>{round.status === 'ACTIVE' ? `${Math.ceil(round.roundRemainingMs / 1000)}s` : '—'}</b></span><span>{round.lastOutcome || 'CLICK THE SCANNER MATCH TO EXCISE'}</span><span>BUILD 0.8 // CAMPAIGN</span></footer>

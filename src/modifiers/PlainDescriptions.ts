@@ -133,4 +133,11 @@ export const PLAIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   POOL_POCKET_REMOVAL: 'Removes one random Pool pocket per stack each round, leaving at least one pocket.',
   POOL_OPPONENT: 'Paul picks up a cue and takes a shot after each of yours, scoring the balls he pockets. A tie resets the board and scores without costing a Heart; a higher score for Paul costs one Heart and restarts the ritual round.',
   EIGHT_BALL_BLIGHT: 'Pocketing the 8-ball before the other object balls costs a Heart and restarts the ritual round. Without this Blight, the 8-ball scores normally.',
+  MINA_S_FAVORITE_GAME: 'Play bubble Minesweeper beside the ritual: 36 bubbles, 6 of them mines. Your first pop is always safe. Pop at least one every 14 seconds, 2 less for each extra copy, or Mina pops a random one for you. A mine costs a Heart and deals a new board; clearing the board clears the ritual for 40 Souls per copy.',
+  MINA_EXTRA_FIZZ: 'Mina’s Favorite Game hides 1 more mine per copy.',
+  MINA_SMUDGED_LIPSTICK: 'In Mina’s Favorite Game, each number has a 10% chance per copy, up to 50%, to read as a question mark.',
+  MINA_BUBBLE_BATH: 'Mina’s Favorite Game gets a bigger board: 1 more row and 1 more column per copy, from 6×6 up to 9×9, with 2 more mines each time.',
+  MINA_RIBBONS: 'After your first pop on each board in Mina’s Favorite Game, Mina ties a ribbon on one mine per copy. Those ribbons are always right.',
+  MINA_CHAIN_POP: 'In Mina’s Favorite Game, each pop has a 10% chance per copy, up to 50%, to pop another safe bubble.',
+  MINA_FRESH_MANICURE: 'On each board in Mina’s Favorite Game, the first mine you pop per copy is defused and costs nothing.',
 };

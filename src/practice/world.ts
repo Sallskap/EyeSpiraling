@@ -7,6 +7,7 @@ import type { EmojiEntity } from '../data/emoji_taxonomy';
 import { MECHANIC_OF } from '../meta/daily';
 import type { PatronKey } from '../meta/progress';
 import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, minigameSlowFactor } from '../mechanics/TestMinigames';
+import { MinaMinesGame, minesConfigOf } from '../mechanics/MinaMines';
 import { PinballBoard } from '../mechanics/PinballBoard';
 import { PinballWidget } from '../minigames/PinballWidget';
 import { DraftManager } from '../modifiers/DraftManager';
@@ -27,8 +28,8 @@ const stackOf = (id: string): number => (MODIFIER_REGISTRY.getBoon(id) ?? MODIFI
 export const taught = (id: string): readonly string[] => SYNERGY_CATALOG.find(one => one.id === id)?.members ?? (mechanicOf(id) ? [] : [id]);
 export class PracticeWorld {
   readonly scene: MechanicScene; readonly copies: number; private seen: { health: number; souls: number; blights: number } | null = null; /** Boons still to be picked before the loadout goes. */ choosing = false; /** The field is in pieces until the tiles are back. */ jumbled = false; private bossClock = 0; private trickClock = 0; readonly ability = new ActiveMinigameAbility();
-  wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; pinball: PinballWidget | null = null;
-  at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private shopRound = 6;
+  wallet!: SoulWallet; shop!: DraftManager; engine: RoundEngine | null = null; chess: ChesterChessGame | null = null; pool: PaulPoolGame | null = null; mines: MinaMinesGame | null = null; pinball: PinballWidget | null = null;
+  at = 0; count = 0;  private overFor = 0; private over: 'COMPLETE' | 'BAD_END' | null = null; private hovering = false; private shotMoving = false; private lastScore = 0; private minesSeen = { flags: 0, defused: 0 }; private shopRound = 6;
   constructor(readonly id: string, private readonly catalog: readonly EmojiEntity[], copies?: number, /** The field on screen; a room that starts over keeps it. */ public size = { width: 900, height: 480 }, readonly part = 0) { this.scene = partsOf(id)[part]!; this.copies = copies ?? this.scene.copies ?? 1; this.build(); }
 
   get step(): Step | undefined { return this.scene.steps[this.at]; }
@@ -47,7 +48,7 @@ export class PracticeWorld {
   resize(width: number, height: number): void { this.size = { width, height }; this.engine?.resizeField(width, height); }
   build(): void {
     const { scene, id } = this, seed = `practice-${id}-${sceneSeed += 1}`;
-    this.seen = null; this.choosing = !!scene.strip; this.over = null; this.overFor = 0; this.bossClock = 0; this.trickClock = 0; this.jumbled = !!scene.puzzle; this.engine = this.chess = this.pool = this.pinball = null;
+    this.seen = null; this.choosing = !!scene.strip; this.over = null; this.overFor = 0; this.bossClock = 0; this.trickClock = 0; this.jumbled = !!scene.puzzle; this.engine = this.chess = this.pool = this.mines = this.pinball = null;
     this.wallet = new SoulWallet(scene.purse ?? PURSE); this.shop = new DraftManager(seed, this.wallet);
     for (const other of [...(scene.with ?? []), ...taught(id).flatMap(part => Array<string>(Math.min(this.copies, stackOf(part))).fill(part))]) this.shop.returnOne(MODIFIER_REGISTRY.getBoon(other) ? 'boon' : 'blight', other);
     if (scene.place === 'shop') { this.openShop(); return; }
@@ -59,6 +60,7 @@ export class PracticeWorld {
     if (this.own('CHESTER_S_FAVORITE_GAME')) this.chess = new ChesterChessGame(this.own('CHESTER_S_FAVORITE_GAME'), Math.random, this.own('CHESTER_BACKLINE_BLIGHT'), this.own('CHESTER_PAWN_BLIGHT'), this.own('OPPONENT_WHITE_BLIGHT') ? 'black' : 'white', this.own('CHESTER_BACKLINE_BOON'), this.own('CHESTER_PAWN_BOON'), this.own('CHESTER_RANDOM_PROMOTION_BOON'));
     if (this.own('PAUL_S_FAVORITE_GAME')) this.pool = new PaulPoolGame(this.own('PAUL_S_FAVORITE_GAME'), this.own('EIGHT_BALL_BLIGHT') > 0, () => this.engine?.loseExternalHearts(1), amount => this.engine?.awardSouls(amount, 'PAUL_POOL'), () => this.pool?.resetRack(),
       { dragStacks: this.own('POOL_DRAG_REDUCTION'), ballBounceStacks: this.own('POOL_BALL_BOUNCE'), wallBounceStacks: this.own('POOL_WALL_BOUNCE') }, this.own('POOL_OPPONENT') > 0, this.own('POOL_POCKET_REMOVAL'));
+    const mines = minesConfigOf(id => this.own(id)); if (mines) this.mines = new MinaMinesGame(mines, () => this.engine?.loseExternalHearts(1));
     const engine = new RoundEngine(this.catalog, seed, {
       eventBus: events, roundNumber: 1, soulWallet: this.wallet, vesselWardState: { spent: false }, cultStack: scene.cults, modifiers: this.entries(), roundDurationMs: ROUND_MS,
       ...(scene.boss ? { bossPhase: () => scene.boss!.phase ?? 1, isGodMachineBoss: () => !!scene.boss!.patrons.ToT, hasturBossEncounter: scene.cults[0] === 'HASTUR' && !!scene.boss.patrons.CoH } : {}),
@@ -84,7 +86,7 @@ export class PracticeWorld {
     const { cycles = [], patrons, table } = boss, long = 12_000, live = this.bossClock % (long + CYCLE_REST_MS) < long;
     if (table) { this.pinball?.setBossRules({ signFlip: table === 'signs', charmsOff: table === 'charms', ruleShift: false, half: false, jitter: false }); return; }
     this.engine?.setBossCycleState(live ? cycles : [], false, { patrons });
-    if (cycles.includes('rule-shift')) this.chess?.setRuleShift(live);
+    if (cycles.includes('rule-shift')) { this.chess?.setRuleShift(live); this.mines?.setRuleShift(live); }
     if (boss.tricks && (this.trickClock += ms) >= TRICK_MS) { this.trickClock = 0; const trick = VOLLEY_POOL[Math.floor(Math.random() * VOLLEY_POOL.length)]!; this.engine?.applyBossIntervention(trick.id, trick.label, trick.text ?? ''); }
   }
   solved(): void { this.jumbled = false; this.mark('puzzle'); }
@@ -131,6 +133,7 @@ export class PracticeWorld {
     this.notice(); this.ability.tick(ms); this.runBoss(ms);
     if (this.engine) { this.engine.setChamberClockPaused(!!this.chess?.chamberClockPaused); this.engine.tick(ms); }
     if (this.pool) { this.pool.tick(ms * this.pace); this.pool.consumeMissedTurn(); if (this.pool.outcome !== 'PLAYING') this.pool.resetRack(); if (this.pool.anyMoving && !this.shotMoving && !this.pool.paulShooting) this.mark('pool'); this.shotMoving = this.pool.anyMoving; }
+    if (this.mines) { this.watchMines(); this.mines.tick(ms * this.pace); this.watchMines(); }
     if (this.pinball) { this.pinball.tick(ms); const lost = this.pinball.consumeHeartLosses(); if (lost && this.scene.boss?.drain) { this.engine?.loseExternalHearts(lost); this.pinball.score = DAGON_POINTS; } this.pinball.consumeBossEvents(); const { score } = this.pinball; if (score !== this.lastScore) { this.lastScore = score; this.mark('pinball'); } if (this.scene.boss?.table && this.pinball.score < 400) this.lastScore = this.pinball.score = DAGON_POINTS; }
   }
 
@@ -154,6 +157,16 @@ export class PracticeWorld {
     if (over && !this.hovering) this.mark('hover');
     this.hovering = over;
   }
+  /** Flags, defused mines and cleared boards, however they came about. A cleared board is dealt again. */
+  private watchMines(): void {
+    const { mines } = this; if (!mines) return;
+    const flags = mines.tiles.filter(tile => tile.flag && !tile.marked).length, defused = mines.tiles.filter(tile => tile.defused).length, was = this.minesSeen;
+    if (flags > was.flags) this.mark('flag', flags - was.flags);
+    if (defused > was.defused) this.mark('defuse', defused - was.defused);
+    this.minesSeen = { flags, defused };
+    if (mines.outcome === 'CLEAR') { this.mark('sweep'); mines.reset(); this.minesSeen = { flags: 0, defused: 0 }; }
+  }
+  dug(): void { this.mark('mines'); }
   built(): void { this.mark('build'); }
   chessMoved(wasPlayers: boolean): void { if (wasPlayers && this.chess && !this.chess.playerTurn) this.mark('chess'); }
   /** Fortune of Vault's two spends. */
