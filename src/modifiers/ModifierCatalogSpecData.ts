@@ -1496,7 +1496,7 @@ export const SPEC_BLIGHT_DEFINITIONS: readonly (IModifierDefinition & { readonly
     "group": "Other",
     "roster": "GLOBAL",
     "stackLimit": 1,
-    "description": "Paul's Favorite Game pits you against an opponent and tracks both pocket scores. If the scores tie, the pool board and scores reset without losing a Heart. Losing to a higher opponent score costs one Heart and restarts the round; a higher player score clears the ritual and awards the player's object-ball score as Souls.",
+    "description": "In Paul's Favorite Game, Paul picks up a cue and shoots after each of your shots. Each of you scores the balls you pocket, and his scratches cost you nothing. If the scores tie, the pool board and scores reset without losing a Heart. Losing to a higher score from Paul costs one Heart and restarts the round; a higher player score clears the ritual and awards the player's object-ball score as Souls.",
     "temporary": false
   },
   {

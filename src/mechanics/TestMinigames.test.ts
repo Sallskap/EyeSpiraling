@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ActiveMinigameAbility, ChesterChessGame, PaulPoolGame, initialChessBoard, minigameSlowFactor, poolBounceRestitution, poolDragReductionPercent } from './TestMinigames';
+import { ActiveMinigameAbility, ChesterChessGame, PAUL_AIM_MS, PAUL_DRAW_MS, PaulPoolGame, initialChessBoard, minigameSlowFactor, poolBounceRestitution, poolDragReductionPercent } from './TestMinigames';
 
 describe("Chester's Favorite Game", () => {
   it('adds Blight backline progression only to the opponent and caps unsafe stack values', () => {
@@ -141,11 +141,49 @@ describe("Paul's Favorite Game", () => {
     expect(tiedRoundRestart).not.toHaveBeenCalled();
   });
 
-  it('lets the opponent pocket a ball after a player shot and records the scoreboard count', () => {
-    const game = new PaulPoolGame(1, false, undefined, undefined, undefined, {}, true, 0, () => 0);
+  const settle = (game: PaulPoolGame, until: () => boolean) => { let ms = 0; for (; ms < 30_000 && !until(); ms += 16) game.tick(16); return ms; };
+  const shoot = (game: PaulPoolGame, drag = .5) => { game.pointerDown(.6, .5); game.pointerMove(.6 - drag, .5); game.pointerUp(); };
+  /** Leaves only these object balls, where they are put. */
+  const place = (game: PaulPoolGame, spots: Record<number, [number, number]>) => { for (const ball of game.balls) if (ball.id > 0) { const spot = spots[ball.id]; if (spot) [ball.x, ball.y] = spot; else ball.pocketed = true; } };
+  it('has Paul line up and strike the white ball himself, while you wait your turn', () => {
+    const hearts = vi.fn(), game = new PaulPoolGame(1, false, hearts, undefined, undefined, {}, true, 0, () => .5);
+    place(game, { 5: [.8, .3], 9: [.85, .2] }); [game.striker.x, game.striker.y] = [.3, .8];
+    game.pointerDown(.1, .8); game.pointerUp(); game.tick(16);
+    expect(game.paulShooting).toBe(true);
+    expect(game.scoreboard).toMatchObject({ opponentScore: 0, opponentPocketCount: 0 }); // Nothing is his until it drops.
+    game.pointerDown(.6, .5); expect(game.aiming).toBe(false);
+    expect(game.drainBossScore(60_000, 1)).toBe(false);
+    const clock = game.shotRemainingMs, lined = settle(game, () => game.anyMoving);
+    expect(lined).toBeGreaterThanOrEqual(PAUL_AIM_MS + PAUL_DRAW_MS - 16);
+    expect(Math.hypot(game.striker.vx, game.striker.vy)).toBeGreaterThan(.3);
+    expect(game.shotRemainingMs).toBe(clock);
+    settle(game, () => !game.opponentTurnPending);
+    expect(game.scoreboard.opponentPocketCount).toBeGreaterThan(0);
+    expect(game.scoreboard).toMatchObject({ playerScore: 0, playerPocketCount: 0 });
+    expect(game.shotRemainingMs).toBe(game.shotSeconds * 1_000); expect(hearts).not.toHaveBeenCalled();
+    if (game.outcome === 'PLAYING') { game.pointerDown(.6, .5); expect(game.aiming).toBe(true); }
+  });
+  it('charges you nothing for Paul’s scratch or his early 8', () => {
+    const hearts = vi.fn(), reset = vi.fn(), game = new PaulPoolGame(1, true, hearts, undefined, reset, {}, true, 0, () => .5);
     game.pointerDown(.2, .5); game.pointerUp(); game.tick(16);
-    expect(game.scoreboard.opponentPocketCount).toBe(1);
-    expect(game.scoreboard.opponentScore).toBeGreaterThan(0);
+    [game.striker.x, game.striker.y] = [.05, .08]; [game.balls[8]!.x, game.balls[8]!.y] = [.95, .92]; game.tick(16);
+    expect(game.striker).toMatchObject({ x: .25, y: .5, pocketed: false });
+    expect(game.scoreboard.opponentScore).toBe(8); expect(game.outcome).toBe('PLAYING');
+    expect(hearts).not.toHaveBeenCalled(); expect(reset).not.toHaveBeenCalled(); expect(game.consumeMissedTurn()).toBe(false);
+  });
+  it('makes Paul a rival who misses too, and takes no shots without his Blight', () => {
+    let shots = 0, hits = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      let state = seed * 7919; const random = () => (state = state * 48271 % 2147483647) / 2147483647;
+      const game = new PaulPoolGame(1, false, undefined, undefined, undefined, {}, true, 0, random);
+      for (let turn = 0; turn < 6 && game.outcome === 'PLAYING'; turn += 1) {
+        if (turn) { game.pointerDown(.02 + random() * .96, .02 + random() * .96); game.pointerUp(); } else shoot(game);
+        settle(game, () => game.paulShooting); const before = game.scoreboard.opponentPocketCount;
+        settle(game, () => !game.opponentTurnPending); shots += 1; if (game.scoreboard.opponentPocketCount > before) hits += 1;
+      }
+    }
+    expect(hits / shots).toBeGreaterThan(.25); expect(hits / shots).toBeLessThan(.75);
+    const solo = new PaulPoolGame(1); shoot(solo); settle(solo, () => !solo.anyMoving); expect(solo.opponentTurnPending).toBe(false);
   });
 
   it('cancels a captured Pool aim without firing and preserves shot timing until a valid release', () => {
