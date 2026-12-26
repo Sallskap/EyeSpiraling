@@ -33,3 +33,16 @@
 /* On a short window the scanner has no room to spare. */
 @media(max-height:859px),(max-width:760px){.scanner-patron:not(.idle){display:none}.scanner-patron.idle img{width:64px;height:64px}}
 @media(max-width:760px){.nyarl-counter{height:52%}.nyarl-counter>p{right:auto;left:4%;bottom:88%;max-width:60%;font-size:13px}.cutscene-words{padding:14px 14px 12px}}
+
+/* The little cast of an ending, on the blank stage. */
+.cutscene-cast{position:absolute;inset:6% 6% 36%;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:2% 2.5%}
+.cutscene-cast img{width:clamp(44px,13%,96px);aspect-ratio:1;filter:drop-shadow(0 8px 14px #000a);animation:cast-bob 1.8s ease-in-out calc(var(--i)*-.23s) infinite alternate}
+.cutscene-cast[data-few] img{width:clamp(48px,15%,128px)}
+.cutscene-cast.erupt img{animation:cast-erupt .55s cubic-bezier(.2,1.5,.5,1) calc(var(--i)*70ms) backwards,cast-bob .6s ease-in-out calc(.6s + var(--i)*70ms) infinite alternate}
+.cutscene-cast.leave img{animation:cast-leave 5s ease-in calc(1s + var(--i)*.22s) forwards}
+.cutscene-cast.lunge{gap:0}.cutscene-cast.lunge img{width:clamp(80px,24%,190px);animation:cast-lunge .9s cubic-bezier(.3,0,.2,1) calc(.2s + var(--i)*.12s) backwards}
+@keyframes cast-bob{to{transform:translateY(-7%)}}
+@keyframes cast-erupt{from{transform:translateY(160%) scale(.4);opacity:0}}
+@keyframes cast-leave{to{transform:translateX(70vw);opacity:0}}
+@keyframes cast-lunge{from{transform:scale(.15);opacity:0}70%{transform:scale(1.35);opacity:1}}
+@media(prefers-reduced-motion:reduce){.cutscene-cast img{animation:none!important}}

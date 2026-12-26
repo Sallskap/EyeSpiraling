@@ -82,8 +82,6 @@
 .cult-options{grid-column:1!important;min-width:0;display:grid!important;grid-template-columns:1fr 1fr;gap:7px!important;width:100%}
 .cult-options button{--mine:#c084fc;min-height:38px;font:500 13px 'Space Grotesk',sans-serif!important;letter-spacing:0!important;border-radius:6px;color:#e7e3ee!important;background:#17151e!important;border:1px solid var(--line)!important;border-left:4px solid var(--mine)!important;text-align:left!important;padding:6px 9px!important;cursor:pointer}
 .cult-options [data-patron=LILITH]{--mine:#f472b6}.cult-options [data-patron=CTHULHU]{--mine:#4ade80}.cult-options [data-patron=TECH]{--mine:#67e8f9}.cult-options [data-patron=HASTUR]{--mine:#facc15}.cult-options [data-patron=BROTHERHOOD]{--mine:#60a5fa}.cult-options [data-patron=NYARLATHOTEP]{--mine:#f87171}
-.cult-options button:not(:disabled):hover{border-color:var(--mine)!important}
-.cult-options button.selected{background:color-mix(in srgb,var(--mine) 24%,#15131b)!important;border-color:var(--mine)!important;color:#fff!important}
 .homecoming-button,.test-cult-button{grid-column:1!important;margin:0!important;min-height:38px;border-radius:6px;font:500 13px 'Space Grotesk',sans-serif!important;cursor:pointer}
 .homecoming-button{background:#2a1838!important;border:1px solid #8b5cb5!important;color:#f3e2ff!important}
 .homecoming-button:hover{background:#3a2150!important}
@@ -290,3 +288,21 @@
 .cult-level small{grid-column:1/-1;font-size:12px;color:#c6c1d0;line-height:1.45}
 .xp-shared{font-size:12px;color:#c6c1d0}.xp-shared ul{margin:6px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;text-align:left}
 .mina-mines-widget header{color:#ffb8dc}.mina-mines-widget p{color:#e9bfd6!important}
+
+/* Every cult has its own cloth and its own frame. The words sit on a dark wash so they stay readable. */
+.cult-options .cult-button{position:relative;min-height:62px;display:flex;align-items:center;gap:7px;line-height:1.2}
+.cult-button>img{flex:none;width:26px;height:26px}.cult-button>span{min-width:0;overflow-wrap:anywhere}
+.cult-button[data-patron]{--wash:#0d0a12c4;color:#fff!important;text-shadow:0 1px 3px #000;font-weight:600!important}
+.cult-button[data-patron=LILITH]{border:3px double #f9a8d4!important;border-radius:16px!important;background:linear-gradient(var(--wash),var(--wash)),radial-gradient(circle at 50% 100%,#fbcfe8 0 5px,#db2777 6px 7px,#831843 8px) 0 0/16px 12px!important}
+.cult-button[data-patron=CTHULHU]{border:2px solid #4ade80!important;border-radius:4px 22px!important;box-shadow:inset 0 0 0 2px #052e1b,inset 0 0 0 3px #22c55e80;background:linear-gradient(var(--wash),var(--wash)),radial-gradient(circle at 50% 120%,#064e3b 0 7px,#5eead4 8px 9px,#0f766e 10px) 0 0/24px 14px!important}
+.cult-button[data-patron=CTHULHU][data-changed]{border-color:#f9a8d4!important;box-shadow:inset 0 0 0 2px #3b0a24,inset 0 0 0 3px #4ade80;background:linear-gradient(var(--wash),var(--wash)),radial-gradient(circle at 30% 35%,#fb7185 0 4px,#0000 5px) 0 0/18px 16px,radial-gradient(circle at 62% 35%,#fb7185 0 4px,#0000 5px) 0 0/18px 16px,linear-gradient(120deg,#be185d,#0f766e)!important}
+.cult-button[data-patron=TECH]{border:1px solid #67e8f9!important;border-radius:0!important;outline:1px dashed #67e8f966;outline-offset:-6px;background:linear-gradient(var(--wash),var(--wash)),radial-gradient(circle,#a5f3fc 0 1.5px,#0000 2px) 0 0/14px 14px,linear-gradient(90deg,#22d3ee88 1px,#0000 1px) 7px 0/28px 28px,linear-gradient(#22d3ee88 1px,#0000 1px) 0 7px/28px 28px,#083344!important}
+.cult-button[data-patron=HASTUR]{border:4px ridge #eab308!important;border-radius:2px!important;background:linear-gradient(var(--wash),var(--wash)),repeating-linear-gradient(90deg,#facc15 0 3px,#a16207 9px,#713f12 14px,#facc15 18px)!important}
+.cult-button[data-patron=BROTHERHOOD]{border:3px solid #60a5fa!important;border-radius:8px!important;box-shadow:inset 0 0 0 2px #0b1a33;background:linear-gradient(var(--wash),var(--wash)),radial-gradient(circle at 50% 0,#1e3a8a 0 8px,#93c5fd 9px 10px,#0000 11px) 0 0/22px 12px,radial-gradient(circle at 50% 0,#1e40af 0 8px,#93c5fd 9px 10px,#0000 11px) 11px 6px/22px 12px,#172554!important}
+.cult-button[data-patron=BROTHERHOOD][data-changed]{border-color:#93c5fd #f9a8d4 #f9a8d4 #93c5fd!important;background:linear-gradient(var(--wash),var(--wash)),linear-gradient(100deg,#38bdf8 0 22%,#f9a8d4 22% 42%,#fff 42% 58%,#f9a8d4 58% 78%,#38bdf8 78%)!important}
+.cult-button[data-patron=NYARLATHOTEP]{border:3px solid #b45309!important;border-radius:60px 8px 70px 10px/10px 60px 12px 70px!important;background:linear-gradient(var(--wash),var(--wash)),repeating-linear-gradient(8deg,#7c2d12 0 5px,#9a3412 6px 8px,#431407 9px 14px)!important}
+.cult-options .cult-button[data-patron=NYARLATHOTEP]{padding:6px 14px!important}
+.cult-button[data-patron]:not(:disabled):hover{--wash:#0d0a1296}
+.cult-button[data-patron].selected{--wash:#0d0a1270;outline:2px solid #fff;outline-offset:2px}
+.cult-options .cult-button[data-patron].selected::after{content:'✓';position:absolute;right:-5px;top:-7px;width:19px;height:19px;border-radius:50%;background:#fff;color:#17121a;text-shadow:none;font-size:12px;line-height:19px;text-align:center}
+.cult-options .cult-button.locked{filter:grayscale(.75);opacity:.7}

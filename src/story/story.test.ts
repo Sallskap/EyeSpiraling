@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CULT_ORDER } from '../meta/progress';
-import { BLANK_STAGE, namingScene, panelText, ritualScene, type Cutscene, type RitualBeat } from './cutscenes';
+import { BLANK_STAGE, endingBeat, namingScene, panelText, ritualScene, type Cutscene, type RitualBeat } from './cutscenes';
 import { EyeDirector, LID_MS, SHUT_MS, lidPaths, type EyeView } from './eyes';
 import { NYARL_SHOP_ART, NYARL_SHOP_LINES, PATRON_LINES, lineFor, patronMood, portraitSrc, type PortraitKey } from './patronLines';
 
@@ -49,12 +49,19 @@ describe('the eyes', () => {
 
 describe('the words and pictures', () => {
   const there = (src: string) => existsSync(resolve(process.cwd(), `public${src}`));
-  it('give every ritual an opening, a boss, a good end and a bad end, and the name one on each side', () => {
-    const all = [namingScene('before'), namingScene('after'), ...CULT_ORDER.flatMap(cult => (['open', 'boss', 'good', 'bad'] as RitualBeat[]).map(beat => ritualScene(cult, beat)))];
+  it('give every ritual an opening, a boss, a good end and a repeat and a bad end, and the name one on each side', () => {
+    const all = [namingScene('before'), namingScene('after'), ...CULT_ORDER.flatMap(cult => (['open', 'boss', 'good', 'again', 'bad'] as RitualBeat[]).map(beat => ritualScene(cult, beat)))];
     expect(new Set(all.map(one => one.id)).size).toBe(all.length);
     for (const one of all) { expect(one.panels.length, one.id).toBeGreaterThan(0); for (const panel of one.panels) { expect(panelText(panel, 'Nahia')).not.toMatch(/[{}]/); expect(there(panel.art ?? (panel.portrait ? portraitSrc(panel.portrait) : BLANK_STAGE))).toBe(true); } }
+    for (const one of all) for (const panel of one.panels) for (const icon of panel.cast ?? []) expect(there(`/assets/openmoji/${icon}.svg`), icon).toBe(true);
     expect(namingScene('before').panels.some(panel => panel.text.includes('{name}'))).toBe(false);
     expect(panelText(namingScene('after').panels[0]!, 'Nahia')).toContain('Nahia');
+  });
+  it('tell a good ending once, then the visit after it, and nothing for a win that opens nothing', () => {
+    for (const cult of CULT_ORDER) {
+      expect(endingBeat(cult, true, true, [])).toBe('good'); expect(endingBeat(cult, true, true, [`${cult}.good`])).toBe('again');
+      expect(endingBeat(cult, true, false, [])).toBeNull(); expect(endingBeat(cult, false, true, [`${cult}.good`])).toBe('bad');
+    }
   });
   it('give every patron a picture and something to say in every mood', () => {
     expect(there(NYARL_SHOP_ART)).toBe(true); expect(there(BLANK_STAGE)).toBe(true); expect(NYARL_SHOP_LINES.length).toBeGreaterThan(1);

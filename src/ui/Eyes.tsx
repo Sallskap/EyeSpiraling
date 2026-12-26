@@ -40,7 +40,8 @@ function CutsceneView({ view, name, onNext }: { view: EyeView; name: string | nu
   const last = view.panel + 1 === view.scene!.panels.length;
   return <section class="cutscene" role="dialog" aria-modal="true" aria-label="Cutscene" data-scene={view.scene!.id}>
     <img class="cutscene-art" src={panel.art ?? BLANK_STAGE} alt="" />
-    {!panel.art && panel.portrait && <img class="cutscene-portrait" src={portraitSrc(panel.portrait)} alt="" />}
+    {!panel.art && panel.cast && <div key={view.panel} class={`cutscene-cast ${panel.act ?? 'gather'}`} data-few={panel.cast.length <= 5 || undefined} aria-hidden="true">{panel.cast.map((icon, index) => <img key={index} src={`/assets/openmoji/${icon}.svg`} alt="" style={{ '--i': index }} />)}</div>}
+    {!panel.art && !panel.cast && panel.portrait && <img class="cutscene-portrait" src={portraitSrc(panel.portrait)} alt="" />}
     <div class="cutscene-words" aria-live="polite">
       {panel.speaker && <b>{panel.speaker}</b>}
       <p>{panelText(panel, name)}</p>

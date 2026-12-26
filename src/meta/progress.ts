@@ -12,6 +12,16 @@ export const PATRONS: readonly PatronKey[] = ['LILITH', 'CTHULHU', 'TECH', 'HAST
 export const CULT_ORDER: readonly CultKey[] = [...PATRONS, 'HOMECOMING'];
 export const CULT_NAMES: Readonly<Record<CultKey, string>> = { LILITH: 'Lilith', CTHULHU: 'Cthulhu', TECH: 'The God-Machine', HASTUR: 'Hastur', BROTHERHOOD: 'The Brotherhood', NYARLATHOTEP: 'Nyarlathotep', HOMECOMING: 'Homecoming' };
 
+/** The cults themselves. Two of them take a new name after their good ending. */
+export const CULT_TITLES: Readonly<Record<CultKey, { readonly name: string; readonly after?: string }>> = {
+  LILITH: { name: 'Lambs of Lilith' }, CTHULHU: { name: 'Concubines of Cthulhu', after: 'Yanderes of Yuri/Yaoi' }, TECH: { name: 'Theocracy of Technology' }, HASTUR: { name: 'Court of Hastur' },
+  BROTHERHOOD: { name: 'The Brotherhood', after: 'The Siblinghood' }, NYARLATHOTEP: { name: 'Nyarl Nation' }, HOMECOMING: { name: 'Homecoming' },
+};
+/** What a cult calls itself in this save. */
+export const cultName = (meta: MetaSave, key: CultKey): string => (meta.cults[key].goodEndingCleared && CULT_TITLES[key].after) || CULT_TITLES[key].name;
+/** Its good ending changed it. */
+export const cultChanged = (meta: MetaSave, key: CultKey): boolean => meta.cults[key].goodEndingCleared && !!CULT_TITLES[key].after;
+
 export interface Draevil { readonly maxCleared: number; readonly selected: number; /** Sins switched off by hand, once all seven are cleared. */ readonly off: readonly number[] }
 export interface CultMeta { readonly unlocked: boolean; readonly goodEndingCleared: boolean; readonly xp: number; readonly level: number; readonly draevil: Draevil }
 export interface CodexMeta { readonly seenBoons: readonly string[]; readonly seenBlights: readonly string[]; readonly completedTutorials: readonly string[]; readonly seenSynergies: readonly string[] }

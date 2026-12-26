@@ -1,7 +1,7 @@
 import { SYNERGY_TEXT } from './synergyText';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { describe, expect, it } from 'vitest';
-import { MINA_LEVEL, minaOpen, CULT_ORDER, MAX_LEVEL, NYARL_SHARE_LEVEL, PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
+import { cultChanged, cultName, MINA_LEVEL, minaOpen, CULT_ORDER, MAX_LEVEL, NYARL_SHARE_LEVEL, PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
 import { DraftManager } from '../modifiers/DraftManager';
 import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager } from '../core/CampaignManager';
@@ -43,6 +43,11 @@ describe('clearing patrons', () => {
     for (const key of PATRONS) { const step = clearCult(meta, key); meta = step.meta; opened.push(step.opened); }
     expect(opened).toEqual(['CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP', 'HOMECOMING']);
     expect(clearCult(meta, 'LILITH').opened).toBeNull();
+  });
+  it('names every cult, and renames two of them after their good ending', () => {
+    const names = (meta: ReturnType<typeof freshMeta>) => PATRONS.map(key => cultName(meta, key)), all = unlockEverything(freshMeta());
+    expect(names(freshMeta())).toEqual(['Lambs of Lilith', 'Concubines of Cthulhu', 'Theocracy of Technology', 'Court of Hastur', 'The Brotherhood', 'Nyarl Nation']);
+    expect(names(all).filter(name => !names(freshMeta()).includes(name))).toEqual(['Yanderes of Yuri/Yaoi', 'The Siblinghood']); expect(PATRONS.filter(key => cultChanged(all, key))).toEqual(['CTHULHU', 'BROTHERHOOD']);
   });
   it('opens nothing new for clearing the same patron twice', () => { const once = clearCult(freshMeta(), 'LILITH').meta; expect(clearCult(once, 'LILITH').opened).toBeNull(); });
   it('opens everything on request and keeps the XP', () => {

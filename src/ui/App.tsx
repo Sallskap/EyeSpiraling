@@ -17,7 +17,7 @@ import { formatComponentSynergies } from '../modifiers/SynergyReveal';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { shouldIgnoreHotkey } from './menuKeyboard';
 import { EyesLayer, EyesShield, useEyes } from './Eyes';
-import { ritualScene, type Cutscene } from '../story/cutscenes';
+import { endingBeat, ritualScene, type Cutscene } from '../story/cutscenes';
 import type { EyeArea } from '../story/eyes';
 import { NYARL_SHOP_ART, NYARL_SHOP_LINES, PATRON_LINES, lineFor, patronMood, portraitSrc, type PortraitKey } from '../story/patronLines';
 import { modifierBasePrice } from '../modifiers/ShopEngine';
@@ -64,21 +64,22 @@ import { RunEvents, SWARM_TAG, type DeskAccess } from '../events/RunEvents';
 import { EVENTS, eventById, type EventDef } from '../events/EventCatalog';
 import { DAILY_BOONS, dailyKit, dailyLabel, dailyOf, dateKeyOf } from '../meta/daily';
 import { borrowable, sinByKey, type SinKey } from '../events/SinCatalog';
-import { CULT_NAMES, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, loadSettings, lockedIds, noteCodex, newRun, settleRun, storeMeta, storeSettings, unlockEverything, type CultKey, type MetaSave, type PatronKey, type Settings, type XpGain } from '../meta/progress';
+import { CULT_NAMES, CULT_TITLES, cultChanged, cultName, chosenSins, dailyRecord, draevilLimit, withCult, type RunCarry, type RunMeta, freshMeta, loadMeta, loadSettings, lockedIds, noteCodex, newRun, settleRun, storeMeta, storeSettings, unlockEverything, type CultKey, type MetaSave, type PatronKey, type Settings, type XpGain } from '../meta/progress';
 import { Codex } from './Codex';
 import { PracticeScreen } from '../practice/PracticeScreen';
 import { DraevilthPanel } from './DraevilthPanel';
 import { CultLevel, DailyBrief, DailyPanel, RevealScreen, UnlockEverything, XpSummary } from './Progress';
 
 const CULTS: readonly { id: CultId; name: string; description: string }[] = [
-  { id: 'LILITH', name: 'Lilith', description: 'The First Covenant' },
-  { id: 'CTHULHU', name: 'Cthulhu', description: 'The sleeping deep' },
-  { id: 'TECH', name: 'God-Machine', description: 'A perfect machine' },
-  { id: 'HASTUR', name: 'Hastur', description: 'The distant king' },
-  { id: 'BROTHERHOOD', name: 'Brotherhood', description: 'A hidden order' },
-  { id: 'NYARLATHOTEP', name: 'Nyarlathotep', description: 'The crawling chaos' },
+  { id: 'LILITH', name: CULT_TITLES.LILITH.name, description: 'The First Covenant' },
+  { id: 'CTHULHU', name: CULT_TITLES.CTHULHU.name, description: 'The sleeping deep' },
+  { id: 'TECH', name: CULT_TITLES.TECH.name, description: 'A perfect machine' },
+  { id: 'HASTUR', name: CULT_TITLES.HASTUR.name, description: 'The distant king' },
+  { id: 'BROTHERHOOD', name: CULT_TITLES.BROTHERHOOD.name, description: 'A hidden order' },
+  { id: 'NYARLATHOTEP', name: CULT_TITLES.NYARLATHOTEP.name, description: 'The crawling chaos' },
   { id: 'TEST', name: 'TEST', description: 'Unrestricted testing' },
 ];
+const CULT_BADGES: Readonly<Record<PatronKey, string>> = { LILITH: '1F411', CTHULHU: '1F419', TECH: '1F916', HASTUR: '1F3AD', BROTHERHOOD: '1F420', NYARLATHOTEP: '1F408' };
 const GAUNTLET_CULTS: readonly CultId[] = ['LILITH', 'CTHULHU', 'TECH', 'HASTUR', 'BROTHERHOOD', 'NYARLATHOTEP'];
 
 function validModifierInventory(boons: readonly string[], blights: readonly string[]) {
@@ -1101,12 +1102,13 @@ export function App() {
     setMessage(isBoss ? 'Final cult boss encounter. Survive the boss timer.' : 'Find the intruder shown by the scanner. Avoid ambient spirits.');
   };
 
+  const seenScenes = (): readonly string[] => activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId)?.progress.scenesSeen ?? [] : [];
+  const noteScene = (scene: Cutscene): Cutscene => { const seen = seenScenes(); if (activeSaveId && !seen.includes(scene.id)) updateStoredSaveFile(activeSaveId, { progress: { scenesSeen: [...seen, scene.id] } }); return scene; };
   /** The opening cutscene of a ritual this save has never begun, or nothing. */
-  const firstTime = (key: CultKey): Cutscene | null => {
-    const scene = ritualScene(key, 'open'), seen = activeSaveId ? loadSaveSlots().find(slot => slot?.id === activeSaveId)?.progress.scenesSeen ?? [] : [];
-    if (seen.includes(scene.id)) return null;
-    if (activeSaveId) updateStoredSaveFile(activeSaveId, { progress: { scenesSeen: [...seen, scene.id] } });
-    return scene;
+  const firstTime = (key: CultKey): Cutscene | null => { const scene = ritualScene(key, 'open'); return seenScenes().includes(scene.id) ? null : noteScene(scene); };
+  const endingScene = (key: CultKey, won: boolean): Cutscene | null => {
+    const beat = endingBeat(key, won, metaRef.current.cults[key].goodEndingCleared, seenScenes());
+    return beat && (beat === 'good' ? noteScene(ritualScene(key, beat)) : ritualScene(key, beat));
   };
   const cannotStart = (chosen: CultId, daily: string | null) => gamePhase !== 'CULT_SELECT' || runCultId !== null || chosen !== 'TEST' && !daily && isLocked(chosen) || !catalog.length || !fieldSizeRef.current.width || !!engineRef.current;
   /** A click on Initialize Ritual. A Daily Run may lend a patron that is still locked, so it gives no opening away. */
@@ -1664,7 +1666,7 @@ export function App() {
     if (metaRef.current.run) putMeta({ ...metaRef.current, run: null });
     setRunSummary(null);
     if (cult !== 'TEST' && !metaRef.current.cults[cult].unlocked) setCult('LILITH');
-    setMessage(`${left ? `${CULT_NAMES[left.cult]} gained ${left.gained} XP from that run. ${left.mina ? 'Mina’s Favorite Game is open! ' : ''}` : ''}${destination === 'CULT_SELECT' ? 'Choose a patron to begin another ritual.' : 'Choose a patron to begin your first ritual.'}`);
+    setMessage(`${left ? `${cultName(metaRef.current, left.cult)} gained ${left.gained} XP from that run. ${left.mina ? 'Mina’s Favorite Game is open! ' : ''}` : ''}${destination === 'CULT_SELECT' ? 'Choose a patron to begin another ritual.' : 'Choose a patron to begin your first ritual.'}`);
   };
   /** A click that leads somewhere else. A second one before the eyes are open again does nothing. */
   const leave = (area: EyeArea, change: () => void) => { if (!eyes.busy) eyes.blink(area, change); };
@@ -1754,11 +1756,12 @@ export function App() {
     const won = gamePhase === 'GOOD_END' || gamePhase === 'TRUE_GOOD_END';
     if (gamePhase === 'ROUND_ENDING') eyes.blink('chamber', openShop);
     else if (gamePhase === 'GAUNTLET_TRANSITION') eyes.blink('chamber', openHomecomingShop);
-    else if (won || gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') eyes.play('chamber', !setup || setup.cult === 'TEST' ? null : ritualScene(setup.isGauntlet || setup.isAzathoth ? 'HOMECOMING' : setup.cult, won ? 'good' : 'bad'), () => {});
+    else if (won || gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') eyes.play('chamber', !setup || setup.cult === 'TEST' ? null : endingScene(setup.isGauntlet || setup.isAzathoth ? 'HOMECOMING' : setup.cult, won), () => {});
     else if (gamePhase === 'AZATHOTH' && before === 'GAUNTLET_ROUND' || gamePhase === 'SHOP' && before === 'ROUND_ACTIVE' && cult === 'TEST' && !eyes.busy) eyes.blink('chamber', () => {});
   }, [gamePhase]);
 
-  const selectedCult = CULTS.find((entry) => entry.id === cult) ?? CULTS[0];
+  const cultLabel = (id: CultId) => id === 'TEST' ? 'TEST' : cultName(meta, id);
+  const selectedCult = { ...(CULTS.find((entry) => entry.id === cult) ?? CULTS[0]!), name: cultLabel(cult) };
   // What the scanner shows follows the loadout the boss has left you, not the one you own.
   const suspended = round.boss?.suspended;
   const liveInventory = suspended ? {
@@ -2119,7 +2122,7 @@ export function App() {
             {bossRef.current && round.status === 'ACTIVE' && <BossCyclePanel cycles={bossRef.current.snapshot().activeCycles} notice={round.boss?.notice ?? null} />}
             {inShop && !dailyNow && <div class="nyarl-counter"><img src={NYARL_SHOP_ART} alt="Nyarl, a messy cat with tentacles, asleep on the shop counter" /><p>{lineFor(NYARL_SHOP_LINES, `${seed}-${campaign?.shopRound ?? round.roundNumber}`)}</p></div>}
             {ready && <div class="field-prompt">{gamePhase === 'SHOP' && dailyNow ? <><span>DAILY RUN · {dailyLabel(dailyNow.dateKey).toUpperCase()}</span><strong>See what today gives you on the right, then begin</strong></> : gamePhase === 'SHOP' ? <><span>SHOP OPEN</span><strong>Pick your offers on the right, then continue</strong></> : <><span>FIRST ROUND · NO CULT EFFECTS</span><strong>Select a cult to start</strong></>}</div>}
-            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} />}{gamePhase === 'ROUND_ENDING' || gamePhase === 'GAUNTLET_TRANSITION' ? null : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : gamePhase === 'SHOP' ? null : <button onClick={goToTitle}>TITLE</button>}</div>}
+            {ended && <div class="field-prompt result"><span>{gamePhase === 'TRUE_GOOD_END' ? 'TRUE GOOD END' : gamePhase === 'TRUE_BAD_END' ? 'TRUE BAD END' : gamePhase === 'GOOD_END' ? 'CAMPAIGN COMPLETE' : gamePhase === 'GAUNTLET_TRANSITION' ? `GAUNTLET ROUND ${gauntletRound} CLEAR` : gamePhase === 'AZATHOTH' ? 'AZATHOTH APPROACHES' : round.status === 'COMPLETE' ? 'RITUAL STABLE' : 'BAD END'}</span><strong>{round.lastOutcome}</strong>{runSummary?.gain && <XpSummary gain={runSummary.gain} meta={meta} />}{gamePhase === 'ROUND_ENDING' || gamePhase === 'GAUNTLET_TRANSITION' ? null : gamePhase === 'AZATHOTH' ? <button onClick={enterAzathoth}>ENTER AZATHOTH</button> : (gamePhase === 'BAD_END' || gamePhase === 'TRUE_BAD_END') ? <button onClick={toCultSelect}>RETURN TO CULT SELECT</button> : gamePhase === 'SHOP' ? null : <button onClick={goToTitle}>TITLE</button>}</div>}
             <EyesLayer area="chamber" view={eyesView} eyes={eyes} name={playerName} />
             <div class="corner corner-tl" /><div class="corner corner-tr" /><div class="corner corner-bl" /><div class="corner corner-br" />
           </div>
@@ -2184,7 +2187,7 @@ export function App() {
               <h3>TEST RITUAL SETUP</h3>
               <p>Ritual initialized · {round.hearts} Hearts · {round.souls} Souls · timer paused</p>
               <div class="test-inventory-controls" aria-label="TEST cult inventory controls"><label>MODIFIER SIDE<select value={testModifierKind} onChange={event => setTestModifierKind((event.currentTarget as HTMLSelectElement).value as 'boon' | 'hazard')}><option value="boon">Boon</option><option value="hazard">Blight</option></select></label><select aria-label="Modifier" value={testModifierId} onChange={event => setTestModifierId((event.currentTarget as HTMLSelectElement).value)}><option value="">Choose any modifier</option>{sortedTestModifierCatalog.map(item => <option value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => editTestInventory(false)} disabled={!testModifierId}>ADD ×1 · FREE</button><button type="button" onClick={() => editTestInventory(true)} disabled={!testModifierId}>REMOVE ×1</button></div>
-              <fieldset class="test-active-cults"><legend>ACTIVE CULTS · {testCultStack.length}</legend>{CULTS.filter(entry => entry.id !== 'TEST').map(entry => <label key={`test-cult-${entry.id}`}><input type="checkbox" checked={testCultStack.includes(entry.id)} onChange={() => toggleTestCult(entry.id)} />{entry.name}</label>)}</fieldset>
+              <fieldset class="test-active-cults"><legend>ACTIVE CULTS · {testCultStack.length}</legend>{CULTS.filter(entry => entry.id !== 'TEST').map(entry => <label key={`test-cult-${entry.id}`}><input type="checkbox" checked={testCultStack.includes(entry.id)} onChange={() => toggleTestCult(entry.id)} />{cultLabel(entry.id)}</label>)}</fieldset>
               <div class="test-events" aria-label="Try an event"><select aria-label="Event" value={testEventId} onChange={event => setTestEventId(Number((event.currentTarget as HTMLSelectElement).value))}><option value={0}>Try an event…</option>{EVENTS.map(event => <option key={event.id} value={event.id}>{event.id}. {event.name}</option>)}</select><button type="button" disabled={!testEventId} onClick={tryEvent}>OPEN</button></div>
               <p>BOONS × {inventory.boons.length} · BLIGHTS × {inventory.hazards.length}</p>
               <button class="continue-campaign" type="button" onClick={() => leave('chamber', beginTestRitual)}>START RITUAL <span>→</span></button>
@@ -2210,7 +2213,7 @@ export function App() {
           <section ref={patronDock.panelRef} class="cult-card panel-card dockable-panel">
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
-            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} class={`${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{isLocked(entry.id as PatronKey) ? `🔒 ${entry.name}` : entry.name}</button>)}</div>
+            <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} data-changed={cultChanged(meta, entry.id as PatronKey) || undefined} class={`cult-button ${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}><img src={`/assets/openmoji/${CULT_BADGES[entry.id as PatronKey]}.svg`} alt="" /><span>{isLocked(entry.id as PatronKey) ? '🔒 ' : ''}{cultLabel(entry.id)}</span></button>)}</div>
             {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} id={cult} meta={meta} />}
             {cult !== 'TEST' && canChooseRunCult && draevilLimit(meta.cults[cult]) > 0 && <button class="homecoming-button draevilth-button" type="button" onClick={() => setShowSins(cult)}>Draevilth <span>{chosenSins(meta.cults[cult]).length} / 7 →</span></button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
@@ -2247,8 +2250,8 @@ export function App() {
       <BottomScanner crispCopies={liveInventory.boons.filter(id => id === 'CRISP_TELEMETRY').length} modifierPreview={modifierPreview} previewPinned={previewPinned} onUnpin={() => { setPinnedPreview(null); setModifierPreview(null); }} modeComposition={round.modeComposition} bossCycleIds={bossRef.current?.snapshot().activeCycles.map(cycle => cycle.id) ?? []} synergyIds={round.activeSynergies.map(item => item.id)} ownedModifierIds={[...inventory.boons, ...inventory.hazards, ...temporaryHazardIds]} target={round.target && bossScanner?.swap ? { ...round.target, emoji: bossScanner.swap } : round.target} additionalTargets={[...round.additionalTargets, ...round.scannerAdditionalTargets]} remainingMs={round.targetRemainingMs} status={round.status} clue={round.scannerClue} visible={!round.events?.clueHidden && (round.scannerVisible || round.scannerOpacity >= 1) && !bossScanner?.blank && !bossScanner?.flicker && !round.scannerFlicker?.blank} flickering={!!round.scannerFlicker} keepMain={round.events?.mainClue} guard={round.events?.guard} guardedText={round.events?.guarded} afterimage={round.events?.afterimage} fade={(bossScanner?.fade ?? 1) * (round.sins?.dim ? .5 : 1)} oddOutVisible={round.scannerOddOutVisible} comboVisualFlip={round.comboScannerFlip} hint={round.scannerHint} showTaxonomy={scannerCategoryMode} showAllCategories={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} forceCategoryMode={scannerCategoryMode} scrambledFrequencies={liveInventory.hazards.includes('SCRAMBLED_FREQUENCIES')} chromaticStacks={chromaticStacks} maskedBadges={[...round.synergyMaskedBadges, ...(bossScanner?.masked ?? [])]} subTagScrambleStacks={scannerImmune ? 0 : subTagScrambleStacks} subTagTetherStacks={subTagTetherStacks} scannerDisabled={!scannerImmune && liveInventory.hazards.includes('COMPLETE_ECLIPSE')} oddOutClues={round.scannerOddOutClues} direction={spotDifferenceDirection && !round.directionalClueMasked ? round.target?.side : undefined} directionalOnly={godMachinePhaseTwo} emojiOnly={hasturEncounterScanner} scannerEmoji={round.scannerEmoji} blindspotStacks={scannerImmune ? 0 : blindspotStacks} attributeLock={liveInventory.boons.includes('ATTRIBUTE_LOCK')} sealBreakerStacks={scannerImmune ? 0 : sealBreakerStacks} crispTelemetry={crispTelemetry} emojiCatalog={catalog} blank={((gamePhase === 'GAUNTLET_ROUND' || gamePhase === 'BOSS_ACTIVE') && bossRef.current?.snapshot().boss === 'NYARLATHOTEP' && bossRef.current.snapshot().phase === 2) || hasturHomecomingPhaseTwo} blights={inventory.hazards} temporaryBlightIds={temporaryHazardIds} arenaBackground={background} monochrome={monochromeField || !!round.comboMonochrome} hideAllScanners={hideAllScanners} patron={patron} />
       {liveEvent && <EventOverlay key={liveEvent.event.id} event={liveEvent.event} seed={liveEvent.seed} fee={eventFee()} desk={() => eventsRef.current.desk(liveEvent.access)} onAnswer={(option, picked) => { if (!eventTakenRef.current) { eventTakenRef.current = true; if (eventFee()) soulWalletRef.current.spend(eventFee()); } const said = eventsRef.current.answer(liveEvent.event, option, eventsRef.current.desk(liveEvent.access), picked); syncInventory(); return said; }} onClose={closeEvent} />}
       {showSins && <DraevilthPanel cult={showSins} meta={meta.cults[showSins]} onChange={draevil => putMeta(withCult(metaRef.current, showSins, { draevil }))} onClose={() => setShowSins(null)} />}
-      {showDaily && <DailyPanel daily={dailyOf(dateKeyOf())} record={dailyRecord(meta, dateKeyOf())} onClose={() => setShowDaily(false)} onStart={daily => { setShowDaily(false); beginRitual(daily.cult, daily.dateKey); }} />}
-      {runSummary?.opened && !runSummary.seen && !eyesView.busy && <RevealScreen opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} onCodex={runSummary.opened === 'HOMECOMING' ? undefined : () => { const { opened } = runSummary; setRunSummary({ ...runSummary, seen: true }); openCodex(opened as PatronKey); }} />}
+      {showDaily && <DailyPanel meta={meta} daily={dailyOf(dateKeyOf())} record={dailyRecord(meta, dateKeyOf())} onClose={() => setShowDaily(false)} onStart={daily => { setShowDaily(false); beginRitual(daily.cult, daily.dateKey); }} />}
+      {runSummary?.opened && !runSummary.seen && !eyesView.busy && <RevealScreen meta={meta} opened={runSummary.opened} gain={runSummary.gain} onContinue={() => setRunSummary({ ...runSummary, seen: true })} onCodex={runSummary.opened === 'HOMECOMING' ? undefined : () => { const { opened } = runSummary; setRunSummary({ ...runSummary, seen: true }); openCodex(opened as PatronKey); }} />}
       {codex && <Codex meta={meta} catalog={catalog} start={codex.start} synergy={codex.synergy} onPractice={setPractice} onClose={resumeGame} />}
       {practice && <PracticeScreen key={practice} id={practice} catalog={catalog} onDone={id => putMeta(noteCodex(metaRef.current, { practiced: id }))} onClose={() => setPractice(null)} />}
       {foundSynergies.length > 0 && !practice && !codex && !liveEvent && <aside class={`new-offer new-synergy${offers.length > 0 && gamePhase === 'SHOP' ? ' above-offers' : ''}${roundLive ? ' hands-off' : ''}`} role="status"><small>SYNERGY DISCOVERED</small>{foundSynergies.map(id => <div key={id}><strong>{SYNERGY_CATALOG.find(one => one.id === id)?.name}</strong>{!roundLive && <><button type="button" onClick={() => { setFoundSynergies([]); setPractice(id); }}>PLAY TUTORIAL</button><button type="button" onClick={() => { setFoundSynergies([]); openCodex(undefined, id); }}>READ</button></>}</div>)}{roundLive && <span>It is in the Codex now.</span>}</aside>}
