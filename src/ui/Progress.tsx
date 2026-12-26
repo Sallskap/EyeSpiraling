@@ -1,22 +1,24 @@
 import { useState } from 'preact/hooks';
 import { DAILY_BOONS, dailyLabel, type DailyRun } from '../meta/daily';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
-import { CULT_NAMES, belongings, xpRequiredForLevel, type CultKey, type CultMeta, type DailyMeta, type XpGain } from '../meta/progress';
+import { CULT_NAMES, belongings, MAX_LEVEL, NYARL_SHARE, NYARL_SHARE_LEVEL, xpRequiredForLevel, type CultKey, type CultMeta, type DailyMeta, type XpGain } from '../meta/progress';
 import { SPEAKERS } from './EventOverlay';
 import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 
-const share = (xp: number, level: number) => `${Math.min(100, xp / xpRequiredForLevel(level) * 100)}%`;
+const share = (xp: number, level: number) => level >= MAX_LEVEL ? '100%' : `${Math.min(100, xp / xpRequiredForLevel(level) * 100)}%`;
 /** What a finished run was worth to its patron. */
 export function XpSummary({ gain }: { gain: XpGain }) {
   const up = gain.after.level > gain.before.level;
   return <div class="xp-summary" aria-label={`${gain.gained} XP for ${CULT_NAMES[gain.cult]}`}>
     <p><b>+{gain.gained} XP</b> {CULT_NAMES[gain.cult]} · {up ? `Level ${gain.before.level} → ${gain.after.level}` : `Level ${gain.after.level}`}</p>
     <div class="xp-bar"><i style={{ width: share(gain.after.xp, gain.after.level) }} />{!up && <u style={{ width: share(gain.before.xp, gain.before.level) }} />}</div>
-    <small>{gain.after.xp} / {xpRequiredForLevel(gain.after.level)} to Level {gain.after.level + 1}</small>
+    <small>{gain.after.level >= MAX_LEVEL ? 'Highest level reached' : `${gain.after.xp} / ${xpRequiredForLevel(gain.after.level)} to Level ${gain.after.level + 1}`}</small>
+    {gain.shared?.length ? <div class="xp-shared"><b>Nyarlathotep shares +{gain.shared[0]!.gained} XP with each:</b><ul>{gain.shared.map(one => <li key={one.cult}>{CULT_NAMES[one.cult]} · {one.after.level > one.before.level ? `Level ${one.before.level} → ${one.after.level}` : `Level ${one.after.level}`}</li>)}</ul></div> : null}
   </div>;
 }
-export function CultLevel({ cult }: { cult: CultMeta }) {
-  return <div class="cult-level"><span>LEVEL {cult.level}</span><div class="xp-bar"><i style={{ width: share(cult.xp, cult.level) }} /></div><span>{cult.xp} / {xpRequiredForLevel(cult.level)} XP</span></div>;
+export function CultLevel({ cult, id }: { cult: CultMeta; id: CultKey }) {
+  return <div class="cult-level"><span>LEVEL {cult.level}</span><div class="xp-bar"><i style={{ width: share(cult.xp, cult.level) }} /></div><span>{cult.level >= MAX_LEVEL ? 'MAX' : `${cult.xp} / ${xpRequiredForLevel(cult.level)} XP`}</span>
+    {id === 'NYARLATHOTEP' && <small>{cult.level >= NYARL_SHARE_LEVEL ? 'On' : `At level ${NYARL_SHARE_LEVEL}`}: {NYARL_SHARE * 100}% of the XP from any run also goes to every other open patron.</small>}</div>;
 }
 const Listing = ({ title, items }: { title: string; items: readonly IModifierDefinition[] }) => items.length ? <div><h3>{title} · {items.length}</h3><ul>{items.map(item => <li key={item.id} title={item.description}><strong>{item.name}</strong> <small>{item.tier}</small></li>)}</ul></div> : null;
 

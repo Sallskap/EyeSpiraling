@@ -23,10 +23,15 @@ const FAVORITE_GAME_BLIGHT_BY_BLIGHT: Readonly<Record<string, string>> = {
   OPPONENT_WHITE_BLIGHT: 'CHESTER_S_FAVORITE_GAME',
   POOL_POCKET_REMOVAL: 'PAUL_S_FAVORITE_GAME',
   POOL_OPPONENT: 'PAUL_S_FAVORITE_GAME',
+  MINA_S_FAVORITE_GAME: 'MINA_S_FAVORITE_GAME',
+  MINA_EXTRA_FIZZ: 'MINA_S_FAVORITE_GAME',
+  MINA_SMUDGED_LIPSTICK: 'MINA_S_FAVORITE_GAME',
+  MINA_BUTTERFLY_MINES: 'MINA_S_FAVORITE_GAME',
 };
 export function isFavoriteGameBoonUnlocked(id: string, heldBlights: readonly string[]): boolean {
   if (id.startsWith('CHESTER_') && id.endsWith('_BOON')) return heldBlights.includes('CHESTER_S_FAVORITE_GAME');
   if (id.startsWith('POOL_')) return heldBlights.includes('PAUL_S_FAVORITE_GAME');
+  if (id.startsWith('MINA_')) return heldBlights.includes('MINA_S_FAVORITE_GAME');
   return true;
 }
 
@@ -928,6 +933,7 @@ export class DraftManager implements IShopDraftStub {
       ...(activeHazards.includes('PINBALL_BLIGHT') || (this.eligibilityContext.mechanics ?? []).includes('Pinball') ? ['Pinball'] : []),
       ...(activeHazards.includes('CHESTER_S_FAVORITE_GAME') ? ['Chess'] : []),
       ...(activeHazards.includes('PAUL_S_FAVORITE_GAME') ? ['Pool'] : []),
+      ...(activeHazards.includes('MINA_S_FAVORITE_GAME') ? ['Mines'] : []),
     ];
     return { ...this.eligibilityContext, locked: this.locked, mechanics: [...new Set([...(this.eligibilityContext.mechanics ?? []), ...ownedMechanics])], minigames: [...new Set([...(this.eligibilityContext.minigames ?? []), ...cultMinigames, ...inventoryMinigames])], hazards: activeHazards };
   }

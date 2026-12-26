@@ -172,7 +172,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   } else if (!g) {
     const who = CHARACTERS[setup.character];
     add(0, 1, 400, 12, "RANDALL'S PINBALL DUNGEONS", { size: 10 });
-    (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => add(4 + i * 132, 15, 128, 20, [CHARACTERS[id].name, CHARACTERS[id].ability], { on: setup.character === id, onPress: () => change({ character: id, main: 0, note: CHARACTERS[id].abilityHint }) }));
+    (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => add(4 + i * 99, 15, 96, 20, [CHARACTERS[id].name, CHARACTERS[id].ability], { on: setup.character === id, onPress: () => change({ character: id, main: 0, note: CHARACTERS[id].abilityHint }) }));
     add(4, 37, 392, 9, 'Main weapon (one slot)');
     who.mains.forEach((m, i) => add(4 + i * 132, 47, 128, 20, [m.name, `${m.type}, ${weaponSummary(m, Math.max(0, setup.tier))}`], { icon: m.icon, size: 6, on: setup.main === i, onPress: () => change({ main: i, note: `${m.name}: ${m.type}, ${weaponSummary(m, Math.max(0, setup.tier))}. "${flavor(m.name)}"` }) }));
     add(4, 70, 392, 9, `Side weapons (${setup.sides.length}/2)`);

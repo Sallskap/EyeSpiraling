@@ -9,7 +9,7 @@ export const setTop = (y: number): void => { TOP = y; };
 
 export type Trigger = 'click' | 'e' | 'q' | 'f' | 'qe' | 'space' | 'flipper' | 'flipper3' | 'bounce4' | 'bounce10' | 'wall3' | 'wall6' | 'hex' | 'charm' | 'charm5' | 'charm8';
 export interface WeaponDef { name: string; icon: string; type: RpdType; trigger: Trigger; cooldown: number; start: number }
-export type CharacterId = 'randall' | 'chester' | 'paul';
+export type CharacterId = 'randall' | 'chester' | 'paul' | 'mina';
 export interface CharacterDef { name: string; ability: string; abilityHint: string; mains: readonly WeaponDef[] }
 
 const w = (name: string, icon: string, type: RpdType, trigger: Trigger, cooldown: number, start = 0): WeaponDef => ({ name, icon, type, trigger, cooldown, start });
@@ -23,6 +23,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   ] },
   paul: { name: 'Paul', ability: 'Pool Que', abilityHint: 'Hover to aim, hold right button, drag for power, release', mains: [
     w('Cue Stick Breaker', '1F3B1', 'Kinetic', 'click', .55), w('Billiard Triangle Rack', '1F53A', 'Blight', 'e', 1.5), w('Pool Pocket Pocket', '1F573', 'Arc', 'wall6', 1.2),
+  ] },
+  mina: { name: 'Mina', ability: 'Bubble Sweep', abilityHint: 'Right-click to pop a square. Numbers count the mines near it, and mines hurt enemies', mains: [
+    w('Bubble Wand', '1FA84', 'Mind', 'click', .5), w('Lipstick Detonator', '1F484', 'Blight', 'e', 1.4), w('Glitter Flag', '1F6A9', 'Arc', 'flipper3', 1.5),
   ] },
 };
 
@@ -262,7 +265,7 @@ export const W6_BOSSES: readonly FoeDef[] = [
   foe('Mobius Worm', '1FAB1', 'Frost', 430, ['phase', 'dash', 'shoot', 'tether', 'field', 'ring', 'conduct'], { also: 'Blight', third: 'Void' }),
 ];
 
-export const FX = { coin: '1FA99', sprung: '1F47E', gear: '2699', pin: '1F5DD', bolt: '1F529', sound: '1F50A', shard: '1F4A0', prism: '1F48E', pixel: '1F7E9', dead: '2B1B', packet: '1F4E6', plug: '1F50C', heat: '2668', star: '2B50', orbit: '1FA90', comet: '2604', moth: '1F98B', digit: '1F522', wing: '1FABD', data: '1F4BE', double: '1F4A2', hover: '1F4AB', web: '1F578', mend: '2728', plate: '1F9F1', slash: '2694', tooth: '1F9B7', snail: '1F40C', pod: '1F344', sac: '1FAE7', cloud: '2623', shimmer: '1F3AD', ember: '2604', cinder: '1FAA8', ice: '1F9CA', alarm: '23F0', squid: '1F991', gleam: '1F4A0', pane: '1FA9F', vine: '1F33F', egg: '1F95A', bell: '1F514', shieldPlate: '1F6E1', hole: '1F573', mirror: '1FA9E', white: '26AA', rook: '265C', tile: '25AB', dial: '1F550', clock: '1F570', down: '1F53B', toxic: '2623', crown: '1F451', ring: '1F4A5', field: '1F32B', zap: '26A1', warn: '26A0', glob: '1F7E2', reticle: '1F3AF', suction: '1F300', arrow: '27A1', wall: '1F9F1', mite: '1F41C', heal: '1F49A', trail: '1F4A8', flash: '2728', link: '1F517', heart: '2764', frost: '2744', fire: '1F525', ink: '26AB', spore: '1F344', tack: '1F4CC', ball: '1F7E0', band: '1FA79', ghost: '1F47B', shield: '1FAE7', bead: '1F538', knight: '265E' } as const;
+export const FX = { bubble: '1FAE7', ribbon: '1F380', coin: '1FA99', sprung: '1F47E', gear: '2699', pin: '1F5DD', bolt: '1F529', sound: '1F50A', shard: '1F4A0', prism: '1F48E', pixel: '1F7E9', dead: '2B1B', packet: '1F4E6', plug: '1F50C', heat: '2668', star: '2B50', orbit: '1FA90', comet: '2604', moth: '1F98B', digit: '1F522', wing: '1FABD', data: '1F4BE', double: '1F4A2', hover: '1F4AB', web: '1F578', mend: '2728', plate: '1F9F1', slash: '2694', tooth: '1F9B7', snail: '1F40C', pod: '1F344', sac: '1FAE7', cloud: '2623', shimmer: '1F3AD', ember: '2604', cinder: '1FAA8', ice: '1F9CA', alarm: '23F0', squid: '1F991', gleam: '1F4A0', pane: '1FA9F', vine: '1F33F', egg: '1F95A', bell: '1F514', shieldPlate: '1F6E1', hole: '1F573', mirror: '1FA9E', white: '26AA', rook: '265C', tile: '25AB', dial: '1F550', clock: '1F570', down: '1F53B', toxic: '2623', crown: '1F451', ring: '1F4A5', field: '1F32B', zap: '26A1', warn: '26A0', glob: '1F7E2', reticle: '1F3AF', suction: '1F300', arrow: '27A1', wall: '1F9F1', mite: '1F41C', heal: '1F49A', trail: '1F4A8', flash: '2728', link: '1F517', heart: '2764', frost: '2744', fire: '1F525', ink: '26AB', spore: '1F344', tack: '1F4CC', ball: '1F7E0', band: '1FA79', ghost: '1F47B', shield: '1FAE7', bead: '1F538', knight: '265E' } as const;
 export const PIECE_ICONS = { pawn: '2659', rook: '265C', knight: '265E', bishop: '265D', queen: '265B', king: '265A' } as const;
 
 export const BALL_DAMAGE = [6, 9, 13, 18, 25, 35] as const;

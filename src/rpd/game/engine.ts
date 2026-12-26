@@ -8,7 +8,7 @@ import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_EN
 import { ARMOR } from './armor';
 import { FEEL, FLOOR, LEFT, RIGHT, TOP, as, ball, blast, clamp, dist, dragBall, freeSockets, fx, foeTypes, freshFoe, hurt, knock, live, maxHearts, nearestFoe, placedParts, radius, scaled, segmentDistance, setBall, shatterLimit, type Config, type Foe, type Game, type Shot } from './core';
 import { emit, updateDisc, updateTurretsAndMinions } from './weapons';
-import { mostCharges, mostHexes, updatePieces } from './abilities';
+import { RECHARGE, mostCharges, mostHexes, updatePieces } from './abilities';
 import { ballBounce, ballHurt, ballStart, ballTime, ballUpdate, grip, hitScale, phasing, lootPull, shove, steady } from './balls';
 import { releaseCatch, syncParts, updateParts } from './parts';
 import { catchDrain, itemSouls, pas, ranks, tickItems, up } from './items';
@@ -171,7 +171,7 @@ export function summon(g: Game, def: FoeDef, x: number, y: number, boss = false)
 }
 
 export function clearRoom(g: Game): void {
-  Object.assign(g, { challenge: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, links: undefined, loft: undefined, floor: 0, shift: undefined, landing: false, saving: false, rescue: false, waves: 0 });
+  Object.assign(g, { challenge: undefined, bubbles: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, links: undefined, loft: undefined, floor: 0, shift: undefined, landing: false, saving: false, rescue: false, waves: 0 });
   g.hearts = maxHearts(g);
   rollBall(g);
   refresh(g);
@@ -603,7 +603,8 @@ function advance(g: Game, dt: number): void {
   g.frenzy = Math.max(0, g.frenzy - dt);
   g.abilityCooldown = Math.max(0, g.abilityCooldown - dt * abilityRate(g));
   g.cooldowns = g.cooldowns.map(c => Math.max(0, c - dt * tempo(g)));
-  if (g.character === 'paul' && g.charges < chargeCap(g, mostCharges(g)) && (g.recharge += dt * abilityRate(g) * (1 + .2 * skill(g, 'chalked'))) >= scaled(10, g.ballTier)) { g.recharge = 0; g.charges++; }
+  const recharge = RECHARGE[g.character];
+  if (recharge && g.charges < chargeCap(g, mostCharges(g)) && (g.recharge += dt * abilityRate(g) * (1 + .2 * skill(g, 'chalked'))) >= scaled(recharge, g.ballTier)) { g.recharge = 0; g.charges++; }
 
   const before = ball(g), mode = g.table.ballMode;
   ballUpdate(g, dt);

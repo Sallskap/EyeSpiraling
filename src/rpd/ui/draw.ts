@@ -12,7 +12,8 @@ import { doorAt, doorState, exitAt } from '../game/rooms';
 import { dropInfo } from '../game/drops';
 import { LANE_Y } from '../game/pachinko';
 import { LEFT, RIGHT } from '../game/data';
-import { CORNERS, confine, entry, isTall, rebound } from '../game/shape';
+import { fieldCell, near } from '../game/mina';
+import { CORNERS, confine, entry, inside, isTall, rebound } from '../game/shape';
 import { flowMarks } from '../game/gravity';
 import { POCKETS } from '../game/gamerooms';
 import { priceTag } from '../game/npcs';
@@ -324,6 +325,16 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   const trick = live(g) ? ballGauge(g) : undefined;
   if (trick && trick.fill > 0) ring(ctx, at.x * S, at.y * S, (r + .013) * S, trick.fill, trick.drain ? DRAINING : trick.fill >= 1 ? READY : FILLING, 1.2);
   STATUSES.filter(s => g.ballStatus[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = at.x + (i - (all.length - 1) / 2) * .05, y = at.y - r - .042; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); ring(ctx, x * S, y * S, .023 * S, share(g, `status${s.key}`, g.ballStatus[s.key]), '#ff9d8a', 1); });
+  if (g.character === 'mina' && !g.pachinko && live(g)) {
+    const hover = fieldCell(g.pointer), field = g.bubbles, spot = (i: number) => cellCenter(i % COLS, Math.floor(i / COLS));
+    field?.cells.forEach((c, i) => {
+      if (c.gone) return;
+      const { x, y } = spot(i), n = c.open ? near(field, i) : 0;
+      if (!c.open) { circle(x, y, .024, c.ribbon ? '#ffe08a' : '#f58ac266', 1); if (c.ribbon) icon(FX.ribbon, x, y, .05); }
+      else if (n) { disc(x, y, .022, '#1f1230aa'); text(String(n), x, y + .012, ['', '#9fd0ff', '#8fe8b4', '#ff9ecb', '#d9b3ff'][n] ?? '#ffd37a', 8); }
+    });
+    if (g.charges > 0 && !field?.cells[hover]?.open && !field?.cells[hover]?.gone) { const { x, y } = spot(hover); if (inside(g.shape, { x, y })) { disc(x, y, .034, '#ffb8dc44'); circle(x, y, .036, '#ffd3ea', 1.5); } }
+  }
   if (g.character === 'paul' && !g.pachinko && live(g) && g.charges > 0) {
     const angle = (g.ballStatus.distracted > 0 ? Math.sin(g.time * 3) * .3 : 0) + (g.cue?.angle ?? Math.atan2(g.pointer.y - at.y, g.pointer.x - at.x)), back = .04 + (g.cue?.power ?? 0) * .1;
     line(at.x - Math.cos(angle) * back, at.y - Math.sin(angle) * back, at.x - Math.cos(angle) * (back + .24), at.y - Math.sin(angle) * (back + .24), '#b9854a', 3);

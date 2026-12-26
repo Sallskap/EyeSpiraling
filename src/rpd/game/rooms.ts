@@ -415,7 +415,7 @@ export function finishRoom(g: Game): void {
   const bonus = g.here.kind === 'trap' ? 8 + 2 * g.level : g.here.kind === 'gauntlet' ? 10 + 2 * g.level : g.here.kind === 'game' ? 12 : 0;
   g.souls += loose + cash + bonus;
   g.note = [...(cash + bonus ? [`Paid ${cash + bonus} Souls`] : []), ...found.slice(0, 2)].join('. ');
-  Object.assign(g, { gates: undefined, wave: undefined, relay: undefined, relic: undefined, caches: undefined, foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, challenge: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
+  Object.assign(g, { gates: undefined, wave: undefined, relay: undefined, relic: undefined, caches: undefined, foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, bubbles: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, challenge: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
   g.reroll = undefined;
   if (won) { g.phase = 'calm'; won(g); return; }
   if (mod(g, 'clean') && !g.cracked) g.bonusHeart = 1;

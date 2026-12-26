@@ -8,7 +8,7 @@ const step = (task: Task, n: number, say: string): Step => ({ task, n, say });
 const field = (title: string, cults: readonly CultId[], steps: readonly Step[], more: Partial<MechanicScene> = {}): MechanicScene => ({ title, cults, steps, place: 'field', ...more });
 const shop = (title: string, steps: readonly Step[], more: Partial<MechanicScene> = {}): MechanicScene => ({ title, cults: O, steps, place: 'shop', ...more });
 const HAZY = ['HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS', 'HALIA_S_HAZY_BLIGHTS'], TWO_BUBBLES = ['DOUBLE_BUBBLE', 'DOUBLE_BUBBLE'];
-const CHESTER = 'CHESTER_S_FAVORITE_GAME', PAUL = 'PAUL_S_FAVORITE_GAME';
+const CHESTER = 'CHESTER_S_FAVORITE_GAME', PAUL = 'PAUL_S_FAVORITE_GAME', MINA = 'MINA_S_FAVORITE_GAME';
 
 export const MORE_SCENES: Readonly<Record<string, readonly MechanicScene[]>> = {
   /* Lilith */
@@ -126,6 +126,14 @@ export const MORE_SCENES: Readonly<Record<string, readonly MechanicScene[]>> = {
   CHESTER_PAWN_BLIGHT: [field('Four copies', O, [step('chess', 1, 'Eight pawns against your king and queen.')], { copies: 4, with: [CHESTER] })],
   PAUL_S_FAVORITE_GAME: [field('All five copies', O, [step('pool', 2, 'You have 5 seconds for a shot, not 9. Take 2. Sinking the white ball costs a Heart.')], { copies: 5 })],
   POOL_POCKET_REMOVAL: [field('All five copies', O, [step('pool', 1, 'One pocket is left. There is always at least one.')], { copies: 5, with: [PAUL] })],
+  MINA_S_FAVORITE_GAME: [
+    field('Ribbons', O, [step('mines', 1, 'Pop one bubble to open up the board.'), step('flag', 2, 'Right-click a bubble you think is a mine, or switch to ribbons and tap it. Mark 2.'), step('mines', 1, 'Now pop another. When a number has all its ribbons, clicking it pops the rest around it.')]),
+    field('Mina gets bored', O, [step('watch', 7, 'With five copies you have 6 seconds a pop. Wait, and Mina pops a random bubble for you.'), step('hurt', 1, 'Mina does not look out for mines. One going off costs a Heart and deals a new board. Pop one yourself, or wait.')], { copies: 5 }),
+    field('Clearing the board', O, [step('sweep', 1, 'Pop every bubble that is not a mine. In a run this clears the round and pays 40 Souls a copy. Mina marked a few to help.')], { with: Array<string>(5).fill('MINA_RIBBONS') })],
+  MINA_EXTRA_FIZZ: [field('Four copies', O, [step('mines', 3, 'Sixteen mines: a quarter of the board.')], { copies: 4, with: [MINA] })],
+  MINA_SMUDGED_LIPSTICK: [field('All five copies', O, [step('mines', 3, 'Half of the numbers are gone.')], { copies: 5, with: [MINA] })],
+  MINA_BUTTERFLY_MINES: [field('Three copies', O, [step('mines', 1, 'Pop one bubble.'), step('flag', 1, 'A mine moves every 2 pops now. Tie a ribbon on one to keep it in place.'), step('mines', 4, 'Keep popping and watch the numbers.')], { copies: 3, with: [MINA] })],
+  MINA_FRESH_MANICURE: [field('Three copies', O, [step('defuse', 3, 'Three mines a board. Find all 3. The next one would cost a Heart.')], { copies: 3, with: [MINA, ...Array<string>(4).fill('MINA_EXTRA_FIZZ')] })],
   MINIGAME_TIME_DILATION: [field('With chess', O, [step('chess', 1, 'Make a move, so that it is Chester’s turn.'), step('clear', 3, 'Press SLOW TIME and clear 3 targets. Chester gets closer to his move much more slowly.')], { copies: 3, with: [CHESTER] })],
   /* Synergies */
   RIFT_SWARM: [field('Clicking a fake', H, [step('hurt', 1, 'Click a see-through outlier on purpose. The target is cleared, but it costs a Heart and pays nothing.')], { copies: 3 })],

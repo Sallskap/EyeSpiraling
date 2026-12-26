@@ -14,6 +14,7 @@ describe('Daily Runs', () => {
       for (const id of new Set(kit.boons)) expect(kit.boons.filter(other => other === id).length, id).toBeLessThanOrEqual(MODIFIER_REGISTRY.getBoon(id)!.stackLimit);
       for (const id of new Set(kit.hazards)) expect(kit.hazards.filter(other => other === id).length, id).toBeLessThanOrEqual(MODIFIER_REGISTRY.getHazard(id)!.stackLimit);
       if (kit.hazards.some(id => id.startsWith('POOL_') || id === 'EIGHT_BALL_BLIGHT')) expect(kit.hazards, day).toContain('PAUL_S_FAVORITE_GAME');
+      if ([...kit.hazards, ...kit.boons].some(id => id.startsWith('MINA_'))) expect(kit.hazards, day).toContain('MINA_S_FAVORITE_GAME');
       if (kit.hazards.some(id => id.startsWith('CHESTER_') || id === 'OPPONENT_WHITE_BLIGHT')) expect(kit.hazards, day).toContain('CHESTER_S_FAVORITE_GAME');
       const shop = new DraftManager(day, new SoulWallet(0)); shop.restoreInventory(kit); shop.restoreInventory(kit); expect([shop.permanent().boons.length, shop.permanent().blights.length]).toEqual([10, 11]);
     }

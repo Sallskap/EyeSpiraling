@@ -52,7 +52,7 @@ export function through(g: Game, o: { x: number; y: number; vx: number; vy: numb
 
 /* ------------------------------------------------------- Two floors */
 /** Everything that belongs to one floor. The floor you are not on waits, frozen. */
-const PER_FLOOR = ['shape', 'parts', 'mounts', 'foes', 'bullets', 'shots', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'pieces', 'targets', 'pickups', 'later', 'links'] as const;
+const PER_FLOOR = ['shape', 'parts', 'mounts', 'foes', 'bullets', 'shots', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'pieces', 'targets', 'pickups', 'later', 'links', 'bubbles'] as const;
 export type Loft = Pick<Game, typeof PER_FLOOR[number]> & { board: PinballBoard; /** Seconds the ground floor has stood empty. */ idle: number };
 /** Change floors. `floor` is 0 on the ground and 1 upstairs. */
 export function swapFloors(g: Game): void {
@@ -72,7 +72,7 @@ export function onOtherFloor(g: Game, run: () => void): void { swapFloors(g); ru
 export function addLoft(g: Game, shape: Shape, fill: () => void): void {
   const board = new PinballBoard();
   board.floors[1].splice(0);
-  g.loft = { shape, board, idle: 0, parts: [], mounts: new Set(), foes: [], bullets: [], shots: [], zones: [], walls: [], tethers: [], hexes: [], turrets: [], minions: [], pieces: [], targets: [], pickups: [], later: [], links: undefined };
+  g.loft = { shape, board, idle: 0, parts: [], mounts: new Set(), foes: [], bullets: [], shots: [], zones: [], walls: [], tethers: [], hexes: [], turrets: [], minions: [], pieces: [], targets: [], pickups: [], later: [], links: undefined, bubbles: undefined };
   onOtherFloor(g, fill);
 }
 /** The room is one floor again, and you are on the ground. What was dropped upstairs comes with you. */
