@@ -21,7 +21,7 @@ describe('Altars', () => {
     for (const world of [1, 2] as const) { const met = new Set<string>(); for (let v = 1; v < 400; v++) { if (v % 7 === 0) continue; const g = start({ world }); if (v > 60) break; visit(g, 'event', { variant: v }); met.add(g.dialog!.who); } expect(ALTAR_NAMES.filter(n => met.has(n)).length).toBe(world === 1 ? 6 : 7); }
   });
   it('walks away clean from every altar, and only once', () => { for (const name of ALTAR_NAMES) { const g = at(name); choose(g, 'Walk away'); expect(g.here.used).toBe(true); expect(g.dialog).toBeUndefined(); expect(g.npcs[0].open(g).options).toHaveLength(0); } });
-  it('Cradle: a Heart evens out your weapons, Souls bring Charms and a Hex, a consumable splits', () => {
+  it('Cradle: a Heart evens out your weapons, Souls bring Charms and a Hex, an Invocation splits', () => {
     let g = start(); g.main.tier = 4; const hearts = maxHearts(g); at('The Motherless Cradle', g); choose(g, 'Feed'); expect([Math.max(...g.sides.map(s => s!.tier)), maxHearts(g), g.bundles[4].length]).toEqual([4, hearts - 1, 1]);
     g = start(); g.souls = 30; at('The Motherless Cradle', g); choose(g, 'Pay the nurse'); visit(g, 'objective'); expect([g.souls, supply(g)]).toEqual([5, 8]); visit(g, 'objective', {}); expect(supply(g)).toBe(5);
     g = start(); g.tab = []; stash(g, 'flask'); at('The Motherless Cradle', g); choose(g, 'Leave'); { const c = g.tab.filter(t => consumable(t.key)); expect(c.reduce((n, t) => n + t.n, 0)).toBe(2); expect(c.every(t => consumable(t.key)!.tier === 0)).toBe(true); }

@@ -105,12 +105,12 @@ describe('Rooms', () => {
 });
 
 describe('Items', () => {
-  it('has 12 actives, 26 passives and 40 consumables, each with its own key', () => {
+  it('has 12 actives, 26 passives and 40 Invocations, each with its own key', () => {
     expect([ACTIVES.length, PASSIVES.length, CONSUMABLES.length]).toEqual([12, 26, 40]);
     expect(new Set([...ACTIVES, ...PASSIVES, ...CONSUMABLES].map(i => i.key)).size).toBe(78);
   });
 
-  it('uses every active and consumable in a live fight', () => {
+  it('uses every active and Invocation in a live fight', () => {
     for (const d of ACTIVES) { const g = start({ seed: d.key }); visit(g, 'objective'); launch(g); run(g, .5); g.cracks = 2; g.score = 5000; give(g, { kind: 'active', key: d.key }); g.history = [{ x: .7, y: .3, vx: 0, vy: 0, cracks: 0 }]; if (!live(g)) launch(g); useActive(g, 0); expect(g.actives[0]!.wait, d.name).toBeGreaterThan(0); run(g, 1.5); finite(g, d.name); }
     const idle: string[] = [];
     for (const d of CONSUMABLES) { const g = start({ seed: d.key }); visit(g, 'objective'); launch(g); run(g, .4); if (!live(g)) launch(g); g.hearts = 1; g.cracks = 1; stash(g, 'jar'); stash(g, d.key); const n = g.tab.length, had = g.tab.find(s => s.key === d.key)!.n; useConsumable(g, d.key); if (g.message.includes('would do nothing')) idle.push(d.key); else expect(g.tab.length < n || (g.tab.find(s => s.key === d.key)?.n ?? 0) <= had, d.name).toBe(true); for (let i = 0; i < 100; i++) step(g); finite(g, d.name); }
@@ -124,7 +124,7 @@ describe('Items', () => {
     expect(ball(g)).toBeDefined();
   });
 
-  it('caps the Consumable Tab at 8 kinds and 5 of each', () => {
+  it('caps the Invocation Tab at 8 kinds and 5 of each', () => {
     const g = start(); for (let i = 0; i < 9; i++) stash(g, 'jar'); expect(g.tab[0].n).toBe(5);
     for (const c of CONSUMABLES) stash(g, c.key); expect(g.tab).toHaveLength(8); take(g, 'jar'); expect(g.tab[0].n).toBe(4);
   });

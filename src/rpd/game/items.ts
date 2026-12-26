@@ -1,4 +1,4 @@
-/** Active items, passive items and consumables, with everything they do. */
+/** Chants (active items), Sigils (passive items) and Invocations (consumables), with everything they do. */
 
 import { FX } from './data';
 import { LEFT, RIGHT, TOP, ball, blast, clamp, dist, fx, hurt, live, maxHearts, nearestFoe, setBall, type Game } from './core';
@@ -81,7 +81,7 @@ export function giveActive(g: Game, key: string): boolean {
   return true;
 }
 
-/* -------------------------------------------------------- Consumables */
+/* -------------------------------------------------------- Invocations */
 export interface ConsumableDef extends Base { use: (g: Game) => string | false }
 const C = (key: string, name: string, icon: string, tier: number, text: string, use: ConsumableDef['use']): ConsumableDef => ({ key, name, icon, tier, text, use });
 const souls = (n: number) => (g: Game) => { g.souls += n; return `+${n} Souls`; };
@@ -111,7 +111,7 @@ export const CONSUMABLES: readonly ConsumableDef[] = [
   C('coolant', 'Coolant Can', '2744', 1, '-25% weapon cooldowns this room', room('coolant', 'Cooled')),
   C('lantern', 'Lantern Oil', '1F3EE', 1, 'Darkness and ink cannot touch you this room', room('lantern', 'Lit')),
   C('compass', 'Compass Needle', '1F9ED', 1, 'Marks the way to the boss', g => { const way = routeTo(g.dungeon, g.here.id, g.dungeon.boss, g.facing); g.dungeon.nodes.forEach(n => { n.marked = way.includes(n.id); if (n.marked) n.known = true; }); return `Boss in ${way.length - 1} rooms`; }),
-  C('slip', 'Duplicate Slip', '1F9FE', 1, 'Copies a Common consumable you hold', g => { const t = g.tab.find(s => consumable(s.key)?.tier === 0); return t && stash(g, t.key) ? `Copied ${consumable(t.key)!.name}` : false; }),
+  C('slip', 'Duplicate Slip', '1F9FE', 1, 'Copies a Common Invocation you hold', g => { const t = g.tab.find(s => consumable(s.key)?.tier === 0); return t && stash(g, t.key) ? `Copied ${consumable(t.key)!.name}` : false; }),
   C('damprag', 'Damp Rag', '1F9FB', 1, 'Wipes statuses off the ball', g => { g.ballStatus = noStatus(); g.heavy = 0; return 'Clean'; }),
   C('coffer', 'Soul Coffer', '1F4E6', 2, '+60 Souls', souls(60)),
   C('cloak', 'Phantom Cloak', '1F47B', 2, 'Phase through harm for 3s', g => { g.ballState.phasing = 3; return 'Phasing'; }),
@@ -131,7 +131,7 @@ export const CONSUMABLES: readonly ConsumableDef[] = [
 ];
 export const consumable = (key: string): ConsumableDef | undefined => CONSUMABLES.find(c => c.key === key);
 export const TAB_SLOTS = 8, TAB_STACK = 5;
-/** What a Consumable Tab slot holds: a consumable, a Charm to place, or spare sockets. */
+/** What an Invocation Tab slot holds: an Invocation, a Charm to place, or spare sockets. */
 export function tabInfo(key: string): Base {
   if (key === 'socket') return { key, name: 'Personal socket', icon: '1F536', tier: 0, text: 'Place it while building' };
   if (key.startsWith('part:')) { const s = partSpec(key.slice(5)); return { key, name: s.name, icon: s.icon, tier: s.span === 2 ? 1 : 0, text: s.hint }; }
@@ -164,11 +164,11 @@ export const activeTier = (a: Held) => a.tier ?? activeDef(a).tier;
 const activeRanks = (a: Held) => activeTier(a) - activeDef(a).tier;
 /** Each tier charges 8% faster and does more. */
 export const need = (g: Game, a: Held) => { const d = activeDef(a), n = d.need * .92 ** activeRanks(a); return d.charge === 'time' ? n * Math.max(.4, 1 - .07 * pas(g, 'cell')) : Math.max(1, Math.round(n)); };
-/** What a carried active item says about itself. */
+/** What a carried Chant says about itself. */
 export const activeText = (a: Held): string => { const k = activeRanks(a); return `${activeDef(a).text}${k ? `. Up ${k} tier${k > 1 ? 's' : ''}: stronger, and ${Math.round((1 - .92 ** k) * 100)}% quicker to charge` : ''}${activeTier(a) < 5 ? '. Another copy ranks it up' : ''}`; };
 /** Ready fraction, 0 to 1. */
 export const readiness = (g: Game, i: number) => { const a = g.actives[i]; return a ? 1 - Math.max(0, a.wait) / need(g, a) : 0; };
-/** What an active item still waits for: seconds, or hits of its own kind. */
+/** What a Chant still waits for: seconds, or hits of its own kind. */
 export const waiting = (g: Game, i: number) => { const a = g.actives[i], d = a && ACTIVES.find(x => x.key === a.key)!; return a && d ? { left: Math.max(0, Math.ceil(a.wait)), by: d.charge, of: need(g, a) } : undefined; };
 export function useActive(g: Game, i: number): void {
   const a = g.actives[i], d = a && ACTIVES.find(x => x.key === a.key)!;
@@ -285,6 +285,8 @@ export function rollLoot<T extends { tier: number }>(g: Game, list: readonly T[]
 }
 const weight = (t: number, want: number) => t > want + 1 ? .04 : [1, .8, .5, .3, .2, .1][Math.abs(t - want)] ?? .1;
 export type Loot = { kind: 'consumable' | 'passive' | 'active'; key: string } | { kind: 'bundle' };
+/** What players call each kind. */
+export const LOOT_NAME = { consumable: 'Invocation', passive: 'Sigil', active: 'Chant' } as const;
 export const lootInfo = (l: Exclude<Loot, { kind: 'bundle' }>): Base => l.kind === 'consumable' ? consumable(l.key)! : l.kind === 'passive' ? passive(l.key) : ACTIVES.find(a => a.key === l.key)!;
 export function randomLoot(g: Game, tier: number, kind?: 'consumable' | 'passive' | 'active'): Exclude<Loot, { kind: 'bundle' }> {
   const roll = g.rng.next(), k = kind ?? (roll < .4 ? 'consumable' : roll < .8 ? 'passive' : 'active');
@@ -297,7 +299,7 @@ export function give(g: Game, l: Exclude<Loot, { kind: 'bundle' }>): string {
     // A second copy ranks up the one you carry.
     const held = g.actives.find(a => a?.key === l.key);
     if (held) { const tier = activeTier(held); if (tier >= 5) return 'Yours is already Ancient'; held.tier = tier + 1; held.wait = 0; return ''; }
-    return giveActive(g, l.key) ? '' : 'All 3 active slots are full';
+    return giveActive(g, l.key) ? '' : 'All 3 Chant slots are full';
   }
   if (g.tab.some(s => s.key === l.key && s.n >= TAB_STACK)) return `You already hold ${TAB_STACK} of those`;
   // No free slot: it waits, and you are asked what to throw away.

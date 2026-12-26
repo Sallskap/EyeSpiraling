@@ -96,16 +96,16 @@ export function labItems(add: Add, v: LabView): void {
   }
   if (lab.tab === 'Items') {
     const shelves = [ACTIVES, PASSIVES, CONSUMABLES] as const;
-    ['Active items', 'Passive items', 'Consumables'].forEach((t, i) => add(3 + i * 99, 20, 98, 13, t, { size: 6, on: lab.shelf === i, kind: 'button', onPress: act(() => { lab.shelf = i as 0 | 1 | 2; }) }));
+    ['Chants', 'Sigils', 'Invocations'].forEach((t, i) => add(3 + i * 99, 20, 98, 13, t, { size: 6, on: lab.shelf === i, kind: 'button', onPress: act(() => { lab.shelf = i as 0 | 1 | 2; }) }));
     add(300, 20, 97, 13, '+50 Souls', { size: 6, kind: 'button', onPress: act(() => { if (game) game.souls += 50; }) });
     shelves[lab.shelf].forEach((d, i) => {
       const held = !game ? '' : lab.shelf === 0 ? game.actives.some(a => a?.key === d.key) ? ' (held)' : '' : lab.shelf === 1 ? pas(game, d.key) ? ` x${pas(game, d.key)} ${TIERS[passiveTier(game, d.key)]}` : '' : (n => n ? ` x${n}` : '')(game.tab.find(s => s.key === d.key)?.n ?? 0);
       add(3 + (i % 3) * 131.5, 36 + Math.floor(i / 3) * 14.2, 130, 13.4, `${d.name}${held}`, { size: 5.5, icon: d.icon, chip: true, align: 'left', on: !!held, kind: 'button', label: d.name, hint: `${TIERS[d.tier]}. ${d.text}${'up' in d && d.up ? `. Levelled up: ${d.up}` : ''}`, onPress: act(() => {
         if (!game) { lab.note = 'Start a run first, then open the Lab to take items'; return; }
-        lab.note = lab.shelf === 2 ? stash(game, d.key) ? `${d.name} added` : 'The Consumable Tab is full' : give(game, { kind: lab.shelf ? 'passive' : 'active', key: d.key }) || `${d.name} added`;
+        lab.note = lab.shelf === 2 ? stash(game, d.key) ? `${d.name} added` : 'The Invocation Tab is full' : give(game, { kind: lab.shelf ? 'passive' : 'active', key: d.key }) || `${d.name} added`;
       }) });
     });
-    foot ||= 'Click to take one. Actives fire on 1, 2 and 3. Consumables live in your Bag.';
+    foot ||= 'Click to take one. Chants fire on 1, 2 and 3. Invocations live in your Bag.';
   }
   if (lab.tab === 'Rooms') {
     const go = (setup: (n: NonNullable<typeof game>['here']) => void) => act(() => { if (!game) { lab.note = 'Start a run first, then open the Lab to visit rooms'; return; } const n = game.dungeon.nodes.find(x => x.id !== game.dungeon.boss && x.id !== game.dungeon.start && x.id !== game.here.id && x.kind !== 'hidden')!; Object.assign(n, { saved: undefined, cleared: false, used: false, seen: false, hidden: undefined, mini: false, rift: undefined }); setup(n); enterNode(game, n.id); v.close(); });

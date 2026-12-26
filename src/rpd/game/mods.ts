@@ -141,7 +141,7 @@ export const TAGS: readonly TagDef[] = ([
   C('loose', 'Untethered', 5, 'Heavy hits tug the ball', 'balloon string hinge drift / slips wanders forgets / unmoored loose gone', 'anchor'),
   C('core', 'Heavy Core', 1, '-10% top speed until you clear a room without your main weapon', 'core stone stomach iron / settles sulks weighs / dense stuffed solemn'),
   C('blinded', 'Blinded Sight', 1, 'Hides enemy HP bars', 'blindfold fog curtain eyelid / hides dims covers / unseen milky shut'),
-  C('booth', 'Toll Booth', 1, 'Active Items cost Souls', 'booth gate ticket coin / charges halts bills / paid striped narrow'),
+  C('booth', 'Toll Booth', 1, 'Chants cost Souls', 'booth gate ticket coin / charges halts bills / paid striped narrow'),
   C('undertow', 'Magnetized Drain', 2, 'Extra pull near the drain with 2+ Curses', 'undertow pit gullet sewer / swallows tugs waits / downward hungry deep'),
   C('stripped', 'Stripped Sigil', 0, 'Removes a damage type', 'eraser scar blank peel / erases peels forgets / bare scraped missing'),
   C('blank', 'Blanking Residue', 2, 'Charms strip your next strike of its type', 'residue chalk soap ghost / wipes fades rinses / blank powdery absent'),

@@ -95,7 +95,7 @@ export interface Game {
   actives: ({ key: string; wait: number; /** Its rank, once it has gone up. */ tier?: number } | null)[]; passives: Record<string, number>; tab: { key: string; n: number }[]; buff: Record<string, number>; next: Record<string, number>;
   guard: number; banked: number; orb?: Point; history: { x: number; y: number; vx: number; vy: number; cracks: number }[]; sampleAt: number;
   flips: number; hot: number; pings: number; ratchet: number; cored: number; lacquered: boolean; beatUsed: boolean; saving: boolean;
-  supply: Record<string, number>; /** Consumables won with a full bag, waiting to be asked about. */ surplus?: string[]; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
+  supply: Record<string, number>; /** Invocations won with a full bag, waiting to be asked about. */ surplus?: string[]; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
   chess?: { piece: ChessPiece; moves: Point[]; path: Point[] };
   cue?: { angle: number; power: number; from?: Point };
   ballState: Record<string, number>; healedRoom: boolean;

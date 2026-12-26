@@ -9,7 +9,7 @@ export interface SkillDef { key: string; name: string; icon: string; who?: Chara
 const K = (key: string, name: string, icon: string, max: number, cost: number, text: string, who?: CharacterId): SkillDef => ({ key, name, icon, max, cost, text, who });
 export const SKILLS: readonly SkillDef[] = [
   K('rack', 'Wider Rack', '1F536', 3, 4, '+1 personal socket per room'), K('hand', 'Bigger Hand', '1F9E9', 2, 5, '+1 random Charm to build with in every room'),
-  K('purse', 'Deep Pockets', '1F4B0', 3, 3, 'Start each run with 15 more Souls'), K('pouch', 'Packed Lunch', '1F392', 2, 4, 'Start each run with 1 more consumable'),
+  K('purse', 'Deep Pockets', '1F4B0', 3, 3, 'Start each run with 15 more Souls'), K('pouch', 'Packed Lunch', '1F392', 2, 4, 'Start each run with 1 more Invocation'),
   K('regular', 'Regular Customer', '1F39F', 2, 6, '-5% prices'), K('scavenger', 'Scavenger', '1F9F2', 3, 5, 'Enemies drop loot 20% more often'),
   K('charge', 'Second Opinion', '1F579', 1, 8, '+1 socket move for DM', 'randall'), K('hands', 'Steady Hands', '1F91A', 2, 5, '+1 Hex move for DM', 'randall'), K('tools', 'Own Tools', '1F527', 1, 6, 'Start with a Pocket Wrench', 'randall'),
   K('charge', 'Extra Clock Time', '23F1', 1, 8, '+1 piece for Check it Mate', 'chester'), K('royal', 'Royal Blood', '1F451', 2, 6, '+50% Queens and Kings', 'chester'), K('gambit', 'Opening Gambit', '265F', 2, 5, 'Pieces hit 15% harder', 'chester'),

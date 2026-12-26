@@ -2,7 +2,7 @@
 import { SIDE_WEAPONS, BALLS, BALL_DAMAGE, TIERS } from '../game/data';
 import { KIND, WAYS, nodeOf, type Node } from '../game/dungeon';
 import { slotDef, weaponSummary, type Game, type Reward } from '../game/engine';
-import { ACTIVES, PASSIVES, consumable, lootInfo, pas, passiveCounts, passiveTier, tabInfo, take, ranks, toNext, up, useConsumable } from '../game/items';
+import { ACTIVES, PASSIVES, consumable, LOOT_NAME, lootInfo, pas, passiveCounts, passiveTier, tabInfo, take, ranks, toNext, up, useConsumable } from '../game/items';
 import { RUN_MODS, mod, activeMods, tagDef, type Bundle, type Path } from '../game/mods';
 import { STATUSES } from '../game/status';
 import { TRIAL_TEXT, riftLeft } from '../game/rooms';
@@ -109,7 +109,7 @@ export function dialogItems(add: Add, g: Game, act: (run: () => void) => () => v
 export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void, state: { pick?: string }, hint: string | undefined, close: () => void): void {
   const box = { x: 60, y: 22, w: 280, h: 116 }, t = performance.now() / 1000;
   add(40, 2, 320, 250, '', { kind: 'panel' });
-  add(60, 6, 280, 12, `Consumable Tab ${g.tab.length}/8`, { size: 8 });
+  add(60, 6, 280, 12, `Invocation Tab ${g.tab.length}/8`, { size: 8 });
   add(box.x, box.y, box.w, box.h, '', { kind: 'box' });
   const bounce = (v: number, span: number) => { const m = ((v % (2 * span)) + 2 * span) % (2 * span); return m < span ? m : 2 * span - m; };
   g.tab.forEach((s, i) => {
@@ -144,7 +144,7 @@ export function bagItems(add: Add, g: Game, act: (run: () => void) => () => void
   else if (canSwap(g) && g.gear.some(it => it.kind !== 'bundle')) add(310, 160, 40, 13, 'Swap', { size: 6, kind: 'button', hint: 'Change weapons or balls. Only in Calm Rooms', onPress: act(() => { g.dialog = swapDialog(g); close(); }) });
   const own = PASSIVES.filter(p => pas(g, p.key)), counts = passiveCounts(g);
   const counting = (key: string) => { const c = counts.find(o => o.key === key); return !c ? '' : c.of > 1 ? ` ${c.done} of ${c.of} ${c.text}` : ` ${c.text[0].toUpperCase()}${c.text.slice(1)}`; };
-  add(60, 175, 280, 8, own.length ? 'Passive items' : 'No passive items yet', { size: 6 });
+  add(60, 175, 280, 8, own.length ? 'Sigils' : 'No Sigils yet', { size: 6 });
   own.slice(0, 26).forEach((p, i) => { add(60 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 20, 17, '', { icon: p.icon, tint: '#a9bccb', kind: 'button', label: p.name, hint: `${p.name} x${pas(g, p.key)}, ${TIERS[passiveTier(g, p.key)]}. ${p.text}${up(g, p.key) && p.up ? `. Perk${ranks(g, p.key) > 1 ? `, grown ${ranks(g, p.key)} tiers` : ''}: ${p.up}` : ''}.${toNext(g, p.key) ? ` ${toNext(g, p.key)} more to reach ${TIERS[passiveTier(g, p.key) + 1]}.` : ''} "${flavor(p.key)}"${counting(p.key)}`, draw: (ctx, it) => { const c = counts.find(o => o.key === p.key); if (c) bar(ctx, it.x + 1, it.y + it.h - 4.4, it.w - 2, 3.4, c.done / c.of, { steps: c.of }); }, onPress: () => undefined }); add(70 + (i % 13) * 21.5, 184 + Math.floor(i / 13) * 19, 12, 7, String(pas(g, p.key)), { size: 6, color: '#0d121b', kind: 'text' }); });
   add(150, 230, 100, 17, 'Close', { kind: 'button', onPress: close });
 }
@@ -158,7 +158,7 @@ export function rewardLabel(g: Game, r: Reward): [string, string] {
     case 'side': { const held = g.sides[r.slot], name = SIDE_WEAPONS[r.id].name; return [held?.id === r.id ? `Merge another ${name}` : held ? `Swap ${SIDE_WEAPONS[held.id].name} for ${name}` : `Take ${name}`, `${SIDE_WEAPONS[r.id].type} side weapon, ${weaponSummary(SIDE_WEAPONS[r.id], Math.max(SIDE_WEAPONS[r.id].start, held?.id === r.id ? held.tier : 0))}. "${flavor(name)}"`]; }
     case 'swap': return [`Switch to the ${BALLS[r.id].name} ball`, BALLS[r.id].hint];
     case 'bundle': { const { slot, bundle } = g.offer!; return [`${bundle.name}, for your ${slot === 3 ? 'ball' : slotDef(g, slot)!.name}`, Object.entries(bundle.tags).map(([k, n]) => `${tagDef(k).name}${n > 1 ? ` x${n}` : ''}`).join(', ')]; }
-    case 'loot': { const i = lootInfo(r.loot); return [i.name, `${TIERS[i.tier]} ${r.loot.kind}. ${i.text}`]; }
+    case 'loot': { const i = lootInfo(r.loot); return [i.name, `${TIERS[i.tier]} ${LOOT_NAME[r.loot.kind]}. ${i.text}`]; }
   }
 }
 export const ITEM_ICONS = [...ACTIVES, ...PASSIVES].map(i => i.icon);

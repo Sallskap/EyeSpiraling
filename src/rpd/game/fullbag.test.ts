@@ -9,7 +9,7 @@ const full = (): Game => { const g = startGame({ character: 'randall', main: 0, 
 const extra = CONSUMABLES[10], keys = (g: Game) => g.tab.map(s => s.key);
 const tick = (g: Game) => step(g, STEP);
 
-describe('a full Consumable Tab', () => {
+describe('a full Invocation Tab', () => {
   it('asks what to throw away when you pick one up, and swaps it in', () => {
     const g = full(), out = g.tab[2].key; collect(g, { kind: 'consumable', key: extra.key }); expect(g.dialog).toBeUndefined(); tick(g);
     expect(g.dialog?.options).toHaveLength(8); pick(g, g.dialog!.options[2]);

@@ -1,4 +1,4 @@
-/** The Consumable Tab is full and you want one more thing: choose what to throw away. Leftover parts tidying themselves up never ask. */
+/** The Invocation Tab is full and you want one more thing: choose what to throw away. Leftover parts tidying themselves up never ask. */
 import type { Game } from './core';
 import { TIERS } from './data';
 import { PRICE, TAB_SLOTS, stash, tabInfo } from './items';
@@ -6,7 +6,7 @@ import type { Sale } from './npcs';
 
 /** No free slot, and none already holding this. */
 export const bagFull = (g: Game, key: string): boolean => g.tab.length >= TAB_SLOTS && !g.tab.some(s => s.key === key);
-/** The Consumable Tab key something on sale would take up. */
+/** The Invocation Tab key something on sale would take up. */
 export const tabKey = (sale?: Sale): string | undefined => sale?.kind === 'loot' && sale.loot.kind === 'consumable' ? sale.loot.key : sale?.kind === 'part' ? `part:${sale.key}` : sale?.kind === 'sockets' ? 'socket' : undefined;
 
 /** Ask. `then` runs once a slot is free; walking away runs `no`. */
