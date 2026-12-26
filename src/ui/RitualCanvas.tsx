@@ -222,6 +222,9 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
   const unlockDirectionRef = useRef(unlockDirection);
   const unlockProgressRef = useRef(unlockProgress);
   const unlockHandleRadiusRef = useRef(unlockHandleRadiusPx);
+  /** The loop below starts once, so what changes during a run has to be read through here. */
+  const liveRef = useRef({ synergyIds, bossPatternIndex, omniscientStacks });
+  liveRef.current = { synergyIds, bossPatternIndex, omniscientStacks };
   entitiesRef.current = entities;
   clickRef.current = onFieldClick;
   resizeRef.current = onFieldResize;
@@ -260,7 +263,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, bounds.width, bounds.height);
       const { color, light } = backgroundRef.current;
-      drawFieldBackdrop(context, bounds.width, bounds.height, ratio, { color, light, theme: themeRef.current, pattern: bossPatternIndex });
+      drawFieldBackdrop(context, bounds.width, bounds.height, ratio, { color, light, theme: themeRef.current, pattern: liveRef.current.bossPatternIndex });
       const active = entitiesRef.current;
       for (const { x, y, radius, left } of scorchRef.current ?? []) {
         context.save(); context.translate(x, y);
@@ -426,8 +429,8 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
           context.beginPath(); context.arc(entity.x, entity.y, size * .63, 0, Math.PI * 2); context.stroke();
           context.restore();
         }
-        if (omniscientStacks > 0) {
-          const labels = omniscientLabelValues(entity.emoji, omniscientStacks);
+        if (liveRef.current.omniscientStacks > 0) {
+          const labels = omniscientLabelValues(entity.emoji, liveRef.current.omniscientStacks);
           drawOmniscientLabelOverlay(context, labels, entity.x, entity.y, size, bounds.width, bounds.height);
         }
         if (entity.helpingRing) {
@@ -504,7 +507,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
         }
       }
       const sector = activeRegionRef.current;
-      if (sector && synergyIds.includes('SECTOR_BEACON')) {
+      if (sector && liveRef.current.synergyIds.includes('SECTOR_BEACON')) {
         const halfWidth = bounds.width / 2, halfHeight = bounds.height / 2;
         const x = sector.axis === 'horizontal' ? 0 : sector.index % 2 === 0 ? 0 : halfWidth;
         const y = sector.axis === 'vertical' ? 0 : sector.axis === 'horizontal' ? (sector.index === 0 ? 0 : halfHeight) : (sector.index < 2 ? 0 : halfHeight);
@@ -635,7 +638,7 @@ export function RitualCanvas({ theme = 'HOMECOMING', modeComposition, entities, 
     };
   }, []);
 
-  useEffect(() => { cursorLockedRef.current = cursorLocked; fingerRef.current = fingerMark; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex]);
+  useEffect(() => { cursorLockedRef.current = cursorLocked; fingerRef.current = fingerMark; laserXRef.current = laserX; laserTelegraphRef.current = laserTelegraphing; unlockDirectionRef.current = unlockDirection; unlockProgressRef.current = unlockProgress; unlockHandleRadiusRef.current = unlockHandleRadiusPx; drawRef.current(); }, [entities, synergyIds.join(','), splitField, quadrantSplit, quadrantLock, activeRegion, monochrome, background.color, background.light, theme, showCoralLines, coralLine, cornerTendrilProgress, cornerTendrilTelegraph, yarnball, prideFlag, cursorLocked, laserX, laserTelegraphing, unlockDirection, unlockProgress, unlockHandleRadiusPx, bossPatternIndex, omniscientStacks]);
 
   const clickEnd = ([x, y]: [number, number], end: 'down' | 'up', heldMs: number) => {
     const line = coralLineRef.current;
