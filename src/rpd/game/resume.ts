@@ -9,7 +9,7 @@ import { decode, snapshot, type Snapshot } from './save';
 
 const SLOT = 'rpd-run';
 /** Would coming back cost a Heart? Only a ball that is in play in a fight has anything to lose. */
-export const costsHeart = (g: Game): boolean => !g.ready && g.phase === 'fight' && g.goal?.kind !== 'pool';
+export const costsHeart = (g: Game): boolean => !g.ready && g.phase === 'fight' && !['pool', 'mines'].includes(g.goal?.kind ?? '');
 export const lastHeart = (g: Game): boolean => costsHeart(g) && g.hearts <= 1 && !(pas(g, 'heartbeat') && !g.beatUsed);
 
 /** The run exactly as it was left: same room, same ball state, nothing charged for yet. */

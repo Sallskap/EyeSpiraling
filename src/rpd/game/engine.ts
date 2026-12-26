@@ -20,6 +20,7 @@ import { dropPachinko, stepPachinko } from './pachinko';
 import { collect, dropLoot, dropInfo } from './drops';
 import { skill, startKit } from './skills';
 import { CHESS_BRAINS, updatePool } from './gamerooms';
+import { loseTry, updateMinefield } from './minefield';
 import { abilityRate, barSpeed, chargeCap, crackCost, driveBall, enemyTempo, mod, soulScale, steerShot, tag, tempo } from './mods';
 import { foePace, foeTempo, foeWall, misfires, noStatus, threatenBall, tickBall, tickFoe } from './status';
 import { ENEMY_BRAINS } from './enemies';
@@ -117,6 +118,8 @@ export function loseHeart(g: Game, why: string): void {
   g.hot = up(g, 'streak') && why === 'Ball reset' ? Math.floor(g.hot * Math.min(.9, .35 + .15 * ranks(g, 'streak'))) : 0;
   // A drain just ends the Pool table.
   if (g.phase === 'fight' && g.goal?.kind === 'pool') { reload(g); finishRoom(g); return; }
+  // The Bubble Minefield counts tries instead of Hearts.
+  if (g.phase === 'fight' && g.goal?.kind === 'mines') { reload(g); loseTry(g, why); return; }
   if (g.phase === 'fight') {
     g.hearts -= 1;
     g.cracks = 0; // Any Heart loss gives a clean ball.
@@ -171,7 +174,7 @@ export function summon(g: Game, def: FoeDef, x: number, y: number, boss = false)
 }
 
 export function clearRoom(g: Game): void {
-  Object.assign(g, { challenge: undefined, bubbles: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, links: undefined, loft: undefined, floor: 0, shift: undefined, landing: false, saving: false, rescue: false, waves: 0 });
+  Object.assign(g, { challenge: undefined, bubbles: undefined, minefield: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, links: undefined, loft: undefined, floor: 0, shift: undefined, landing: false, saving: false, rescue: false, waves: 0 });
   g.hearts = maxHearts(g);
   rollBall(g);
   refresh(g);
@@ -667,6 +670,7 @@ function advance(g: Game, dt: number): void {
   if (!g.buff.chrono) { updateFoes(g, dt); updateBullets(g, g.buff.slowmo ? dt / 2 : dt); }
   updateNpcs(g, dt);
   updatePool(g, dt);
+  updateMinefield(g, dt);
   updateWalls(g, dt);
   updateHazards(g, dt);
   updateZones(g, dt);

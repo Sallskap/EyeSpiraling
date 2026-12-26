@@ -1,3 +1,4 @@
+import { bubbleAt } from './minefield';
 import { describe, expect, it } from 'vitest';
 import { SeededRng } from '../../core/Rng';
 import { STEP, ball, choosePath, chooseReward, enterRoom, live, pressLaunch, setBall, skipReward, startGame, step, travel, type Config, type Game } from './engine';
@@ -82,14 +83,14 @@ describe('Rooms', () => {
       const g = start({ seed: `o${i}` }); visit(g, (['objective', 'gauntlet', 'trial', 'trap', 'game'] as const)[i % 5], { variant: i });
       const kind = g.goal!.kind; launch(g);
       for (let t = 0; t < 40 && g.phase === 'fight'; t++) {
-        if (kind === 'pool') { for (const b of g.billiards) Object.assign(b, { x: .2, y: .14, vx: 0, vy: 0 }); } else g.foes = g.foes.filter(() => false);
+        if (kind === 'pool') { for (const b of g.billiards) Object.assign(b, { x: .2, y: .14, vx: 0, vy: 0 }); } else if (kind === 'mines') { for (const [n, c] of g.minefield!.cells.entries()) if (!c.gone && !c.open && !c.mine && live(g)) { setBall(g, { ...bubbleAt(n), vx: 0, vy: 0 }); break; } } else g.foes = g.foes.filter(() => false);
         if (kind === 'score') g.score += 1000; if (g.targets[0] && live(g)) setBall(g, { ...g.targets[0] }); if (kind === 'survive') g.goal!.done += 5;
         step(g); if (!live(g)) launch(g); g.hearts = 3; g.invulnerable = 1;
       }
       if (g.phase !== 'fight') won.add(kind);
       expect(g.phase, `${kind} ${i}`).not.toBe('fight');
     }
-    expect([...won].sort()).toEqual(['kill', 'king', 'pool', 'score', 'survive', 'targets']);
+    expect([...won].sort()).toEqual(['kill', 'king', 'mines', 'pool', 'score', 'survive', 'targets']);
   });
 
   it('pays a choice after a fight, then opens the doors, and paths after a boss', () => {

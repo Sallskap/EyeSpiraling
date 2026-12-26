@@ -22,6 +22,7 @@ import { phasing } from './balls';
 import { randomAir } from './moves';
 import { addLoft, crowd, foldAway, linkWalls, onOtherFloor, swapFloors } from './fold';
 import { rackPool, setupChess } from './gamerooms';
+import { isSwept, minePay, setupMinefield } from './minefield';
 
 export const isBoss = (g: Game) => g.here.kind === 'boss';
 /** Holes sit in the middle of the left and right walls and at the top. */
@@ -32,7 +33,7 @@ const wallIn = (g: Game, dir: Dir) => g.here.walls[wayOf(g.facing, dir)];
 /** The drawn hole plus the ball's own radius, so touching any part of it counts. */
 const DOOR_HALF = .082;
 
-export type GoalKind = 'kill' | 'score' | 'targets' | 'survive' | 'king' | 'pool' | 'switches' | 'relic' | 'link' | 'purge' | 'gates' | 'outrun';
+export type GoalKind = 'kill' | 'score' | 'targets' | 'survive' | 'king' | 'pool' | 'switches' | 'relic' | 'link' | 'purge' | 'gates' | 'outrun' | 'mines';
 export interface Goal { kind: GoalKind; need: number; done: number; text: string; /** Waves in all, when there is more than one. */ waves?: number; /** Circuit nodes lit this flight. */ lit?: number[]; /** The Overload meter: how hot, how hot it was, how full, and how often it has paid. */ heat?: number; heatAt?: number; full?: number; paid?: number; /** World 5 asks two things at once. Either may be done first. */ also?: Goal; met?: boolean }
 export type TrialRule = 'timer' | 'clean' | 'bare';
 export const TRIAL_TEXT: Record<TrialRule, string> = { timer: 'Clear it before the clock runs out', clean: 'Clear it without a crack', bare: 'Weapons are off: ball only' };
@@ -119,7 +120,7 @@ function waysUp(g: Game): void {
 }
 
 /* ------------------------------------------------------------ Levels */
-const plan = (g: Game): Plan => ({ hidden: mod(g, 'hollow') - mod(g, 'reinforced'), hits: 2 - mod(g, 'hairline') + mod(g, 'masonry'), rifts: 1.5 ** mod(g, 'patient') * (2 / 3) ** mod(g, 'fleeting'), revealed: mod(g, 'keen') > 0, bSide: mod(g, 'ab') > 0, world: g.world });
+const plan = (g: Game): Plan => ({ hidden: mod(g, 'hollow') - mod(g, 'reinforced'), hits: 2 - mod(g, 'hairline') + mod(g, 'masonry'), rifts: 1.5 ** mod(g, 'patient') * (2 / 3) ** mod(g, 'fleeting'), revealed: mod(g, 'keen') > 0, bSide: mod(g, 'ab') > 0, world: g.world, game: g.character === 'mina' && !g.hosted });
 export function enterCalm(g: Game, level: number, size: Size = 'Tiny', keepMap = false, made?: Dungeon): void {
   if (level !== g.level) delete g.vows.plain;
   Object.assign(g, { level, windUsed: false, beatUsed: false, here: undefined });
@@ -138,7 +139,7 @@ export function enterRoom(g: Game, room: number): void {
   enterNode(g, node.id, 'kill');
 }
 
-const FREEZE = ['time', 'foes', 'bullets', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'goal', 'waves', 'trial', 'clockLeft', 'failed', 'targets', 'sections', 'relic', 'caches', 'gates', 'wave', 'relay', 'respawn', 'billiards', 'score', 'pickups', 'links', 'loft'] as const;
+const FREEZE = ['time', 'foes', 'bullets', 'zones', 'walls', 'tethers', 'hexes', 'turrets', 'minions', 'goal', 'waves', 'trial', 'clockLeft', 'failed', 'targets', 'sections', 'relic', 'caches', 'gates', 'wave', 'relay', 'respawn', 'billiards', 'minefield', 'score', 'pickups', 'links', 'loft'] as const;
 function leave(g: Game): void {
   const node = g.here;
   if (!node) return;
@@ -243,7 +244,7 @@ function setGoal(g: Game, node: Node, force?: GoalKind): void {
   g.waves = 0;
   const crowd = decksOf(g.shape)[Math.max(0, decksOf(g.shape).length - 2)];
   if (node.kind === 'boss') { g.goal = { kind: 'kill', need: 1, done: 0, text: 'Beat the boss' }; const boss = bossesOf(g.world)[g.bossOrder[L - 1]]; const f = summon(g, boss, .75, isTall(g.shape) ? crowd.y - .02 : .26, true); if (g.vows.toast) f.hp = Math.ceil(f.hp * .85); if (g.loft) onOtherFloor(g, () => fillFloor(g, 2)); g.message = `${boss.name}: "${clues(`${g.level}${boss.name}`, `${boss.type} boss`)}"`; return; }
-  if (node.kind === 'game') { if (node.variant % 2) setupChess(g); else rackPool(g); return; }
+  if (node.kind === 'game') { /* Mina always gets their own game first. */ const n = g.character === 'mina' && !g.hosted ? 2 : node.variant % 3; if (n === 2) setupMinefield(g); else if (n) setupChess(g); else rackPool(g); return; }
   if (g.world === 5 && !force && ['objective', 'relay', 'chase'].includes(node.kind)) { doubleGoal(g, node, wave); return; }
   if (g.world === 6 && !force && (['relay', 'chase'].includes(node.kind) || node.kind === 'objective' && isTall(g.shape))) { doubleGoal(g, node, wave); return; }
   const kind = force ?? (g.world === 6 && node.kind === 'objective' ? (['kill', 'kill', 'kill', 'score', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 6)] : node.kind === 'trap' ? (g.rng.next() < .5 ? 'targets' : 'survive') : node.kind === 'gauntlet' || node.kind === 'trial' ? 'kill' : node.kind === 'drift' ? (node.variant % 2 ? 'switches' : 'kill') : node.kind === 'split' || node.kind === 'overload' ? 'kill' : g.world >= 4 && g.rng.next() < .55 ? (['switches', 'relic', 'link', 'purge'] as const)[Math.floor(g.rng.next() * 4)] : (['kill', 'kill', 'kill', 'kill', 'score', 'score', 'targets', 'targets', 'survive'] as const)[Math.floor(g.rng.next() * 9)]);
@@ -372,7 +373,7 @@ export function updateGoal(g: Game, dt: number): void {
   }
   if (goal.done >= goal.need) { meet(); return; }
   // These rooms keep sending company.
-  if (goal.kind !== 'pool' && !crowd(g) && (g.respawn -= dt) <= 0) { g.respawn = 5; spawnWave(g, (g.world >= 3 ? 2 : 1) + Math.floor(g.level / 3)); if (g.world >= 3) g.message = 'Another wave comes in'; }
+  if (goal.kind !== 'pool' && goal.kind !== 'mines' && !crowd(g) && (g.respawn -= dt) <= 0) { g.respawn = 5; spawnWave(g, (g.world >= 3 ? 2 : 1) + Math.floor(g.level / 3)); if (g.world >= 3) g.message = 'Another wave comes in'; }
 }
 
 /* -------------------------------------------------------------- Rush */
@@ -412,10 +413,10 @@ export function finishRoom(g: Game): void {
   foldAway(g);
   roomWon(g);
   const found = sweep(g), loose = Math.floor(g.pickups.reduce((n, p) => n + (p.loot ? 0 : p.value), 0) * (1 - .15 * mod(g, 'leaky')) * soulScale(g) * itemSouls(g)), cash = Math.floor(cashOut(g) * soulScale(g) * itemSouls(g));
-  const bonus = g.here.kind === 'trap' ? 8 + 2 * g.level : g.here.kind === 'gauntlet' ? 10 + 2 * g.level : g.here.kind === 'game' ? 12 : 0;
+  const bonus = g.here.kind === 'trap' ? 8 + 2 * g.level : g.here.kind === 'gauntlet' ? 10 + 2 * g.level : g.here.kind === 'game' ? 12 + minePay(g) : 0, swept = isSwept(g);
   g.souls += loose + cash + bonus;
   g.note = [...(cash + bonus ? [`Paid ${cash + bonus} Souls`] : []), ...found.slice(0, 2)].join('. ');
-  Object.assign(g, { gates: undefined, wave: undefined, relay: undefined, relic: undefined, caches: undefined, foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, bubbles: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, challenge: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
+  Object.assign(g, { gates: undefined, wave: undefined, relay: undefined, relic: undefined, caches: undefined, foes: [], bullets: [], hexes: [], zones: [], walls: [], tethers: [], later: [], chess: undefined, bubbles: undefined, minefield: undefined, pieces: [], turrets: [], minions: [], carry: undefined, cue: undefined, disc: undefined, echoes: [], pickups: [], targets: [], billiards: [], goal: undefined, onWin: undefined, challenge: undefined, clockLeft: 0, rush: 0, caught: undefined, build: {}, open: [...DIRS] });
   g.reroll = undefined;
   if (won) { g.phase = 'calm'; won(g); return; }
   if (mod(g, 'clean') && !g.cracked) g.bonusHeart = 1;
@@ -434,7 +435,7 @@ export function finishRoom(g: Game): void {
     if (g.level >= LEVELS) { g.phase = 'won'; return; }
   }
   // Game Rooms pay in Souls and one item.
-  if (g.here.kind === 'game') { const l = randomLoot(g, 2); if (!give(g, l)) g.note += `. Won ${lootInfo(l).name}`; g.message = g.note; g.phase = 'doors'; return; }
+  if (g.here.kind === 'game') { const l = randomLoot(g, swept ? 3 : 2); if (swept) g.note = `Swept clean! ${g.note}`; if (!give(g, l)) g.note += `. Won ${lootInfo(l).name}`; g.message = g.note; g.phase = 'doors'; return; }
   g.picks = g.buff.token ? 2 : 1;
   rollRewards(g);
   g.reroll = rollRewards;

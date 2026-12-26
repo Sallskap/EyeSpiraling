@@ -1,4 +1,4 @@
-/** The two Game Rooms: Pool, and Checkmate Breaker. */
+/** Two of the three Game Rooms: Pool, and Checkmate Breaker. Mina's is in minefield.ts. */
 import { FLOOR, FX, LEFT, RIGHT, TOP, type FoeDef } from './data';
 import { ball, clamp, dist, fx, live, setBall, type Game, type Point } from './core';
 import { summon } from './engine';

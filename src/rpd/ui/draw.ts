@@ -13,6 +13,7 @@ import { dropInfo } from '../game/drops';
 import { LANE_Y } from '../game/pachinko';
 import { LEFT, RIGHT } from '../game/data';
 import { fieldCell, near } from '../game/mina';
+import { BUBBLE_R, bubbleAt, bubbleUnder } from '../game/minefield';
 import { CORNERS, confine, entry, inside, isTall, rebound } from '../game/shape';
 import { flowMarks } from '../game/gravity';
 import { POCKETS } from '../game/gamerooms';
@@ -211,6 +212,15 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   if (g.goal?.kind === 'pool') for (const p of POCKETS) { disc(p.x, p.y, .04, '#05060a'); circle(p.x, p.y, .04, '#c49a62', 2); }
   const PAINT = ['#f5e8ca', '#f4d35e', '#2f6fd6', '#d64545', '#7b4fc4', '#e8862e', '#2f9e62'];
   for (const o of g.billiards) { disc(o.x, o.y, .024, PAINT[o.n % 7]); disc(o.x, o.y, .013, '#ffffff'); text(String(o.n), o.x, o.y + .002, '#111111', 5.5); }
+  if (g.minefield) {
+    const field = g.minefield, over = bubbleUnder(g, g.pointer);
+    field.cells.forEach((c, i) => {
+      if (c.gone) return;
+      const { x, y } = bubbleAt(i), n = c.open ? near(field, i) : 0;
+      if (!c.open) { disc(x, y, BUBBLE_R, c.ribbon ? '#8fd3f0' : '#f07ab5'); disc(x - .013, y - .014, .011, '#ffe3f1'); circle(x, y, BUBBLE_R, i === over ? '#ffffff' : '#ffc2de', i === over ? 2 : 1); if (c.ribbon) icon(FX.ribbon, x, y, .055); }
+      else if (n) text(String(n), x, y + .015, ['', '#9fd0ff', '#8fe8b4', '#ff9ecb', '#d9b3ff'][n] ?? '#ffd37a', 11);
+    });
+  }
   if (scrolls(g)) course(g);
   if (g.relic) {
     const r = g.relic, glow = .05 + Math.sin(g.time * 3) * .005;
@@ -325,7 +335,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, images: Map<st
   const trick = live(g) ? ballGauge(g) : undefined;
   if (trick && trick.fill > 0) ring(ctx, at.x * S, at.y * S, (r + .013) * S, trick.fill, trick.drain ? DRAINING : trick.fill >= 1 ? READY : FILLING, 1.2);
   STATUSES.filter(s => g.ballStatus[s.key] > 0).slice(0, 5).forEach((s, i, all) => { const x = at.x + (i - (all.length - 1) / 2) * .05, y = at.y - r - .042; disc(x, y, .02, '#d8dfe8'); icon(s.icon, x, y, .034); ring(ctx, x * S, y * S, .023 * S, share(g, `status${s.key}`, g.ballStatus[s.key]), '#ff9d8a', 1); });
-  if (g.character === 'mina' && !g.pachinko && live(g)) {
+  if (g.character === 'mina' && !g.pachinko && !g.minefield && live(g)) {
     const hover = fieldCell(g.pointer), field = g.bubbles, spot = (i: number) => cellCenter(i % COLS, Math.floor(i / COLS));
     field?.cells.forEach((c, i) => {
       if (c.gone) return;

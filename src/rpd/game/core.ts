@@ -15,6 +15,7 @@ import type { Pachinko } from './pachinko';
 import type { Skills } from './skills';
 import { damageScale, heartCap, shatterCap, tagHit, tuneShot, typesOf, type Bundle, type Path, type Stacks } from './mods';
 import type { BubbleField } from './mina';
+import type { Minefield } from './minefield';
 import { FX, type CharacterId, type FoeDef, type World } from './data';
 import type { Shape } from './shape';
 import type { Section } from './gravity';
@@ -100,7 +101,7 @@ export interface Game {
   supply: Record<string, number>; /** Invocations won with a full bag, waiting to be asked about. */ surplus?: string[]; free: boolean; rescue: boolean; /** Leaves the room once the current step is done. */ escape?: (g: Game) => void;
   chess?: { piece: ChessPiece; moves: Point[]; path: Point[] };
   cue?: { angle: number; power: number; from?: Point };
-  /** Mina's field, once the first bubble is popped. */ bubbles?: BubbleField;
+  /** Mina's field, once the first bubble is popped. */ bubbles?: BubbleField; /** Mina's Game Room, and whether this run has had it yet. */ minefield?: Minefield; hosted?: boolean;
   ballState: Record<string, number>; healedRoom: boolean;
   /** World 6: missing walls that open onto each other, the floor you are not on, which floor you are on (1 is upstairs), a move between them, and whether you are choosing where to land. */
   links?: Loop[]; loft?: Loft; floor: number; shift?: Shift; landing: boolean;
