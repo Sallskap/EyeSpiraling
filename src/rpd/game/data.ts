@@ -47,7 +47,7 @@ export const ALSO: Record<string, RpdType> = { 'Cinder Kiln': 'Blight', 'Chalk P
   'Ratchet Cog': 'Arc', 'Vault Tumbler': 'Kinetic', 'Chime Acolyte': 'Frost', 'Kaleido-Moth': 'Blight', 'Stained Sentinel': 'Kinetic', 'Lens Seeker': 'Mind', 'CRT Gremlin': 'Mind', 'Heat-Sink Brute': 'Kinetic', 'Packet Drone': 'Arc', 'Orbit Bumper': 'Mind', 'Satellite Pod': 'Arc', 'Token Mimic': 'Mind',
   'The Grand Escapement': 'Arc', 'Master Vault-Keeper': 'Mind', 'Chrono-Spider': 'Blight', 'The Brass Carillon': 'Kinetic', 'Prism Sovereign': 'Frost', 'The Kaleido-Queen': 'Blight', 'Shattered Rose Window': 'Kinetic', 'Mirage Weaver': 'Void',
   'The Mainframe Leviathan': 'Kinetic', 'Bus-Wire Hydra': 'Void', 'Dead-Pixel Warden': 'Arc', 'Capacitor Overlord': 'Kinetic', 'Eclipse Pinball': 'Kinetic', 'Constellation Mothership': 'Arc', 'Singularity Core': 'Mind', 'High-Score Seraph': 'Mind' };
-export type World = 1 | 2 | 3 | 4 | 5;
+export type World = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface FoeDef { name: string; icon: string; type: RpdType; also?: RpdType; third?: RpdType; hp: number; moves: readonly Move[]; anchored?: boolean; flies?: boolean }
 
@@ -238,6 +238,30 @@ export const BALLS: readonly BallDef[] = [
   ballDef('Volatile', '1F4A3', 'Blight', 'Blasts everything near it every 7 bounces. A bigger bang, sooner, every tier.'),
 ];
 
+/** World 6: the folded halls. They know about the second floor, and about the walls that are not there. */
+export const W6_ENEMIES: readonly FoeDef[] = [
+  foe('Doormouse', '1F42D', 'Kinetic', 26, ['dash', 'phase', 'shoot', 'field'], { also: 'Mind' }),
+  foe('Stair Stalker', '1F9CD', 'Void', 34, ['flight', 'shoot', 'tether', 'ring'], { also: 'Mind' }),
+  foe('Attic Bat', '1F987', 'Void', 22, ['flight', 'shoot', 'dash', 'phase'], { also: 'Arc', ...fly }),
+  foe('Hinge Imp', '1F479', 'Arc', 30, ['phase', 'shoot', 'armor', 'zap'], { also: 'Kinetic' }),
+  foe('Trapdoor Spider', '1F577', 'Blight', 32, ['sling', 'tether', 'swarm', 'field'], { also: 'Void' }),
+  foe('Keyhole Peeper', '1F511', 'Mind', 28, ['zap', 'phase', 'decoy', 'shoot'], { also: 'Arc' }),
+  foe('Dust Bunny', '1F407', 'Blight', 20, ['swarm', 'phase', 'field', 'dash'], { also: 'Frost' }),
+  foe('Banister Snake', '1F40D', 'Blight', 30, ['dash', 'tether', 'field', 'shoot'], { also: 'Kinetic' }),
+  foe('Wobbly Stool', '1FA91', 'Kinetic', 36, ['armor', 'ring', 'sling', 'shoot'], { also: 'Frost', ...pin }),
+  foe('Echo Butler', '1F6CE', 'Mind', 32, ['heal', 'spawn', 'decoy', 'shoot'], { also: 'Frost' }),
+  foe('Moving Sofa', '1F6CB', 'Kinetic', 44, ['dash', 'ring', 'armor', 'phase'], { also: 'Blight' }),
+  foe('Cold Landing', '1F56F', 'Frost', 30, ['field', 'shoot', 'gravity', 'flight'], { also: 'Void', ...fly }),
+];
+export const W6_BOSSES: readonly FoeDef[] = [
+  foe('The Landlord', '1F9D0', 'Mind', 420, ['flight', 'swarm', 'phase', 'shoot', 'armor', 'ring', 'field'], { also: 'Kinetic', third: 'Void' }),
+  foe('Hall of Doors', '1F6AA', 'Arc', 460, ['zap', 'phase', 'shoot', 'spawn', 'armor', 'field', 'ring'], { also: 'Mind', third: 'Kinetic' }),
+  foe('Penrose Cat', '1F408', 'Mind', 400, ['dash', 'phase', 'gravity', 'decoy', 'shoot', 'sling', 'ring'], { also: 'Void', third: 'Frost' }),
+  foe('Stairwell Dragon', '1F409', 'Blight', 470, ['flight', 'dash', 'field', 'shoot', 'ring', 'swarm', 'tether'], { also: 'Kinetic', third: 'Arc' }),
+  foe('The Attic', '1F3DA', 'Void', 480, ['suction', 'swarm', 'sling', 'field', 'shoot', 'armor', 'gravity'], { also: 'Blight', third: 'Frost' }),
+  foe('Mobius Worm', '1FAB1', 'Frost', 430, ['phase', 'dash', 'shoot', 'tether', 'field', 'ring', 'conduct'], { also: 'Blight', third: 'Void' }),
+];
+
 export const FX = { coin: '1FA99', sprung: '1F47E', gear: '2699', pin: '1F5DD', bolt: '1F529', sound: '1F50A', shard: '1F4A0', prism: '1F48E', pixel: '1F7E9', dead: '2B1B', packet: '1F4E6', plug: '1F50C', heat: '2668', star: '2B50', orbit: '1FA90', comet: '2604', moth: '1F98B', digit: '1F522', wing: '1FABD', data: '1F4BE', double: '1F4A2', hover: '1F4AB', web: '1F578', mend: '2728', plate: '1F9F1', slash: '2694', tooth: '1F9B7', snail: '1F40C', pod: '1F344', sac: '1FAE7', cloud: '2623', shimmer: '1F3AD', ember: '2604', cinder: '1FAA8', ice: '1F9CA', alarm: '23F0', squid: '1F991', gleam: '1F4A0', pane: '1FA9F', vine: '1F33F', egg: '1F95A', bell: '1F514', shieldPlate: '1F6E1', hole: '1F573', mirror: '1FA9E', white: '26AA', rook: '265C', tile: '25AB', dial: '1F550', clock: '1F570', down: '1F53B', toxic: '2623', crown: '1F451', ring: '1F4A5', field: '1F32B', zap: '26A1', warn: '26A0', glob: '1F7E2', reticle: '1F3AF', suction: '1F300', arrow: '27A1', wall: '1F9F1', mite: '1F41C', heal: '1F49A', trail: '1F4A8', flash: '2728', link: '1F517', heart: '2764', frost: '2744', fire: '1F525', ink: '26AB', spore: '1F344', tack: '1F4CC', ball: '1F7E0', band: '1FA79', ghost: '1F47B', shield: '1FAE7', bead: '1F538', knight: '265E' } as const;
 export const PIECE_ICONS = { pawn: '2659', rook: '265C', knight: '265E', bishop: '265D', queen: '265B', king: '265A' } as const;
 
@@ -247,5 +271,5 @@ export const SIDE_DAMAGE = [5, 8, 11, 16, 22, 30] as const;
 export const ABILITY_DAMAGE = [14, 20, 28, 39, 54, 75] as const;
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Legendary', 'Ancient'] as const;
 export const TYPE_COLORS: Record<RpdType, string> = { Kinetic: '#e8b04a', Void: '#8a6bd1', Arc: '#4fd0f0', Frost: '#a9d8f5', Blight: '#8bc34a', Mind: '#ee7fc0' };
-export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES, ...W4_ENEMIES, ...W4_BOSSES, ...W5_ENEMIES, ...W5_BOSSES].map(f => f.icon)
+export const ALL_ICONS: readonly string[] = [...new Set([...ENEMIES, ...BOSSES, ...W2_ENEMIES, ...W2_BOSSES, ...W3_ENEMIES, ...W3_BOSSES, ...W4_ENEMIES, ...W4_BOSSES, ...W5_ENEMIES, ...W5_BOSSES, ...W6_ENEMIES, ...W6_BOSSES].map(f => f.icon)
   .concat(BALLS.map(b => b.icon), Object.values(FX), Object.values(PIECE_ICONS), SIDE_WEAPONS.map(s => s.icon), Object.values(CHARACTERS).flatMap(c => c.mains.map(m => m.icon))))];

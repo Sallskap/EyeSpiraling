@@ -15,6 +15,8 @@ import { skillItems, quitItems, settingItems } from './menus';
 import { SKILLS, loadProfile, payThreshold, saveProfile, type Profile } from '../game/skills';
 import { abilityDown, abilityMove, abilityUp } from '../game/abilities';
 import { ballHud } from '../game/balls';
+import { ball } from '../game/core';
+import { land } from '../game/fold';
 import { drawBoard, W, H, S } from './draw';
 import { camera, canScroll, follow, pointAt, scroll, scrolls } from './camera';
 import { BOARD, VW, VH, paint, wrap, type Item } from './screens';
@@ -134,7 +136,12 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     const key = (event: KeyboardEvent) => {
       const g = game.current, k = event.key.toLowerCase(), down = event.type === 'keydown';
       if (g && down && !event.repeat && (k === 'm' || k === 'b' || k === 'i' || k === 'escape') && !g.dialog) { event.preventDefault(); setPanel(open => k === 'escape' || open ? undefined : k === 'm' ? 'map' : k === 'i' ? 'info' : 'bag'); return; }
-      if (g && down && !labOpen.current && !g.dialog && ['1', '2', '3'].includes(k)) { useActive(g, Number(k) - 1); return; }
+      if (g && down && !labOpen.current && !g.dialog && !g.landing && ['1', '2', '3'].includes(k)) { useActive(g, Number(k) - 1); return; }
+      if (g?.landing && down && !labOpen.current) {
+        const move = ({ a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0], w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1] } as Record<string, [number, number]>)[k];
+        if (move) { event.preventDefault(); const b = ball(g); g.pointer = { x: b.x + move[0] * .05, y: b.y + move[1] * .05 }; return; }
+        if (k !== ' ') return;
+      }
       if (!g || labOpen.current || g.dialog || !['a', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 's', ' ', 'e', 'q', 'f'].includes(k)) return;
       event.preventDefault(); event.stopPropagation();
       const side = k === 'a' || k === 'arrowleft' ? 'left' : k === 'd' || k === 'arrowright' ? 'right' : null;
@@ -179,7 +186,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
     };
     const bosses = bossesOf(setup.world);
     const cycle = (v: number, d: number, n: number) => (v + d + n) % n;
-    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 5)) as World, boss: 0 }));
+    stepper(4, 'World', String(setup.world), d => change({ world: (1 + cycle(setup.world - 1, d, 6)) as World, boss: 0 }));
     stepper(103, 'Level', String(setup.level), d => change({ level: 1 + cycle(setup.level - 1, d, LEVELS) }));
     stepper(202, 'Tier', setup.tier < 0 ? 'Earned' : TIERS[setup.tier], d => change({ tier: cycle(setup.tier + 1, d, TIERS.length + 1) - 1 }));
     stepper(301, 'Boss', bosses[setup.boss].name, d => change({ boss: cycle(setup.boss, d, bosses.length) }));
@@ -259,11 +266,14 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
         add(x, y, 14, 14, '', { icon: art[action], kind: 'button', tint: '#cfd6dd', label: words[action], hint: words[action], onPress: act(() => { if (pick) ringAct(g, action); else { removeSocket(g, sock!); g.build = {}; } }) });
       });
     };
-    if (canBuild) {
+    if (g.landing) {
+      add(2, 197, 396, 14, g.message, { size: 7, color: '#5eead4' });
+      add(101, 212, 197, 40, ['Come out here', '(Space, or click the board)'], { label: 'Come out here', onPress: act(() => land(g)) });
+    } else if (canBuild) {
       // Build mode: every Charm, every Hex, and personal sockets.
       const help = items.current[hover.current]?.hint ?? (g.message || (g.build.pick ? `${g.build.pick.spec.name}, ${socketsText(g.build.pick.spec)}: ${g.build.pick.spec.hint}${!canTurn(g.build.pick) ? '' : g.build.pick.spec.span === 2 ? ' Drag either end to another socket. Your own square sockets come along.' : ' Drag the handle to turn it.'}` : g.build.key === 'socket' ? 'Click open board space to add a personal socket' : g.build.key ? `${partSpec(g.build.key).name}, ${socketsText(partSpec(g.build.key))}: click a glowing socket${partSpec(g.build.key).span === 2 ? ', then a second' : ''}` : g.pachinko ? 'Bend the way down: place Charms on open pegs, then drop the ball when it swings where you want it.' : g.phase === 'fight' ? 'Build: pick a part, then a socket. Then launch.' : 'Doors are open. Shoot the ball through one, or click it. You can build here too.'));
       add(2, 196, 396, 11, wrap(help, help.length > 118 ? 140 : 200).slice(0, 2), { size: help.length > 118 ? 4.8 : 6, leading: help.length > 118 ? 5.4 : undefined });
-      (g.pachinko ? [CHARMS] : [CHARMS, HEXES]).forEach((row, r) => row.forEach((part, i) => add(2 + i * 18, 207 + r * 16, 17, 15, '', { draw: (ctx, it) => {
+      (g.pachinko ? [CHARMS] : [CHARMS, HEXES]).forEach((row, r) => row.forEach((part, i) => add(2 + i * 17.24, 207 + r * 16, 16.4, 15, '', { draw: (ctx, it) => {
         // One pip per socket it needs.
         if (part.key !== 'mount') for (let k = 0; k < part.span; k++) { ctx.fillStyle = '#0d121b'; ctx.fillRect(it.x + 1.4 + k * 3.6, it.y + it.h - 4.8, 3.4, 3.4); ctx.fillStyle = '#fff3bd'; ctx.fillRect(it.x + 2 + k * 3.6, it.y + it.h - 4.2, 2.2, 2.2); }
         if (!g.free && !r && stockOf(g, part.key)) say(ctx, String(stockOf(g, part.key)), it.x + it.w - 1.5, it.y + it.h - 4, 5, '#0d121b', 'right'); }, icon: part.icon, kind: 'button', label: part.name, hint: `${part.name}, ${socketsText(part)}: ${part.hint}`, on: g.build.key === part.key, tint: stockOf(g, part.key) > 0 && (g.free || !r) ? r ? '#c98f8f' : '#8fb4cc' : '#3a4250', onPress: act(() => choosePart(g, part.key)) })));
@@ -359,6 +369,7 @@ export function RpdGame({ onQuit, screen = 'play' }: { onQuit: () => void; scree
   const pointerDown = (e: PointerEvent) => {
     if (!g || panel || g.dialog) return;
     const at2 = point(e);
+    if (g.landing) { if (e.button === 0) land(g, at2); redraw(); return; }
     if (e.button === 0 && !g.build.key && !g.build.pick && !g.chess && !abilityMode && (pokeNpc(g, at2) || pokeDoor(g, at2))) { redraw(); return; }
     if (e.button === 2 || abilityMode || g.chess) {
       canvas.current!.setPointerCapture(e.pointerId);

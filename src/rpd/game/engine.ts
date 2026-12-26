@@ -4,7 +4,7 @@ import { PINBALL_GEOMETRY, PinballWidget, pinballFlipperSegment } from '../../mi
 import { SeededRng } from '../../core/Rng';
 import type { RpdType } from '../data/registry';
 import { levelEscalation } from '../runtime/rules';
-import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_ENEMIES, W3_BOSSES, W3_ENEMIES, W4_BOSSES, W4_ENEMIES, W5_BOSSES, W5_ENEMIES, type FoeDef, type World } from './data';
+import { BALLS, BALL_DAMAGE, BOSSES, ENEMIES, FX, SIDE_WEAPONS, W2_BOSSES, W2_ENEMIES, W3_BOSSES, W3_ENEMIES, W4_BOSSES, W4_ENEMIES, W5_BOSSES, W5_ENEMIES, W6_BOSSES, W6_ENEMIES, type FoeDef, type World } from './data';
 import { ARMOR } from './armor';
 import { FEEL, FLOOR, LEFT, RIGHT, TOP, as, ball, blast, clamp, dist, dragBall, freeSockets, fx, foeTypes, freshFoe, hurt, knock, live, maxHearts, nearestFoe, placedParts, radius, scaled, segmentDistance, setBall, shatterLimit, type Config, type Foe, type Game, type Shot } from './core';
 import { emit, updateDisc, updateTurretsAndMinions } from './weapons';
@@ -31,6 +31,8 @@ import { ENEMY4_BRAINS } from './enemies4';
 import { BOSS4_BRAINS } from './bosses4';
 import { ENEMY5_BRAINS } from './enemies5';
 import { BOSS5_BRAINS } from './bosses5';
+import { BRAINS6 } from './world6';
+import { land, restless, through, updateFloors } from './fold';
 import { confine, deckOf, isTall, rebound } from './shape';
 import { deckAir, fitRoom, relaunchCourse, startOf, stationsOf, updateCourse } from './course';
 import { field, mites, placeWall, tether, blink, type Brain, type Ctx } from './moves';
@@ -43,17 +45,17 @@ export const STEP = 1 / 120;
 
 /** Gathered on first use, once every file has loaded. */
 let brains: Record<string, Brain> | undefined;
-export const brainOf = (name: string): Brain | undefined => (brains ??= { ...ENEMY_BRAINS, ...BOSS_BRAINS, ...BOSS2_BRAINS, ...ENEMY3_BRAINS, ...BOSS3_BRAINS, ...ENEMY4_BRAINS, ...BOSS4_BRAINS, ...ENEMY5_BRAINS, ...BOSS5_BRAINS, ...CHESS_BRAINS })[name];
-export const enemiesOf = (world: World): readonly FoeDef[] => [ENEMIES, W2_ENEMIES, W3_ENEMIES, W4_ENEMIES, W5_ENEMIES][world - 1];
+export const brainOf = (name: string): Brain | undefined => (brains ??= { ...ENEMY_BRAINS, ...BOSS_BRAINS, ...BOSS2_BRAINS, ...ENEMY3_BRAINS, ...BOSS3_BRAINS, ...ENEMY4_BRAINS, ...BOSS4_BRAINS, ...ENEMY5_BRAINS, ...BOSS5_BRAINS, ...BRAINS6, ...CHESS_BRAINS })[name];
+export const enemiesOf = (world: World): readonly FoeDef[] => [ENEMIES, W2_ENEMIES, W3_ENEMIES, W4_ENEMIES, W5_ENEMIES, W6_ENEMIES][world - 1];
 /** This world's own bosses first, then the ones that followed you down. */
-const BOSS_POOL: Record<World, readonly FoeDef[]> = { 1: BOSSES, 2: [...W2_BOSSES, ...BOSSES], 3: [...W3_BOSSES, ...W2_BOSSES, ...BOSSES], 4: [...W4_BOSSES, ...W3_BOSSES, ...W2_BOSSES, ...BOSSES], 5: [...W5_BOSSES, ...W4_BOSSES, ...W3_BOSSES, ...W2_BOSSES, ...BOSSES] };
+const BOSS_POOL: Record<World, readonly FoeDef[]> = { 1: BOSSES, 2: [...W2_BOSSES, ...BOSSES], 3: [...W3_BOSSES, ...W2_BOSSES, ...BOSSES], 4: [...W4_BOSSES, ...W3_BOSSES, ...W2_BOSSES, ...BOSSES], 5: [...W5_BOSSES, ...W4_BOSSES, ...W3_BOSSES, ...W2_BOSSES, ...BOSSES], 6: [...W6_BOSSES, ...W5_BOSSES, ...W4_BOSSES, ...W3_BOSSES, ...W2_BOSSES, ...BOSSES] };
 export const bossesOf = (world: World) => BOSS_POOL[world];
 /** Anything from an earlier world is 15% rarer for each world it has travelled, multiplied. */
 export const carryWeight = (worldsAway: number) => .85 ** worldsAway;
-const homeOf = new Map<FoeDef, World>(([[ENEMIES, BOSSES], [W2_ENEMIES, W2_BOSSES], [W3_ENEMIES, W3_BOSSES], [W4_ENEMIES, W4_BOSSES], [W5_ENEMIES, W5_BOSSES]] as const).flatMap((lists, i) => lists.flat().map(def => [def, i + 1 as World] as const)));
+const homeOf = new Map<FoeDef, World>(([[ENEMIES, BOSSES], [W2_ENEMIES, W2_BOSSES], [W3_ENEMIES, W3_BOSSES], [W4_ENEMIES, W4_BOSSES], [W5_ENEMIES, W5_BOSSES], [W6_ENEMIES, W6_BOSSES]] as const).flatMap((lists, i) => lists.flat().map(def => [def, i + 1 as World] as const)));
 export const worldOf = (def: FoeDef): World => homeOf.get(def) ?? 1;
 /** Every enemy that can turn up in a world, with its weight. */
-export const spawnTable = (world: World) => ([1, 2, 3, 4, 5] as const).filter(w => w <= world).flatMap(w => enemiesOf(w).map(def => ({ def, weight: carryWeight(world - w) })));
+export const spawnTable = (world: World) => ([1, 2, 3, 4, 5, 6] as const).filter(w => w <= world).flatMap(w => enemiesOf(w).map(def => ({ def, weight: carryWeight(world - w) })));
 export function rollEnemy(g: Game): FoeDef {
   const table = spawnTable(g.world);
   let roll = g.rng.next() * table.reduce((n, e) => n + e.weight, 0);
@@ -92,7 +94,9 @@ export function reload(g: Game): void {
   g.caught = undefined; g.build = {}; g.combo = g.heavy = 0; g.trail = [];
   for (const p of g.parts) { p.armed = p.inside = false; p.at = -9; }
   if (g.goal?.kind === 'link') g.goal.lit = [];
-  g.tilt = undefined; g.jammed = 0;
+  g.tilt = undefined; g.jammed = 0; g.landing = false;
+  // Every launch is from the ground. The floors change over once this step is done.
+  g.shift = g.floor ? { reset: true } : undefined;
   relaunchCourse(g);
   if (mod(g, 'chessboard')) driftSockets(g);
   g.ballStatus = noStatus(); g.ghosts = []; g.circuit = 0; g.streak = 0; g.linger = 0;
@@ -167,7 +171,7 @@ export function summon(g: Game, def: FoeDef, x: number, y: number, boss = false)
 }
 
 export function clearRoom(g: Game): void {
-  Object.assign(g, { challenge: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, saving: false, rescue: false, waves: 0 });
+  Object.assign(g, { challenge: undefined, foes: [], shots: [], bullets: [], zones: [], walls: [], tethers: [], effects: [], hexes: [], pieces: [], turrets: [], minions: [], echoes: [], disc: undefined, later: [], time: 0, ready: true, invulnerable: 0, shield: 0, message: '', sections: undefined, tilt: undefined, relic: undefined, caches: undefined, gates: undefined, wave: undefined, relay: undefined, jammed: undefined, lastFoe: undefined, healedRoom: false, ballState: {}, parts: [], build: {}, caught: undefined, combo: 0, heavy: 0, warp: false, score: 0, pickups: [], trail: [], shake: 0, src: undefined, quiet: false, strike: undefined, blanked: false, ballStatus: noStatus(), ballProcAt: 0, ghosts: [], streak: 0, linger: 0, circuit: 0, polished: false, unhurt: true, cracked: false, frenzy: 0, usedMain: false, offer: undefined, goal: undefined, trial: undefined, clockLeft: 0, failed: false, targets: [], respawn: 4, rush: 0, rushed: 0, onWin: undefined, billiards: [], rewards: [], reroll: undefined, dialog: undefined, wares: [], npcs: [], rerolls: 0, pot: 0, forged: 0, buff: {}, portal: undefined, wallAt: -9, orb: undefined, lastCharm: undefined, pachinko: undefined, history: [], sampleAt: 0, flips: 0, hot: 0, lacquered: false, links: undefined, loft: undefined, floor: 0, shift: undefined, landing: false, saving: false, rescue: false, waves: 0 });
   g.hearts = maxHearts(g);
   rollBall(g);
   refresh(g);
@@ -197,6 +201,7 @@ export function startGame(config: Config): Game {
 export function pressLaunch(g: Game): void {
   if (g.phase === 'paths') { dropPachinko(g); return; }
   if (!['calm', 'fight', 'reward', 'doors'].includes(g.phase)) return;
+  if (g.landing) { land(g); return; }
   if (g.caught) { releaseCatch(g); g.build = {}; return; }
   if (g.ready) { g.ready = false; g.build = {}; g.message = ''; g.launchPower = Math.min(1, g.power + .05 * pas(g, 'chalk')); g.still.t = 0; g.flips = 0; launchTick(g); }
   else loseHeart(g, 'Ball reset');
@@ -225,7 +230,7 @@ function bury(g: Game): void {
   }
   g.foes = g.foes.filter(f => f.hp > 0);
   // A boss takes its spawns with it.
-  if (g.phase === 'fight' && g.here.kind === 'boss' && !g.foes.some(f => f.boss)) g.foes = [];
+  if (g.phase === 'fight' && g.here.kind === 'boss' && !g.foes.some(f => f.boss) && !g.loft?.foes.some(f => f.boss)) { g.foes = []; if (g.loft) g.loft.foes = []; }
 }
 
 function moveFoe(g: Game, foe: Foe, dt: number): void {
@@ -278,6 +283,7 @@ function updateFoes(g: Game, dt: number): void {
     if (foe.stunned > 0) { foe.stunned -= dt; if (foe.stunned <= 0) hurt(g, foe, foe.mem.chime ?? 0, 'Mind'); }
     else if (foe.locked <= 0 && foe.charmed <= 0) {
       brain?.tick?.(c, dt, g.level);
+      if (!g.foes.includes(foe)) continue; // Gone to the other floor.
       // A leap between floors passes through the shelf.
       if (!isTall(g.shape) || !foe.dashes.length) confine(g.shape, foe, radius(foe) + .01);
       if (brain?.act && (foe.timer -= dt * foeTempo(g, foe) * enemyTempo(g)) <= 0) {
@@ -404,6 +410,7 @@ function updateShot(g: Game, s: Shot, dt: number): void {
     }
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.grow) s.r += s.grow * dt;
+    if (g.links && through(g, s, .012, dt)) s.hit.clear();
     const slope = confine(g.shape, s);
     const side = s.x < LEFT || s.x > RIGHT || !!slope, top = s.y < TOP, bottom = s.y > .92;
     if (side || top || bottom) {
@@ -451,6 +458,7 @@ function updateBullets(g: Game, dt: number): void {
       if (s.slow) dragBall(g, grip(g) * .3);
       if (!s.soft) { s.life = 0; damageBall(g, s.from ? foeTypes(s.from) : [s.type]); }
     }
+    if (g.links) through(g, s, .012, dt);
     // Hostile fire stops at the cabinet walls too.
     if (s.x < LEFT || s.x > RIGHT || s.y >= .92 || s.y <= TOP || pastRail(s) || confine(g.shape, s)) s.life = 0;
     if (s.life <= 0) done.push(s);
@@ -584,6 +592,7 @@ function advance(g: Game, dt: number): void {
   if (g.phase === 'paths' && !g.dialog) { stepPachinko(g, dt); return; }
   if (['campfire', 'paths', 'won', 'lost'].includes(g.phase) || g.chess || g.dialog) return; // Check it Mate and conversations pause time.
   if (g.rescue) { g.rescue = false; reload(g); return; }
+  if (updateFloors(g)) return; // Choosing where to come out pauses time.
   g.effects.forEach(e => e.life -= dt);
   g.effects = g.effects.filter(e => e.life > 0);
   g.shake = Math.max(0, g.shake - dt);
@@ -603,6 +612,9 @@ function advance(g: Game, dt: number): void {
   tickItems(g, dt);
   if (g.escape) return;
   syncParts(g);
+  // Upstairs there is no drain: the way out is down.
+  if (g.floor && live(g) && ball(g).y > .9) { g.shift ??= { at: { x: ball(g).x, y: .12 } }; return; }
+  if (g.links && live(g)) { const b = ball(g), at = { x: b.x, y: b.y }; if (through(g, b, .036, dt)) { setBall(g, b); g.still = { x: b.x, y: b.y, t: 0 }; fx(g, at.x, at.y, FX.flash, .08, .25); fx(g, b.x, b.y, FX.flash, .1, .3); } }
   // Velvet Cushion gets one try each time the ball falls.
   if (live(g) && ball(g).y > .93 && !g.saving) { g.saving = true; catchDrain(g); } else if (ball(g).y < .75) g.saving = false;
   bend(g, dt);
@@ -662,6 +674,7 @@ function advance(g: Game, dt: number): void {
   updateDisc(g, dt);
   updateShots(g, dt);
   bury(g);
+  restless(g, dt);
   updateGoal(g, dt);
   if (g.phase === 'reward') return;
 

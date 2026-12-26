@@ -1,4 +1,4 @@
-/** All 22 Charms and 22 Hexes, plus build mode. Parts the shared table already knows run on the shared
+/** All 23 Charms and 23 Hexes, plus build mode. Parts the shared table already knows run on the shared
  *  physics (`shared`); the rest are resolved here with the same ball. */
 import type { PinballAttachmentPoint, PinballPart, PinballPartType } from '../../mechanics/PinballBoard';
 import { pinballPartLinearSegment, pinballPartFlipperSegment } from '../../mechanics/PinballBoard';
@@ -43,6 +43,7 @@ export const CHARMS: readonly PartSpec[] = [
   c('ramp', 'Bridge Ramp', '1F309', 50, '#d6d3d1', 'A smooth rail the ball slides along.', { span: 2, solid: true }),
   c('laser', 'Laser Tripwire', '1F6A8', 150, '#f43f5e', 'Every crossing scores and counts as a Charm hit.', { span: 2 }),
   c('net', 'Trampoline Net', '1F945', 100, '#e2e8f0', 'Catches a falling ball softly and bounces it up.', { span: 2 }),
+  c('ladder', 'Skylight Ladder', '1FA9C', 100, '#5eead4', 'Climb to the other floor and choose where you come out: point, then click or press Space. With no second floor, it is any spot on this one.'),
   c('circuit', 'Circuit Link', '1F50C', 50, '#fde047', 'Links Charms: hit one and the others ping too.', { span: 2 }),
 ];
 export const HEXES: readonly PartSpec[] = [
@@ -67,6 +68,7 @@ export const HEXES: readonly PartSpec[] = [
   x('tape', 'Barrier Tape', '1F6A7', 0, '#fbbf24', 'A wall until it is hit 3 times or hit hard.', { span: 2, solid: true }),
   x('crusher', 'Crusher Gate', '2702', 0, '#9f1239', 'Slowly closes its lane, then opens again.', { span: 2, solid: true }),
   x('vortex', 'Vortex Tunnel', '1F32A', 0, '#0ea5e9', 'Sucks the ball in at one end and drags it to the other. Flip swaps the ends.', { span: 2 }),
+  x('lift', 'Runaway Lift', '1F6D7', 0, '#64748b', 'Whisks the ball to the other floor and drops it somewhere at random. With no second floor, somewhere on this one.'),
   x('debt', 'Debt Wire', '1F4C9', -200, '#b91c1c', 'Takes points on every crossing.', { span: 2 }),
 ];
 export const PARTS: readonly PartSpec[] = [...CHARMS, ...HEXES];
@@ -400,7 +402,9 @@ export function updateParts(g: Game, dt: number, hurtBall: (g: Game) => void): v
         if (b.vy > 0 && over < r + .05) { p.armed = true; setBall(g, { vx: b.vx * (1 - 2 * dt), vy: b.vy * (1 - 14 * dt) }); p.flash = .2; if (ball(g).vy < .16) { setBall(g, { vy: -1.02 }); p.armed = false; touch(g, p); } }
         break;
       }
+      case 'ladder': if (near && ready(2.5) && !g.shift) { touch(g, p); g.shift = { choose: true }; } break;
       /* ---- Hexes */
+      case 'lift': if (near && ready(2.5) && !g.shift) { touch(g, p); g.shift = {}; } break;
       case 'well': {
         if (d > .2) break;
         const pull = 6 * (1 - d / .24); p.flash = .2;
@@ -483,7 +487,7 @@ function snap(g: Game, [a, z]: [Point, Point], from: Point, v: number): void {
 }
 /** Space while a Magnetic Catch holds the ball. */
 /** Charms that rest between uses: how rested, 0 to 1. */
-const REST: Record<string, number> = { catch: 1.2, spirit: 2 };
+const REST: Record<string, number> = { catch: 1.2, spirit: 2, ladder: 2.5 };
 export const partRest = (g: Game, p: Part): number => p.spec.key === 'repair' ? 1 - clamp((p.t - g.time) / 8, 0, 1) : REST[p.spec.key] ? clamp((g.time - p.at) / REST[p.spec.key], 0, 1) : 1;
 export function releaseCatch(g: Game): void {
   const p = g.caught;
@@ -497,7 +501,7 @@ export function releaseCatch(g: Game): void {
 /* -------------------------------------------------------------- Build mode */
 
 /** Anyone can build before a launch, or while a Magnetic Catch holds the ball. */
-export const building = (g: Game): boolean => (g.ready || !!g.caught) && !g.chess && !g.carry && (['calm', 'fight', 'doors'].includes(g.phase) || g.pachinko?.state === 'aim') && !g.dialog;
+export const building = (g: Game): boolean => !g.landing && (g.ready || !!g.caught) && !g.chess && !g.carry && (['calm', 'fight', 'doors'].includes(g.phase) || g.pachinko?.state === 'aim') && !g.dialog;
 /** How many of a part you may still place. Free build never runs out. */
 export const stockOf = (g: Game, key: string): number => g.free ? 99 : (g.supply[key] ?? 0) + (g.tab.find(s => s.key === (key === 'socket' ? 'socket' : `part:${key}`))?.n ?? 0);
 function spend(g: Game, key: string): void { if (g.free) return; if ((g.supply[key] ?? 0) > 0) g.supply[key]--; else take(g, key === 'socket' ? 'socket' : `part:${key}`); }

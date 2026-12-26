@@ -37,11 +37,11 @@ describe('World 3', () => {
   it('makes older enemies 15% rarer per world, multiplied, and never sends newer ones back', () => {
     expect([0, 1, 2, 3].map(d => Number(carryWeight(d).toFixed(4)))).toEqual([1, .85, .7225, .6141]);
     for (const world of [1, 2, 3] as World[]) for (const { def, weight } of spawnTable(world)) { expect(worldOf(def)).toBeLessThanOrEqual(world); expect(weight).toBe(carryWeight(world - worldOf(def))); }
-    const g = start(), seen = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; for (let i = 0; i < 20000; i++) seen[worldOf(rollEnemy(g))]++;
+    const g = start(), seen = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }; for (let i = 0; i < 20000; i++) seen[worldOf(rollEnemy(g))]++;
     // Per enemy: 24 at 1, 12 at .85, 12 at .7225.
     expect(seen[2] / seen[3] / (12 / 24)).toBeCloseTo(.85, 1); expect(seen[1] / seen[3] / (12 / 24)).toBeCloseTo(.7225, 1);
     expect(bossesOf(3).slice(0, 16)).toEqual([...W3_BOSSES]); expect(bossesOf(2).slice(0, 12)).toEqual([...W2_BOSSES]);
-    const first = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; for (let i = 0; i < 1500; i++) { const o = start({ seed: `o${i}` }); expect(new Set(o.bossOrder).size).toBe(bossesOf(3).length); first[worldOf(bossesOf(3)[o.bossOrder[0]])]++; if (i > 200) break; }
+    const first = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }; for (let i = 0; i < 1500; i++) { const o = start({ seed: `o${i}` }); expect(new Set(o.bossOrder).size).toBe(bossesOf(3).length); first[worldOf(bossesOf(3)[o.bossOrder[0]])]++; if (i > 200) break; }
     expect(first[3]).toBeGreaterThan(first[2]); expect(first[1]).toBeGreaterThan(0);
   });
   it('fights on triangles, pentagons and standard boards, with sockets, doors and spawns inside the outline', () => {

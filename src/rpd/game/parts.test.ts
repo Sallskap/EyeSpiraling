@@ -33,15 +33,15 @@ function thrown(key: string, v: { x?: number; y?: number; vx: number; vy: number
 const down = { y: -.12, vx: 0, vy: .6 };
 
 describe('RPD Charms and Hexes', () => {
-  it('has 22 of each with unique keys', () => {
-    expect([CHARMS.length, HEXES.length, new Set(PARTS.map(p => p.key)).size]).toEqual([22, 22, 44]);
+  it('has 23 of each with unique keys', () => {
+    expect([CHARMS.length, HEXES.length, new Set(PARTS.map(p => p.key)).size]).toEqual([23, 23, 46]);
   });
 
   it('scores or acts when the ball meets each Charm', () => {
     const effects: Record<string, (g: Game) => boolean> = {
       bumper: g => g.score >= 500, gate: g => g.score >= 250, flipper: g => g.score >= 200, kicker: g => g.score >= 150, speed: g => g.cooldowns !== undefined && g.parts[0].at > 0, pad: g => g.parts[0].at > 0,
       catch: g => g.caught?.spec.key === 'catch', arch: g => g.combo === 3, repair: g => g.shield === 1, rebound: g => g.score >= 150, targets: g => g.parts[0].down.some(Boolean),
-      spirit: g => g.echoes.length > 0, spring: g => Math.abs(ball(g).vx) > .5, saver: g => g.parts[0].hits < 2, rail: g => g.score >= 100, band: g => g.score >= 200, ramp: g => g.score >= 50, laser: g => g.score >= 150, net: g => ball(g).vy < -.5,
+      spirit: g => g.echoes.length > 0, spring: g => Math.abs(ball(g).vx) > .5, saver: g => g.parts[0].hits < 2, rail: g => g.score >= 100, band: g => g.score >= 200, ramp: g => g.score >= 50, laser: g => g.score >= 150, net: g => ball(g).vy < -.5, ladder: g => g.landing,
     };
     for (const spec of CHARMS) {
       if (['mount', 'circuit', 'oneway'].includes(spec.key)) continue;

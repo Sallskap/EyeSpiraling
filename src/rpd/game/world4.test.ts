@@ -101,7 +101,7 @@ describe('World 4 rooms and objectives', () => {
     fly(g); for (const t of [...g.targets]) { setBall(g, { ...t, vx: 0, vy: 0 }); step(g); } expect([g.goal?.done ?? n, g.phase === 'fight']).toEqual([n, false]);
   });
   it('Relic: the ball knocks it, bullets crack it, and the pocket takes it', () => {
-    const g = goal('relic'), r = g.relic!; r.x = .7; r.y = .4; setBall(g, { x: .62, y: .4, vx: .8, vy: 0 }); run(g, .2); expect(r.vx).toBeGreaterThan(.2);
+    const g = goal('relic'), r = g.relic!; g.parts = []; g.table.board.floors[1].splice(0); r.x = .7; r.y = .4; setBall(g, { x: .62, y: .4, vx: .8, vy: 0 }); run(g, .2); expect(r.vx).toBeGreaterThan(.2);
     r.hits = 1; g.bullets.push({ x: r.x, y: r.y, vx: 0, vy: 0, r: .02, damage: 0, type: 'Arc', icon: '', life: 1, hit: new Set() }); r.at = 0; setBall(g, { x: 1.2, y: .3, vx: 0, vy: 0 }); step(g); expect([r.hits, Math.hypot(r.x - r.home.x, r.y - r.home.y) < .02]).toEqual([3, true]);
     Object.assign(r, { x: r.pocket.x + .08, y: r.pocket.y, vx: 0, vy: 0 }); run(g, 2.5); expect(g.phase).not.toBe('fight');
   });
