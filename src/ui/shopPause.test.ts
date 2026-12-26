@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canPinballAdvance } from '../minigames/pinballAvailability';
 import { stateFreezesTimers } from '../core/GameStateMachine';
-import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, rollbackShopSouls, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, snapshotShopSouls, usesPricedBoonBundleShop } from './shopPause';
+import { advanceNyaRcolepticSchedule, canOpenMidRoundShop, initialNyaRcolepticSchedule, nyaRcolepticMilestones, nyaRcolepticShopThreshold, rollbackShopSouls, roundProgress, runProgress, shopCanvasClass, shopPausesGameplay, showsBossPhase, snapshotShopSouls, usesPricedBoonBundleShop } from './shopPause';
 import { readFileSync } from 'node:fs';
 
 describe('shop pause presentation and simulation', () => {
@@ -110,5 +110,9 @@ describe('shop pause presentation and simulation', () => {
     result = advanceNyaRcolepticSchedule(1, schedule, progress(5, 0), false);
     expect(result.trigger).toBeNull();
     expect(schedule.fired).toEqual([.5]);
+  });
+  it('shows the boss phase during fights only', () => {
+    for (const phase of ['BOSS_ACTIVE', 'GAUNTLET_ROUND', 'AZATHOTH'] as const) expect(showsBossPhase(phase)).toBe(true);
+    for (const phase of ['TITLE', 'CULT_SELECT', 'SHOP', 'ROUND_ACTIVE'] as const) expect(showsBossPhase(phase)).toBe(false);
   });
 });

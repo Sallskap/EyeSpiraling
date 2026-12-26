@@ -212,10 +212,11 @@ export class BossEngine implements IRoundEffect {
     if (this.waiting) return;
     if (this.encounter.boss === 'AZATHOTH') this.rotateAzathothCycles(true); else this.applyBossCycles();
   }
+  /** Overdrive belongs to Homecoming: its patrons' Phase 2, and Azathoth's Phase 3. A campaign boss only changes phase. */
   private shouldBeOverdrive(): boolean {
     return this.encounter.boss === 'AZATHOTH'
       ? this.encounter.phase === 3 && GAME_CONFIG.azathoth.phase3UsesBossOverdrives
-      : this.remainingMs <= GAME_CONFIG.gauntlet.overdriveMs;
+      : this.homecoming && this.encounter.phase === 2;
   }
   private phaseSpec() { return BOSS_BLUEPRINTS[this.toPatronId(this.encounter.boss)].phases[this.encounter.phase - 1]; }
   private azathothPatrons(): readonly Exclude<PatronId, 'Azathoth'>[] {
