@@ -1664,7 +1664,7 @@ export function App() {
     if (metaRef.current.run) putMeta({ ...metaRef.current, run: null });
     setRunSummary(null);
     if (cult !== 'TEST' && !metaRef.current.cults[cult].unlocked) setCult('LILITH');
-    setMessage(`${left ? `${CULT_NAMES[left.cult]} gained ${left.gained} XP from that run. ` : ''}${destination === 'CULT_SELECT' ? 'Choose a patron to begin another ritual.' : 'Choose a patron to begin your first ritual.'}`);
+    setMessage(`${left ? `${CULT_NAMES[left.cult]} gained ${left.gained} XP from that run. ${left.mina ? 'Mina’s Favorite Game is open! ' : ''}` : ''}${destination === 'CULT_SELECT' ? 'Choose a patron to begin another ritual.' : 'Choose a patron to begin your first ritual.'}`);
   };
   /** A click that leads somewhere else. A second one before the eyes are open again does nothing. */
   const leave = (area: EyeArea, change: () => void) => { if (!eyes.busy) eyes.blink(area, change); };
@@ -2211,7 +2211,7 @@ export function App() {
             <SecondaryDragGrip handleRef={patronDock.secondaryHandleRef} label="patron selector" />
             <div class="panel-label"><DragGrip handleRef={patronDock.handleRef} label="patron selector" />PATRON SIGNAL <span>{selectedCult.name.toUpperCase()}</span></div>
             <div class="cult-options">{CULTS.filter(entry => entry.id !== 'TEST').map((entry) => <button key={entry.id} data-patron={entry.id} class={`${cult === entry.id ? 'selected' : ''}${isLocked(entry.id as PatronKey) ? ' locked' : ''}`} disabled={!canChooseRunCult || !catalog.length || isLocked(entry.id as PatronKey)} title={isLocked(entry.id as PatronKey) ? 'Clear the patron before this one to open it' : undefined} onClick={() => { if (canChooseRunCult) setCult(entry.id); }} aria-pressed={cult === entry.id}>{isLocked(entry.id as PatronKey) ? `🔒 ${entry.name}` : entry.name}</button>)}</div>
-            {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} id={cult} />}
+            {cult !== 'TEST' && canChooseRunCult && <CultLevel cult={meta.cults[cult]} id={cult} meta={meta} />}
             {cult !== 'TEST' && canChooseRunCult && draevilLimit(meta.cults[cult]) > 0 && <button class="homecoming-button draevilth-button" type="button" onClick={() => setShowSins(cult)}>Draevilth <span>{chosenSins(meta.cults[cult]).length} / 7 →</span></button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button" type="button" disabled={!canChooseRunCult || isLocked('HOMECOMING')} title={isLocked('HOMECOMING') ? 'Clear all six patrons to open it' : undefined} onClick={startGauntlet}>{isLocked('HOMECOMING') ? '🔒 Homecoming · clear all six patrons' : <>Homecoming <span>→</span></>}</button>}
             {gamePhase === 'CULT_SELECT' && <button class="homecoming-button daily-button" type="button" disabled={!canChooseRunCult || !catalog.length} onClick={() => setShowDaily(true)}>Daily Run · {dailyLabel(dateKeyOf())} <span>→</span></button>}

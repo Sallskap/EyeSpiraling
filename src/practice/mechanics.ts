@@ -1,7 +1,7 @@
 /** Everything that changes how a round is played: each patron's own mode, the side games, and what their bosses do. */
 import type { CultId } from '../core/RoundEngine';
 import { BOSS_BLUEPRINTS, type PatronId } from '../mechanics/BossBlueprint';
-import type { CultKey, MetaSave } from '../meta/progress';
+import { minaOpen, type CultKey, type MetaSave } from '../meta/progress';
 import type { Scene, Step, Task } from './scenes';
 
 export type MechanicKind = 'MODE' | 'SIDE GAME' | 'BOSS';
@@ -108,4 +108,4 @@ const AZATHOTH: readonly Mechanic[] = [
 ];
 export const MECHANICS: readonly Mechanic[] = [...MODES, ...BOSSES, PRISON, ...AZATHOTH];
 export const mechanicOf = (id: string): Mechanic | undefined => MECHANICS.find(one => one.id === id);
-export const mechanicOpen = (meta: MetaSave, item: Mechanic): boolean => item.home === null || meta.cults[item.home].unlocked;
+export const mechanicOpen = (meta: MetaSave, item: Mechanic): boolean => (item.home === null || meta.cults[item.home].unlocked) && (item.id !== 'MODE_MINES' || minaOpen(meta));

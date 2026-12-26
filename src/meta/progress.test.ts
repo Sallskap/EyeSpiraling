@@ -1,7 +1,7 @@
 import { SYNERGY_TEXT } from './synergyText';
 import { SYNERGY_CATALOG } from '../modifiers/SynergyCatalog';
 import { describe, expect, it } from 'vitest';
-import { CULT_ORDER, MAX_LEVEL, NYARL_SHARE_LEVEL, PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
+import { MINA_LEVEL, minaOpen, CULT_ORDER, MAX_LEVEL, NYARL_SHARE_LEVEL, PATRONS, META_KEY, belongings, clearCult, dropMeta, freshMeta, gainXp, homeOf, isOpen, loadMeta, lockedIds, newRun, noteCodex, parseMeta, runXp, settleRun, storeMeta, unlockEverything, withCult, xpRequiredForLevel } from './progress';
 import { DraftManager } from '../modifiers/DraftManager';
 import { SoulWallet } from '../core/SoulWallet';
 import { CampaignManager } from '../core/CampaignManager';
@@ -26,9 +26,13 @@ describe('what a save starts with', () => {
     for (const id of ['SOUL_TITHE', 'SOUL_TITHE_DEBT', 'EYED_SPIRAL', 'PLEASE_HOLD']) { expect(lockedIds(freshMeta()).has(id)).toBe(true); expect(lockedIds(freshMeta(), homeOf(id)!).has(id)).toBe(false); }
     expect(['STEADY_HAND', 'CRISP_TELEMETRY', 'BRISK_DECAY'].map(homeOf)).toEqual([null, null, null]);
     expect([belongings('BROTHERHOOD').boons.length, belongings('BROTHERHOOD').blights.length]).toEqual([12, 13]);
-    // Mina's game opens with the Brotherhood, all seven parts of it.
     const mina = [...belongings('BROTHERHOOD').boons, ...belongings('BROTHERHOOD').blights].map(item => item.id).filter(id => id.startsWith('MINA_')); expect(mina).toHaveLength(7);
-    for (const id of mina) { expect(isOpen(freshMeta(), id), id).toBe(false); expect(isOpen(withCult(freshMeta(), 'BROTHERHOOD', { unlocked: true }), id), id).toBe(true); }
+    // Mina's game waits for level 5 with both cults, in any run, Homecoming included.
+    const at = (cthulhu: number, brotherhood: number) => withCult(withCult(freshMeta(), 'CTHULHU', { unlocked: true, level: cthulhu }), 'BROTHERHOOD', { unlocked: true, level: brotherhood });
+    for (const [meta, open] of [[freshMeta(), false], [at(MINA_LEVEL, 4), false], [at(4, MINA_LEVEL), false], [at(MINA_LEVEL, MINA_LEVEL), true], [unlockEverything(freshMeta()), true]] as const) {
+      expect(minaOpen(meta)).toBe(open);
+      for (const id of mina) { expect(isOpen(meta, id), id).toBe(open); for (const playing of ['BROTHERHOOD', 'HOMECOMING'] as const) expect(lockedIds(meta, playing).has(id), id).toBe(!open); }
+    }
     expect(belongings('HOMECOMING')).toEqual({ boons: [], blights: [] });
     for (const key of PATRONS) expect(belongings(key).boons.length * belongings(key).blights.length, key).toBeGreaterThan(0);
   });
@@ -49,7 +53,7 @@ describe('clearing patrons', () => {
 describe('XP', () => {
   it('pays all leftover Souls for a win and 35% otherwise, rounded down', () => { expect([runXp(100, true), runXp(100, false), runXp(9, false), runXp(-5, true), runXp(NaN, true), runXp(100, true, 7), runXp(100, false, 2)]).toEqual([100, 35, 3, 0, 0, 205, 45]); });
   it('stops every patron at level 100, and reads old saves that way too', () => {
-    for (const key of CULT_ORDER) { const { meta, gain } = gainXp(freshMeta(), key, 1e9); expect([gain.after, meta.cults[key].level, meta.cults[key].xp]).toEqual([{ level: MAX_LEVEL, xp: 0 }, 100, 0]); expect(gainXp(meta, key, 500).gain.after).toEqual({ level: 100, xp: 0 }); }
+    for (const key of CULT_ORDER) { const { meta, gain } = gainXp(withCult(freshMeta(), key, { goodEndingCleared: true }), key, 1e9); expect([gain.after, meta.cults[key].level, meta.cults[key].xp]).toEqual([{ level: MAX_LEVEL, xp: 0 }, 100, 0]); expect(gainXp(meta, key, 500).gain.after).toEqual({ level: 100, xp: 0 }); }
     const read = parseMeta({ cults: { LILITH: { level: 240, xp: 900 }, HASTUR: { level: 99, xp: 40 } } }).cults; expect([read.LILITH.level, read.LILITH.xp, read.HASTUR.level, read.HASTUR.xp]).toEqual([100, 0, 99, 40]);
   });
   it('shares a quarter of any run with every other open patron from Nyarlathotep’s level 10', () => {
@@ -64,7 +68,20 @@ describe('XP', () => {
   });
   it('levels up through 100, 175, 250', () => {
     expect([1, 2, 3].map(xpRequiredForLevel)).toEqual([100, 175, 250]);
-    expect(gainXp(freshMeta(), 'LILITH', 300).gain).toEqual({ cult: 'LILITH', gained: 300, before: { level: 1, xp: 0 }, after: { level: 3, xp: 25 } });
+    expect(gainXp(freshMeta(), 'LILITH', 300, true).gain).toEqual({ cult: 'LILITH', gained: 300, before: { level: 1, xp: 0 }, after: { level: 3, xp: 25 } });
+  });
+  it('keeps XP until the patron is beaten, then turns it into levels', () => {
+    const play = (meta: ReturnType<typeof freshMeta>, souls: number, end: { won: boolean; clears?: boolean }) => settleRun({ ...meta, run: newRun('LILITH', { played: true }) }, souls, end);
+    const lost = play(freshMeta(), 1000, { won: false }); expect(lost.gain).toMatchObject({ gained: 350, waiting: true, after: { level: 1, xp: 350 } });
+    expect(play(lost.meta, 100, { won: true, clears: false }).gain).toMatchObject({ waiting: true, after: { level: 1, xp: 450 } });
+    expect(parseMeta(JSON.parse(JSON.stringify(lost.meta))).cults.LILITH).toMatchObject({ level: 1, xp: 350 });
+    const won = play(lost.meta, 0, { won: true }); expect(won.gain?.after).toEqual({ level: 3, xp: 75 }); expect(won.gain?.waiting).toBeUndefined();
+    expect(play(won.meta, 1000, { won: false }).gain?.after).toEqual({ level: 4, xp: 175 });
+  });
+  it('says which run opened Mina’s game', () => {
+    const near = withCult(withCult(freshMeta(), 'CTHULHU', { unlocked: true, level: 5 }), 'BROTHERHOOD', { unlocked: true, goodEndingCleared: true, level: 4, xp: 324 });
+    const run = settleRun({ ...near, run: newRun('BROTHERHOOD', { played: true }) }, 10, { won: true }); expect(run.gain?.mina).toBe(true);
+    expect(settleRun({ ...run.meta, run: newRun('BROTHERHOOD', { played: true }) }, 10, { won: true }).gain?.mina).toBeUndefined();
   });
   it('pays a run once, only if it was played, and only for what Homecoming earned', () => {
     const start = { ...freshMeta(), run: newRun('LILITH') };
@@ -98,7 +115,7 @@ describe('locked patrons in a run', () => {
       for (const id of [...owned.boons, ...owned.blights, ...shop.eligibleBlightIds()]) expect(isOpen(meta, id), id).toBe(true);
     }
   });
-  it('lets a run already under way keep its own patron’s things', () => { expect([...lockedIds(freshMeta(), 'HASTUR')].some(id => homeOf(id) === 'HASTUR')).toBe(false); expect(lockedIds(freshMeta(), 'HOMECOMING').size).toBe(0); expect(lockedIds(freshMeta()).size).toBeLessThan(BOON_CATALOG.length + BLIGHT_CATALOG.length); });
+  it('lets a run already under way keep its own patron’s things', () => { expect([...lockedIds(freshMeta(), 'HASTUR')].some(id => homeOf(id) === 'HASTUR')).toBe(false); expect([...lockedIds(freshMeta(), 'HOMECOMING')].every(id => id.startsWith('MINA_'))).toBe(true); expect(lockedIds(freshMeta()).size).toBeLessThan(BOON_CATALOG.length + BLIGHT_CATALOG.length); });
   it('remembers each synergy once, and reads older saves that never had any', () => {
     const { seenSynergies: _, ...old } = freshMeta().codex, meta = parseMeta({ ...freshMeta(), codex: old }); expect(meta.codex.seenSynergies).toEqual([]);
     const found = noteCodex(meta, { synergies: ['EYE_LOCK'] }); expect(noteCodex(found, { synergies: ['EYE_LOCK'] })).toBe(found); expect(parseMeta(JSON.parse(JSON.stringify(found))).codex.seenSynergies).toEqual(['EYE_LOCK']);

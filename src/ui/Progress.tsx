@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { DAILY_BOONS, dailyLabel, type DailyRun } from '../meta/daily';
 import { MODIFIER_REGISTRY } from '../modifiers/ModifierCatalog';
-import { CULT_NAMES, belongings, MAX_LEVEL, NYARL_SHARE, NYARL_SHARE_LEVEL, xpRequiredForLevel, type CultKey, type CultMeta, type DailyMeta, type XpGain } from '../meta/progress';
+import { CULT_NAMES, belongings, isMinas, minaOpen, MINA_CULTS, MINA_LEVEL, MAX_LEVEL, NYARL_SHARE, NYARL_SHARE_LEVEL, xpRequiredForLevel, type CultKey, type CultMeta, type DailyMeta, type MetaSave, type PatronKey, type XpGain } from '../meta/progress';
 import { SPEAKERS } from './EventOverlay';
 import type { IModifierDefinition } from '../modifiers/ModifierHooks';
 
@@ -12,19 +12,24 @@ export function XpSummary({ gain }: { gain: XpGain }) {
   return <div class="xp-summary" aria-label={`${gain.gained} XP for ${CULT_NAMES[gain.cult]}`}>
     <p><b>+{gain.gained} XP</b> {CULT_NAMES[gain.cult]} · {up ? `Level ${gain.before.level} → ${gain.after.level}` : `Level ${gain.after.level}`}</p>
     <div class="xp-bar"><i style={{ width: share(gain.after.xp, gain.after.level) }} />{!up && <u style={{ width: share(gain.before.xp, gain.before.level) }} />}</div>
-    <small>{gain.after.level >= MAX_LEVEL ? 'Highest level reached' : `${gain.after.xp} / ${xpRequiredForLevel(gain.after.level)} to Level ${gain.after.level + 1}`}</small>
+    <small>{gain.waiting ? `${gain.after.xp} XP kept. Beat ${CULT_NAMES[gain.cult]} to start leveling up` : gain.after.level >= MAX_LEVEL ? 'Highest level reached' : `${gain.after.xp} / ${xpRequiredForLevel(gain.after.level)} to Level ${gain.after.level + 1}`}</small>
+    {gain.mina && <small><b>Mina’s Favorite Game is open!</b> It can now turn up in your runs.</small>}
     {gain.shared?.length ? <div class="xp-shared"><b>Nyarlathotep shares +{gain.shared[0]!.gained} XP with each:</b><ul>{gain.shared.map(one => <li key={one.cult}>{CULT_NAMES[one.cult]} · {one.after.level > one.before.level ? `Level ${one.before.level} → ${one.after.level}` : `Level ${one.after.level}`}</li>)}</ul></div> : null}
   </div>;
 }
-export function CultLevel({ cult, id }: { cult: CultMeta; id: CultKey }) {
-  return <div class="cult-level"><span>LEVEL {cult.level}</span><div class="xp-bar"><i style={{ width: share(cult.xp, cult.level) }} /></div><span>{cult.level >= MAX_LEVEL ? 'MAX' : `${cult.xp} / ${xpRequiredForLevel(cult.level)} XP`}</span>
+/** How to open Mina's Favorite Game, and how far along each of the two is. */
+export const minaHint = (meta: MetaSave): string => `Mina’s Favorite Game opens at level ${MINA_LEVEL} with ${MINA_CULTS.map(key => `${CULT_NAMES[key]} (now ${meta.cults[key].level})`).join(' and ')}.`;
+export function CultLevel({ cult, id, meta }: { cult: CultMeta; id: CultKey; meta: MetaSave }) {
+  return <div class="cult-level"><span>LEVEL {cult.level}</span><div class="xp-bar"><i style={{ width: share(cult.xp, cult.level) }} /></div><span>{!cult.goodEndingCleared ? `🔒 ${cult.xp} XP KEPT` : cult.level >= MAX_LEVEL ? 'MAX' : `${cult.xp} / ${xpRequiredForLevel(cult.level)} XP`}</span>
+    {!cult.goodEndingCleared && <small>Beat {CULT_NAMES[id]} to start leveling up. The XP you earn before that is kept.</small>}
+    {MINA_CULTS.includes(id as PatronKey) && !minaOpen(meta) && <small>{minaHint(meta)}</small>}
     {id === 'NYARLATHOTEP' && <small>{cult.level >= NYARL_SHARE_LEVEL ? 'On' : `At level ${NYARL_SHARE_LEVEL}`}: {NYARL_SHARE * 100}% of the XP from any run also goes to every other open patron.</small>}</div>;
 }
 const Listing = ({ title, items }: { title: string; items: readonly IModifierDefinition[] }) => items.length ? <div><h3>{title} · {items.length}</h3><ul>{items.map(item => <li key={item.id} title={item.description}><strong>{item.name}</strong> <small>{item.tier}</small></li>)}</ul></div> : null;
 
 /** After a boss: whoever and whatever it opened. */
 export function RevealScreen({ opened, gain, onContinue, onCodex }: { opened: CultKey; gain: XpGain | null; onContinue: () => void; onCodex?: () => void }) {
-  const speaker = SPEAKERS[opened], { boons, blights } = belongings(opened);
+  const speaker = SPEAKERS[opened], all = belongings(opened), boons = all.boons.filter(item => !isMinas(item.id)), blights = all.blights.filter(item => !isMinas(item.id));
   return <div class="menu-backdrop event-backdrop" data-patron={opened}><section class="menu-panel event-panel reveal-panel" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
     <header class="event-head"><img src={`/assets/openmoji/${speaker.icon}.svg`} alt="" /><div><small>{opened === 'HOMECOMING' ? 'ALL SIX PATRONS CLEARED' : 'NEW PATRON'}</small><h2 id="reveal-title">{CULT_NAMES[opened]} is open</h2></div></header>
     {opened === 'HOMECOMING' && <p class="event-text">Six rounds, one patron added each time, and Azathoth at the end.</p>}

@@ -17,7 +17,7 @@ import { PracticeWorld, partsOf } from './world';
 import { MORE_SCENES } from './moreScenes';
 import { MECHANICS, mechanicOpen } from './mechanics';
 import { BOSS_BLUEPRINTS } from '../mechanics/BossBlueprint';
-import { clearCult, freshMeta, unlockEverything } from '../meta/progress';
+import { withCult, clearCult, freshMeta, unlockEverything } from '../meta/progress';
 import { RoundEngine } from '../core/RoundEngine';
 import { scannerInventoryForcesCategoryMode } from '../ui/BottomScanner';
 const catalog = JSON.parse(readFileSync(new URL('../../public/data/emoji_catalog.json', import.meta.url), 'utf8')) as EmojiEntity[];
@@ -81,6 +81,7 @@ describe('playing them', () => {
     expect(cycles.filter(label => !names.includes(label))).toEqual([]); expect(Object.values(BOSS_BLUEPRINTS).flatMap(boss => boss.phases.map(phase => phase.title)).filter(title => !names.includes(title))).toEqual([]); expect(new Set(MECHANICS.map(one => one.id)).size).toBe(MECHANICS.length);
     const fresh = freshMeta(), homes = (meta: typeof fresh) => [...new Set(MECHANICS.filter(one => mechanicOpen(meta, one)).map(one => one.home))];
     expect(homes(fresh)).toEqual([null, 'LILITH']); expect(homes(clearCult(fresh, 'LILITH').meta)).toEqual([null, 'LILITH', 'CTHULHU']); expect(MECHANICS.every(one => mechanicOpen(unlockEverything(fresh), one))).toBe(true);
+    const mines = MECHANICS.find(one => one.id === 'MODE_MINES')!, tables = withCult(fresh, 'BROTHERHOOD', { unlocked: true, level: 5 }); expect([mechanicOpen(tables, mines), mechanicOpen(withCult(tables, 'CTHULHU', { level: 5 }), mines)]).toEqual([false, true]);
   });
   it('really shows what the added parts promise', () => {
     const room = (id: string, part: number) => { const world = new PracticeWorld(id, catalog, undefined, undefined, part - 1); for (let n = 0; n < 60; n += 1) world.tick(16); return world; };

@@ -36,9 +36,13 @@ const ADOPTED: Readonly<Record<string, PatronKey>> = { SOUL_TITHE: 'NYARLATHOTEP
 const HOMES = new Map<string, PatronKey | null>([...BOON_CATALOG, ...BLIGHT_CATALOG].map(item => [item.id, ADOPTED[item.id] ? ADOPTED[item.id]! : BROTHERHOOD_SET.has(item.id) || /^(CHESTER|PINBALL|POOL|MINA)_/.test(item.id) ? 'BROTHERHOOD' : ROSTER[item.roster ?? ''] ?? null]));
 export const homeOf = (id: string): PatronKey | null => HOMES.get(id) ?? null;
 export const belongings = (key: CultKey) => ({ boons: BOON_CATALOG.filter(item => homeOf(item.id) === key), blights: BLIGHT_CATALOG.filter(item => homeOf(item.id) === key) });
-export const isOpen = (meta: MetaSave, id: string): boolean => { const home = homeOf(id); return home === null || meta.cults[home].unlocked; };
-/** Everything a run may not roll yet. A run already under way with a patron keeps that patron's own things. */
-export const lockedIds = (meta: MetaSave, playing?: CultKey): ReadonlySet<string> => playing === 'HOMECOMING' ? new Set() : new Set([...HOMES.keys()].filter(id => homeOf(id) !== playing && !isOpen(meta, id)));
+/** Mina leads Girly-Pop, Cthulhu's cult, and plays at the Brotherhood's tables. Their game opens once both know them well. */
+export const MINA_LEVEL = 5, MINA_CULTS: readonly PatronKey[] = ['CTHULHU', 'BROTHERHOOD'];
+export const isMinas = (id: string): boolean => id.startsWith('MINA_');
+export const minaOpen = (meta: MetaSave): boolean => meta.unlockAllUsed || MINA_CULTS.every(key => meta.cults[key].level >= MINA_LEVEL);
+export const isOpen = (meta: MetaSave, id: string): boolean => { const home = homeOf(id); return (home === null || meta.cults[home].unlocked) && (!isMinas(id) || minaOpen(meta)); };
+/** Everything a run may not roll yet. A run already under way with a patron keeps that patron's own things, and Homecoming has them all. Mina's game waits for its levels everywhere. */
+export const lockedIds = (meta: MetaSave, playing?: CultKey): ReadonlySet<string> => new Set([...HOMES.keys()].filter(id => isMinas(id) && !minaOpen(meta) || playing !== 'HOMECOMING' && homeOf(id) !== playing && !isOpen(meta, id)));
 
 /** Levels stop here, for every patron and Homecoming. */
 export const MAX_LEVEL = 100;
@@ -46,7 +50,7 @@ export const MAX_LEVEL = 100;
 export const NYARL_SHARE_LEVEL = 10, NYARL_SHARE = .25;
 export const nyarlShares = (meta: MetaSave): boolean => meta.cults.NYARLATHOTEP.level >= NYARL_SHARE_LEVEL;
 export const xpRequiredForLevel = (level: number): number => 100 + (Math.max(1, level) - 1) * 75;
-export interface XpGain { readonly cult: CultKey; readonly gained: number; readonly before: { readonly level: number; readonly xp: number }; readonly after: { readonly level: number; readonly xp: number }; /** What Nyarlathotep passed on to the others. */ readonly shared?: readonly XpGain[] }
+export interface XpGain { readonly cult: CultKey; readonly gained: number; readonly before: { readonly level: number; readonly xp: number }; readonly after: { readonly level: number; readonly xp: number }; /** What Nyarlathotep passed on to the others. */ readonly shared?: readonly XpGain[]; /** Never beaten yet: the XP is kept, and the levels wait. */ readonly waiting?: true; /** This is what opened Mina's Favorite Game. */ readonly mina?: true }
 /** What the leftover Souls are worth. */
 export function runXp(leftoverSouls: number, won: boolean, sins = 0): number {
   const souls = Number.isFinite(leftoverSouls) ? Math.max(0, leftoverSouls) : 0;
@@ -54,12 +58,13 @@ export function runXp(leftoverSouls: number, won: boolean, sins = 0): number {
 }
 /** Nyarlathotep's level 10 is read off the level itself (`nyarlShares`). Anything a level hands out once goes here. */
 export function onCultLevelUp(_cult: CultKey, _level: number): void { /* Reserved. */ }
-export function gainXp(meta: MetaSave, cult: CultKey, gained: number): { meta: MetaSave; gain: XpGain } {
+/** Levels start once the patron has been beaten. Until then XP piles up, and the first win turns it into levels. */
+export function gainXp(meta: MetaSave, cult: CultKey, gained: number, beaten = meta.cults[cult].goodEndingCleared): { meta: MetaSave; gain: XpGain } {
   const was = meta.cults[cult];
   let { level } = was, xp = was.xp + Math.max(0, Math.floor(gained));
-  while (level < MAX_LEVEL && xp >= xpRequiredForLevel(level)) { xp -= xpRequiredForLevel(level); level += 1; onCultLevelUp(cult, level); }
+  while (beaten && level < MAX_LEVEL && xp >= xpRequiredForLevel(level)) { xp -= xpRequiredForLevel(level); level += 1; onCultLevelUp(cult, level); }
   if (level >= MAX_LEVEL) xp = 0;
-  return { meta: withCult(meta, cult, { xp, level }), gain: { cult, gained: Math.max(0, Math.floor(gained)), before: { level: was.level, xp: was.xp }, after: { level, xp } } };
+  return { meta: withCult(meta, cult, { xp, level }), gain: { cult, gained: Math.max(0, Math.floor(gained)), before: { level: was.level, xp: was.xp }, after: { level, xp }, ...(beaten ? {} : { waiting: true as const }) } };
 }
 /** Nyarlathotep's level 10: on top of the run's own XP, every other open patron short of the top gets a share of it. */
 function passOn(paid: { meta: MetaSave; gain: XpGain }): { meta: MetaSave; gain: XpGain } {
@@ -74,8 +79,10 @@ export const newRun = (cult: CultKey, extra: Partial<RunMeta> = {}): RunMeta => 
 export function settleRun(meta: MetaSave, souls: number, end: { readonly won: boolean; readonly clears?: boolean; readonly share?: number }): { meta: MetaSave; gain: XpGain | null; opened: CultKey | null } {
   const { run } = meta;
   if (!run || run.paid || !run.played) return { meta, gain: null, opened: null };
-  const paid = passOn(gainXp({ ...meta, run: { ...run, paid: true } }, run.cult, Math.floor(runXp(souls - run.baseline, end.won, run.sins.length) * (end.share ?? 1))));
-  if (!end.won || end.clears === false) return { ...paid, opened: null };
+  const beats = end.won && end.clears !== false;
+  const paid = passOn(gainXp({ ...meta, run: { ...run, paid: true } }, run.cult, Math.floor(runXp(souls - run.baseline, end.won, run.sins.length) * (end.share ?? 1)), beats || meta.cults[run.cult].goodEndingCleared));
+  if (!minaOpen(meta) && minaOpen(paid.meta)) paid.gain = { ...paid.gain, mina: true };
+  if (!beats) return { ...paid, opened: null };
   // Beating Draevilth N means beating it with every sin up to N on.
   const { draevil } = paid.meta.cults[run.cult], beaten = run.sins.every((sin, index) => sin === index + 1) ? run.sins.length : 0;
   return { ...clearCult(withCult(paid.meta, run.cult, { draevil: { ...draevil, maxCleared: Math.max(draevil.maxCleared, beaten) } }), run.cult), gain: paid.gain };
@@ -108,7 +115,7 @@ export function noteCodex(meta: MetaSave, seen: { readonly boons?: readonly stri
   const next = { seenBoons: add(codex.seenBoons, seen.boons), seenBlights: add(codex.seenBlights, seen.blights), completedTutorials: add(codex.completedTutorials, seen.practiced ? [seen.practiced] : []), seenSynergies: add(codex.seenSynergies, seen.synergies) };
   return next.seenBoons === codex.seenBoons && next.seenBlights === codex.seenBlights && next.completedTutorials === codex.completedTutorials && next.seenSynergies === codex.seenSynergies ? meta : { ...meta, codex: next };
 }
-export const unlockEverything = (meta: MetaSave): MetaSave => ({ ...meta, unlockAllUsed: true, cults: each(key => ({ ...meta.cults[key], unlocked: true, goodEndingCleared: true })) });
+export const unlockEverything = (meta: MetaSave): MetaSave => ({ ...meta, unlockAllUsed: true, cults: each(key => ({ ...gainXp(meta, key, 0, true).meta.cults[key], unlocked: true, goodEndingCleared: true })) });
 
 const obj = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const whole = (value: unknown, low: number, high = Number.MAX_SAFE_INTEGER) => typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, Math.floor(value))) : low;
