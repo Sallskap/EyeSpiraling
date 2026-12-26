@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { confirmSaveIdentity, createSaveFile, deleteSaveFile, loadSaveSlots, persistSaveSlots, renameSaveFile, saveIdentityName, saveNeedsIdentityPrompt, updateSaveFile, type SaveFile, type SaveFileSlots } from './saveFiles';
 import { dropMeta } from '../meta/progress';
+import { namingScene } from '../story/cutscenes';
+import type { EyeDirector } from '../story/eyes';
 
-export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
+export function SaveFileFlow({ eyes, onNamed, onEnterRitual, onClose }: { eyes: EyeDirector; /** The name is known from here on, so the next cutscene can use it. */ onNamed: (name: string | null) => void; onEnterRitual: (slot: SaveFile) => void; onClose: () => void }) {
   const [slots, setSlots] = useState<SaveFileSlots>(() => loadSaveSlots());
   const [namingId, setNamingId] = useState<string | null>(null);
   const [namingPurpose, setNamingPurpose] = useState<'CREATE' | 'RENAME' | null>(null);
@@ -15,12 +17,13 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
   useEffect(() => { if (namingId) nameInput.current?.focus(); }, [namingId]);
   const update = (next: SaveFileSlots) => { setSlots(next); persistSaveSlots(next); };
   const openSlot = (slot: SaveFile, currentSlots: SaveFileSlots = slots) => {
+    if (eyes.busy) return;
     setSelected(slot);
-    if (saveNeedsIdentityPrompt(slot)) { setNahiaFirst(false); setView('IDENTITY'); return; }
+    if (saveNeedsIdentityPrompt(slot)) { eyes.play('screen', namingScene('before'), () => { setNahiaFirst(false); setView('IDENTITY'); }); return; }
     const opened = updateSaveFile(currentSlots, slot.id, { lastOpenedAt: Date.now() });
     update(opened);
     const saved = opened.find(item => item?.id === slot.id);
-    if (saved) onEnterRitual(saved);
+    if (saved) eyes.blink('screen', () => onEnterRitual(saved));
   };
   const create = () => {
     const result = createSaveFile(slots, Date.now(), globalThis.crypto?.randomUUID?.() ?? `save-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -44,11 +47,11 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
     if (isNew && slot) openSlot(slot, next);
   };
   const confirmIdentity = () => {
-    if (!selected) return;
+    if (!selected || eyes.busy) return;
     const next = confirmSaveIdentity(slots, selected.id, nahiaFirst);
     update(next);
     const saved = next.find(slot => slot?.id === selected.id);
-    if (saved) setSelected(saved);
+    if (saved) { setSelected(saved); onNamed(saved.playerName); }
     setView('TRANSITION');
   };
   if (view === 'IDENTITY' && selected) return <section class="save-flow identity-flow" role="dialog" aria-modal="true" aria-labelledby="identity-title">
@@ -56,11 +59,11 @@ export function SaveFileFlow({ onEnterRitual, onClose }: { onEnterRitual: (slot:
     <p class="identity-question">Are you <strong>{saveIdentityName(nahiaFirst)}</strong>?</p>
     <button type="button" class="identity-flip" onClick={() => setNahiaFirst(value => !value)}>Flip</button>
     <button type="button" class="identity-confirm" aria-label={`Confirm my name is ${saveIdentityName(nahiaFirst)}`} onClick={confirmIdentity}>✓</button>
-    <button type="button" class="save-back identity-back" onClick={() => { setView('SLOTS'); setSelected(null); }}>Back to saves</button>
+    <button type="button" class="save-back identity-back" onClick={() => { if (!eyes.busy) eyes.blink('screen', () => { setView('SLOTS'); setSelected(null); }); }}>Back to saves</button>
   </section>;
   if (view === 'TRANSITION') {
     const fillDiameter = Math.hypot(window.innerWidth, window.innerHeight);
-    return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle" style={{ width: `${fillDiameter}px`, height: `${fillDiameter}px` }} onAnimationEnd={event => { if (event.animationName === 'identity-circle-expand' && selected) onEnterRitual(selected); }}>{selected?.playerName}</div></section>;
+    return <section class="save-flow identity-transition" role="status" aria-label="Entering ritual"><div class="identity-glow-circle" style={{ width: `${fillDiameter}px`, height: `${fillDiameter}px` }} onAnimationEnd={event => { if (event.animationName === 'identity-circle-expand' && selected) eyes.play('screen', namingScene('after'), () => onEnterRitual(selected)); }}>{selected?.playerName}</div></section>;
   }
   return <section class="save-flow save-slots-flow" role="dialog" aria-modal="true" aria-labelledby="save-slots-title">
     <header><h2 id="save-slots-title">SAVE FILES</h2><p>Choose a file or create a new ritual record.</p></header>
